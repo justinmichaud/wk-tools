@@ -1,5 +1,6 @@
 import json
 import os
+import json
 import unittest
 
 from tests import ROOT, agent_toy
@@ -77,3 +78,24 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
         for said in ("wk build $WK_WORKSPACE <preset>", "wk run $WK_WORKSPACE -- <args>", "wk test $WK_WORKSPACE -- <tests>",
                      "wk status $WK_WORKSPACE", "Commit freely", "`git push`, `git-webkit` and `gh` work", "The network is not restricted."):
             self.assertIn(said, text)
+
+
+class TestGc(unittest.TestCase):
+    """Claude Code's sessions and answers of a workspace that is gone are reclaimed; a present one's are kept."""
+
+    def test_a_removed_workspaces_are_listed_and_reclaimed_and_a_present_ones_kept(self):
+        from tests.world import World
+        w = World(here="lin")
+        w.workspace("x")
+        lin = w.machines["lin"]
+        lin.files.update({"/home/u/.claude/projects/-home-u-wk-ws-x-src/s.jsonl": "{}",
+                          "/home/u/.claude/projects/-home-u-wk-ws-old-one-src/s.jsonl": "{}",
+                          "/home/u/.claude/projects/-home-u-elsewhere/s.jsonl": "{}",
+                          "/home/u/.claude.json": '{"projects": {"/home/u/wk/ws/x/src": {}, "/home/u/wk/ws/gone/src": {}, "/home/u/other": {}}}'})
+        rows = hooks.gc(w.inv("lin"), w.confs["lin"])
+        self.assertEqual([r.name for r in rows], ["claude gone", "claude old-one"])
+        for r in rows:
+            r.reclaim()
+        self.assertEqual(sorted(p for p in lin.files if "/.claude/projects/" in p),
+                         ["/home/u/.claude/projects/-home-u-elsewhere/s.jsonl", "/home/u/.claude/projects/-home-u-wk-ws-x-src/s.jsonl"])
+        self.assertEqual(sorted(json.loads(lin.files["/home/u/.claude.json"])["projects"]), ["/home/u/other", "/home/u/wk/ws/x/src"])

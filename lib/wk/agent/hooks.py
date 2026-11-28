@@ -3,7 +3,7 @@
 import re
 
 from wk.agent import session
-from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
+from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow, GcRow
 from wk.core.vars import VARS
 
 NODE = tuple(int(n) for n in VARS["wk_node"].split("."))    # the oldest node pi runs on
@@ -42,3 +42,19 @@ def doctor(inv, conf, ws):
             row("pi", [session.pi_bin(home)], "no pi in the cache"),
             row("agent config", [m.home + "/.claude/" + name for name in ("CLAUDE.md", "settings.json")],
                 "CLAUDE.md or settings.json is absent from ~/.claude")]
+
+
+
+def gc(inv, conf):
+    """What Claude Code keeps of a workspace's checkout once the workspace is gone, which `wk rm` takes but an older wk
+    or a killed one left: its sessions, and its start-up answers in ~/.claude.json."""
+    if not conf.holds_workspaces:
+        return []
+    m = inv.machine(conf.name)
+    ws_dir = inv.wk_home_on(m) + "/ws/"
+    rows = []
+    for name in session.kept_workspaces(m, ws_dir):
+        if not m.exists(ws_dir + name):
+            rows.append(GcRow("claude %s" % name, "Claude Code's sessions and answers of the removed workspace %s" % name,
+                              lambda name=name: session.forget(m, ws_dir + name + "/src")))
+    return rows

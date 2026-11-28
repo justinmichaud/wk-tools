@@ -98,3 +98,19 @@ def forget(m, checkout):
     if isinstance(doc, dict) and checkout in (doc.get("projects") or {}):
         del doc["projects"][checkout]
         m.write(path, json.dumps(doc, indent=2) + "\n", mode="600")
+
+
+def kept_workspaces(m, ws_dir):
+    """The names of the workspaces under `ws_dir` whose checkouts Claude Code keeps sessions or answers of."""
+    prefix, names = re.sub(r"[^A-Za-z0-9]", "-", ws_dir), set()
+    for entry in m.listdir(m.home + "/.claude/projects") or []:
+        if entry.startswith(prefix) and entry.endswith("-src"):
+            names.add(entry[len(prefix):-len("-src")])
+    try:
+        doc = json.loads(m.read(m.home + "/.claude.json") or "{}")
+    except ValueError:
+        doc = {}
+    for checkout in (doc.get("projects") or {}) if isinstance(doc, dict) else ():
+        if checkout.startswith(ws_dir) and checkout.endswith("/src") and "/" not in checkout[len(ws_dir):-len("/src")]:
+            names.add(checkout[len(ws_dir):-len("/src")])
+    return sorted(names)
