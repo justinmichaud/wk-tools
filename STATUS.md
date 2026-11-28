@@ -119,26 +119,27 @@ Typed on alce and tolken, 2026-11-28.
   as `tag:wk`, the stored auth key's tag, which reached no port of alce, so `wk machine check moose` built `jsc-release`,
   ran `jsc` and passed the stress test, then its `wk rm` could not release the name. `tailnet-auth-key` is now a
   reusable, pre-approved `tag:wk-server` key minted through the API.
-- ante sleeps in s2idle, which draws more than S3: its FADT declares no low-power S0 idle, and across 30 s of s2idle
-  `slp_s0_residency_usec` stayed 0 (package C10 for 23 s; XHCI, GBE and NPK powered). S3 is woken by the RTC alone; a
-  key or the power button leaves it hung, below Linux (every `pm_test` stage resumes; Debian's kernel has no
-  `pm_trace`). The person chose no BIOS update (02.07.00 against HP's 02.30.00 of 2025-01), and s2idle for now. After
-  a power-button wake from s2idle the system ran but the monitor stayed off (DP-1 `enabled=disabled`; gnome-shell had
-  let its sleep inhibitor time out); a key wake relit it.
+- ante's sleep, measured 2026-11-28 (corrects what was written here earlier the same day). s2idle draws more than S3
+  and is loud: the FADT declares no low-power S0 idle, `slp_s0_residency_usec` stayed 0 across 30 s of it (package
+  C10 for 23 s; XHCI, GBE and NPK powered), and in two s2idles of 6 h and 20 min the fan ran loud while the chipset
+  read 28-29 C; awake, it is quiet. Linux drives no fan there (no ACPI fan, only Processor and intel_powerclamp
+  cooling devices; `hp_wmi: query 0x4 returned error 0x5`), so the board's own controller runs it.
+  S3 works with the Ethernet controller's wake off (the role's udev rule): 30 s to an alarm, a power-button wake at
+  16 s, a key wake at 7 s, 45 s with every USB hub's wake armed, and 20 min to an alarm, each back to the desktop, the
+  fans off while asleep. Every S3 that froze (two GNOME idle suspends, 27 Nov and 28 Nov 11:12; a key test 13:19) had
+  it on, and the BIOS's `Wake On LAN` is `Boot to Hard Drive`. Not yet run: S3 with it on, which would show it is the
+  cause (the person is away from ante). The person chose no BIOS update (02.07.00 against HP's 02.30.00 of 2025-01).
+  After a power-button wake from s2idle the monitor stayed off (DP-1 `enabled=disabled`); a key wake relit it.
 - ante's Dell Universal Receiver (413c:301c, port 4 of a VIA VL817 hub) stopped answering after one s2idle that a USB
   wake ended at 3 s: its reset during the resume failed (`-32`, then `-71`), and neither the hub port's `disable`,
   `usbreset` of the hub, nor an S3 brought it back; a replug did. Not reproduced in three tries (30 s to an alarm with
   its wake off and on, and a wake by the mouse itself), so its wake is left as it is.
 - ante's power LED kept blinking after a wake. Its DSDT drives no LED: `_PTS` and `_WAK` reach empty `SIOS`/`SIOW` and
   write debug codes, so the blink is the platform's own; the last S3 there was woken at 0.5 s.
-- ante froze in GNOME's idle suspend. Measured: the kernel's `pm_test` stages (freezer, devices, platform, processors)
-  each resume; real S3 and s2idle each wake on an RTC alarm, through `rtcwake` and through `systemctl suspend`; but from
-  S3 neither a key nor the power button wakes it (the journal ends at `Performing sleep operation 'suspend'`), with or
-  without wakeup enabled on its USB hubs. The firmware is HP Q07 02.07.00 (2019), which LVFS does not carry. In s2idle a
-  key wakes it once the Ethernet controller's wake is off: its PME (GPE 0x6D, the SCI as the wake IRQ) ended s2idle
-  within a second every time, so an earlier "woke on a key" had never slept. With it off, s2idle slept 30 s to an
-  alarm and 20 s to a key. The role writes systemd's `MemorySleepMode=s2idle` and a udev rule that disables wake on
-  every Ethernet controller; GNOME's idle suspend stays on.
+- In s2idle a key wakes ante once the Ethernet controller's wake is off: its PME (GPE 0x6D, the SCI as the wake IRQ)
+  ended s2idle within a second every time, so an earlier "woke on a key" had never slept. The role writes systemd's
+  `MemorySleepMode=s2idle` and a udev rule that disables wake on every Ethernet controller. GNOME's idle suspend is off
+  on ante by hand, outside the role, since s2idle runs the fan loud.
 
 ## Verified live: the controller and tolken
 
