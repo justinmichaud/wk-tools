@@ -65,30 +65,19 @@
     name: include.path
     value: "{{ wk_home }}/tools/ansible/roles/workstation/files/gitconfig"
 
-# ante's firmware (HP Q07 02.07.00, 2019, on no LVFS) wakes from S3 by its RTC alone: neither a key nor the power button
-# brings it back, and it is then frozen. In s2idle Linux handles the wake, and a key wakes it, once the Ethernet
-# controller may not: its PME woke s2idle within a second, every time.
-- name: Make the systemd sleep drop-in directory
+# Sleep is the kernel's default, S3: ante's firmware declares no low-power S0 idle, and in s2idle its fan ran loud for
+# hours while the board was cold. S3 there sleeps and wakes on a key, the power button or an alarm, with the fans off,
+# once the Ethernet controller may not wake it: with that wake on, every S3 froze (STATUS.md).
+- name: Leave the kernel's sleep state alone
   ansible.builtin.file:
-    path: /etc/systemd/sleep.conf.d
-    state: directory
-    mode: "0755"
-  become: true
-
-- name: Sleep in s2idle
-  ansible.builtin.copy:
-    content: |
-      # Written by wk's workstation role: S3 is woken by nothing but the RTC on this firmware.
-      [Sleep]
-      MemorySleepMode=s2idle
-    dest: /etc/systemd/sleep.conf.d/wk.conf
-    mode: "0644"
+    path: /etc/systemd/sleep.conf.d/wk.conf
+    state: absent
   become: true
 
 - name: Let no Ethernet controller wake the machine
   ansible.builtin.copy:
     content: |
-      # Written by wk's workstation role: the Ethernet controller's wake ends s2idle at once.
+      # Written by wk's workstation role: with the Ethernet controller's wake on, S3 froze, and s2idle ended at once.
       ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{class}=="0x020000", ATTR{power/wakeup}="disabled"
     dest: /etc/udev/rules.d/90-wk-no-ethernet-wake.rules
     mode: "0644"

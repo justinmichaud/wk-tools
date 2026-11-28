@@ -316,7 +316,7 @@ All of it runs on the controller, typed by the person.
   (servers), `xcode` (Mac), `controller` (websocat, the injector and the API, `wk serve`),
   `workstation` (Zed by its own per-user installer, the person's Zed settings
   and keymap, an ssh `Host` per machine with its conf's `user`, their git
-  settings, sleep in s2idle).
+  settings, no wake from an Ethernet controller, which froze S3).
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
   person's Zed settings and keymap from the workstation into the role's files
   in this checkout; committed and pushed, every later setup writes them back.
