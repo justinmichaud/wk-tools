@@ -1,21 +1,30 @@
 ---
-# The end-to-end check of a server, run on the controller. `wk machine check <server>` runs
-#   ansible-playbook -i ansible/inventory.py --limit <server> [--check --diff] ansible/check.yml
-# Each step is wk, typed on the server in a login shell as its person types it. Nothing is pushed: the push is a dry run.
+# The end-to-end check of a server, run on the controller. `wk machine check <server> [--from <workstation>]` runs
+#   ansible-playbook -i ansible/inventory.py --limit <server> [-e wk_check_from=<workstation>] [--check --diff] ansible/check.yml
+# Each step is wk, typed on the server in a login shell as its person types it: on the server itself, or from the
+# workstation through ssh, as the person sitting there types it. Nothing is pushed: the push is a dry run.
 
-- name: Check that a server builds, runs and tests WebKit
+- name: Check that a server builds, runs and tests WebKit, and that an agent and a person each can what they may
   hosts: linux:mac
   gather_facts: false
   vars:
+    wk_check_from: ""
     wk_check_presets: "{{ ['jsc-release', 'mac-release'] if 'mac' in group_names else ['jsc-release'] }}"
-    # The words after `wk`, run by the login shell: exec "$0" "$@" keeps each word whole.
-    wk_check_wk: ["{{ ansible_facts['user_shell'] }}", -lc, 'exec wk "$@"', wk]
-    # The same words in a shell marked as an agent session's, as `wk ai` marks one.
-    wk_check_agent: ["{{ ansible_facts['user_shell'] }}", -lc, 'WK_AGENT=check exec wk "$@"', wk]
+    # One step: a script for the server's login shell, its $0 and arguments. The default script is `wk` with the words
+    # after it; exec "$@" keeps each word whole.
+    wk_script: 'exec wk "$@"'
+    wk_check_line: "{{ [ansible_facts['user_shell'], '-lc', wk_script] + wk_args }}"
+    # From a workstation the same line is one ssh command, each word quoted for the server's shell.
+    wk_check_argv: >-
+      {{ wk_check_line if not wk_check_from
+         else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}
+    wk_check_at: "{{ wk_check_from or inventory_hostname }}"
+    # An agent's shell: marked as `wk ai` marks one.
+    wk_check_agent: 'WK_AGENT=check exec wk "$@"'
     wk_check_push: [git, push, --dry-run, fork, "HEAD:refs/heads/{{ wk_check_ws }}"]
     # `wk ai` takes a person's credentials away and has the controller revoke the push keys before the agent starts;
     # --version makes Claude say its version and leave.
-    wk_check_take: "{{ wk_check_wk + ['ai', 'claude', wk_check_ws, '--', '--version'] }}"
+    wk_check_take: [wk, ai, claude, "{{ wk_check_ws }}", --, --version]
 
   tasks:
     - name: Gather the login's shell
@@ -28,55 +37,121 @@
 
     - name: Make, build, run and test the workspace
       when: not ansible_check_mode
+      delegate_to: "{{ wk_check_at }}"
       block:
         # A server that does not answer cannot be shown to hold no workspace of this name; the time and this server's
         # check alone make one.
         - name: Make the workspace
           ansible.builtin.command:
-            argv: "{{ wk_check_wk + ['new', wk_check_ws, '--force'] }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, new, "{{ wk_check_ws }}", --force]
 
         # One command, so the first build that fails ends the check: a loop would go on to the next preset.
         - name: Build each preset
           ansible.builtin.command:
-            argv: "{{ [ansible_facts['user_shell'], '-lc', 'for p in \"$@\"; do wk build \"$0\" \"$p\" || exit; done', wk_check_ws] + wk_check_presets }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: 'for p in "$@"; do wk build "$0" "$p" || exit; done'
+            wk_args: "{{ [wk_check_ws] + wk_check_presets }}"
           # A cold build is tens of minutes and prints nothing on its ssh session: it is polled.
           async: 14400
           poll: 30
 
         - name: Run a line in jsc
           ansible.builtin.command:
-            argv: "{{ wk_check_wk + ['run', wk_check_ws, '--preset', 'jsc-release', '--', '-e', 'print(1+1)'] }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, run, "{{ wk_check_ws }}", --preset, jsc-release, --, -e, print(1+1)]
           register: wk_check_run
           failed_when: wk_check_run.rc != 0 or wk_check_run.stdout_lines != ['2']
 
-        # Agents neither push nor change GitHub; a person's session does both (DESIGN.md, Trust). Nothing is pushed.
-        - name: Start an agent session, which takes a person's credentials away
+        # Agents neither push nor change GitHub; a person's session does both (DESIGN.md, Trust).
+        - name: An agent answers through the injector, its session taking a person's credentials away
           ansible.builtin.command:
-            argv: "{{ wk_check_take }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]
+          register: wk_check_answer
+          failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout_lines | last | default('')) != 'OK'
 
         - name: An agent's shell cannot push
           ansible.builtin.command:
-            argv: "{{ wk_check_agent + ['enter', wk_check_ws, '--'] + wk_check_push }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: "{{ wk_check_agent }}"
+            wk_args: "{{ ['wk', 'enter', wk_check_ws, '--'] + wk_check_push }}"
           register: wk_check_agent_push
           changed_when: false
           failed_when: wk_check_agent_push.rc == 0
 
-        # The person's push keys and GitHub's host keys, as a person's push uses them.
+        # The person's push keys and GitHub's host keys, as a person's push uses them; this first person's shell in the
+        # checkout also runs git-webkit's setup.
         - name: A person's shell pushes to the fork, as a dry run
           ansible.builtin.command:
-            argv: "{{ wk_check_wk + ['enter', wk_check_ws, '--'] + wk_check_push }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: "{{ ['wk', 'enter', wk_check_ws, '--'] + wk_check_push }}"
+
+        - name: git-webkit has set the checkout up
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, enter, "{{ wk_check_ws }}", --, git, config, webkitscmpy.setup]
+          register: wk_check_setup
+          changed_when: false
+          failed_when: wk_check_setup.rc != 0 or wk_check_setup.stdout_lines != ['true']
+
+        # Today's WebKit, with no `wk sync`: the checkout's main is GitHub's once pulled.
+        - name: git pull is GitHub's main
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args:
+              - wk
+              - enter
+              - "{{ wk_check_ws }}"
+              - --
+              - sh
+              - -c
+              - 'git pull -q && test "$(git rev-parse HEAD)" = "$(git ls-remote "$0" refs/heads/main | cut -f1)"'
+              - "{{ wk_project.upstream }}"
 
         - name: Take the person's credentials away again
           ansible.builtin.command:
-            argv: "{{ wk_check_take }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: "{{ wk_check_take }}"
 
         - name: Run a JSC stress test
           ansible.builtin.command:
-            argv: "{{ wk_check_wk + ['test', wk_check_ws, '--preset', 'jsc-release', '--', 'stress/array-push.js'] }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, test, "{{ wk_check_ws }}", --preset, jsc-release, --, stress/array-push.js]
           async: 3600
           poll: 30
+
+        # The workstation's own: the controller's list names the workspace, and Zed would open its checkout there.
+        - name: The workstation lists the workspace on this server
+          ansible.builtin.command:
+            argv: [sh, -lc, 'exec wk "$@"', wk, ls]
+          when: wk_check_from | length > 0
+          register: wk_check_ls
+          changed_when: false
+          failed_when: (wk_check_ls.stdout_lines | select('match', '^' ~ wk_check_ws ~ ' +' ~ inventory_hostname ~ '$') | list | length) != 1
+
+        - name: wk zed on the workstation opens the checkout on this server
+          ansible.builtin.command:
+            argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]
+          when: wk_check_from | length > 0
+          register: wk_check_zed
+          changed_when: false
+          failed_when: wk_check_zed.rc != 0 or ('@' ~ inventory_hostname ~ '/') not in wk_check_zed.stderr
+            or ('/ws/' ~ wk_check_ws ~ '/src') not in wk_check_zed.stderr
 
       always:
         - name: Remove the workspace
           ansible.builtin.command:
-            argv: "{{ wk_check_wk + ['rm', wk_check_ws, '--yes'] }}"
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, rm, "{{ wk_check_ws }}", --yes]

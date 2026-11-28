@@ -69,42 +69,87 @@ class TestMachineCheck(unittest.TestCase):
         self.assertIn("sudo apt install ansible", r.err)
 
 
-class TestThePlaybook(unittest.TestCase):
-    def test_each_step_is_wk_typed_in_the_logins_login_shell(self):
-        steps = re.findall(r'argv: "\{\{ wk_check_wk \+ \[\'(\w+)\'', playbook())
-        self.assertEqual(steps, ["new", "run", "enter", "test", "rm"])
-        self.assertEqual(re.findall(r'argv: "\{\{ (wk_check_\w+)', playbook()), ["wk_check_wk", "wk_check_wk", "wk_check_take", "wk_check_agent",
-                                                                               "wk_check_wk", "wk_check_take", "wk_check_wk", "wk_check_wk"])
+class TestFrom(unittest.TestCase):
+    def test_from_a_workstation_the_play_is_told_where_to_type(self):
+        r = make().wk("machine", "check", "lin", "--from", "desk")
+        self.assertEqual(played(r), [["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "lin", "-e", "wk_check_from=desk"] + CHECK])
 
-    def test_an_agents_shell_is_refused_a_push_and_a_persons_is_not(self):
+    def test_from_a_machine_that_is_not_a_workstation_is_refused(self):
+        r = make().wk("machine", "check", "lin", "--from", "mac")
+        self.assertEqual((r.code, r.err, played(r)), (1, "error: mac is a Mac server, and a check is typed from a workstation\n", []))
+
+
+class TestThePlaybook(unittest.TestCase):
+    def test_the_steps_are_these_in_this_order(self):
+        self.assertEqual(re.findall(r"\n +- name: (.+)", playbook()), [
+            "Gather the login's shell", "Name the workspace once", "Make, build, run and test the workspace",
+            "Make the workspace", "Build each preset", "Run a line in jsc",
+            "An agent answers through the injector, its session taking a person's credentials away",
+            "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
+            "git pull is GitHub's main", "Take the person's credentials away again", "Run a JSC stress test",
+            "The workstation lists the workspace on this server", "wk zed on the workstation opens the checkout on this server",
+            "Remove the workspace"])
+
+    def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
         text = playbook()
-        self.assertIn("""wk_check_take: "{{ wk_check_wk + ['ai', 'claude', wk_check_ws, '--', '--version'] }}\"""", text)
-        self.assertIn("""wk_check_agent: ["{{ ansible_facts['user_shell'] }}", -lc, 'WK_AGENT=check exec wk "$@"', wk]""", text)
-        agent, person = text.index("- name: An agent's shell cannot push"), text.index("- name: A person's shell pushes")
-        self.assertLess(text.index("- name: Start an agent session"), agent)
+        self.assertIn("""wk_check_line: "{{ [ansible_facts['user_shell'], '-lc', wk_script] + wk_args }}\"""", text)
+        self.assertIn("""{{ wk_check_line if not wk_check_from
+         else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
+        self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
+        self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
+        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 11)
+
+    def test_an_agent_answers_its_shell_is_refused_a_push_and_a_persons_is_not(self):
+        text = playbook()
+        answer, agent, person, take = (text.index("- name: " + n) for n in (
+            "An agent answers", "An agent's shell cannot push", "A person's shell pushes", "Take the person's credentials away again"))
+        self.assertLess(answer, agent)
         self.assertLess(agent, person)
+        self.assertLess(person, take)
+        self.assertIn("""wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]""", text[answer:agent])
+        self.assertIn("failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout_lines | last | default('')) != 'OK'",
+                      text[answer:agent])
+        self.assertIn('wk_script: "{{ wk_check_agent }}"', text[agent:person])
         self.assertIn("failed_when: wk_check_agent_push.rc == 0", text[agent:person])
-        self.assertLess(person, text.index("- name: Take the person's credentials away again"))
-        self.assertIn("""wk_check_wk: ["{{ ansible_facts['user_shell'] }}", -lc, 'exec wk "$@"', wk]""", playbook())
+        self.assertIn("""wk_check_agent: 'WK_AGENT=check exec wk "$@"'""", text)
+        self.assertIn("""wk_check_take: [wk, ai, claude, "{{ wk_check_ws }}", --, --version]""", text)
+
+    def test_git_webkit_is_set_up_and_git_pull_is_githubs_main(self):
+        text = playbook()
+        self.assertIn("failed_when: wk_check_setup.rc != 0 or wk_check_setup.stdout_lines != ['true']", text)
+        self.assertIn("""'git pull -q && test "$(git rev-parse HEAD)" = "$(git ls-remote "$0" refs/heads/main | cut -f1)"'""", text)
+        self.assertIn('- "{{ wk_project.upstream }}"', text)
+
+    def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
+        text = playbook()
+        self.assertEqual(text.count("when: wk_check_from | length > 0"), 2)
+        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
+        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
 
     def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):
-        self.assertIn("""argv: "{{ [ansible_facts['user_shell'], '-lc', 'for p in \\"$@\\"; do wk build \\"$0\\" \\"$p\\" || exit; done', wk_check_ws] """
-                      """+ wk_check_presets }}\"""", playbook())
+        text = playbook()
+        self.assertIn("""wk_script: 'for p in "$@"; do wk build "$0" "$p" || exit; done'""", text)
+        self.assertIn('wk_args: "{{ [wk_check_ws] + wk_check_presets }}"', text)
 
     def test_jsc_release_is_checked_everywhere_and_mac_release_on_a_mac(self):
         self.assertIn("""wk_check_presets: "{{ ['jsc-release', 'mac-release'] if 'mac' in group_names else ['jsc-release'] }}\"""", playbook())
 
     def test_jsc_prints_the_lines_answer_and_one_stress_test_runs(self):
         text = playbook()
-        self.assertIn("'--', '-e', 'print(1+1)'] }}\"\n", text)
+        self.assertIn("--, -e, print(1+1)]", text)
         self.assertIn("failed_when: wk_check_run.rc != 0 or wk_check_run.stdout_lines != ['2']", text)
-        self.assertIn("'--', 'stress/array-push.js'] }}\"\n", text)
+        self.assertIn("--, stress/array-push.js]", text)
 
     def test_the_workspace_is_named_once_and_removed_however_the_run_ends(self):
         text = playbook()
         self.assertEqual(text.count("now("), 1)
-        self.assertRegex(text, r"(?s)\n      always:\n        - name: Remove the workspace\n          ansible\.builtin\.command:\n"
-                               r"            argv: \"\{\{ wk_check_wk \+ \['rm', wk_check_ws, '--yes'\] \}\}\"\n$")
+        self.assertTrue(text.endswith('''      always:
+        - name: Remove the workspace
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, rm, "{{ wk_check_ws }}", --yes]
+'''))
 
 
 class TestLive(unittest.TestCase):
