@@ -4,6 +4,7 @@ revoked its push keys: an agent holds no credential (DESIGN.md, Trust). The agen
 are the playbook's agents role's to install, under <wk_home>/cache/agents."""
 
 import json
+import re
 
 from wk import creds
 from wk.api import client
@@ -78,3 +79,22 @@ def trust(m, checkout):
             "    remove it and start again" % path)
     if text:
         m.write(path, text, mode="600")
+
+
+def transcripts(m, checkout):
+    """Where Claude Code keeps a checkout's sessions: its path with every other character than a letter or a digit as -."""
+    return "%s/.claude/projects/%s" % (m.home, re.sub(r"[^A-Za-z0-9]", "-", checkout))
+
+
+def forget(m, checkout):
+    """What Claude Code keeps of a checkout that is gone: its sessions, and its start-up answers in ~/.claude.json."""
+    if m.exists(transcripts(m, checkout)):
+        m.remove(transcripts(m, checkout))
+    path = m.home + "/.claude.json"
+    try:
+        doc = json.loads(m.read(path) or "{}")
+    except ValueError:
+        return
+    if isinstance(doc, dict) and checkout in (doc.get("projects") or {}):
+        del doc["projects"][checkout]
+        m.write(path, json.dumps(doc, indent=2) + "\n", mode="600")

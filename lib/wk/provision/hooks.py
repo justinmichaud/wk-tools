@@ -14,18 +14,37 @@ def doctor(inv, conf, ws):
 
 
 def pins(inv, conf):
-    return ["websocat-" + VARS["wk_websocat_version"]] if conf.kind == "controller" else []
+    """The controller's downloads: websocat, the Xcode a Mac is installed from, and Ubuntu's image for each Linux server's
+    release and architecture."""
+    if conf.kind != "controller":
+        return []
+    images = {VARS["wk_ubuntu"][c.get("os")][c.get("arch")]["url"].rsplit("/", 1)[-1] for c in inv.fleet.machines()
+              if c.kind == "linux" and c.get("os") in VARS["wk_ubuntu"] and c.get("arch") in VARS["wk_ubuntu"][c.get("os")]}
+    return ["websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"]] + sorted(images)
 
 
-def stale(m, path):
+def stale(m, path, rel):
     r = m.run(["du", "-sk", path])
     if not r.ok:
         die("cannot size %s on %s: %s" % (path, m.name, r.err.strip()))
-    return hooks.GcRow("cache/" + path.split("/")[-1], "%d MB" % (int(r.out.split()[0]) // 1024), lambda: m.remove(path))
+    return hooks.GcRow("cache/" + rel, "%d MB" % (int(r.out.split()[0]) // 1024), lambda: m.remove(path))
+
+
+def unpinned(m, path, under, pinned):
+    """The entries under `path` that no pin names: a pin is a path in the cache, and an entry on the way to a pin is
+    looked into, so a lane that pins agents/claude/2.1.308 has every other agents/claude/<version> reclaimed."""
+    rows = []
+    for name in sorted(m.listdir(path) or []):
+        rel = under + name
+        if rel in pinned:
+            continue
+        if any(pin.startswith(rel + "/") for pin in pinned):
+            rows += unpinned(m, path + "/" + name, rel + "/", pinned)
+        else:
+            rows.append(stale(m, path + "/" + name, rel))
+    return rows
 
 
 def gc(inv, conf):
     m = inv.machine(conf.name)
-    cache = inv.wk_home_on(m) + "/cache"
-    pinned = hooks.collect("pins", inv, conf)
-    return [stale(m, cache + "/" + name) for name in m.listdir(cache) if name not in pinned]
+    return unpinned(m, inv.wk_home_on(m) + "/cache", "", set(hooks.collect("pins", inv, conf)))

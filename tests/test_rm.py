@@ -112,3 +112,27 @@ class TestRm(unittest.TestCase):
 
     def test_the_dry_run_is_the_plan(self):
         dry_run_is_the_plan(self, make, "rm", "x", "--yes")
+
+
+class TestNothingStaysBehind(unittest.TestCase):
+    """A removed workspace leaves no task, no log and nothing of Claude Code's: nothing accumulates."""
+
+    def setUp(self):
+        self.w = make()
+        self.w.workspace("y")
+        self.lin = self.w.machines["lin"]
+        tasks = self.w.tasks("lin")
+        for label in ("x:build:jsc-release", "y:build:jsc-release", "x:test:jsc-release"):
+            tasks.finish(tasks.add(["true"], label), 0, "log")
+        self.lin.files.update({"/home/u/.claude/projects/-home-u-wk-ws-x-src/s.jsonl": "{}",
+                               "/home/u/.claude/projects/-home-u-wk-ws-y-src/s.jsonl": "{}",
+                               "/home/u/.claude.json": '{"projects": {"/home/u/wk/ws/x/src": {}, "/home/u/wk/ws/y/src": {}}}'})
+
+    def test_its_ended_tasks_and_claudes_sessions_and_answers_go_and_another_workspaces_stay(self):
+        r = self.w.wk("rm", "x", "--yes")
+        self.assertEqual(r.code, 0)
+        self.assertIn("[lin] task forget 0 2", r.effects)
+        self.assertEqual([t.label for t in self.w.tasks("lin").status()], ["y:build:jsc-release"])
+        self.assertEqual(sorted(p for p in self.lin.files if "/.claude/projects/" in p), ["/home/u/.claude/projects/-home-u-wk-ws-y-src/s.jsonl"])
+        self.assertIn("/home/u/wk/ws/y/src", self.lin.files["/home/u/.claude.json"])
+        self.assertNotIn("/home/u/wk/ws/x/src", self.lin.files["/home/u/.claude.json"])

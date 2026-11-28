@@ -87,6 +87,10 @@ class Tasks:
         """The task's output so far."""
         raise NotImplementedError
 
+    def forget(self, ids):
+        """The ended tasks `ids` and their logs removed."""
+        raise NotImplementedError
+
     def kill(self, id):
         """End a queued or running task. Killing an ended one changes nothing."""
         raise NotImplementedError

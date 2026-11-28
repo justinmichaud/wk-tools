@@ -3,6 +3,7 @@
 Refused while a task of the workspace is queued or running, and while a `wk new` is making it. A name this server
 holds with no workspace here, which a removal killed before its release leaves, is released."""
 
+from wk.agent import session
 from wk.api import client
 from wk.core.act import barrier, confirm, die, info
 from wk.core.decl import SERVERS, Command
@@ -31,5 +32,8 @@ def main(args, inv):
                 % (ws.name, tasks[0].state, tasks[0].label), BUSY)
     confirm("remove workspace %s on %s, with its checkout and its build?" % (ws.name, ws.server))
     lifecycle.wipe(inv, inv.here, ws)
+    # Nothing of it stays behind: its ended tasks and their logs, and what Claude Code kept of its checkout.
+    inv.tasks(inv.here).forget([t.id for t in inv.tasks(inv.here).status() if t.ended and t.ws == ws.name])
+    session.forget(inv.here, ws.path + "/src")
     client.release(inv, ws.name)
     info("removed workspace %s from %s" % (ws.name, ws.server))

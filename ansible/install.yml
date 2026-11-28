@@ -15,8 +15,10 @@
     wk_install_user: "{{ wk_user | default(lookup('ansible.builtin.env', 'USER')) }}"
     wk_install_image: "{{ wk_ubuntu[wk_os][wk_arch] }}"
     wk_install_codename: "{{ wk_ubuntu[wk_os].codename }}"
-    wk_install_stock: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/wk/{{ wk_install_image.url | basename }}"
-    wk_install_build: "{{ wk_install_stock | dirname }}/wk-install-{{ inventory_hostname }}"
+    # Ubuntu's image is a pinned download in the controller's cache, which `wk gc` keeps; what one install makes beside it
+    # is not, so a gc during an install cannot take it.
+    wk_install_stock: "{{ wk_controller_home }}/cache/{{ wk_install_image.url | basename }}"
+    wk_install_build: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/wk/wk-install-{{ inventory_hostname }}"
     wk_install_iso: "{{ wk_install_build }}/install.iso"
     wk_install_socket: "{{ wk_install_build }}/nbd.sock"
     wk_install_consoles: "{{ ('console=' ~ wk_console ~ ' ') if wk_console is defined else '' }}console=tty0"
@@ -66,6 +68,13 @@
           block:
             - name: Detach the image
               ansible.builtin.import_tasks: install/detach.yml
+
+            # The bridge ran with poll 0, so Ansible keeps its job's file until told: one per install, otherwise.
+            - name: Forget the bridge's job
+              ansible.builtin.async_status:
+                jid: "{{ wk_bridge.ansible_job_id }}"
+                mode: cleanup
+              when: wk_bridge.ansible_job_id is defined
 
             # Without If-Match, as the boot was set (install/boot.yml).
             - name: Clear the boot override

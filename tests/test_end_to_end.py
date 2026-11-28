@@ -178,7 +178,9 @@ class TestYourServers(EndToEnd):
         self.assertIn("error: workspace x has a running task (x:build:jsc-release)", self.ok(w.wk("rm", "x", "--yes", on=name), 2).err)
         self.ok(w.wk("build", "x", "--kill", on=name))
         self.assertEqual(self.ok(w.wk("rm", "x", "--yes", on=name)).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed
-                         + ["[%s] remove %s" % (name, WS), "[vault] DELETE /ws/x"])
+                         + ["[%s] remove %s" % (name, WS), "[%s] %s remove 0" % (name, PUEUE), "[%s] write /home/u/.claude.json" % name,
+                            "[vault] DELETE /ws/x"])
+        self.assertNotIn(SRC, w.machines[name].read("/home/u/.claude.json"))
         self.assertEqual(self.ok(w.wk("ls")).out, "")
         gc = self.ok(w.wk("gc", on=name))
         self.assertEqual((gc.out, gc.effects), ("nothing to reclaim\n", []))

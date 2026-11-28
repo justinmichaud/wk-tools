@@ -199,7 +199,15 @@ class FakeTasks(seams.Tasks):
         self.logs[id] = log
 
     def status(self):
-        return list(self.tasks)
+        return [t for t in self.tasks if t is not None]
+
+    def forget(self, ids):
+        def do():
+            for i in ids:
+                self.tasks[i] = None
+                self.logs.pop(i, None)
+        if ids:
+            self.journal.gate(self.machine.name, "task forget %s" % " ".join(map(str, ids)), do)
 
     def log(self, id):
         return self.logs.get(id, "")

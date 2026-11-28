@@ -1,5 +1,7 @@
 import unittest
 
+from wk.core.vars import VARS
+
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.provision import HOME, lanes, server
 from tests.world import World
@@ -99,3 +101,32 @@ class TestStaleDownloads(unittest.TestCase):
         vault.files.update({HOME + "/cache/websocat-1.14.0": "x", HOME + "/cache/websocat-1.13.0": "xx"})
         r = self.w.wk("gc", "--yes", on="vault")
         self.assertEqual((r.code, r.effects), (0, ["[vault] remove %s/cache/websocat-1.13.0" % HOME]))
+
+
+class TestPinnedPaths(unittest.TestCase):
+    """A pin is a path in the cache: what lies beside it, at any depth on its way, is reclaimed."""
+
+    def setUp(self):
+        self.w = World(confs=SMALL)
+        self.lin = self.w.machines["lin"]
+        server(self.lin)
+        self.lin.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
+        self.lin.files.update({HOME + "/cache/agents/claude/2.1.308/claude": "x", HOME + "/cache/agents/claude/2.1.200/claude": "xx",
+                               HOME + "/cache/agents/claude/.stage/claude": "x", HOME + "/cache/agents/pi/node_modules/pi": "x",
+                               HOME + "/cache/pueue-4.0.5/pueue": "x"})
+
+    def test_an_earlier_claude_and_a_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
+        r = self.w.wk("gc", "--yes", on="lin")
+        self.assertEqual(r.effects, ["[lin] remove %s/cache/agents/claude/.stage" % HOME, "[lin] remove %s/cache/agents/claude/2.1.200" % HOME])
+        self.assertIn("cache/agents/claude/2.1.200", r.out)
+
+    def test_the_controller_keeps_xcode_and_each_linux_servers_ubuntu_image(self):
+        self.w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))
+        vault = self.w.machines["vault"]
+        server(vault)
+        vault.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
+        image = VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]
+        vault.files.update({HOME + "/cache/" + VARS["wk_xcode_xip"]: "x", HOME + "/cache/" + image: "x",
+                            HOME + "/cache/ubuntu-22.04.4-live-server-arm64.iso": "x", HOME + "/cache/openbao-2.7.3/bao": "x"})
+        r = self.w.wk("gc", "--yes", on="vault")
+        self.assertEqual(r.effects, ["[vault] remove %s/cache/openbao-2.7.3" % HOME, "[vault] remove %s/cache/ubuntu-22.04.4-live-server-arm64.iso" % HOME])

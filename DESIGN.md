@@ -351,6 +351,13 @@ All of it runs on the controller, typed by the person.
   `wk machine install moose --yes && wk machine setup moose && wk machine check moose`.
 - `wk doctor` reports each thing a machine needs as ok, missing or unknown,
   with the command that fixes it. `wk gc` reclaims what loses no work.
+- Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
+  every entry beside one, at any depth (an earlier Claude Code, websocat,
+  Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
+  controller and every server. `wk rm` removes the workspace's ended tasks
+  and their logs, and what Claude Code keeps of its checkout. The `sdk` role
+  removes every image but the pinned one that no container uses. The install
+  forgets its bridge's job. A server holds at most one push key per fork.
 - A machine is one `machines/<name>.conf`: `kind` (`workstation`,
   `controller`, `linux`, `mac`) and literal values. Code never names a
   machine. The file's name is the machine's lowercase short hostname, which

@@ -10,7 +10,8 @@ NODE = tuple(int(n) for n in VARS["wk_node"].split("."))    # the oldest node pi
 
 
 def pins(inv, conf):
-    return ["agents"]
+    """The pinned Claude Code (an earlier pin's is reclaimed) and pi's npm prefix."""
+    return ["agents/claude/" + VARS["wk_claude_version"], "agents/pi"]
 
 
 def node(m):

@@ -26,3 +26,20 @@
   # The image is some 15 GB.
   async: 7200
   poll: 30
+
+# An image an earlier pin left is some 15 GB: each image but the pinned one goes, unless a workspace's container still
+# uses it, which keeps it until that workspace goes. `podman rmi` refuses an image in use.
+- name: List the images
+  containers.podman.podman_image_info:
+  register: wk_images
+
+- name: Remove each image but the pinned one that no container uses
+  ansible.builtin.command:
+    argv: [podman, rmi, "{{ item.Id }}"]
+  loop: "{{ wk_images.images }}"
+  loop_control:
+    label: "{{ (item.RepoTags | default([], true) + [item.Id]) | first }}"
+  when: (wk_sdk_image | default(wk_project.sdk_image)) not in (item.RepoTags | default([], true))
+  register: wk_rmi
+  changed_when: wk_rmi.rc == 0
+  failed_when: wk_rmi.rc != 0 and 'in use' not in wk_rmi.stderr

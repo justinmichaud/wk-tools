@@ -57,8 +57,8 @@ class TestDoctor(unittest.TestCase):
         w.workspace("x", on="lin")
         self.assertEqual(self.rows(w, "lin", "x"), [])
 
-    def test_the_agents_cache_is_kept_by_gc(self):
-        self.assertEqual(hooks.pins(None, None), ["agents"])
+    def test_gc_keeps_the_pinned_claude_and_pi_and_reclaims_an_earlier_claude(self):
+        self.assertEqual(hooks.pins(None, None), ["agents/claude/2.1.308", "agents/pi"])
 
 
 class TestWhatTheRoleInstalls(unittest.TestCase):

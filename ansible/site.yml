@@ -102,3 +102,15 @@
             name: credentials
           when: "'linux' in group_names or 'mac' in group_names"
           tags: [credentials]
+
+  # Nothing accumulates: what a pin superseded, a half-made workspace. `wk gc` reclaims only what loses no work.
+  post_tasks:
+    - name: Reclaim what loses no work
+      ansible.builtin.command:
+        argv: ["{{ wk_home }}/bin/wk", gc, --yes]
+      environment:
+        PATH: "{{ wk_login_path.stdout }}"
+      register: wk_gc
+      changed_when: wk_gc.stdout | trim != 'nothing to reclaim'
+      when: "'workstation' not in group_names and not ansible_check_mode"
+      tags: [always]

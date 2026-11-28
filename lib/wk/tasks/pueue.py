@@ -116,6 +116,10 @@ class Pueue(seams.Tasks):
         elif not task.ended:
             self._act("kill", str(id))
 
+    def forget(self, ids):
+        if ids:
+            self._act("remove", *[str(i) for i in ids])
+
     def wait(self, id, timeout=None):
         self.clock.wait_until(lambda: self._one(id).ended, timeout, interval=2)
         return self._one(id)
