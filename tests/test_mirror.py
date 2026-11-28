@@ -78,7 +78,8 @@ class TestRealGit(unittest.TestCase):
         self.assertEqual(self.m.listdir(self.home + "/ws/x"), [".ready", "build", "src"])
         self.assertEqual(self.m.read(src + "/.git/objects/info/alternates"), self.store + "/objects\n")
         self.assertEqual(self.git("-C", src, "config", "--get", "remote.origin.url"), "https://github.com/WebKit/WebKit.git")
-        self.assertEqual(self.git("-C", src, "remote", "get-url", "origin"), self.store)
+        self.assertEqual(self.git("-C", src, "remote", "get-url", "origin"), "https://github.com/WebKit/WebKit.git")
+        self.assertEqual(self.git("-C", src, "config", "--get-all", "remote.origin.fetch"), "+refs/heads/main:refs/remotes/origin/main")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "origin"), "no-push://push-to-the-fork-remote")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "fork"), "https://github.com/justinmichaud/WebKit.git")
         self.assertEqual([self.git("-C", src, "config", "--get", key) for key in
@@ -86,8 +87,10 @@ class TestRealGit(unittest.TestCase):
                          ["--no-tags", "--no-tags", "false", "false"])
         self.assertNotEqual(self.m.run(["git", "-C", src, "push", "origin", "main"]).rc, 0)
 
+        # GitHub, here the local upstream: a workspace's fetch reaches it without the mirror's, and borrows the rest.
+        self.git("-C", src, "remote", "set-url", "origin", self.up)
         self.assertEqual(self.m.run(["git", "-C", self.up, "commit", "--quiet", "--allow-empty", "-m", "two"], env=self.who).err, "")
-        mirror.fetch(self.m, self.home)
+        self.assertEqual(self.m.run(["git", "-C", self.up, "branch", "other"]).rc, 0)
         lifecycle.fetch(self.m, seams.Workspace("x", "mac", self.home + "/ws/x", "plain", seams.READY))
         self.assertEqual(self.git("-C", src, "log", "--format=%s", "-1", "origin/main"), "two")
         self.assertEqual(self.git("-C", src, "tag"), "")

@@ -2,18 +2,34 @@
 
 `wk enter <ws>` is a login shell in the checkout, the person's: it asks the controller for their credentials when this
 server holds none (push keys made anew, the GitHub and Bugzilla logins), so `git push`, `git-webkit` and `gh` work in
-it. An agent session running on this server could read them too, which is said; `wk ai` removes them again. `wk enter <ws> -- <command>` has that shell run the command and returns its exit
-code; it gets a terminal when wk has one. A container that is not running is started first."""
+it. An agent session running on this server could read them too, which is said; `wk ai` removes them again. The first
+person's shell in a checkout runs `git-webkit setup --defaults` there, once. `wk enter <ws> -- <command>` has that
+shell run the command and returns its exit code; it gets a terminal when wk has one. A container that is not running
+is started first."""
 
+from wk import webkit
 from wk.api import client
-from wk.core.act import die, warn
-from wk.creds import human
+from wk.core.act import die, info, warn
 from wk.core.decl import SERVERS, Command
 from wk.core.errors import NEEDS_PERSON
 from wk.core.seams import READY
+from wk.creds import human
 from wk.workspace import lifecycle
 
 COMMAND = Command(on=SERVERS, takes=("ws",), tail=True)
+
+
+def set_up(inv, ws, driver):
+    """git-webkit's setup of the checkout, run once in a person's shell, which holds the GitHub login it verifies the
+    fork with. One that fails is said, and the shell opens all the same."""
+    m = inv.here
+    if inv.env.get("WK_AGENT") or webkit.set_up(m.read(ws.path + "/src/.git/config")):
+        return
+    info("setting up git-webkit in %s, once: `git-webkit setup --defaults`" % ws.name)
+    r = m.act(driver.enter_argv(ws, webkit.SETUP_ARGV, False), stream=True)
+    if not r.ok:
+        warn("git-webkit setup exited %d, so git-webkit may ask for what it lacks: `Tools/Scripts/git-webkit setup` in the "
+             "checkout runs it again" % r.rc)
 
 
 def main(args, inv):
@@ -28,4 +44,5 @@ def main(args, inv):
     client.credentials(inv)
     if ws.state != READY:
         driver.create(ws)
+    set_up(inv, ws, driver)
     return inv.here.act(driver.enter_argv(ws, args.tail, tty), stream=True, tty=tty).rc

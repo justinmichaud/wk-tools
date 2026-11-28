@@ -209,11 +209,16 @@ converges. A half-made workspace is wiped, never repaired.
   naming the holder, when another server holds it; the controller not
   answering is a barrier). Then: clone, wire remotes, create the container if
   the driver has one, write `.ready`. A name this server already holds is
-  made again from wherever it got to.
-- Remotes: `origin` (WebKit, fetch from the mirror, push refused), `fork`
-  (yours, through the rotated deploy key's ssh alias). Git settings carry the
-  measured fixes: no tags, commit-graph writing off, `insteadOf` to the mirror
-  with the GitHub URL kept for the PR tool.
+  made again from wherever it got to. The clone borrows the mirror's objects
+  and checks the tree out on every core (`checkout.workers=0`): about 11 s.
+- Remotes: `origin` (WebKit on GitHub, its main alone, push refused), `fork`
+  (yours, through a person's deploy key's ssh alias). `git pull` fetches from
+  GitHub only what the mirror lacks, so it is today's WebKit with no `wk sync`.
+  Git settings carry the measured fixes: no tags, commit-graph writing off.
+  The person's identity is every server's (`roles/wk/files/person.gitconfig`).
+- The first person's `wk enter` in a checkout runs `git-webkit setup
+  --defaults` there, with their GitHub login: WebKit's git configuration and
+  hooks, and their fork verified. `git-webkit pr` then asks nothing.
 - `wk sync [<ws>]` fetches the mirror from GitHub, then `origin` in one
   workspace or in every one. Only remote-tracking branches move.
 - Drivers:

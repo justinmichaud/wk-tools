@@ -84,6 +84,7 @@ class World:
         path = "/home/u/wk/ws/" + name
         self.reserve(name, on)
         self.machines[on].files[path + "/src/.git/HEAD"] = "ref: refs/heads/main\n"
+        self.machines[on].files[path + "/src/.git/config"] = "[core]\n\tbare = false\n[webkitscmpy]\n\tsetup = true\n"
         if state == seams.READY:
             self.machines[on].files[path + "/.ready"] = ""
             self.made.add((on, name))

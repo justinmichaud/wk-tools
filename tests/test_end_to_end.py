@@ -123,7 +123,7 @@ class EndToEnd(unittest.TestCase):
     def started(self, w, name):
         """`wk new x`, a detached build and its status, on the server `name`; returns the build's line."""
         made = self.ok(w.wk("new", "x", on=name))
-        self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false %s %s"
+        self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s"
                          % (name, MIRROR, SRC)])
         self.assertEqual(made.effects[7:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])

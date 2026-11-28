@@ -1,9 +1,9 @@
 # The person's git settings on the workstation, included from ~/.gitconfig by the workstation role, so the
 # machine's own settings live beside it.
 
-[user]
-	name = Justin Michaud
-	email = jmichaud@igalia.com
+# The person's identity, which a server's git uses too.
+[include]
+	path = ../../wk/files/person.gitconfig
 
 [core]
 	excludesFile = ~/.gitignore

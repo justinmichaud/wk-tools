@@ -68,3 +68,11 @@
     line: 'export PATH={{ (wk_home ~ "/bin") | quote }}:"$PATH"'
     create: true
     mode: "0644"
+
+# A server's commits are the person's; the workstation includes the same file from its own git settings.
+- name: Give git the person's identity
+  community.general.git_config:
+    scope: global
+    name: include.path
+    value: "{{ wk_home }}/tools/ansible/roles/wk/files/person.gitconfig"
+  when: "'workstation' not in group_names"

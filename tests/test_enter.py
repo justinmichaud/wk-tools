@@ -124,3 +124,33 @@ class TestCredentials(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "true", env={"WK_AGENT": "claude"})
         self.assertEqual((r.code, r.effects), (0, ["[lin] fake-enter x true"]))
         self.assertIn("==> this shell is in claude's session (WK_AGENT), so it is given no credentials", r.err)
+
+
+class TestGitWebkitSetup(unittest.TestCase):
+    """A checkout git-webkit has not set up yet is set up in the first person's shell, once."""
+
+    def setUp(self):
+        self.w = World(here="lin")
+        self.w.workspace("x")
+        self.lin = self.w.machines["lin"]
+        self.lin.files[HELD] = "export GH_TOKEN=t\n"
+        self.lin.files["/home/u/wk/ws/x/src/.git/config"] = "[core]\n\tbare = false\n"
+
+    def test_it_runs_once_before_the_shell(self):
+        r = self.w.wk("enter", "x", "--", "true")
+        self.assertEqual(r.effects, ["[lin] fake-enter x sh -c 'exec Tools/Scripts/git-webkit setup --defaults < /dev/null'",
+                                     "[lin] fake-enter x true"])
+        self.assertIn("==> setting up git-webkit in x, once", r.err)
+
+    def test_a_checkout_it_set_up_is_left(self):
+        self.lin.files["/home/u/wk/ws/x/src/.git/config"] += "[webkitscmpy]\n\tpull-request = append\n\tsetup = true\n"
+        self.assertEqual(self.w.wk("enter", "x", "--", "true").effects, ["[lin] fake-enter x true"])
+
+    def test_an_agents_shell_does_not_run_it(self):
+        self.assertEqual(self.w.wk("enter", "x", "--", "true", env={"WK_AGENT": "claude"}).effects, ["[lin] fake-enter x true"])
+
+    def test_one_that_fails_is_said_and_the_shell_opens(self):
+        self.lin.on(("fake-enter", "x", "sh", "-c"), Result(1))
+        r = self.w.wk("enter", "x", "--", "true")
+        self.assertEqual((r.code, r.effects[-1]), (0, "[lin] fake-enter x true"))
+        self.assertIn("warning: git-webkit setup exited 1", r.err)

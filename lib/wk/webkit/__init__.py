@@ -136,3 +136,14 @@ def missing_argv(src, tests):
     """Prints each of `tests` (its ?query aside) that is under neither LayoutTests/ nor the checkout."""
     return ["sh", "-c", 'for t in "$@"; do p=${t%%\\?*}; [ -e "$0/LayoutTests/$p" ] || [ -e "$0/$p" ] || printf "%s\\n" "$t"; done',
             src] + list(tests)
+
+
+# git-webkit's own setup of a checkout: WebKit's git configuration and hooks, and the person's fork verified with
+# their GitHub login. --defaults asks nothing; it marks the checkout webkitscmpy.setup = true when it succeeds.
+SETUP_ARGV = ["sh", "-c", "exec Tools/Scripts/git-webkit setup --defaults < /dev/null"]
+SET_UP = re.compile(r"^\[webkitscmpy\][^\[]*^\s*setup\s*=\s*true\s*$", re.M)
+
+
+def set_up(git_config):
+    """Whether a checkout's .git/config says git-webkit has set it up."""
+    return bool(git_config and SET_UP.search(git_config))

@@ -1,0 +1,5 @@
+# The person whose fleet this is: git's identity on every server and on the workstation. git-webkit asks for it, and a
+# commit refuses without it.
+[user]
+	name = Justin Michaud
+	email = jmichaud@igalia.com
