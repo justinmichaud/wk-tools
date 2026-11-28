@@ -31,10 +31,10 @@
         argv: [sh, "{{ ansible_facts['env']['HOME'] }}/.cache/zed-install.sh"]
         creates: "{{ ansible_facts['env']['HOME'] }}/.local/bin/zed"
 
-    - name: Remove the installer
-      ansible.builtin.file:
-        path: "{{ ansible_facts['env']['HOME'] }}/.cache/zed-install.sh"
-        state: absent
+- name: Leave no installer behind
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.cache/zed-install.sh"
+    state: absent
 
 - name: Make Zed's config directory
   ansible.builtin.file:
