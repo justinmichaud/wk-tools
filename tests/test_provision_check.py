@@ -88,7 +88,7 @@ class TestThePlaybook(unittest.TestCase):
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "Take the person's credentials away again", "Run a JSC stress test",
             "The workstation lists the workspace on this server", "wk zed on the workstation opens the checkout on this server",
-            "Remove the workspace"])
+            "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
 
     def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
         text = playbook()
@@ -97,7 +97,7 @@ class TestThePlaybook(unittest.TestCase):
          else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
         self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
         self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
-        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 11)
+        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 12)
 
     def test_an_agent_answers_its_shell_is_refused_a_push_and_a_persons_is_not(self):
         text = playbook()
@@ -143,13 +143,19 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_workspace_is_named_once_and_removed_however_the_run_ends(self):
         text = playbook()
         self.assertEqual(text.count("now("), 1)
-        self.assertTrue(text.endswith('''      always:
+        self.assertIn('''      always:
         - name: Remove the workspace
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
             wk_args: [wk, rm, "{{ wk_check_ws }}", --yes]
-'''))
+''', text)
+
+    def test_after_it_nothing_of_the_workspace_is_left_and_nothing_to_reclaim(self):
+        text = playbook()
+        last = text[text.index("- name: Nothing of the workspace is left"):]
+        for needle in ('grep -qF "/ws/$0/src" ~/.claude.json', '-ws-$0-src', 'wk status', 'test "$(wk gc)" = "nothing to reclaim"'):
+            self.assertIn(needle, last)
 
 
 class TestLive(unittest.TestCase):

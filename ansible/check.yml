@@ -156,3 +156,19 @@
             argv: "{{ wk_check_argv }}"
           vars:
             wk_args: [wk, rm, "{{ wk_check_ws }}", --yes]
+
+    # Nothing accumulates (DESIGN.md): the removed workspace left no task, no log and nothing of Claude Code's, and
+    # wk gc on the server has nothing to reclaim.
+    - name: Nothing of the workspace is left, and nothing is left to reclaim
+      ansible.builtin.command:
+        argv: "{{ wk_check_argv }}"
+      vars:
+        wk_script: >-
+          ! grep -qF "/ws/$0/src" ~/.claude.json 2>/dev/null
+          && ! ls ~/.claude/projects 2>/dev/null | grep -qF -- "-ws-$0-src"
+          && ! wk status 2>/dev/null | grep -qF "$0:"
+          && test "$(wk gc)" = "nothing to reclaim"
+        wk_args: ["{{ wk_check_ws }}"]
+      when: not ansible_check_mode
+      delegate_to: "{{ wk_check_at }}"
+      changed_when: false
