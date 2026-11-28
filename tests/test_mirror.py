@@ -80,7 +80,7 @@ class TestRealGit(unittest.TestCase):
         self.assertEqual(self.git("-C", src, "config", "--get", "remote.origin.url"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "origin"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "config", "--get-all", "remote.origin.fetch"), "+refs/heads/main:refs/remotes/origin/main")
-        self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "origin"), "no-push://push-to-the-fork-remote")
+        self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "origin"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "fork"), "https://github.com/justinmichaud/WebKit.git")
         self.assertEqual([self.git("-C", src, "config", "--get", key) for key in
                           ("remote.origin.tagOpt", "remote.fork.tagOpt", "fetch.writeCommitGraph", "gc.writeCommitGraph")],

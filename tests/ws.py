@@ -12,7 +12,6 @@ SRC = HOME + "/ws/x/src"
 CLONE = "[lin] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s" % (MIRROR, SRC)
 MAKE = [CLONE,
         "[lin] git -C %s remote set-url origin %s" % (SRC, UPSTREAM),
-        "[lin] git -C %s remote set-url --push origin no-push://push-to-the-fork-remote" % SRC,
         "[lin] git -C %s config --replace-all remote.origin.fetch +refs/heads/main:refs/remotes/origin/main" % SRC,
         "[lin] git -C %s remote add fork https://github.com/justinmichaud/WebKit.git" % SRC,
         "[lin] git -C %s config remote.fork.tagOpt --no-tags" % SRC,

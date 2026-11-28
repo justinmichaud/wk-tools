@@ -211,7 +211,8 @@ converges. A half-made workspace is wiped, never repaired.
   the driver has one, write `.ready`. A name this server already holds is
   made again from wherever it got to. The clone borrows the mirror's objects
   and checks the tree out on every core (`checkout.workers=0`): about 11 s.
-- Remotes: `origin` (WebKit on GitHub, its main alone, push refused), `fork`
+- Remotes: `origin` (WebKit on GitHub, its main alone, as WebKit's setup has
+  it: git-webkit's pre-push hook classifies commits by the remotes' URLs), `fork`
   (yours, through a person's deploy key's ssh alias). `git pull` fetches from
   GitHub only what the mirror lacks, so it is today's WebKit with no `wk sync`.
   Git settings carry the measured fixes: no tags, commit-graph writing off.

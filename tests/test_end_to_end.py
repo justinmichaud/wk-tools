@@ -125,7 +125,7 @@ class EndToEnd(unittest.TestCase):
         made = self.ok(w.wk("new", "x", on=name))
         self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s"
                          % (name, MIRROR, SRC)])
-        self.assertEqual(made.effects[7:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+        self.assertEqual(made.effects[6:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready"])

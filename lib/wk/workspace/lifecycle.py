@@ -11,7 +11,6 @@ from wk.workspace import mirror
 from wk.workspace.place import place
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
-NO_PUSH = "no-push://push-to-the-fork-remote"
 
 
 def check(name):
@@ -94,11 +93,13 @@ def make(inv, name):
     # checkout.workers=0 checks the tree out on every core: 10 s for WebKit's 480 000 files on moose, 33 s on one.
     must(m, ["git", "clone", "--shared", "--no-tags", "-c", "fetch.writeCommitGraph=false", "-c", "gc.writeCommitGraph=false",
              "-c", "checkout.workers=0", store, src], again)
-    # origin is GitHub's, fetched there for the mirror's branches alone: `git pull` is today's WebKit, and borrows every
+    # origin is GitHub's, as WebKit's own setup has it: its pre-push hook classifies a commit by the remotes' URLs, and a
+    # push URL of any other shape left origin unclassified and refused every push. Pushing there needs commit rights,
+    # which no server holds. It is fetched there for the mirror's branches alone: `git pull` is today's WebKit, and borrows every
     # object the mirror holds, so it downloads only what the mirror lacks. GitHub's URL is also where the PR tool reads
     # the project from.
     refspecs = ["+refs/heads/%s:refs/remotes/origin/%s" % (b, b) for b in PROJECT["branches"]]
-    for words in ([["remote", "set-url", "origin", PROJECT["upstream"]], ["remote", "set-url", "--push", "origin", NO_PUSH],
+    for words in ([["remote", "set-url", "origin", PROJECT["upstream"]],
                    ["config", "--replace-all", "remote.origin.fetch", refspecs[0]]]
                   + [["config", "--add", "remote.origin.fetch", r] for r in refspecs[1:]]
                   + [["remote", "add", "fork", PROJECT["fork"]], ["config", "remote.fork.tagOpt", "--no-tags"]]):
