@@ -107,7 +107,7 @@ class TestThePlaybook(unittest.TestCase):
         self.assertLess(agent, person)
         self.assertLess(person, take)
         self.assertIn("""wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]""", text[answer:agent])
-        self.assertIn("failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout_lines | last | default('')) != 'OK'",
+        self.assertIn("failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout | regex_replace('\\x1b\\\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'",
                       text[answer:agent])
         self.assertIn('wk_script: "{{ wk_check_agent }}"', text[agent:person])
         self.assertIn("failed_when: wk_check_agent_push.rc == 0", text[agent:person])

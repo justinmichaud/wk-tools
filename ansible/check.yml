@@ -73,7 +73,8 @@
           vars:
             wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]
           register: wk_check_answer
-          failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout_lines | last | default('')) != 'OK'
+          # Claude ends its output with terminal escapes (ESC[?25h shows the cursor again), which are not its answer.
+          failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout | regex_replace('\x1b\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'
 
         - name: An agent's shell cannot push
           ansible.builtin.command:
