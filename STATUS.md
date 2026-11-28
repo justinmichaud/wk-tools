@@ -23,8 +23,8 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk zed <ws>` on a workstation: the controller's API asked, the server's home read | yes | yes | yes: ante, `e2e` on moose |
 | `wk machine setup <workstation>`: the `workstation` role (apt with passwordless sudo, Zed by its installer, the person's Zed settings and keymap, an ssh `Host` per machine, their git settings, no idle suspend on mains), then `wk` | yes | the inventory and the line; its syntax | yes: ante, from alce, a second run `changed=0` |
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
-| Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | no: deployed with the next setup |
-| `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | by hand on moose: checkout 33 s to 10 s, a fetch of 20 commits in 3.6 s, setup `Setup succeeded!` with 3 hooks |
+| Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | yes: moose, `wk machine check`'s last step after `wk rm`; alce's setup reclaimed the old 246 MB OpenBao download and kept the Ubuntu image |
+| `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
 | `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed` | yes | yes | no: ante asleep |
 | `wk machine save <workstation>`: `ansible/save.yml` fetches the Zed settings and keymap into the role; the controller's checkout pushes with `github-token` through a credential helper of its own | yes | yes | yes: a change on ante saved, shown and set back; `git push --dry-run` from alce authenticated |
 | The controller's API, `wk serve`: the systemd user unit `wk-api` on the tailnet address, the asker from `tailscale whois`, a name a file made with `O_EXCL`, 403 for a node with no conf | yes | yes, and its HTTP on a loopback socket | yes: alce, asked from tolken and alce |
@@ -103,6 +103,14 @@ Typed on alce and tolken, 2026-11-28.
 - That push first failed `Host key verification failed`: a fresh server had never seen github.com's host key. The
   credentials role now writes GitHub's published keys (its API's `meta`) to `secrets/known_hosts` for the push aliases,
   and `wk machine check` pushes to the fork as a dry run (e237a2b3, d966c574).
+- `wk machine check moose` (2026-11-28 23:30) exits 0 with every step: `wk new` with the parallel checkout, build,
+  `jsc`, `wk ai claude -p` answering OK through the injector, an agent's push refused, a person's dry-run push, git-webkit
+  set up by that first person's shell, `git pull` equal to GitHub's main, a stress test, `wk rm`, and nothing of the
+  workspace left with `wk gc` finding nothing. Two failures on the way: Claude ends its answer with a terminal escape
+  (`ESC[?25h`), which the check now strips; and git-webkit's pre-push hook read origin's `no-push://` push URL as a
+  remote of its own (host `no-push`), so every commit from origin was "uncategorized" and every push to the fork
+  refused: origin keeps GitHub's URL, as WebKit's setup has it. `--from ante` waits for ante to be awake (it sleeps in
+  S3, which the network cannot wake).
 - Agents neither push nor change GitHub (98ca88d6, bf1a2b03, and the one after). The old design's 13 deploy keys
   were deleted from the forks, and alce's `wk-openbao` and `secrets/deploy-key/` removed; the credentials stage then
   left moose and tolken an `env.sh` with no secret, and their own keys were removed and revoked: the forks held no key.
