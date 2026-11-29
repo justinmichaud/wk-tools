@@ -44,7 +44,29 @@
           vars:
             wk_args: [wk, new, "{{ wk_check_ws }}", --force]
 
-        # One command, so the first build that fails ends the check: a loop would go on to the next preset.
+        # --dry-run (DESIGN.md, Rules): a mutating command prints each change it would make and makes none.
+        - name: A dry run prints what it would change and changes nothing
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: >-
+              out=$(wk --dry-run rm "$0" 2>&1) && printf '%s\n' "$out" | grep -q "^would: \[.*\] remove .*/ws/$0$"
+              && wk --dry-run new "$0-dry" > /dev/null 2>&1 && test ! -e "${WK_HOME:-$HOME/wk}/ws/$0-dry"
+              && wk ls | grep -Eq "^$0 .* ready$"
+            wk_args: ["{{ wk_check_ws }}"]
+          changed_when: false
+
+        # A command typed on a kind of machine it does not run on is refused, naming where it runs.
+        - name: A command typed on a server that a workstation runs is refused, naming where it runs
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, zed, "{{ wk_check_ws }}"]
+          register: wk_check_kind
+          changed_when: false
+          failed_when: wk_check_kind.rc != 1 or 'wk zed runs on a workstation' not in wk_check_kind.stderr
+            or ('and this is ' ~ inventory_hostname ~ ', a ') not in wk_check_kind.stderr
+
         # wk's share (DESIGN.md, Tasks): the container is made under wk.slice with the slice's ceiling on itself, so no
         # build takes a machine down, a shared one least of all.
         - name: The workspace is bounded by wk's share of the machine
@@ -58,6 +80,27 @@
           when: "'linux' in group_names"
           changed_when: false
 
+        # pueue kills the podman exec on the server; what it started in the container must end with it (measured: a
+        # build went on there). The build is killed once it compiles, followed to its end, and nothing of it is left
+        # within a minute: on a Mac a compile xcodebuild had started finishes its file (measured on tolken: one, gone
+        # within 30 s); the container's guard ends them in seconds.
+        - name: wk build --kill ends a running build, all of it, and --follow and --wait see it end
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: >-
+              wk build "$0" "$1" --detach || exit;
+              i=0; until wk status "$0" | grep -q "^running "; do i=$((i+1)); test $i -lt 120 || exit; sleep 1; done;
+              f=$(mktemp); wk status "$0" --follow > "$f" 2>&1 & p=$!;
+              i=0; until pgrep -f -- "/ws/$0/build/" > /dev/null; do i=$((i+1)); test $i -lt 600 || exit; sleep 1; done;
+              sleep 10; wk build "$0" --kill || exit;
+              wait $p; test $? = 1 && test -s "$f" || exit; rm -f "$f";
+              wk status "$0" --wait; test $? = 1 && wk status "$0" | grep -q "^killed " || exit;
+              i=0; while pgrep -f -- "/ws/$0/build/" > /dev/null; do i=$((i+1)); test $i -lt 60 || exit; sleep 1; done
+            wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]
+          changed_when: false
+
+        # One command, so the first build that fails ends the check: a loop would go on to the next preset.
         - name: Build each preset
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
@@ -156,6 +199,15 @@
           register: wk_check_ls
           changed_when: false
           failed_when: (wk_check_ls.stdout_lines | select('match', '^' ~ wk_check_ws ~ ' +' ~ inventory_hostname ~ '$') | list | length) != 1
+
+        - name: A command typed on the workstation that a server runs is refused, naming where it runs
+          ansible.builtin.command:
+            argv: [sh, -lc, 'exec wk "$@"', wk, build, "{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]
+          when: wk_check_from | length > 0
+          register: wk_check_kind_at
+          changed_when: false
+          failed_when: wk_check_kind_at.rc != 1 or 'wk build runs on a Linux server or a Mac server' not in wk_check_kind_at.stderr
+            or inventory_hostname not in wk_check_kind_at.stderr or ('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr
 
         - name: wk zed on the workstation opens the checkout on this server
           ansible.builtin.command:

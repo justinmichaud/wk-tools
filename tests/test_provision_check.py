@@ -83,11 +83,16 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_steps_are_these_in_this_order(self):
         self.assertEqual(re.findall(r"\n +- name: (.+)", playbook()), [
             "Gather the login's shell", "Name the workspace once", "Make, build, run and test the workspace",
-            "Make the workspace", "The workspace is bounded by wk's share of the machine", "Build each preset", "Run a line in jsc",
+            "Make the workspace", "A dry run prints what it would change and changes nothing",
+            "A command typed on a server that a workstation runs is refused, naming where it runs",
+            "The workspace is bounded by wk's share of the machine",
+            "wk build --kill ends a running build, all of it, and --follow and --wait see it end", "Build each preset", "Run a line in jsc",
             "An agent answers through the injector",
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "The server holds no credential of a person's", "Run a JSC stress test",
-            "The workstation lists the workspace on this server", "wk zed on the workstation opens the checkout on this server",
+            "The workstation lists the workspace on this server",
+            "A command typed on the workstation that a server runs is refused, naming where it runs",
+            "wk zed on the workstation opens the checkout on this server",
             "The workstation never suspends by itself", "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
 
     def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
@@ -97,7 +102,7 @@ class TestThePlaybook(unittest.TestCase):
          else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
         self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
         self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
-        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 13)
+        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 16)
 
     def test_an_agent_answers_its_shell_is_refused_a_push_a_persons_is_not_and_the_server_holds_nothing_after(self):
         text = playbook()
@@ -122,7 +127,7 @@ class TestThePlaybook(unittest.TestCase):
 
     def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
         text = playbook()
-        self.assertEqual(text.count("when: wk_check_from | length > 0"), 3)
+        self.assertEqual(text.count("when: wk_check_from | length > 0"), 4)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
 
@@ -130,6 +135,34 @@ class TestThePlaybook(unittest.TestCase):
         text = playbook()
         self.assertIn("for profile in user /usr/share/dconf/profile/gdm; do", text)
         self.assertIn("""or wk_check_sleep.stdout_lines[4:] not in [['s "no"'], ['s "na"']]""", text)
+
+    def step(self, name):
+        text = playbook()
+        start = text.index("- name: " + name)
+        return text[start:text.index("\n        - name: ", start)]
+
+    def test_a_dry_run_of_rm_prints_the_removal_and_of_new_makes_nothing_and_the_workspace_stays_ready(self):
+        step = self.step("A dry run prints what it would change")
+        for needle in ('out=$(wk --dry-run rm "$0" 2>&1)', 'grep -q "^would: \\[.*\\] remove .*/ws/$0$"',
+                       'wk --dry-run new "$0-dry"', 'test ! -e "${WK_HOME:-$HOME/wk}/ws/$0-dry"', 'wk ls | grep -Eq "^$0 .* ready$"'):
+            self.assertIn(needle, step)
+
+    def test_a_command_on_the_wrong_kind_of_machine_is_refused_naming_where_it_runs_on_the_server_and_the_workstation(self):
+        server, desk = self.step("A command typed on a server that"), self.step("A command typed on the workstation that")
+        self.assertIn("wk_args: [wk, zed, \"{{ wk_check_ws }}\"]", server)
+        self.assertIn("failed_when: wk_check_kind.rc != 1 or 'wk zed runs on a workstation' not in wk_check_kind.stderr", server)
+        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, build, "{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]""", desk)
+        self.assertIn("'wk build runs on a Linux server or a Mac server' not in wk_check_kind_at.stderr", desk)
+        self.assertIn("('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr", desk)
+
+    def test_a_build_killed_while_it_compiles_ends_whole_and_follow_and_wait_say_killed(self):
+        text = playbook()
+        self.assertLess(text.index("- name: wk build --kill ends"), text.index("- name: Build each preset"))
+        step = self.step("wk build --kill ends")
+        for needle in ('wk build "$0" "$1" --detach', 'wk status "$0" --follow > "$f"', 'until pgrep -f -- "/ws/$0/build/"',
+                       'wk build "$0" --kill', 'wait $p; test $? = 1 && test -s "$f"', 'wk status "$0" --wait; test $? = 1',
+                       'grep -q "^killed "', 'while pgrep -f -- "/ws/$0/build/"', 'test $i -lt 60', 'wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]'):
+            self.assertIn(needle, step)
 
     def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):
         text = playbook()
