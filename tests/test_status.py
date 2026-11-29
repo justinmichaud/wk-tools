@@ -42,8 +42,14 @@ class TestCode(unittest.TestCase):
         self.assertEqual(status.code([]), 0)
 
     def test_what_is_live_outranks_how_older_runs_ended(self):
-        self.assertEqual((status.code([row("failed"), row("running")]), status.code([row("failed"), row("stalled"), row("running")]),
-                          status.code([row("failed"), row("done")])), (2, 3, 1))
+        self.assertEqual((status.code([row("failed"), row("running")]), status.code([row("failed"), row("stalled"), row("running")])), (2, 3))
+
+    def test_with_nothing_live_a_workspaces_outcome_is_its_latest_tasks_whatever_its_preset(self):
+        killed, built = row("killed", id=0, label="x:build:jsc-release"), row("done", id=3, label="x:build:jsc-debug")
+        self.assertEqual((status.code([killed, built]), status.code([built, row("failed", id=4, label="x:test:jsc-debug")])), (0, 1))
+
+    def test_on_the_server_each_workspace_counts_and_the_worst_of_them_is_the_code(self):
+        self.assertEqual(status.code([row("failed", id=0, label="x:build:a"), row("done", id=1, label="y:build:a")]), 1)
 
 
 class TestLine(unittest.TestCase):

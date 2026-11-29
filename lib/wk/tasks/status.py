@@ -26,10 +26,12 @@ def rows(tasks, quiet, now):
 
 
 def code(rows):
-    """3 stalled, 2 busy, 1 failed, 0."""
-    codes = [CODES[row["state"]] for row in rows]
-    live = [c for c, row in zip(codes, rows) if row["state"] in LIVE]
-    return max(live or codes or [OK])
+    """3 stalled, 2 busy, 1 failed, 0. With nothing live, each workspace's outcome is its latest task's, so a build that
+    ends well reads 0 after an earlier build of another preset was killed (measured: `wk status <ws> --wait` exited 1
+    for a jsc-debug that had built, as a jsc-release had been killed before it). Rows are in the order tasks were added."""
+    live = [CODES[row["state"]] for row in rows if row["state"] in LIVE]
+    latest = {row["label"].split(":")[0]: CODES[row["state"]] for row in rows}
+    return max(live or list(latest.values()) or [OK])
 
 
 def span(seconds):
