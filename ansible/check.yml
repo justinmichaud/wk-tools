@@ -150,6 +150,20 @@
           failed_when: wk_check_zed.rc != 0 or ('@' ~ inventory_hostname ~ '/') not in wk_check_zed.stderr
             or ('/ws/' ~ wk_check_ws ~ '/src') not in wk_check_zed.stderr
 
+        # Asleep, the workstation leaves the tailnet: neither the person's session nor the login screen may suspend it.
+        - name: The workstation never suspends by itself
+          ansible.builtin.shell:
+            cmd: |
+              for profile in user /usr/share/dconf/profile/gdm; do
+                for power in ac battery; do
+                  DCONF_PROFILE=$profile gsettings get org.gnome.settings-daemon.plugins.power sleep-inactive-$power-type
+                done
+              done
+          when: wk_check_from | length > 0
+          register: wk_check_sleep
+          changed_when: false
+          failed_when: wk_check_sleep.rc != 0 or wk_check_sleep.stdout_lines != ["'nothing'"] * 4
+
       always:
         - name: Remove the workspace
           ansible.builtin.command:

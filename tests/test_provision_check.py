@@ -88,7 +88,7 @@ class TestThePlaybook(unittest.TestCase):
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "Take the person's credentials away again", "Run a JSC stress test",
             "The workstation lists the workspace on this server", "wk zed on the workstation opens the checkout on this server",
-            "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
+            "The workstation never suspends by itself", "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
 
     def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
         text = playbook()
@@ -122,9 +122,14 @@ class TestThePlaybook(unittest.TestCase):
 
     def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
         text = playbook()
-        self.assertEqual(text.count("when: wk_check_from | length > 0"), 2)
+        self.assertEqual(text.count("when: wk_check_from | length > 0"), 3)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
+
+    def test_the_workstation_never_suspends_by_itself_in_a_session_or_at_the_login_screen(self):
+        text = playbook()
+        self.assertIn("for profile in user /usr/share/dconf/profile/gdm; do", text)
+        self.assertIn("""failed_when: wk_check_sleep.rc != 0 or wk_check_sleep.stdout_lines != ["'nothing'"] * 4""", text)
 
     def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):
         text = playbook()

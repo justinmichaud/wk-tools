@@ -70,9 +70,77 @@
     name: include.path
     value: "{{ wk_home }}/tools/ansible/roles/workstation/files/gitconfig"
 
-# Sleep is the kernel's default, S3: ante's firmware declares no low-power S0 idle, and in s2idle its fan ran loud for
-# hours while the board was cold. S3 there sleeps and wakes on a key, the power button or an alarm, with the fans off,
-# once the Ethernet controller may not wake it: with that wake on, every S3 froze (STATUS.md).
+# A workstation never suspends by itself, in the person's session or at the login screen. Asleep it leaves the tailnet,
+# which nothing can wake, and ante's S3 did not come back from any idle suspend: GNOME's default, suspend after 15 min
+# idle on mains, put it to sleep in the middle of a setup and it was silent until a person restarted it (STATUS.md).
+# The setting is locked, so GNOME's Settings cannot turn it back on; a person may still suspend by hand.
+- name: Make the dconf profile and database directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop: [/etc/dconf/profile, /etc/dconf/db/local.d, /etc/dconf/db/local.d/locks]
+  become: true
+
+- name: Read the system's dconf database in every session
+  ansible.builtin.copy:
+    content: |
+      user-db:user
+      system-db:local
+    dest: /etc/dconf/profile/user
+    mode: "0644"
+  become: true
+  register: wk_dconf_profile
+
+- name: Never suspend when idle
+  ansible.builtin.copy:
+    content: |
+      # Written by wk's workstation role: asleep, a workstation leaves the tailnet, and ante's S3 did not wake.
+      [org/gnome/settings-daemon/plugins/power]
+      sleep-inactive-ac-type='nothing'
+      sleep-inactive-battery-type='nothing'
+    dest: /etc/dconf/db/local.d/00-wk-no-idle-suspend
+    mode: "0644"
+  become: true
+  register: wk_dconf_power
+
+- name: Lock it
+  ansible.builtin.copy:
+    content: |
+      /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type
+      /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-type
+    dest: /etc/dconf/db/local.d/locks/00-wk-no-idle-suspend
+    mode: "0644"
+  become: true
+  register: wk_dconf_lock
+
+- name: Compile the system's dconf database
+  ansible.builtin.command:
+    argv: [dconf, update]
+  become: true
+  when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
+
+# GDM's greeter has its own settings, from /etc/gdm3/greeter.dconf-defaults, compiled at each start of gdm.
+- name: Never suspend at the login screen
+  community.general.ini_file:
+    path: /etc/gdm3/greeter.dconf-defaults
+    section: org/gnome/settings-daemon/plugins/power
+    option: "{{ item }}"
+    value: "'nothing'"
+    no_extra_spaces: true
+    mode: "0644"
+  loop: [sleep-inactive-ac-type, sleep-inactive-battery-type]
+  become: true
+  register: wk_greeter_power
+
+- name: Compile the greeter's settings
+  ansible.builtin.command:
+    argv: [/usr/share/gdm/generate-config]
+  become: true
+  when: wk_greeter_power is changed
+
+# When a person does suspend, it is to the kernel's default, S3: ante's firmware declares no low-power S0 idle, and in
+# s2idle its fan ran loud for hours while the board was cold.
 - name: Leave the kernel's sleep state alone
   ansible.builtin.file:
     path: /etc/systemd/sleep.conf.d/wk.conf
