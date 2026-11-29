@@ -28,9 +28,9 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | yes: buildbox4, 2026-11-29: after a person authorized the controller's key, setup `ok=68 changed=22`; the tunnel's sockets 0600 in a 0700 `run/`, `wk.slice` 98304 MB and 64 cores with no swap, ante's key authorized there and on the gateway; `wk machine check buildbox4 --from ante` passes every step (the workspace bounded by the share, build, jsc, an agent's answer through the relay, its push refused, a person's push with the logins in memory, git-webkit set up, git pull, a stress test, wk ls, wk zed, nothing left) |
 | `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | yes: ante, `git push --dry-run git@github.com:<fork>` answered `* [new branch]` over HTTPS, no token in the shell after; the controller gives no Bugzilla password yet |
 | A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
-| `wk gc` reclaims Claude Code's sessions and answers of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc |
+| `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
-| `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed`, the workstation's no-sleep | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29, every step (`ok=18`) |
+| `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed`, the workstation's no-sleep | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29, every step (`ok=18`); not tolken: ante cannot ssh into it (below) |
 | `wk machine save <workstation>`: `ansible/save.yml` fetches the Zed settings and keymap into the role; the controller's checkout pushes with `github-token` through a credential helper of its own | yes | yes | yes: a change on ante saved, shown and set back; `git push --dry-run` from alce authenticated |
 | The controller's API, `wk serve`: the systemd user unit `wk-api` on the tailnet address, the asker from `tailscale whois`, a name a file made with `O_EXCL`, 403 for a node with no conf | yes | yes, and its HTTP on a loopback socket | yes: alce, asked from tolken and alce |
 | A machine reaches the API at `tailscale ip -4 <controller>`: on the controller its own name resolves to `127.0.1.1` | yes | yes | yes: alce |
@@ -38,7 +38,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk rm` releases the name last; a name held with no workspace is released | yes | yes | the release: tolken |
 | `wk machine install <server>` releases the names a server held, a barrier first | yes | yes | no |
 | `wk machine install <mac>`: the one Terminal line, a one-off pre-approved tagged auth key from the tailnet's API | yes | yes, HTTP scripted | no |
-| The playbook: `xcode` (the controller's `.xip`, `xip --expand`, `/Applications`, select, licence, first launch) | yes | its syntax | no: tolken holds Xcode, and its first launch is not run (Needs a person) |
+| The playbook: `xcode` (the controller's `.xip`, `xip --expand`, `/Applications`, select, licence, first launch; where sudo refuses, every other role runs and the setup fails last naming what a person types) | yes | its syntax; the rescue and the last task | the refusal: tolken, 2026-11-29, `sudo /usr/bin/xcodebuild -runFirstLaunch` named after every other role converged; the install from the `.xip`: no (tolken holds Xcode) |
 | `wk doctor`'s `api` row: the API asked from the machine typed on | yes | yes | yes: tolken |
 | `wk enter` as the person's door: a shell, a command, with and without a terminal | yes | yes | yes: moose (the logins in memory) |
 | `wk sync` typed by a person | yes | yes | no (`wk sync` ran as the playbook's first fetch) |
@@ -47,14 +47,14 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The pueue client, `wk status`, `--wait`, `--log` | yes | yes, against pueue's own state fixture | yes: moose, tolken |
 | A task under the system's `PATH` alone, whatever the `PATH` `wk` was typed under | yes | yes | yes: tolken |
 | `wk stop`, `wk build --kill`, `wk status --follow` | yes | yes | no |
-| Job sizing | yes | yes | yes: 78 jobs on moose, 10 at 3072 MB on tolken |
+| Job sizing | yes | yes | yes: 78 jobs on moose, 10 at 3072 MB on tolken (again 2026-11-29: `-jobs 10`, never swapping, at least 68% of memory free through `jsc-release` and `mac-release`) |
 | `wk build`, `wk run`, `wk test` for `jsc-release` | yes | yes | yes: moose, tolken |
 | `wk build` for `mac-release` | yes | yes | yes: tolken |
 | The other presets (`jsc-debug`, `gtk-*`, `wpe-release`, `mac-debug`) | yes | yes | no |
 | The credentials as files under the controller's `secrets/`, 0600 in 0700 directories: `wk key set`, `wk key ls` | yes | yes, against real files | no |
 | `wk key check` | yes | yes | no |
 | Each credential's rule and live probe | yes | yes, HTTP scripted | yes: `github-user`, `github-token`, `tailnet-api-key`, `claude-login`; no for `bugzilla-*`, `litellm-key` |
-| One credential model everywhere: every `wk enter` asks `POST /logins` and holds the logins in the shell's environment alone (`podman exec --env NAME`), nothing written; `env.sh` always configures the HTTPS push helper; no deploy keys, `POST /credentials`, `POST /revoke` or `wk key rotate`; `wk ai` asks nothing, marks the session `WK_AGENT` and unsets every login variable; `wk enter` under it is given none; a running agent is named; setup removes an older wk's `deploy/`, `credentials.sh`, `ssh_config`, `known_hosts` and ssh's `Include`, and `wk doctor` names any | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29 (below) |
+| One credential model everywhere: every `wk enter` asks `POST /logins` and holds the logins in the shell's environment alone (`podman exec --env NAME`), nothing written; `env.sh` always configures the HTTPS push helper, GitHub's one helper, which refuses at once without a token; no deploy keys, `POST /credentials`, `POST /revoke` or `wk key rotate`; `wk ai` asks nothing, marks the session `WK_AGENT` and unsets every login variable; `wk enter` under it is given none; a running agent is named; setup removes an older wk's `deploy/`, `credentials.sh`, `ssh_config`, `known_hosts`, `rotate-key` and ssh's `Include`, and `wk doctor` names any | yes | yes; the helper against the real git | yes: moose and buildbox4 from ante, tolken from alce, 2026-11-29 (below) |
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
@@ -62,12 +62,12 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken |
 | `wk ai pi` | yes | yes | its refusal alone: no server has pi |
 | `wk machine setup` on the controller: the inventory (the controller local) and the `ansible-playbook` line under `LC_ALL=C.UTF-8` | yes | yes | yes: alce, for alce and tolken |
-| The playbook: `wk`, `pueue`, `mirror`, `sdk`, `agents` (Claude Code) | yes | its syntax, by Ansible | yes: moose; tolken but `sdk` |
+| The playbook: `wk`, `pueue`, `mirror`, `sdk`, `agents` (Claude Code) | yes | its syntax, by Ansible | yes: moose; tolken but `sdk`, again 2026-11-29 |
 | The playbook: pi | yes | its syntax | no: neither server's login `PATH` has node >= 22.19 |
 | The playbook: `controller` (`bin/wk`, the pinned websocat, the injector and the API, each restarted when older than its program or unit) | yes | its syntax; no handler, no registered name hiding an inventory variable | yes: alce, a second run `changed=0` |
-| The playbook: `credentials` (`env.sh`, the leftovers of the push keys removed) | yes | its syntax | yes: moose, buildbox4, a second run `changed=0` |
-| The playbook on a Mac (launchd) | yes | its syntax | yes: tolken |
-| `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken |
+| The playbook: `credentials` (`env.sh`, the leftovers of the push keys removed) | yes | its syntax | yes: moose, buildbox4, tolken, a second run `changed=0` |
+| The playbook on a Mac (launchd; the agent booted out and in again when its plist changes) | yes | its syntax | yes: tolken; a changed plist: no |
+| `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken; 2026-11-29 every step but the workstation's (`ok=14 failed=0`), the Linux-only share step skipped |
 | `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | no |
 | `wk machine install` on the controller: the refusals, the question, the `ansible-playbook` line, `--rehearse`, `--dry-run` | yes | yes | no |
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
@@ -249,11 +249,20 @@ What the live runs corrected: the unit directory is made before a unit is writte
   drives the fleet from it; its reinstall makes it a `tag:wk-server` (`wk_server_tags`, its join key's tag), and the
   policy's `tag:workstation` exception goes. rpi5 is `tag:workstation` too.
 - alce reaches tolken by an OpenSSH key in tolken's `authorized_keys` (tolken runs the GUI Tailscale app, which serves
-  no Tailscale SSH), and tolken still holds `secrets/rotate-key`, alce `~/.ssh/authorized_keys`'s `wk-rotate tolken`
-  line: tolken's reinstall, with the open-source `tailscaled`, removes the first two; the line is removed by hand.
-- tolken's Xcode has not run its first launch (`xcodebuild -checkFirstLaunchStatus` exits 69), so the `xcode` role
-  asks for `sudo xcodebuild -runFirstLaunch`, and the store's `sudo-password` is not tolken's: `wk machine setup tolken`
-  fails there until a person runs it, or the store holds tolken's password. Its stages but `xcode` run.
+  no Tailscale SSH), and ante reaches it not at all: ante's key is refused (`Permission denied (publickey,...)`), so
+  `wk machine check tolken --from ante` fails at its first step and Zed on ante cannot open a tolken workspace. tolken's
+  reinstall with the open-source `tailscaled` (`tailscale up --ssh`, DESIGN.md) mends both; until then the person
+  either does that, or adds ante's `~/.ssh/id_ed25519.pub` to tolken's `~/.ssh/authorized_keys` by hand. The setup
+  removed tolken's `secrets/rotate-key`; alce's `~/.ssh/authorized_keys` still has its dead `wk-rotate tolken` line, to
+  remove by hand.
+- tolken's Xcode has not run its first launch (`xcodebuild -checkFirstLaunchStatus` exits 69), and the store's
+  `sudo-password` is not tolken's: every `wk machine setup tolken` ends "tolken needs a person: type on it `sudo
+  /usr/bin/xcodebuild -runFirstLaunch`", exit 2, after every other role converged. A person types that once on tolken.
+  `jsc-release` and `mac-release` build without it.
+- tolken's login keychain holds a GitHub login, which Xcode's git (`credential.helper osxkeychain` in its system
+  config) gives any git outside wk's shells, an agent's started outside `wk ai` too. wk's shells no longer consult it
+  (ec41b147). A credential at rest on a server: the person removes it (Keychain Access, `github.com`), or keeps it
+  knowingly while tolken is also their own Mac.
 - tolken's interactive shells put the previous tree (`~/Development/wk-tools/bin`, `container/bin`) ahead of
   `~/wk/bin`, from `.zshrc`; its reinstall removes it.
 - `bugzilla-password` is not on the controller (`wk key set bugzilla-password`), so `git-webkit pr` has no Bugzilla login; and its conf has no `litellm_url=`: Bugzilla through `git-webkit` and pi's `models.json` wait for them.
@@ -319,3 +328,42 @@ no `wk key rotate`; `wk ai` asks the controller nothing and unsets every login v
   over HTTPS with the session's token, the new step "The server holds no credential of a person's", and every
   earlier step. `wk machine check buildbox4 --from ante`: exit 0, `ok=18 failed=0`.
 - `./wk selftest` on alce: 695 tests, the one known flaky failure (`tests.test_creds_injector`'s non-TLS client).
+
+## tolken back in the fleet, 2026-11-29
+
+Typed on alce at f525ceab, then 0fbdc627; tolken is also the Mac this session runs on, still the GUI Tailscale app and
+`tag:workstation`.
+
+- `wk machine setup tolken` first stopped in the `xcode` role, `Incorrect sudo password` for `xcodebuild
+  -runFirstLaunch` (the store's `sudo-password` is moose's), before any other role. Its stages one by one: `wk`
+  `changed=2`, `pueue`, `mirror`, `agents` `changed=0`, `credentials` `changed=3` (`env.sh`; `deploy`, `ssh_config`,
+  `known_hosts` and ssh's `Include` removed). `secrets/rotate-key`, the previous design's, was left: it is now one of
+  the leftovers the role removes and `wk doctor` names. The root steps of `xcode` are rescued, and the setup fails last,
+  naming them (f525ceab): exit 2, `ok=46 changed=2` (the commit, `rotate-key`), then `changed=0`, each ending "tolken
+  needs a person: type on it `sudo /usr/bin/xcodebuild -runFirstLaunch`".
+- `wk machine check tolken --from ante`: exit 2 at `wk new`, ante's ssh refused by tolken (Needs a person).
+- `wk machine check tolken` from alce, first run: `jsc-release` (`-jobs 10`) and `mac-release` built, `jsc` printed
+  2, the agent answered OK through the injector; then the agent's push hung for ten minutes at git's `Username for
+  'https://github.com':`: the plain driver keeps Ansible's terminal, Xcode's git asks its system `osxkeychain` first,
+  and wk's helper answered nothing without a token. Killed by hand, the step passed and the person's push went through;
+  then `git-webkit setup --defaults` failed: the login's `python3` is Homebrew's 3.15, for which webkitcorepy finds no
+  MarkupSafe 3.0.3 archive (jinja2, for the hooks). The workspace was removed.
+- Fixed generally: GitHub's helper list is emptied before wk's helper, which answers `quit=1` with no token, so git
+  neither prompts nor asks another helper (ec41b147, tested against the real git); git-webkit's first setup runs with
+  the system's `PATH` first, as a task does (0fbdc627). By hand on tolken, the setup then installed the three hooks and
+  a person's `git push --dry-run fork` passed the pre-push hook under the login's 3.15 (`* [new branch]`).
+- `wk gc` now takes the ended tasks of a workspace that is gone (c6b1abf3): setup's gc took eight of three old
+  workspaces on tolken. `wk machine setup tolken` at 0fbdc627: `changed=3` (the commit, `env.sh`, gc), the same
+  person's step.
+- `wk machine check tolken` from alce, second run: exit 0, `ok=14 changed=8 failed=0` in about 63 min (`jsc-release`
+  about 9 min, `mac-release` about 51 min, cold): `wk new`, both builds, `jsc` printing 2, the agent's answer through
+  the injector, its push refused at once, a person's dry-run push over HTTPS with the session's token, git-webkit set
+  up, `git pull` equal to GitHub's main, `secrets/` holding `env.sh` alone, `stress/array-push.js`, `wk rm` and nothing
+  left. The share step (wk.slice, the container) is skipped on a Mac, as are the workstation's three.
+- Memory on a Mac: there is no cgroup to bound wk's share, and none is cheap (launchd's resource limits do not bound
+  resident memory on today's macOS). Job sizing is what bounds a build: 10 jobs, the cores binding before memory (32 GB
+  less the 2 GB reserve is 30720 MB, exactly 10 at 3072). Sampled every 30 s through both check builds: no swap used,
+  never less than 68% of memory free (`memory_pressure`). macOS compresses and then swaps rather than killing: a build
+  past its share slows the Mac, it does not take it down. If the person's own apps come to share tolken heavily, the
+  next step is to size from what is free (vm_stat's free, inactive and purgeable pages) instead of the total.
+- `./wk selftest` on tolken: 699 tests, OK.
