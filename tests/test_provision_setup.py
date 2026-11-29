@@ -230,3 +230,23 @@ class TestTheInventoryScript(unittest.TestCase):
         r = subprocess.run([ansible, "-i", os.path.join(ROOT, "ansible", "inventory.py"), "--syntax-check", os.path.join(ROOT, "ansible", "site.yml")],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, PATH=REAL_PATH, WK_MACHINES_DIR=self.machines))
         self.assertEqual(r.returncode, 0, r.stdout.decode())
+
+
+class TestWksShare(unittest.TestCase):
+    """Every workspace on a Linux server runs under one kernel-enforced ceiling, so a build cannot take the machine down."""
+
+    def read(self, *path):
+        with open(os.path.join(ROOT, "ansible", "roles", *path)) as f:
+            return f.read()
+
+    def test_the_slice_bounds_memory_with_no_swap_and_the_cores(self):
+        text = self.read("pueue", "templates", "wk.slice.j2")
+        for line in ("MemoryMax={{ wk_slice_memory_mb }}M", "MemorySwapMax=0", "CPUQuota={{ wk_slice_cores | int * 100 }}%"):
+            self.assertIn(line, text)
+
+    def test_the_share_is_the_confs_or_all_but_8_gb_and_pueued_runs_in_it(self):
+        tasks = self.read("pueue", "tasks", "main.yml")
+        self.assertIn("else (ansible_facts['memtotal_mb'] - 8192)", tasks)
+        self.assertIn("wk_cores | default(ansible_facts['processor_nproc'])", tasks)
+        self.assertIn('dest: "{{ wk_home }}/limits"', tasks)
+        self.assertIn("Slice=wk.slice", self.read("pueue", "templates", "wk-pueued.service.j2"))

@@ -2,6 +2,8 @@
 Description=wk pueued: this server's task daemon
 
 [Service]
+# Its tasks run in each workspace's container, under wk.slice; the daemon is in it too.
+Slice=wk.slice
 ExecStart={{ wk_pueued | join(' ') }}
 Restart=always
 RestartSec=5

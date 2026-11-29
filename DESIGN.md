@@ -257,6 +257,13 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk status [<ws>]`, `--log`, `--follow`, `--wait` read pueue. Silence is
   computed from the log's age on each read.
 - `wk build <ws> --kill` and `wk stop` kill through pueue.
+- **wk's share:** on a Linux server every workspace runs under one systemd
+  user slice, `wk.slice`, whose `MemoryMax` the kernel enforces, with no
+  swap: past it a build is killed, never the machine's own services or
+  another user's work. The share is the conf's `memory` and `cores`, or all
+  the cores and all the memory but 8 GB. Each container is made under the
+  slice with the same ceiling on itself, which job sizing reads; without the
+  slice's `limits` file no container is made.
 - **Job sizing:** jobs = min(cores, available memory / memory per job), with
   the measured figures (1536 MB JSC-only, 4608 MB other CMake ports, 3072 MB
   Xcode) and a reserve. A reading that cannot be taken is fatal. This is the
@@ -304,7 +311,8 @@ converges. A half-made workspace is wiped, never repaired.
   its CA trusted. The words after `--` are the agent's; given any, it runs
   without a terminal too (`-- -p <prompt>`).
 - An agent's instructions say to build, run and test through `wk`, which is
-  what sizes the jobs. Nothing enforces it.
+  what sizes the jobs. The kernel enforces wk's share whatever an agent runs
+  in its container.
 - Claude Code is pinned and fetched once per server; pi is installed from npm.
 
 ## Provisioning

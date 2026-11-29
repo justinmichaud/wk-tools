@@ -41,14 +41,30 @@ class Container(Driver):
         if not self.m.exists(env):
             die("%s has no %s for a shell in the container to source\n    `wk machine setup %s --stage credentials`, typed on the "
                 "controller, delivers it" % (self.m.name, env, self.m.name))
+        memory_mb, cores = self.limits()
         # podman caps a container at 2048 processes, threads included; its seccomp allow-list lacks
-        # personality(ADDR_NO_RANDOMIZE), which lldb and gdb launch a process with.
+        # personality(ADDR_NO_RANDOMIZE), which lldb and gdb launch a process with. The container is made under wk.slice,
+        # which bounds every workspace together, with the slice's ceiling on itself too: job sizing reads it inside.
         must(self.m, ["podman", "run", "--detach", "--replace", "--pull=never", "--name", "wk-" + ws.name, "--init",
                       "--userns=keep-id", "--uts=host", "--pids-limit=-1", "--security-opt", "seccomp=unconfined",
+                      "--cgroup-parent=wk.slice", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "--volume", "%s:%s" % (self.m.home, self.m.home), "--volume", "%s:%s" % (self.home, self.home),
                       "--volume", "%s:%s:ro" % (store, store), "--env", "HOME=" + self.m.home, "--env", "WK_WORKSPACE=" + ws.name,
                       "--workdir", ws.path + "/src", self.image, "sleep", "infinity"],
              "`wk doctor` names what the container needs; `wk machine setup` pulls the image")
+
+    def limits(self):
+        """(MB, cores) every workspace may use together: what the pueue role gave wk.slice, written to `limits`. A
+        container made without it would be bounded by nothing, which on a shared machine takes it down for everybody."""
+        path = self.home + "/limits"
+        text = self.m.read(path) if self.m.exists(path) else ""
+        got = dict((line.split(None, 1) + [""])[:2] for line in text.splitlines() if line.strip())
+        try:
+            memory_mb, cores = int(got["memory_mb"]), int(got["cores"])
+        except (KeyError, ValueError):
+            die("%s has no readable %s, the memory and cores every workspace may use together, and a container is not made "
+                "unbounded\n    `wk machine setup %s --stage pueue`, typed on the controller, writes it" % (self.m.name, path, self.m.name))
+        return memory_mb, cores
 
     def destroy(self, ws):
         must(self.m, ["podman", "rm", "--force", "--ignore", "wk-" + ws.name], "`wk doctor` names what podman needs")

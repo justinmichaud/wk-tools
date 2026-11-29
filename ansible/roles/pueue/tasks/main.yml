@@ -31,22 +31,56 @@
     dest: "{{ wk_pueue_dir }}/pueue.yml"
     mode: "0644"
 
-- name: Keep pueued running as a systemd user unit
+- name: Keep pueued running as a systemd user unit, in wk's slice
   when: "'mac' not in group_names"
   environment: "{{ wk_user_bus }}"
   block:
+    # The memory every workspace may use together, enforced by the kernel: a systemd user slice, wk.slice, that each
+    # workspace's container is made under, with the same ceiling on the container itself, which is what sizes its jobs.
+    # Past it the kernel kills a build, never the machine's own services or another user's work. The conf's `memory` and
+    # `cores` set it (a shared machine is given a share); otherwise it is all cores, and all the memory but 8 GB. No swap:
+    # a build swapping on a shared machine slows everybody's.
+    - name: Read the machine's memory
+      ansible.builtin.setup:
+        gather_subset: [hardware]
+        filter: [ansible_memtotal_mb, ansible_processor_nproc]
+
+    - name: Size wk's share of the machine
+      ansible.builtin.set_fact:
+        wk_slice_memory_mb: "{{ ((wk_memory | regex_replace('G$', '') | int) * 1024) if wk_memory is defined
+                                else (ansible_facts['memtotal_mb'] - 8192) }}"
+        wk_slice_cores: "{{ wk_cores | default(ansible_facts['processor_nproc']) | int }}"
+
+    - name: Write wk's slice
+      ansible.builtin.template:
+        src: wk.slice.j2
+        dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/wk.slice"
+        mode: "0644"
+      register: wk_slice_unit
+
+    # What `wk new` gives each container, read by the container driver; it refuses to make one without it.
+    - name: Write the slice's limits for the container driver
+      ansible.builtin.copy:
+        content: |
+          memory_mb {{ wk_slice_memory_mb }}
+          cores {{ wk_slice_cores }}
+        dest: "{{ wk_home }}/limits"
+        mode: "0644"
+
     - name: Write pueued's unit
       ansible.builtin.template:
         src: wk-pueued.service.j2
         dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/wk-pueued.service"
         mode: "0644"
+      register: wk_pueued_unit
 
+    # Restarted when its unit or slice changed, so it runs where the unit says; a setup runs on an idle server.
     - name: Enable and start pueued
       ansible.builtin.systemd_service:
         name: wk-pueued.service
         scope: user
         enabled: true
-        state: started
+        state: "{{ 'restarted' if (wk_pueued_unit is changed or wk_slice_unit is changed) else 'started' }}"
         daemon_reload: true
 
 - name: Keep pueued running as a launchd agent

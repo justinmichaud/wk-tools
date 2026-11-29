@@ -17,9 +17,10 @@ X = seams.Workspace("x", "lin", HOME + "/ws/x", "container", seams.READY)
 EXISTS = "[lin] podman container exists wk-x"
 STATUS = "[lin] podman container inspect --format '{{.State.Status}}' wk-x"
 RUN = ("[lin] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro "
+       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=98304m --memory-swap=98304m --cpus=64 --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro "
        "--env HOME=/home/u --env WK_WORKSPACE=x --workdir {ws}/src %s sleep infinity" % IMAGE).format(ws=X.path, m=MIRROR, h=HOME)
 ENV_SH = HOME + "/secrets/env.sh"
+LIMITS = HOME + "/limits"
 
 
 def podman(machine, status):
@@ -55,6 +56,7 @@ class TestContainer(unittest.TestCase):
         self.w = World(here="lin")
         self.m = self.w.machines["lin"]
         self.m.files[ENV_SH] = ""
+        self.m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         self.d = Container(self.m, HOME, IMAGE)
 
     def lines(self):
@@ -79,6 +81,18 @@ class TestContainer(unittest.TestCase):
         podman(self.m, None)
         del self.m.files[ENV_SH]
         self.assertRaisesRegex(Refused, r"lin has no /home/u/wk/secrets/env.sh for a shell in the container to source\n    `wk machine setup lin --stage credentials`, typed on the controller, delivers it", self.d.create, X)
+        self.assertEqual(self.w.journal.effects(), [])
+
+    def test_create_without_the_slices_limits_is_refused_naming_the_setup_that_writes_them(self):
+        podman(self.m, None)
+        for text in (None, "memory_mb 98304\n", "memory_mb lots\ncores 64\n"):
+            if text is None:
+                del self.m.files[LIMITS]
+            else:
+                self.m.files[LIMITS] = text
+            self.assertRaisesRegex(Refused, r"lin has no readable /home/u/wk/limits, the memory and cores every workspace may use together, "
+                                   r"and a container is not made unbounded\n    `wk machine setup lin --stage pueue`, typed on the controller, writes it",
+                                   self.d.create, X)
         self.assertEqual(self.w.journal.effects(), [])
 
     def test_a_run_that_fails_is_refused_with_what_podman_said(self):
@@ -135,6 +149,7 @@ class TestContainer(unittest.TestCase):
         w = World(seams={"driver": driver})
         m = server(w)
         m.files[ENV_SH] = ""
+        m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         podman(m, None)
         self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE] + MAKE[:-2] + [RUN, MAKE[-1]])
         podman(m, "running")

@@ -67,6 +67,7 @@ def machine(w, name):
     if kind == "linux":
         f["/etc/subuid"] = f["/etc/subgid"] = "u:165536:65536\n"
         f["/podman/image"] = IMAGE
+        f[HOME + "/limits"] = "memory_mb 120320\ncores 80\n"
         m.on(("podman", "--version"), "podman version 5.4.0\n")
         m.on(("podman", "image", "exists"), lambda call: Result(0 if "/podman/image" in f else 1))
         m.on(("podman", "container", "exists"), lambda call: Result(0 if "/podman/" + call.argv[3] in f else 1))
@@ -100,7 +101,7 @@ PODMAN, PLAIN = ["podman", "exec", "--interactive", "--workdir", SRC, "wk-x"], [
 EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
 EXEC_TTY = dict(EXEC, lin=PODMAN[:3] + ["--tty"] + PODMAN[3:])
 RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro --env HOME=/home/u "
+       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro --env HOME=/home/u "
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, m=MIRROR, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
 BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release"]}
