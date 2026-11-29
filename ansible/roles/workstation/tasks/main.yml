@@ -64,11 +64,19 @@
     create: true
     mode: "0600"
 
+# git itself, with no includes followed: community.general.git_config reads the included file's own include.path too,
+# saw two values and wrote the setting again on every run.
+- name: Read the included git settings
+  ansible.builtin.command:
+    argv: [git, config, --global, --no-includes, --get-all, include.path]
+  register: wk_git_include
+  changed_when: false
+  failed_when: wk_git_include.rc not in [0, 1]
+
 - name: Include the person's git settings
-  community.general.git_config:
-    scope: global
-    name: include.path
-    value: "{{ wk_home }}/tools/ansible/roles/workstation/files/gitconfig"
+  ansible.builtin.command:
+    argv: [git, config, --global, --replace-all, include.path, "{{ wk_home }}/tools/ansible/roles/workstation/files/gitconfig"]
+  when: wk_git_include.stdout_lines != [wk_home ~ '/tools/ansible/roles/workstation/files/gitconfig']
 
 # A workstation never suspends by itself, in the person's session or at the login screen. Asleep it leaves the tailnet,
 # which nothing can wake, and ante's S3 did not come back from any idle suspend: GNOME's default, suspend after 15 min
