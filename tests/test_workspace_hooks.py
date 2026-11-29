@@ -1,10 +1,12 @@
 import unittest
+from unittest import mock
 
 from tests.world import World
 from tests.ws import MIRROR, WIPE, git, inv, server
 from wk.core import seams
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.core.machine import Result
+from wk.creds import net
 from wk.workspace import hooks as mine
 
 IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
@@ -89,8 +91,10 @@ class TestGc(unittest.TestCase):
         self.w.workspace("x", state=seams.BROKEN)
         row, = self.rows()
         self.assertEqual((row.name, row.detail, row.flag), ("workspace x", "half-made on lin: no .ready, and no `wk new` is making it", ""))
-        row.reclaim()
-        self.assertEqual((self.w.journal.effects(), self.w.machines["lin"].files), (WIPE, {}))
+        with mock.patch.object(net, "request", self.w._api("lin")):
+            row.reclaim()
+        self.assertEqual((self.w.journal.effects(), self.w.machines["lin"].files), (WIPE + ["[vault] DELETE /ws/x"], {}))
+        self.assertNotIn("/home/u/wk/ws/x", self.w.machines["vault"].files)
 
     def test_one_being_made_a_ready_one_and_one_whose_container_is_down_are_not_rows(self):
         self.w.workspace("ready")

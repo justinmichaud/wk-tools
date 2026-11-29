@@ -5,6 +5,7 @@ import re
 
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow, GcRow
 from wk import webkit
+from wk.api import client
 from wk.core.seams import BROKEN, READY
 from wk.workspace import lifecycle, mirror
 from wk.webkit import PROJECT
@@ -65,10 +66,17 @@ def doctor(inv, conf, ws):
     return [DoctorRow("mirror", OK if held else MISSING, mirror.where(home), "wk sync")] + environment(m, conf)
 
 
+def reclaim(inv, m, ws):
+    """A half-made workspace is wiped and its name released, as `wk rm` releases it last: else the controller holds the
+    name for this server with no workspace."""
+    lifecycle.wipe(inv, m, ws)
+    client.release(inv, ws.name)
+
+
 def gc(inv, conf):
     if not conf.holds_workspaces:
         return []
     m = inv.machine(conf.name)
     return [GcRow("workspace %s" % ws.name, "half-made on %s: no .ready, and no `wk new` is making it" % conf.name,
-                  lambda ws=ws: lifecycle.wipe(inv, m, ws))
+                  lambda ws=ws: reclaim(inv, m, ws))
             for ws in lifecycle.listing(inv, m) if ws.state == BROKEN and not lifecycle.made(m, ws)]
