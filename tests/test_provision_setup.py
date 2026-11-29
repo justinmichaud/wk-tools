@@ -255,6 +255,22 @@ class TestWksShare(unittest.TestCase):
         self.assertIn("Slice=wk.slice", self.read("pueue", "templates", "wk-pueued.service.j2"))
 
 
+class TestAStepOnlyAPersonCanTake(unittest.TestCase):
+    """Xcode's first launch needs root, and the store's sudo-password is seldom a Mac's: the rest still runs."""
+
+    def test_a_refused_root_step_of_xcode_is_left_to_a_person_and_the_setup_fails_last_naming_it(self):
+        with open(os.path.join(ROOT, "ansible", "roles", "xcode", "tasks", "main.yml")) as f:
+            xcode = f.read()
+        with open(os.path.join(ROOT, "ansible", "site.yml")) as f:
+            site = f.read()
+        self.assertRegex(xcode, r"(?s)become: true.*\n  rescue:\n.*wk_person_steps: .*'sudo '")
+        self.assertIn("-runFirstLaunch']] if wk_xcode_ready.results[1].rc != 0", xcode)
+        last = site[site.rindex("    - name: "):]
+        self.assertIn("ansible.builtin.fail:", last)
+        self.assertIn("when: wk_person_steps is defined", last)
+        self.assertIn("tags: [always]", last)
+
+
 class TestAWorkstationNeverSleeps(unittest.TestCase):
     """Asleep, a workstation leaves the tailnet: GNOME's settings alone did not hold (STATUS.md, 29 Nov)."""
 

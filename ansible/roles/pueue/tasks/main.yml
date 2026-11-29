@@ -91,6 +91,7 @@
         src: wk.pueued.plist.j2
         dest: "{{ wk_pueue_agent }}"
         mode: "0644"
+      register: wk_pueued_plist
 
     - name: Ask launchd whether the agent is loaded
       ansible.builtin.command:
@@ -100,11 +101,17 @@
       failed_when: false
       check_mode: false
 
-    # launchd reads a plist only at bootstrap.
+    # launchd reads a plist only at bootstrap, so a changed one is booted out first; a setup runs on an idle server.
+    - name: Unload the agent its plist changed under
+      ansible.builtin.command:
+        argv: [launchctl, bootout, "{{ wk_launchd_domain }}/wk.pueued"]
+      when: wk_pueued_loaded.rc == 0 and wk_pueued_plist is changed
+      changed_when: true
+
     - name: Load the agent
       ansible.builtin.command:
         argv: [launchctl, bootstrap, "{{ wk_launchd_domain }}", "{{ wk_pueue_agent }}"]
-      when: wk_pueued_loaded.rc != 0
+      when: wk_pueued_loaded.rc != 0 or wk_pueued_plist is changed
       changed_when: true
 
 - name: Give the build group one build at a time

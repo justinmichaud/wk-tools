@@ -5,9 +5,9 @@ from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.creds import agent, injector, net
 
 
-# What an older wk wrote under a server's secrets/ for the push keys and a person's credentials at rest, which no
-# server holds now (DESIGN.md, Credentials): the credentials role removes it.
-LEFT = ("deploy", "credentials.sh", "ssh_config", "known_hosts")
+# What an older wk wrote under a server's secrets/ for the push keys, the controller's rotation and a person's
+# credentials at rest, which no server holds now (DESIGN.md, Credentials): the credentials role removes it.
+LEFT = ("deploy", "credentials.sh", "ssh_config", "known_hosts", "rotate-key")
 
 
 def delivered(inv, conf, m, wk):
