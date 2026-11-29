@@ -24,6 +24,8 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk machine setup <workstation>`: the `workstation` role (apt with passwordless sudo, Zed by its installer, the person's Zed settings and keymap, an ssh `Host` per machine, their git settings, no idle suspend on mains), then `wk` | yes | the inventory and the line; its syntax | yes: ante, from alce, a second run `changed=0` |
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
 | Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | yes: moose, `wk machine check`'s last step after `wk rm`; alce's setup reclaimed the old 246 MB OpenBao download and kept the Ubuntu image |
+| wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it |
+| A workstation never suspends by itself: a locked system dconf default and the greeter's; `--from` proves both | yes | yes | ante set up, both read `'nothing'` and the key not writable; the `--from` check not yet run: ante offline since 08:50 on 29 Nov |
 | `wk gc` reclaims Claude Code's sessions and answers of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
 | `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed` | yes | yes | no: ante asleep |
@@ -269,3 +271,15 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: `wk` typed inside the container, and the pueue client reaching the daemon's socket from there.
 - TODO: `wk gc` with something to reclaim, and `wk new` over a half-made workspace, on a real server.
 - TODO: install: `PowerForceRestart` for a server that does not answer, and a server whose chassis is off.
+
+## ante's idle suspend, 2026-11-29
+
+- ante was silent from 23:33:45 on 28 Nov until a person restarted it at 08:30. Its system journal: in the middle of
+  `wk machine setup ante`, `systemd-logind: The system will suspend now!`, then `PM: suspend entry (deep)`, and
+  nothing after. GNOME's default, suspend after 900 s idle on mains, had come back: b028e48c removed the role's
+  `sleep-inactive-ac-type 'nothing'` when sleep moved to s2idle, and 3dd2785c returned to S3 without it. pstore empty.
+- The Ethernet controller's wake was already `disabled` then, so the claim above that S3 froze only with that wake on
+  is wrong: every idle suspend to S3 (27 Nov, 28 Nov 11:12, 28 Nov 23:33) never came back; the short S3s woken by an
+  alarm, a key or the power button within minutes did. A workstation now never suspends by itself.
+- ante dropped off the tailnet again about 08:50 on 29 Nov, after its setup (second run `changed=0`) and before any
+  idle timer could fire under the new settings; why is not yet read (it needs a person to wake it).
