@@ -2,6 +2,7 @@
 
 from wk.core import hooks
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
+from wk.api import client
 from wk.creds import agent, injector, net
 
 
@@ -51,4 +52,13 @@ def doctor(inv, conf, ws):
     lacking = hooks.lacking(m, {store: "d700"})
     return [DoctorRow("secrets", MISSING if lacking else OK, lacking and "%s is absent or not mode 0700" % store or "",
                       "mkdir -m 700 %s, then `wk key set <name>` for each" % store),
-            answering("http://%s/" % agent.injector(inv), "wk machine setup %s --stage controller" % conf.name)]
+            injector_row(inv, conf, m)]
+
+
+def injector_row(inv, conf, m):
+    """The controller asks its injector at its tailnet address, where it listens: its own name is loopback's there."""
+    remedy = "wk machine setup %s --stage controller" % conf.name
+    address, why = client.controller_address(inv, m)
+    if not address:
+        return DoctorRow("injector", UNKNOWN, why, remedy)
+    return answering("http://%s:%s/" % (address, agent.port(inv)), remedy)

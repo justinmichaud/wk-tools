@@ -8,6 +8,7 @@ from tests.ws import inv
 from wk import creds
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.creds import hooks, net
+from wk.core.machine import Result
 
 HOME = "/home/u/wk"
 INJECTOR = ("GET", "http://vault:3128/")
@@ -62,6 +63,15 @@ class TestDoctor(unittest.TestCase):
     def test_an_injector_that_does_not_answer_is_unknown_never_missing(self):
         row = self.rows("vault", {}, {INJECTOR: net.NoAnswer("timed out")})[1]
         self.assertEqual((row.status, row.detail), (UNKNOWN, "http://vault:3128/ did not answer (timed out)"))
+
+    def test_the_controller_asks_its_injector_at_its_tailnet_address_since_its_own_name_is_loopbacks_there(self):
+        self.w.machines["vault"].on(("tailscale", "ip", "-4", "vault"), "100.76.0.1\nfd7a::1\n")
+        self.assertEqual(self.rows("vault", {}, {("GET", "http://100.76.0.1:3128/"): HELD})[1],
+                         DoctorRow("injector", OK, "it holds the claude.ai login", FIX))
+
+    def test_a_controller_the_tailnet_gives_no_address_has_an_unknown_injector(self):
+        self.w.machines["vault"].on(("tailscale", "ip", "-4", "vault"), Result(1, "", "not running\n"))
+        self.assertEqual(self.rows("vault", {})[1], DoctorRow("injector", UNKNOWN, "`tailscale ip -4 vault` said not running", FIX))
 
     def test_a_workspace_has_no_row_of_its_own(self):
         self.assertEqual(hooks.doctor(self.inv, self.w.confs["lin"], self.w.workspace("x")), [])
