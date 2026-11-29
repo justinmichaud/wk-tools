@@ -7,6 +7,22 @@ from wk.core.seams import ABSENT, BROKEN, READY, UNKNOWN, Driver
 from wk.workspace import mirror
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
+# A task's command in the container. pueue kills the `podman exec` on the server, never what it started inside, which
+# went on building (measured: ninja and 39 compiles left running after `wk build --kill`). The container's side sees
+# its stdin end when that client dies, and when the command has ended. So a watcher, detached and reading that stdin,
+# then ends every process marked WK_TASK=<this shell's pid>, which the command and all it starts carry, in whatever
+# group or session (ninja gives each compile a group of its own). dash gives a job started with `&` /dev/null for its
+# stdin, so the watcher reads it from fd 3; dash's kill takes no `--`.
+GUARD = """exec 3<&0
+(setsid sh -c 'cat > /dev/null
+for s in TERM TERM KILL; do
+    for e in /proc/[0-9]*/environ; do
+        if grep -qzx "WK_TASK=$0" "$e"; then p=${e#/proc/}; kill -$s ${p%/environ}; fi
+    done
+    sleep 2
+done' $$ <&3 > /dev/null 2>&1 &)
+WK_TASK=$$; export WK_TASK
+exec "$@" < /dev/null 3<&-"""
 ENTER = 'cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && exec "$SHELL" -l "$@"'
 
 
@@ -87,7 +103,7 @@ class Container(Driver):
         if not task and self.inside():
             return direct(ws, argv, cwd)
         return (["podman", "exec", "--interactive"] + ["--tty"] * tty + [w for name in sorted(inherit) for w in ("--env", name)]
-                + ["--workdir", cwd or ws.path + "/src", "wk-" + ws.name] + list(argv))
+                + ["--workdir", cwd or ws.path + "/src", "wk-" + ws.name] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
 
     def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         # podman exec sets no SHELL.

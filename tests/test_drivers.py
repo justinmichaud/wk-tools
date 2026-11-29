@@ -1,15 +1,20 @@
 import dataclasses
 import os
+import shutil
+import signal
+import subprocess
+import time
 import tempfile
 import unittest
 
+from tests import REAL_PATH
 from tests.world import CONFS, World
 from tests.ws import HOME, MAKE, MIRROR, RESERVE, inv, server
 from wk.core import seams
 from wk.core.errors import Refused
 from wk.core.machine import Local, Result
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER, INSIDE, Container, Plain
+from wk.workspace.drivers import ENTER, GUARD, INSIDE, Container, Plain
 from wk.workspace.place import place
 
 IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
@@ -143,7 +148,8 @@ class TestContainer(unittest.TestCase):
     def test_typed_inside_a_container_a_command_runs_directly_and_only_a_task_is_a_podman_exec(self):
         self.m.files[INSIDE] = ""
         self.assertEqual(self.d.exec_argv(X, ["make"]), ["sh", "-c", 'cd "$0" && exec "$@"', X.path + "/src", "make"])
-        self.assertEqual(self.d.exec_argv(X, ["make"], task=True), ["podman", "exec", "--interactive", "--workdir", X.path + "/src", "wk-x", "make"])
+        self.assertEqual(self.d.exec_argv(X, ["make"], task=True),
+                         ["podman", "exec", "--interactive", "--workdir", X.path + "/src", "wk-x", "sh", "-c", GUARD, "wk-task", "make"])
 
     def test_wk_new_and_wk_rm_drive_the_real_driver(self):
         w = World(seams={"driver": driver})
@@ -199,3 +205,53 @@ class TestPlain(unittest.TestCase):
             self.assertEqual((r.rc, r.out), (3, tmp + "/ws/x/src\nyes a b\n"))
             r = Local().run(d.enter_argv(ws), env={"SHELL": "/bin/sh"}, input="echo $WK_SOURCED\n")
             self.assertEqual((r.rc, r.out), (0, "yes\n"))
+
+
+class TestLiveGuard(unittest.TestCase):
+    """A task's command in the container ends with the `podman exec` that started it: run by a real sh, whose stdin
+    ends as that client's death ends it."""
+
+    def setUp(self):
+        if not (os.path.isdir("/proc/self") and shutil.which("setsid", path=REAL_PATH)):
+            self.skipTest("live: no /proc or setsid on this machine")
+
+    def alive(self, mark):
+        found = []
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            try:
+                with open("/proc/%s/environ" % pid, "rb") as f:
+                    if ("WK_TEST_MARK=%s" % mark).encode() in f.read().split(b"\0"):
+                        found.append(pid)
+            except OSError:
+                pass
+        return found
+
+    def start(self, script, mark):
+        # The command's processes are found by a mark of the test's own; the grandchild sits in a process group of its
+        # own, as ninja puts each compile, so ending the command's group alone does not reach it.
+        return subprocess.Popen(["sh", "-c", GUARD, "wk-task", "sh", "-c", script], stdin=subprocess.PIPE,
+                                stdout=subprocess.DEVNULL, env=dict(os.environ, PATH=REAL_PATH, WK_TEST_MARK=mark))
+
+    def test_the_end_of_stdin_ends_every_process_the_command_started_its_own_groups_too(self):
+        mark = "end-%d" % os.getpid()
+        p = self.start("setsid sleep 300 & trap '' TERM; sleep 300", mark)
+        deadline = time.time() + 10
+        while len(self.alive(mark)) < 4 and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertGreaterEqual(len(self.alive(mark)), 4)
+        p.stdin.close()
+        self.assertEqual(p.wait(timeout=15), -signal.SIGKILL)     # the command ignores TERM
+        deadline = time.time() + 15
+        while self.alive(mark) and time.time() < deadline:
+            time.sleep(0.2)
+        self.assertEqual(self.alive(mark), [])
+
+    def test_a_command_that_ends_by_itself_gives_its_exit_code_and_its_watcher_ends_with_its_stdin(self):
+        mark = "rc-%d" % os.getpid()
+        p = self.start("exit 3", mark)
+        self.assertEqual(p.wait(timeout=10), 3)
+        p.stdin.close()
+        deadline = time.time() + 15
+        while self.alive(mark) and time.time() < deadline:
+            time.sleep(0.2)
+        self.assertEqual(self.alive(mark), [])

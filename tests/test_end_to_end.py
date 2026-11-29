@@ -17,7 +17,7 @@ from wk.creds import human
 from wk.core.machine import Result
 from wk.tasks import sizing
 from wk.workspace import mirror
-from wk.workspace.drivers import ENTER, INSIDE
+from wk.workspace.drivers import ENTER, GUARD, INSIDE
 
 HOME = "/home/u/wk"
 WS = HOME + "/ws/x"
@@ -93,6 +93,7 @@ def world():
 PODMAN, PLAIN = ["podman", "exec", "--interactive", "--workdir", SRC, "wk-x"], ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
 EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
 EXEC_TTY = dict(EXEC, lin=PODMAN[:3] + ["--tty"] + PODMAN[3:])
+TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its podman exec
 RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
        "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro --env HOME=/home/u "
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, m=MIRROR, s=SRC, i=IMAGE)
@@ -126,7 +127,7 @@ class EndToEnd(unittest.TestCase):
         built = self.ok(w.wk("build", "x", "jsc-release", "--detach", on=name))
         self.assertIn("%s add --print-task-id --group build --label x:build:jsc-release " % PUEUE, built.effects[-1])
         line = added(w, name)[0]
-        self.assertEqual(line[:len(EXEC[name]) + len(BUILD[name])], EXEC[name] + BUILD[name])
+        self.assertEqual(line[:len(TASK[name]) + len(BUILD[name])], TASK[name] + BUILD[name])
         status = self.ok(w.wk("status", "x", on=name), 2)
         self.assertEqual(status.out, "running  x:build:jsc-release            0m00s\n")
         return line
@@ -205,6 +206,7 @@ class TestYourServers(EndToEnd):
         self.ok(w.wk("new", "x", on="lin"))
         w.machines["lin"].files[INSIDE] = ""
         run = self.ok(w.wk("build", "x", "jsc-release", "--detach", on="lin", env={"WK_WORKSPACE": "x"}))
-        self.assertEqual([call.split(" 'if ")[0] for call in run.calls if "podman" in call.split(" add ")[0] or "sh -c" in call],
+        self.assertEqual([call.split(" 'if ")[0] for call in run.calls
+                          if ("podman" in call.split(" add ")[0] or "sh -c" in call) and " add --print-task-id " not in call],
                          ["[lin] sh -c 'cd \"$0\" && exec \"$@\"' %s sh -c" % SRC])
-        self.assertEqual(added(w, "lin")[0][:len(EXEC["lin"])], EXEC["lin"])
+        self.assertEqual(added(w, "lin")[0][:len(TASK["lin"])], TASK["lin"])
