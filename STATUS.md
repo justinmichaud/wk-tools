@@ -27,7 +27,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it, the container proved under `wk.slice` with that ceiling |
 | Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | no: buildbox4's first setup stops, as it should, until a person authorizes the controller's key on igalia.com and buildbox4 |
 | `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | no: ante offline |
-| A workstation never suspends by itself: a locked system dconf default and the greeter's; `--from` proves both | yes | yes | ante set up, both read `'nothing'` and the key not writable; the `--from` check not yet run: ante offline since 08:50 on 29 Nov |
+| A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
 | `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed` | yes | yes | no: ante asleep |
@@ -283,8 +283,11 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - The Ethernet controller's wake was already `disabled` then, so the claim above that S3 froze only with that wake on
   is wrong: every idle suspend to S3 (27 Nov, 28 Nov 11:12, 28 Nov 23:33) never came back; the short S3s woken by an
   alarm, a key or the power button within minutes did. A workstation now never suspends by itself.
-- ante dropped off the tailnet again about 08:50 on 29 Nov, after its setup (second run `changed=0`) and before any
-  idle timer could fire under the new settings; why is not yet read (it needs a person to wake it).
+- ante slept again at 08:48:57 on 29 Nov (S3, and it woke at 11:45 when a person pressed a key): its gsd-power had
+  started at 08:30 with GNOME's 15 min and kept it after the dconf default changed at 08:33. At 11:45:46 a short press
+  of the power key, meant to wake it, suspended it again (`power-button-action 'suspend'`). GNOME refuses a restart of
+  its power daemon ("requested by dependency only"). So the machine itself now refuses to sleep: logind's sleep
+  config, which it reads at each request, and the power key asks instead.
 
 ## buildbox4, 2026-11-29
 
