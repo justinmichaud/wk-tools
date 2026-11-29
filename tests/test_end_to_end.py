@@ -1,6 +1,6 @@
 """The lanes as one program: every real lane (the drivers, the pueue client, the agents, provisioning's front and rows)
 typed over fake machines, for a Linux container server, a Mac, the controller and a workstation.
-Only the machines as the playbook leaves them, the daemon behind pueue, the credentials, the rotation and HTTP are
+Only the machines as the playbook leaves them, the daemon behind pueue, the credentials and HTTP are
 scripted."""
 
 import json
@@ -13,8 +13,8 @@ from tests.pueue import LINUX, MAC, FakePueue, added
 from tests.world import CONFS, World
 from wk import tasks, workspace
 from wk.agent import session
+from wk.creds import human
 from wk.core.machine import Result
-from wk.core.vars import VARS
 from wk.tasks import sizing
 from wk.workspace import mirror
 from wk.workspace.drivers import ENTER, INSIDE
@@ -26,19 +26,15 @@ MIRROR = HOME + "/git/WebKit.git"
 SECRETS = HOME + "/secrets"
 PUEUE = "%s/cache/pueue-4.0.5/pueue --config %s/pueue/pueue.yml" % (HOME, HOME)
 IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
-GH = "https://api.github.com/repos/%s/keys"
 ANSWERS = {("GET", "http://vault:3128/"): (200, b"wk injector\nlogin held\n")}
-for _fork in VARS["wk_forks"]:
-    ANSWERS.update({("POST", GH % _fork): (201, {"id": 9}), ("GET", GH % _fork + "?per_page=100"): (200, [{"id": 9, "title": "wk"}])})
 PLAYBOOK = "[vault] ansible-playbook -i %s/ansible/inventory.py" % ROOT
 SITE = " %s/ansible/site.yml" % ROOT
 CLAUDE_ENV = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
               "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = session.claude_bin(HOME)
 PLACEHOLDER, CA = HOME + "/claude-login/.credentials.json", HOME + "/injector-ca.pem"
-DELIVERED = {SECRETS + "/deploy": "drwx------", SECRETS + "/env.sh": "-rw-------", SECRETS + "/ssh_config": "-rw-------",
+DELIVERED = {SECRETS + "/env.sh": "-rw-------",
              "/home/u/.pi/agent/models.json": "-rw-------"}
-DEPLOYED = ["%s/deploy/%s" % (SECRETS, fork.replace("/", "--")) for fork in sorted(VARS["wk_forks"])]
 
 
 def inside(w, name, inner):
@@ -87,9 +83,6 @@ def world():
     provision.controller(vault)
     vault.on(("ansible-playbook", "-i"), "")
     vault.on(("ls", "-ld"), "drwx------ 2 u u 64 Nov 22 16:07 %s\n" % SECRETS)
-    vault.on(("mktemp", "-d"), "/tmp/k\n")
-    vault.on(("rm", "-rf"), "")
-    vault.on(("ssh-keygen",), lambda call: vault.files.update({call.argv[-1]: "private\n", call.argv[-1] + ".pub": "ssh-ed25519 PUB\n"}))
     for name in ("lin", "mac", "box"):
         machine(w, name)
     w.secrets.values.update({"github-user": "me", "github-token": TOKEN, "bugzilla-user": "me@example.test", "bugzilla-password": "pw",
@@ -141,11 +134,10 @@ class EndToEnd(unittest.TestCase):
     def agent(self, w, name):
         """`wk ai claude x`: started in the login shell `wk enter` opens, with the injector's environment."""
         run = self.ok(w.wk("ai", "claude", "x", tty=True, on=name))
-        inner = ["env", "WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
+        inner = ["env"] + [w for var in human.NAMES for w in ("-u", var)] + ["WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
         entered = ["sh", "-c", ENTER, SRC, SECRETS + "/env.sh", "-c", shlex.join(inner)]
         start = EXEC_TTY[name] + ["env", "SHELL=/bin/bash"] + entered if name == "lin" else entered
-        self.assertEqual(run.effects, ["[%s] write /home/u/.claude.json" % name, "[vault] POST /revoke", "[%s] %s" % (name, shlex.join(start))])
-        self.assertEqual([path for path in DEPLOYED + [SECRETS + "/credentials.sh"] if path in w.machines[name].files], [])
+        self.assertEqual(run.effects, ["[%s] write /home/u/.claude.json" % name, "[%s] %s" % (name, shlex.join(start))])
         return run
 
 

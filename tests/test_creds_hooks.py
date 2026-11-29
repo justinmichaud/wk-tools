@@ -15,8 +15,7 @@ FIX = "wk machine setup vault --stage controller"
 STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
 HELD = (200, b"wk injector\nlogin held\n")
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
-             HOME + "/secrets": "drwx------", HOME + "/secrets/deploy": "drwx------", HOME + "/secrets/env.sh": "-rw-------",
-             HOME + "/secrets/ssh_config": "-rw-------", "/home/u/.pi/agent/models.json": "-rw-------"}
+             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-------", "/home/u/.pi/agent/models.json": "-rw-------"}
 
 
 class TestDoctor(unittest.TestCase):
@@ -32,6 +31,12 @@ class TestDoctor(unittest.TestCase):
     def test_a_server_with_everything_delivered_is_one_ok_row(self):
         for name in ("lin", "mac"):
             self.assertEqual(self.rows(name, DELIVERED), [DoctorRow("credentials", OK, "", "wk machine setup %s --stage credentials, typed on vault" % name)])
+
+    def test_what_an_older_wk_left_for_the_push_keys_is_named_and_the_credentials_role_removes_it(self):
+        self.w.machines["lin"].files.update({HOME + "/secrets/deploy/o--r": "key", HOME + "/secrets/credentials.sh": "export GH_TOKEN=t\n"})
+        self.assertEqual(self.rows("lin", DELIVERED), [DoctorRow("credentials", MISSING, "left by an older wk: %s/secrets/deploy, "
+                                                                 "%s/secrets/credentials.sh" % (HOME, HOME),
+                                                                 "wk machine setup lin --stage credentials, typed on vault")])
 
     def test_what_is_absent_or_moded_otherwise_is_named_and_the_credentials_role_is_the_remedy(self):
         modes = dict(DELIVERED, **{HOME + "/secrets": "drwxr-xr-x"})

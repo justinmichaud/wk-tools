@@ -156,11 +156,13 @@ class TestThePlaybook(unittest.TestCase):
                    for name, d in asset.items() if name != "target"]
         self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (7, []))
 
-    def test_the_forks_whose_push_keys_rotate_are_named_once(self):
-        with open(os.path.join(ROOT, "ansible", "group_vars", "all.json")) as f:
-            forks = json.load(f)["wk_forks"]
-        self.assertEqual(forks, ["justinmichaud/WebKit", "justinmichaud/WPEWebKit", "justinmichaud/wk-tools"])
-        self.assertIn("https://github.com/%s.git" % forks[0], PROJECT["fork"])
+    def test_the_fork_is_pushed_to_over_https_with_the_sessions_token_on_every_server(self):
+        self.assertTrue(PROJECT["fork"].startswith("https://github.com/"))
+        with open(os.path.join(ROOT, "ansible", "roles", "credentials", "templates", "env.sh.j2")) as f:
+            text = f.read()
+        self.assertIn("{% for key, value in wk_https_push %}", text)
+        self.assertNotIn("{% if", text)
+        self.assertEqual(dict(human.HTTPS_PUSH)["credential.https://github.com.helper"], human.HELPER)
 
     def test_every_module_is_named_in_full(self):
         """A module is a key of its task, beside the task's name; the same word deeper in is a module's own option."""

@@ -84,9 +84,9 @@ class TestThePlaybook(unittest.TestCase):
         self.assertEqual(re.findall(r"\n +- name: (.+)", playbook()), [
             "Gather the login's shell", "Name the workspace once", "Make, build, run and test the workspace",
             "Make the workspace", "The workspace is bounded by wk's share of the machine", "Build each preset", "Run a line in jsc",
-            "An agent answers through the injector, its session taking a person's credentials away",
+            "An agent answers through the injector",
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
-            "git pull is GitHub's main", "Take the person's credentials away again", "Run a JSC stress test",
+            "git pull is GitHub's main", "The server holds no credential of a person's", "Run a JSC stress test",
             "The workstation lists the workspace on this server", "wk zed on the workstation opens the checkout on this server",
             "The workstation never suspends by itself", "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
 
@@ -99,20 +99,20 @@ class TestThePlaybook(unittest.TestCase):
         self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
         self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 13)
 
-    def test_an_agent_answers_its_shell_is_refused_a_push_and_a_persons_is_not(self):
+    def test_an_agent_answers_its_shell_is_refused_a_push_a_persons_is_not_and_the_server_holds_nothing_after(self):
         text = playbook()
-        answer, agent, person, take = (text.index("- name: " + n) for n in (
-            "An agent answers", "An agent's shell cannot push", "A person's shell pushes", "Take the person's credentials away again"))
+        answer, agent, person, held = (text.index("- name: " + n) for n in (
+            "An agent answers", "An agent's shell cannot push", "A person's shell pushes", "The server holds no credential of a person's"))
         self.assertLess(answer, agent)
         self.assertLess(agent, person)
-        self.assertLess(person, take)
+        self.assertLess(person, held)
+        self.assertIn('test "$(ls -A "${WK_HOME:-$HOME/wk}/secrets")" = env.sh', text[held:])
         self.assertIn("""wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]""", text[answer:agent])
         self.assertIn("failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout | regex_replace('\\x1b\\\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'",
                       text[answer:agent])
         self.assertIn('wk_script: "{{ wk_check_agent }}"', text[agent:person])
         self.assertIn("failed_when: wk_check_agent_push.rc == 0", text[agent:person])
         self.assertIn("""wk_check_agent: 'WK_AGENT=check exec wk "$@"'""", text)
-        self.assertIn("""wk_check_take: [wk, ai, claude, "{{ wk_check_ws }}", --, --version]""", text)
 
     def test_git_webkit_is_set_up_and_git_pull_is_githubs_main(self):
         text = playbook()

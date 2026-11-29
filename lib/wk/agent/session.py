@@ -1,16 +1,17 @@
 """`wk ai`: one agent session in a workspace, started as `wk enter` starts a command: the login's own shell, in the
-checkout, inside the container on Linux, once a person's credentials are gone from the server and the controller has
-revoked its push keys: an agent holds no credential (DESIGN.md, Trust). The agents themselves
-are the playbook's agents role's to install, under <wk_home>/cache/agents."""
+checkout, inside the container on Linux, marked WK_AGENT and with every login variable unset, so an agent started from
+a person's shell inherits none: an agent holds no credential (DESIGN.md, Trust). No server holds one at rest, so there
+is nothing to take away first. The agents themselves are the playbook's agents role's to install, under
+<wk_home>/cache/agents."""
 
 import json
 import re
 
 from wk import creds
-from wk.api import client
 from wk.core.act import die, info
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
+from wk.creds import human
 from wk.workspace import lifecycle
 
 # On a server of the owner's an agent asks permission for nothing (DESIGN.md, Trust).
@@ -53,9 +54,9 @@ def start(inv, agent, name, tail):
             % (agent, conf.name, argv[0], NEEDS[agent] and NEEDS[agent] % conf.name, conf.name, inv.fleet.controller.name))
     if agent == "claude":
         trust(m, ws.path + "/src")
-    client.revoke(inv)
     info("starting %s in %s" % (agent, name))
-    env = ["env", "WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name] + ["%s=%s" % kv for kv in sorted(extra.items())]
+    unset = [w for var in human.NAMES for w in ("-u", var)]
+    env = ["env"] + unset + ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name] + ["%s=%s" % kv for kv in sorted(extra.items())]
     return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty), stream=True, tty=tty).rc
 
 

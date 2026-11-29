@@ -1,5 +1,5 @@
-"""The one function that speaks HTTP for wk: every credential's probe, the rotation and the controller's API go through
-it, and a test replaces it, so no test reaches the network."""
+"""The one function that speaks HTTP for wk: every credential's probe and the controller's API go through it,
+and a test replaces it, so no test reaches the network."""
 
 import http.client
 import socket

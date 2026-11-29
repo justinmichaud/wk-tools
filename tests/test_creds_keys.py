@@ -34,7 +34,7 @@ class TestKeySet(unittest.TestCase):
     def test_a_value_of_the_wrong_shape_is_refused_unstored_and_unasked(self):
         r = self.set("github-token", "hunter2-not-a-token", {})
         self.assertEqual((r.code, r.effects, self.http.asked), (1, [], []))
-        self.assertIn("error: that is not a classic GitHub personal access token (scope public_repo), for git-webkit, gh and the forks' deploy keys: "
+        self.assertIn("error: that is not a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push: "
                       "a classic GitHub personal access token starts `ghp_`\n    nothing is stored\n", r.err)
         self.assertNotIn("hunter2", r.err)
 

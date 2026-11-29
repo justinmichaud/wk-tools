@@ -199,7 +199,7 @@ def unasked(why):
 INSTALL_ASKS = "it is first used by `wk machine install`, whose --dry-run asks the store and the BMC"
 RULES = (
     Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
-    Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and the forks' deploy keys", github_token_check, github_token_probe),
+    Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push", github_token_check, github_token_probe),
     Rule("bugzilla-user", "your %s login, an email address" % BUGZILLA, bugzilla_user_check,
          lambda value, ctx: bugzilla_probe(value, ctx.get("bugzilla-password"))),
     Rule("bugzilla-password", "your %s password, which git-webkit sends with bugzilla-user" % BUGZILLA, bugzilla_password_check,

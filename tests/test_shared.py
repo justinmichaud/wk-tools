@@ -8,14 +8,13 @@ import socket
 import tempfile
 import threading
 import unittest
-from unittest import mock
 
 from tests.world import CONFS, World
 from tests.ws import server
 from wk.agent import session
 from wk.core.conf import parse
 from wk.core.machine import Result
-from wk.creds import human, net, relay, rotation
+from wk.creds import human, net, relay
 from wk.workspace import driver
 from wk.workspace.drivers import ENTER
 
@@ -40,9 +39,6 @@ class TestAPersonsSession(unittest.TestCase):
     def setUp(self):
         self.w = world(here="lin")
         self.w.workspace("x")
-        patch = mock.patch.object(rotation, "rotate", lambda inv, name: self.fail("a shared machine is given no push key"))
-        patch.start()
-        self.addCleanup(patch.stop)
 
     def test_it_asks_for_the_logins_over_the_tunnel_and_writes_nothing(self):
         r = self.w.wk("enter", "x", "--", "true")
@@ -58,8 +54,7 @@ class TestAPersonsSession(unittest.TestCase):
         m.on(("podman", "container", "inspect"), "running\n")
         seen = []
         m.on(("podman", "exec"), lambda call: seen.append(call) and None)
-        with mock.patch.object(rotation, "rotate", lambda inv, name: self.fail("no push key")):
-            r = w.wk("enter", "x", "--", "git", "push")
+        r = w.wk("enter", "x", "--", "git", "push")
         names = [w for name in sorted(LOGINS) for w in ("--env", name)]
         self.assertEqual(r.effects[-1], "[lin] podman exec --interactive %s --workdir %s wk-x env SHELL=/bin/bash sh -c %s %s "
                          "/home/u/wk/secrets/env.sh -c 'git push'" % (" ".join(names), SRC, shlex.quote(ENTER), SRC))
@@ -90,8 +85,7 @@ class TestAnAgent(unittest.TestCase):
         w.workspace("x")
         m = w.machines["lin"]
         m.files[session.claude_bin("/home/u/wk")] = "claude"
-        with mock.patch.object(rotation, "revoke", lambda inv, name: None):
-            r = w.wk("ai", "claude", "x", "--", "-p", "hi")
+        r = w.wk("ai", "claude", "x", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
         self.assertIn("HTTPS_PROXY=http://127.0.0.1:3128", r.effects[-1])
 
@@ -133,8 +127,11 @@ class TestTheAPI(unittest.TestCase):
 
     def test_a_shared_machines_socket_is_its_asker_and_only_a_gateway_conf_has_one(self):
         w = world(here="mac")
+        w.workspace("x", on="mac")
         r = w.wk("enter", "x", "--", "true")
-        self.assertNotIn("[vault] POST /logins", r.effects)
+        self.assertEqual(r.effects[0], "[vault] POST /logins")
+        self.assertIn("[mac] tailscale ip -4 vault", r.calls)
+        self.assertNotIn("api.sock", " ".join(r.calls))
 
 
 class TestTheRelay(unittest.TestCase):

@@ -22,9 +22,6 @@
     # An agent's shell: marked as `wk ai` marks one.
     wk_check_agent: 'WK_AGENT=check exec wk "$@"'
     wk_check_push: [git, push, --dry-run, fork, "HEAD:refs/heads/{{ wk_check_ws }}"]
-    # `wk ai` takes a person's credentials away and has the controller revoke the push keys before the agent starts;
-    # --version makes Claude say its version and leave.
-    wk_check_take: [wk, ai, claude, "{{ wk_check_ws }}", --, --version]
 
   tasks:
     - name: Gather the login's shell
@@ -80,7 +77,7 @@
           failed_when: wk_check_run.rc != 0 or wk_check_run.stdout_lines != ['2']
 
         # Agents neither push nor change GitHub; a person's session does both (DESIGN.md, Trust).
-        - name: An agent answers through the injector, its session taking a person's credentials away
+        - name: An agent answers through the injector
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
@@ -99,8 +96,8 @@
           changed_when: false
           failed_when: wk_check_agent_push.rc == 0
 
-        # The person's push keys and GitHub's host keys, as a person's push uses them; this first person's shell in the
-        # checkout also runs git-webkit's setup.
+        # The person's logins in the session's memory alone, and the push over HTTPS with the token, as a person's push
+        # goes; this first person's shell in the checkout also runs git-webkit's setup.
         - name: A person's shell pushes to the fork, as a dry run
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
@@ -131,11 +128,17 @@
               - 'git pull -q && test "$(git rev-parse HEAD)" = "$(git ls-remote "$0" refs/heads/main | cut -f1)"'
               - "{{ wk_project.upstream }}"
 
-        - name: Take the person's credentials away again
+        # No machine but the controller holds a credential at rest (DESIGN.md, Trust): after a person's sessions the
+        # server's secrets/ is env.sh alone, which holds no secret, and nothing an older wk wrote is left.
+        - name: The server holds no credential of a person's
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
-            wk_args: "{{ wk_check_take }}"
+            wk_script: >-
+              test "$(ls -A "${WK_HOME:-$HOME/wk}/secrets")" = env.sh
+              && ! grep -qsF "Include ${WK_HOME:-$HOME/wk}/secrets/ssh_config" ~/.ssh/config
+            wk_args: []
+          changed_when: false
 
         - name: Run a JSC stress test
           ansible.builtin.command:

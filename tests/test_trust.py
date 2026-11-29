@@ -1,19 +1,20 @@
 """DESIGN.md, Trust: agents neither push nor change anything on GitHub, and a person's session does both.
 
 This was lost once, in a redesign that delivered the push keys and github-token to every server at setup, where any
-agent read them. Push keys are cheap to make and to revoke so that a person's session can be given them and an agent's
-never holds them. These tests are that rule; a change that fails one is a change to the design, made there first."""
+agent read them. Now no machine but the controller holds a credential at rest: a person's session asks for the logins
+and holds them in its memory alone, and an agent's is given none and inherits none. These tests are that rule; a
+change that fails one is a change to the design, made there first."""
 
 import glob
 import os
 import re
 import unittest
-from unittest import mock
 
 from tests import ROOT
 from tests.world import World
 from wk.agent import session
-from wk.creds import rotation
+from wk.api import server
+from wk.creds import human
 
 # Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
 # Ansible's to become root with on a Mac, never written there.
@@ -33,40 +34,64 @@ class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):
         read = {name for text in server_playbooks().values() for name in re.findall(r"wk_store ~ '/([\w/-]+)'", text)}
         self.assertEqual(read - AGENT_MAY_HOLD, set())
 
-    def test_no_playbook_writes_a_push_key(self):
+    def test_no_playbook_writes_a_push_key_or_a_persons_logins(self):
         for path, text in server_playbooks().items():
-            self.assertNotRegex(text, r"dest: .*/deploy/", path)
+            self.assertNotRegex(text, r"dest: .*/(deploy|credentials\.sh)", path)
 
-    def test_env_sh_which_an_agent_sources_holds_no_secret(self):
+    def test_env_sh_which_an_agent_sources_holds_no_secret_and_sources_none(self):
         with open(os.path.join(ROOT, "ansible", "roles", "credentials", "templates", "env.sh.j2")) as f:
             text = f.read()
         self.assertNotIn("lookup(", text)
-        self.assertIn("credentials.sh", text)
+        self.assertNotRegex(text, r"(^|\n)\s*(\.|source) ")
+        self.assertIn("wk_https_push", text)
+
+    def test_setup_removes_what_an_older_wk_left_on_a_server(self):
+        with open(os.path.join(ROOT, "ansible", "roles", "credentials", "tasks", "main.yml")) as f:
+            text = f.read()
+        self.assertIn("loop: [deploy, credentials.sh, ssh_config, known_hosts]", text)
+
+
+class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
+    def test_on_every_server_wk_enter_asks_for_the_logins_and_writes_nothing(self):
+        for on in ("lin", "mac", "box"):
+            w = World(here=on)
+            w.secrets.values.update({"github-token": "ghp_t"})
+            w.workspace("x", on=on)
+            before = dict(w.machines[on].files)
+            r = w.wk("enter", "x", "--", "git", "push")
+            self.assertEqual(r.effects[0], "[vault] POST /logins", on)
+            self.assertEqual(w.machines[on].files, before, on)
+            self.assertNotIn("ghp_t", " ".join(r.calls), on)
+
+    def test_the_controller_has_no_request_that_hands_out_or_revokes_a_push_key(self):
+        w = World()
+        for path in ("/credentials", "/revoke"):
+            self.assertEqual(server.answer(w.inv("vault"), "POST", path, None, w.confs["lin"])[0], 404, path)
 
 
 class TestAnAgentStartsWithNone(unittest.TestCase):
     def setUp(self):
-        self.revoked = []
-        patch = mock.patch.object(rotation, "revoke", lambda inv, server: self.revoked.append(server))
-        patch.start()
-        self.addCleanup(patch.stop)
         self.w = World(here="lin")
         self.w.workspace("x")
-        self.w.machines["lin"].files.update({HOME + "/secrets/credentials.sh": "export GH_TOKEN=t\n",
-                                              HOME + "/secrets/deploy/o--r": "key", session.pi_bin(HOME): "pi"})
+        self.w.machines["lin"].files[session.pi_bin(HOME)] = "pi"
 
-    def test_a_persons_credentials_are_removed_and_the_keys_revoked_before_the_agent_starts_marked(self):
+    def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
-        self.assertEqual(r.effects[:3], ["[lin] remove %s/secrets/credentials.sh" % HOME, "[lin] remove %s/secrets/deploy/o--r" % HOME,
-                                         "[vault] POST /revoke"])
-        self.assertIn("WK_AGENT=pi", r.effects[3])
-        self.assertEqual(self.revoked, ["lin"])
-        self.assertNotIn(HOME + "/secrets/credentials.sh", self.w.machines["lin"].files)
+        self.assertEqual(len(r.effects), 1)
+        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[0])
+        self.assertEqual(set(human.NAMES), {var for var, _ in human.ENV})
+        self.assertNotIn("[vault]", " ".join(r.calls))
+
+    def test_typed_in_a_persons_shell_it_still_starts_with_none(self):
+        logins = {var: "secret" for var in human.NAMES}
+        r = self.w.wk("ai", "pi", "x", tty=True, env=logins)
+        self.assertNotIn("secret", " ".join(r.calls))
+        self.assertIn("-u GH_TOKEN", r.effects[-1])
 
     def test_an_agents_shell_asks_for_none(self):
-        del self.w.machines["lin"].files[HOME + "/secrets/credentials.sh"]
         r = self.w.wk("enter", "x", "--", "git", "push", env={"WK_AGENT": "claude"})
-        self.assertNotIn("[vault] POST /credentials", r.effects)
+        self.assertEqual(r.effects, ["[lin] fake-enter x git push"])
+        self.assertNotIn("[vault]", " ".join(r.calls))
 
 
 class TestTheCheckProvesIt(unittest.TestCase):

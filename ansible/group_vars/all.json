@@ -18,7 +18,6 @@
       "pueued": "18c377cdccb7714c5545d90cf18fcc592b17ae15d5900fe8dab2f8ca9288d6f1"
     }
   },
-  "wk_forks": ["justinmichaud/WebKit", "justinmichaud/WPEWebKit", "justinmichaud/wk-tools"],
   "wk_websocat_version": "1.14.0",
   "wk_websocat_assets": {
     "Linux x86_64": {

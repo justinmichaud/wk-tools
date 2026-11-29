@@ -1,9 +1,10 @@
 """Open a shell in a workspace, or run one command there.
 
-`wk enter <ws>` is a login shell in the checkout, the person's: it asks the controller for their credentials when this
-server holds none (push keys made anew, the GitHub and Bugzilla logins), so `git push`, `git-webkit` and `gh` work in
-it. An agent session running on this server could read them too, which is said; `wk ai` removes them again. The first
-person's shell in a checkout runs `git-webkit setup --defaults` there, once. `wk enter <ws> -- <command>` has that
+`wk enter <ws>` is a login shell in the checkout, the person's: it asks the controller for their GitHub and Bugzilla
+logins and holds them in its environment alone, nothing written, so `git push` (over HTTPS, with the token),
+`git-webkit` and `gh` work in it. An agent session running on this server could read that environment, which is said.
+A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout runs
+`git-webkit setup --defaults` there, once. `wk enter <ws> -- <command>` has that
 shell run the command and returns its exit code; it gets a terminal when wk has one. A container that is not running
 is started first."""
 
@@ -41,9 +42,13 @@ def main(args, inv):
     if running:
         warn("an agent session runs on %s and can read this shell's credentials:\n    %s"
              % (inv.fleet.hostname, "\n    ".join(running)))
-    # On a shared machine the logins are this session's environment alone: wk enter runs on the machine itself, so
-    # env= is its own process's environment, and podman exec takes them by name.
-    logins = client.credentials(inv)
+    # The logins are this session's environment alone: wk enter runs on the server itself, so env= is its own process's
+    # environment, and podman exec takes them by name, never on a command line.
+    if inv.env.get("WK_AGENT"):
+        info("this shell is in %s's session (WK_AGENT), so it is given no credentials" % inv.env["WK_AGENT"])
+        logins = {}
+    else:
+        logins = client.logins(inv) or {}
     if ws.state != READY:
         driver.create(ws)
     set_up(inv, ws, driver, logins)

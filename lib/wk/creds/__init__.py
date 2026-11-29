@@ -1,4 +1,4 @@
-"""Credentials: the store, each credential's rule, the rotation of the push keys, the injector, and what an agent
+"""Credentials: the store, each credential's rule, a person's logins, the injector, and what an agent
 session takes from them.
 
     wk.creds.secrets(inv)              the Secrets seam: files under the controller's <wk home>/secrets

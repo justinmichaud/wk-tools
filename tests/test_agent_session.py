@@ -1,15 +1,12 @@
 import json
 import shlex
 import unittest
-from unittest import mock
 
 from tests import agent_toy
 from tests.world import CONFS, World
 from wk.agent import session
-from wk.core.act import die
 from wk.core.machine import Result
-from wk.core.vars import VARS
-from wk.creds import rotation
+from wk.creds import human
 
 HOME = "/home/u/wk"
 SRC = HOME + "/ws/x/src"
@@ -18,21 +15,8 @@ INJECTED = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_
 CLAUDE = [session.claude_bin(HOME), "--dangerously-skip-permissions", "--remote-control", "x"]
 PI = [session.pi_bin(HOME)]
 ANSWERED = session.answered(None, SRC)
-DEPLOY = {"%s/secrets/deploy/%s" % (HOME, fork.replace("/", "--")): "key" for fork in VARS["wk_forks"]}
-ASK = "[vault] POST /revoke"
-
-
-def revoked(on, held=()):
-    """What a revocation does on the server `on`: each of a person's credentials held there removed, then the
-    controller asked."""
-    return ["[%s] remove %s" % (on, path) for path in held] + [ASK]
-
-
-def revoking(case, revoke=lambda inv, server: None):
-    """The controller's revocation, scripted for the test `case`; the real one asks GitHub."""
-    patch = mock.patch.object(rotation, "revoke", revoke)
-    patch.start()
-    case.addCleanup(patch.stop)
+# Every login variable a person's shell may hold, unset in the agent's session.
+UNSET = [w for var in human.NAMES for w in ("-u", var)]
 
 
 def make(on="lin", state="ready", confs=CONFS):
@@ -45,25 +29,21 @@ def make(on="lin", state="ready", confs=CONFS):
 
 def line(on, argv, env, tty=False):
     """The shell `wk enter` opens, running the agent under `env`."""
-    return "[%s] %s" % (on, shlex.join(["fake-enter"] + ["-t"] * tty + ["x", "env", "WK_AGENT=%s" % ("pi" if argv[0] == PI[0] else "claude"), "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(env.items())] + argv))
+    return "[%s] %s" % (on, shlex.join(["fake-enter"] + ["-t"] * tty + ["x", "env"] + UNSET + ["WK_AGENT=%s" % ("pi" if argv[0] == PI[0] else "claude"), "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(env.items())] + argv))
 
 
 class TestStart(unittest.TestCase):
-    def setUp(self):
-        revoking(self)
-
     def test_claude_is_started_in_the_login_shell_on_the_terminal_through_the_injector_with_remote_control_named_for_the_workspace(self):
         w = make()
         r = w.wk("ai", "claude", "x", tty=True)
-        self.assertEqual(r.calls, ["[lin] write /home/u/.claude.json", "[lin] tailscale ip -4 vault"] + revoked("lin")
-                         + [line("lin", CLAUDE, INJECTED, tty=True)])
-        self.assertEqual((r.code, r.effects), (0, [c for c in r.calls if "tailscale" not in c]))
+        self.assertEqual(r.calls, ["[lin] write /home/u/.claude.json", line("lin", CLAUDE, INJECTED, tty=True)])
+        self.assertEqual((r.code, r.effects), (0, r.calls))
         self.assertEqual((w.machines["lin"].read("/home/u/.claude.json"), w.machines["lin"].modes["/home/u/.claude.json"]), (ANSWERED, "600"))
         self.assertEqual(r.err, "==> starting claude in x\n")
 
     def test_pi_gets_no_proxy_no_ca_and_no_claude_state(self):
         r = make().wk("ai", "pi", "x", tty=True)
-        self.assertEqual(r.effects, revoked("lin") + [line("lin", PI, {}, tty=True)])
+        self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
         self.assertNotIn("PROXY", "".join(r.calls).upper())
 
     def test_a_mac_starts_it_the_same_way(self):
@@ -100,59 +80,32 @@ class TestStart(unittest.TestCase):
     def test_answers_claude_already_holds_are_not_written_again(self):
         w = make()
         w.machines["lin"].files["/home/u/.claude.json"] = ANSWERED
-        self.assertEqual(w.wk("ai", "claude", "x", tty=True).effects, revoked("lin") + [line("lin", CLAUDE, INJECTED, tty=True)])
+        self.assertEqual(w.wk("ai", "claude", "x", tty=True).effects, [line("lin", CLAUDE, INJECTED, tty=True)])
 
-    def test_a_dry_run_removes_nothing_asks_for_no_revocation_and_starts_nothing(self):
+    def test_a_dry_run_writes_nothing_and_starts_nothing(self):
         r = make().wk("--dry-run", "ai", "claude", "x", tty=True)
-        self.assertEqual((r.code, r.effects, r.plan), (0, [], ["[lin] write /home/u/.claude.json"] + revoked("lin")
-                                                                                   + [line("lin", CLAUDE, INJECTED, tty=True)]))
+        self.assertEqual((r.code, r.effects, r.plan), (0, [], ["[lin] write /home/u/.claude.json", line("lin", CLAUDE, INJECTED, tty=True)]))
 
 
-class TestRevocation(unittest.TestCase):
-    def test_a_persons_credentials_here_are_removed_before_the_agent_starts(self):
-        revoking(self)
-        w = make()
-        held = dict({HOME + "/secrets/credentials.sh": "export GH_TOKEN=t\n"}, **DEPLOY)
-        w.machines["lin"].files.update(held)
-        r = w.wk("ai", "pi", "x", tty=True)
-        self.assertEqual(r.effects, revoked("lin", [HOME + "/secrets/credentials.sh"] + sorted(DEPLOY)) + [line("lin", PI, {}, tty=True)])
-        self.assertEqual([path for path in held if path in w.machines["lin"].files], [])
+class TestNoCredentials(unittest.TestCase):
+    """No server holds a person's credentials at rest, so an agent's session takes nothing away first: it is marked and
+    inherits no login (DESIGN.md, Agent sessions)."""
 
-    def test_the_controller_revokes_the_keys_of_the_server_that_asks(self):
-        asked = []
-        revoking(self, lambda inv, server: asked.append((inv.fleet.hostname, server)))
-        make("mac").wk("ai", "pi", "x", tty=True, on="mac")
-        self.assertEqual(asked, [("vault", "mac")])
+    def test_typed_in_a_persons_shell_the_agent_inherits_no_login(self):
+        logins = {var: "secret-%s" % var for var in human.NAMES}
+        r = make().wk("ai", "pi", "x", tty=True, env=logins)
+        self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
+        self.assertNotIn("secret-", " ".join(r.calls))
 
-    def test_a_revocation_that_fails_refuses_the_session_with_the_credentials_removed_here(self):
-        def failing(inv, server):
-            die("GET /repos/o/r/keys answered HTTP 401: Bad credentials")
-        revoking(self, failing)
-        r = make().wk("ai", "pi", "x", tty=True)
-        self.assertEqual((r.code, r.effects), (4, revoked("lin")))
-        self.assertEqual(r.err, "error: the controller, vault, answered HTTP 502: GET /repos/o/r/keys answered HTTP 401: Bad credentials\n"
-                                "    so lin's push keys are still registered on the forks; forced, the session starts with them removed here\n"
-                                "    --force crosses this\n")
-
-    def test_a_controller_that_does_not_answer_refuses_the_session(self):
+    def test_it_asks_the_controller_for_nothing_and_starts_when_the_controller_is_down(self):
         w = make()
         w.machines["vault"].down = True
         r = w.wk("ai", "pi", "x", tty=True)
-        self.assertEqual((r.code, r.effects), (4, []))
-        self.assertIn("error: the controller, vault, did not answer (the fake is down)\n", r.err)
-
-    def test_force_starts_the_session_with_the_credentials_removed_here_and_says_so_at_exit(self):
-        w = make()
-        w.machines["vault"].down = True
-        r = w.wk("ai", "pi", "x", "--force", tty=True)
-        self.assertEqual((r.code, r.effects), (0, [] + [line("lin", PI, {}, tty=True)]))
-        self.assertIn("warning: this command was forced past: the controller, vault, did not answer", r.err)
+        self.assertEqual((r.code, r.effects), (0, [line("lin", PI, {}, tty=True)]))
+        self.assertNotIn("vault", " ".join(r.calls))
 
 
 class TestRefusals(unittest.TestCase):
-    def setUp(self):
-        revoking(self)
-
     def refused(self, w, want, *words):
         r = w.wk(*(words or ("ai", "claude", "x")), tty=True)
         self.assertEqual((r.code, r.err, r.effects), (1, "error: %s\n" % want, []))
