@@ -122,6 +122,7 @@
       [org/gnome/settings-daemon/plugins/power]
       sleep-inactive-ac-type='nothing'
       sleep-inactive-battery-type='nothing'
+      power-button-action='interactive'
     dest: /etc/dconf/db/local.d/00-wk-no-idle-suspend
     mode: "0644"
   become: true
@@ -132,6 +133,7 @@
     content: |
       /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type
       /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-type
+      /org/gnome/settings-daemon/plugins/power/power-button-action
     dest: /etc/dconf/db/local.d/locks/00-wk-no-idle-suspend
     mode: "0644"
   become: true
@@ -143,16 +145,26 @@
   become: true
   when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
 
+# A gsd-power already running keeps what it read at its start: on 29 Nov it suspended ante 15 min after the setting was
+# changed. A session's is started again, so it reads the setting now; with no session there is none to restart.
+- name: Restart a running session's power daemon
+  ansible.builtin.command:
+    argv: [systemctl, --user, try-restart, org.gnome.SettingsDaemon.Power.service]
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
+  when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
+  failed_when: false
+
 # GDM's greeter has its own settings, from /etc/gdm3/greeter.dconf-defaults, compiled at each start of gdm.
 - name: Never suspend at the login screen
   community.general.ini_file:
     path: /etc/gdm3/greeter.dconf-defaults
     section: org/gnome/settings-daemon/plugins/power
-    option: "{{ item }}"
-    value: "'nothing'"
+    option: "{{ item.key }}"
+    value: "'{{ item.value }}'"
     no_extra_spaces: true
     mode: "0644"
-  loop: [sleep-inactive-ac-type, sleep-inactive-battery-type]
+  loop: "{{ {'sleep-inactive-ac-type': 'nothing', 'sleep-inactive-battery-type': 'nothing', 'power-button-action': 'interactive'} | dict2items }}"
   become: true
   register: wk_greeter_power
 
@@ -162,12 +174,28 @@
   become: true
   when: wk_greeter_power is changed
 
-# When a person does suspend, it is to the kernel's default, S3: ante's firmware declares no low-power S0 idle, and in
-# s2idle its fan ran loud for hours while the board was cold.
-- name: Leave the kernel's sleep state alone
+# And the system refuses to sleep at all, whoever asks: the dconf setting above reaches a gsd-power started after it,
+# but the one already running on 29 Nov kept its 15 min and suspended ante anyway, and a short press of the power key
+# that woke it suspended it again at once. logind reads this at each request, so it holds from the moment it is written.
+# ante's S3 also once never came back (STATUS.md).
+- name: Make the systemd sleep drop-in directory
   ansible.builtin.file:
-    path: /etc/systemd/sleep.conf.d/wk.conf
-    state: absent
+    path: /etc/systemd/sleep.conf.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Never sleep
+  ansible.builtin.copy:
+    content: |
+      # Written by wk's workstation role: asleep, a workstation leaves the tailnet, and ante's S3 did not always wake.
+      [Sleep]
+      AllowSuspend=no
+      AllowHibernation=no
+      AllowHybridSleep=no
+      AllowSuspendThenHibernate=no
+    dest: /etc/systemd/sleep.conf.d/wk.conf
+    mode: "0644"
   become: true
 
 - name: Let no Ethernet controller wake the machine

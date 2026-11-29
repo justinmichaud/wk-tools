@@ -129,7 +129,7 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_workstation_never_suspends_by_itself_in_a_session_or_at_the_login_screen(self):
         text = playbook()
         self.assertIn("for profile in user /usr/share/dconf/profile/gdm; do", text)
-        self.assertIn("""failed_when: wk_check_sleep.rc != 0 or wk_check_sleep.stdout_lines != ["'nothing'"] * 4""", text)
+        self.assertIn("""failed_when: wk_check_sleep.rc != 0 or wk_check_sleep.stdout_lines != ["'nothing'"] * 4 + ['s "na"']""", text)
 
     def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):
         text = playbook()
