@@ -14,8 +14,8 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | Piece | Implemented | Unit-tested | Verified live |
 | --- | --- | --- | --- |
 | Launcher, dispatcher, declared commands, `--yes`, `--force`, exit codes | yes | yes | yes |
-| `--dry-run` | yes | yes | no |
-| A command typed on a kind of machine it does not run on is refused, naming where it runs | yes | yes | no |
+| `--dry-run` | yes | yes | yes: moose, `wk --dry-run new`, `build`, `rm`, `stop --tasks`, `gc --yes` printed each change and made none; `wk machine check` proves it on `rm` and `new` |
+| A command typed on a kind of machine it does not run on is refused, naming where it runs | yes | yes | yes: `wk build`, `new`, `doctor`, `gc` on ante, `wk build` on alce, `wk zed`, `logins`, `machine setup` on moose, each exit 1 naming where it runs; `wk machine check --from` proves `wk zed` on the server and `wk build` on the workstation |
 | Machine confs (`kind`: workstation, controller, linux, mac; `user`), the fleet, `wk machine ls`, `wk machine inventory` on the controller | yes | yes | no |
 | `wk help`, `wk selftest` | yes | yes | yes |
 | The mirror, `wk new`, `wk rm`, `wk ls` on a server, `wk enter -- <command>` | yes | yes, and against a real local git | yes: moose |
@@ -30,7 +30,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
-| `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed`, the workstation's no-sleep | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29, every step (`ok=18`); not tolken: ante cannot ssh into it (below) |
+| `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed`, the workstation's no-sleep; `--dry-run` changing nothing, the refusals on the wrong kind of machine, `wk build --kill` | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29, every step (`ok=18`); moose again with the new steps (`ok=22`, below); not tolken: ante cannot ssh into it (below) |
 | `wk machine save <workstation>`: `ansible/save.yml` fetches the Zed settings and keymap into the role; the controller's checkout pushes with `github-token` through a credential helper of its own | yes | yes | yes: a change on ante saved, shown and set back; `git push --dry-run` from alce authenticated |
 | The controller's API, `wk serve`: the systemd user unit `wk-api` on the tailnet address, the asker from `tailscale whois`, a name a file made with `O_EXCL`, 403 for a node with no conf | yes | yes, and its HTTP on a loopback socket | yes: alce, asked from tolken and alce |
 | A machine reaches the API at `tailscale ip -4 <controller>`: on the controller its own name resolves to `127.0.1.1` | yes | yes | yes: alce |
@@ -41,16 +41,16 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The playbook: `xcode` (the controller's `.xip`, `xip --expand`, `/Applications`, select, licence, first launch; where sudo refuses, every other role runs and the setup fails last naming what a person types) | yes | its syntax; the rescue and the last task | the refusal: tolken, 2026-11-29, `sudo /usr/bin/xcodebuild -runFirstLaunch` named after every other role converged; the install from the `.xip`: no (tolken holds Xcode) |
 | `wk doctor`'s `api` row: the API asked from the machine typed on | yes | yes | yes: tolken |
 | `wk enter` as the person's door: a shell, a command, with and without a terminal | yes | yes | yes: moose (the logins in memory) |
-| `wk sync` typed by a person | yes | yes | no (`wk sync` ran as the playbook's first fetch) |
+| `wk sync` typed by a person | yes | yes | yes: moose, `wk sync` 5.7 s and `wk sync lp` 1.4 s, exit 0, origin/main of the day |
 | The `plain` driver | yes | yes | yes: tolken |
 | The `container` driver (rootless podman, the SDK image) | yes | yes: the podman lines | yes: moose |
 | The pueue client, `wk status`, `--wait`, `--log` | yes | yes, against pueue's own state fixture | yes: moose, tolken |
 | A task under the system's `PATH` alone, whatever the `PATH` `wk` was typed under | yes | yes | yes: tolken |
-| `wk stop`, `wk build --kill`, `wk status --follow` | yes | yes | no |
+| `wk stop`, `wk build --kill`, `wk status --follow` | yes | yes | yes: moose (a build in the container went on after its kill until the task's guard, below); `wk machine check` proves `--kill`, `--follow` and `--wait`; on a Mac a compile xcodebuild started finishes its file after the kill (tolken) |
 | Job sizing | yes | yes | yes: 78 jobs on moose, 10 at 3072 MB on tolken (again 2026-11-29: `-jobs 10`, never swapping, at least 68% of memory free through `jsc-release` and `mac-release`) |
 | `wk build`, `wk run`, `wk test` for `jsc-release` | yes | yes | yes: moose, tolken |
 | `wk build` for `mac-release` | yes | yes | yes: tolken |
-| The other presets (`jsc-debug`, `gtk-*`, `wpe-release`, `mac-debug`) | yes | yes | no |
+| The other presets (`jsc-debug`, `gtk-*`, `wpe-release`, `mac-debug`) | yes | yes | `jsc-debug`, `gtk-release`, `wpe-release`: moose, 2026-11-29, built, run and tested (below); `gtk-debug`, `mac-debug`: no |
 | The credentials as files under the controller's `secrets/`, 0600 in 0700 directories: `wk key set`, `wk key ls` | yes | yes, against real files | no |
 | `wk key check` | yes | yes | no |
 | Each credential's rule and live probe | yes | yes, HTTP scripted | yes: `github-user`, `github-token`, `tailnet-api-key`, `claude-login`; no for `bugzilla-*`, `litellm-key` |
@@ -68,7 +68,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The playbook: `credentials` (`env.sh`, the leftovers of the push keys removed) | yes | its syntax | yes: moose, buildbox4, tolken, a second run `changed=0` |
 | The playbook on a Mac (launchd; the agent booted out and in again when its plist changes) | yes | its syntax | yes: tolken; a changed plist: no |
 | `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken; 2026-11-29 every step but the workstation's (`ok=14 failed=0`), the Linux-only share step skipped |
-| `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | no |
+| `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | yes: moose (`wk doctor <ws>` now has rows; `wk gc` with a half-made workspace, which now releases its name), alce (exit 0 once the injector row asks the tailnet address); on ante both are refused, as declared |
 | `wk machine install` on the controller: the refusals, the question, the `ansible-playbook` line, `--rehearse`, `--dry-run` | yes | yes | no |
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
 | The install playbook: the credentials read, the BMC asked, the image made, attached through the BMC by the pinned websocat, seen from the server, detached | yes | its YAML is parsed and its autoinstall template rendered by a real Ansible | no |
@@ -276,10 +276,10 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: a reboot of each machine: the injector on alce, pueued under its unit on moose.
 - TODO: `wk machine setup --dry-run`: what Ansible's check mode reports on a bare and on a provisioned server.
 - TODO: pueued's launchd agent with no one at tolken's console, and after a reboot.
-- TODO: `wk sync` typed by a person, `wk stop --tasks`, `wk build --kill`, `wk status --follow`, a build that fails, a build killed over its budget.
-- TODO: the presets other than `jsc-release` and `mac-release`, and layout tests.
+- TODO: a build that fails, a build killed over its budget; a Mac's `wk build --kill` leaving no compile running.
+- TODO: `gtk-debug`, `mac-debug`; a layout test on a Mac.
 - TODO: `wk` typed inside the container, and the pueue client reaching the daemon's socket from there.
-- TODO: `wk gc` with something to reclaim, and `wk new` over a half-made workspace, on a real server.
+- TODO: `wk new` over a half-made workspace, on a real server.
 - TODO: install: `PowerForceRestart` for a server that does not answer, and a server whose chassis is off.
 
 ## ante's idle suspend, 2026-11-29
@@ -367,3 +367,51 @@ Typed on alce at f525ceab, then 0fbdc627; tolken is also the Mac this session ru
   past its share slows the Mac, it does not take it down. If the person's own apps come to share tolken heavily, the
   next step is to size from what is free (vm_stat's free, inactive and purgeable pages) instead of the total.
 - `./wk selftest` on tolken: 699 tests, OK.
+
+## Proven live on moose, ante and alce, 2026-11-29
+
+Typed on moose (through alce), ante and alce, from 2eb8d811 to the commit that adds this section.
+
+- `--dry-run` on moose: `wk --dry-run new dryx` printed the reservation, the clone, the remotes, the container's
+  `podman run` and `.ready`, exit 0, and left no `ws/dryx` and no name on alce; `wk --dry-run build lp jsc-release`
+  printed the `pueue add` line (76 jobs at 1536 MB); `wk --dry-run rm lp` printed `would ask` and the four removals and
+  `lp` stayed; `wk --dry-run stop --tasks` and `wk --dry-run gc --yes` the same.
+- The wrong kind of machine, each exit 1 naming where it runs: `wk build`, `wk new`, `wk doctor`, `wk gc` on ante;
+  `wk build` on alce; `wk zed`, `wk logins`, `wk machine setup` on moose.
+- `wk build lp --kill` (0.8 s) and `wk status lp --wait` exit 1 at once, `wk status lp --follow` ending with the task,
+  exit 1. But in the container the build went on: `build-webkit`, cmake, ninja and 39 compiles, 231 processes 5 s
+  after the kill. pueue kills the `podman exec` on the server alone. The task's command now runs under a guard
+  (a2c6ded3): it and all it starts carry `WK_TASK=<pid>`, and a watcher detached in the container reads the exec's
+  stdin, which ends when the client dies, then ends every marked process (TERM, TERM, KILL, 2 s apart; ninja gives each
+  compile a group of its own, so a group alone is not enough). Again with it: the container held `podman-init` and
+  `sleep` alone 8 s after the kill. On tolken (plain driver, no guard) a kill left one compile running that finished its
+  file within 30 s; `wk rm` typed in that time failed `Directory not empty`.
+- `wk stop` with no flag: the usage, exit 1; without a terminal exit 4 naming `--yes`; `wk stop --tasks --yes` killed
+  the running build, nothing left in the container, and a second one said nothing runs. A second `wk build` of a
+  building workspace is refused, exit 2, naming `--wait` and `--kill`.
+- `wk status --wait` exited 1 for a `jsc-debug` that had built, as an earlier `jsc-release` in the workspace had been
+  killed: now each workspace's latest task is its outcome (dc47bdb9), and it exits 0.
+- `wk sync` 5.7 s, `wk sync lp` 1.4 s, exit 0.
+- `wk doctor lp` printed its heading and no row: no lane had one for a workspace. Now it reports the workspace's state,
+  its remotes and git-webkit's setup (a03dd920): MISSING `git-webkit` until a person's first `wk enter lp`, then all ok,
+  exit 0. `wk doctor` on alce called the running injector unknown, asking `alce:3128`, loopback's on alce; it now asks
+  the tailnet address, as the API client does (2eb8d811), exit 0. On moose `wk doctor` exits 1 for node, pi and pi's
+  `models.json`, as before (Needs a person).
+- `wk gc` with a half-made workspace (`.ready` removed): listed, refused without a terminal (exit 4), `--dry-run`
+  printed the wipe, `--yes` wiped it, then `nothing to reclaim`. It left alce holding the name for moose; gc now
+  releases it (0b284e00), measured again. `wk rm gcx --yes` released the name that was left. alce: `nothing to reclaim`.
+- The presets, one at a time in workspace `lp` under wk.slice (`MemoryMax` 119911 MB, swap 0), its memory sampled every
+  15 s:
+  - `jsc-debug`: 76 jobs at 1536 MB, built in 4 min 20 s cold; `wk run lp --preset jsc-debug -- -e 'print(1+1)'`
+    printed 2; `wk test lp --preset jsc-debug -- stress/array-push.js` passed in 8 min 23 s, no failure.
+  - `gtk-release`: 25 jobs at 4608 MB ((119911 - 2048) / 4608), built in 57 min 31 s cold, wk.slice at most 52.1 GB,
+    load about 25; `wk test lp --preset gtk-release -- fast/dom/ChildNode-after.html fast/dom/ChildNode-before.html`:
+    both as expected in 7 s (WebKitTestRunner under the SDK's Xvfb, software GL).
+  - `wpe-release`: 25 jobs at 4608 MB, built in 57 min cold, wk.slice at most 60.7 GB; the same two layout tests as
+    expected in 4 s.
+  - The share was never near its ceiling: the per-job figure binds at 25 jobs where the cores allow 80.
+- At 23ad3c57, `wk machine setup moose`: exit 0, `changed=1`; ante the same. `wk machine check moose --from ante`: exit 0,
+  `ok=22 failed=0`, 12 min 10 s, with four new steps: a dry run of `rm` and `new` changes nothing, `wk zed` on the
+  server and `wk build` on the workstation are refused naming where they run, and a build killed while it compiles ends
+  whole with `--follow` and `--wait` exiting 1.
+- Afterwards `wk rm lp --yes` 18 s, alce holds no name, and `wk gc` on moose finds nothing to reclaim.
