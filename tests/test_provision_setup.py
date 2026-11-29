@@ -63,6 +63,7 @@ class TestInventory(unittest.TestCase):
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
             "wk_claude_placeholder": json.loads(injector.placeholder()),
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new",
+            "ansible_python_interpreter": "/usr/bin/python3",
             "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]})
 
     def test_the_controllers_wk_home_is_where_wk_runs_from(self):

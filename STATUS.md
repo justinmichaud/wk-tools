@@ -300,3 +300,6 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - The first `wk machine setup buildbox4` made the controller's key (`~/.ssh/id_wk_shared` on alce, `wk alce`) and its
   ssh config, and stopped asking for that key's authorization on igalia.com and buildbox4: a person's step.
 - `tests.test_creds_injector`'s non-TLS client test is flaky on alce's one core (one run in three; also at b19ac76b).
+- `wk machine check moose --from ante` waited for 3 h 46 min on a build that had ended in 7 min 43 s: the async poll
+  delegated to ante ran with moose's discovered `/usr/bin/python3.12`, which Debian 13 lacks, and failed silently on
+  each try (buildbox4's passed: Debian 13 like ante). Every machine's interpreter is now `/usr/bin/python3`.

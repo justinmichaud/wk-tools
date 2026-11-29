@@ -31,6 +31,12 @@ def websocat(home):
     return "%s/cache/websocat-%s/websocat" % (home, VARS["wk_websocat_version"])
 
 
+# Every machine's Python is named, not discovered: a task delegated to another machine (the check's steps from a
+# workstation) ran its async polls with the inventory host's discovered /usr/bin/python3.12, which the Debian
+# workstation lacks, and the check waited for ever on a build that had ended (STATUS.md, 29 Nov).
+PYTHON = "/usr/bin/python3"
+
+
 def literals(conf):
     return {"wk_" + key: value for key, value in conf.values.items()}
 
@@ -52,6 +58,7 @@ def inventory(inv):
     shared = dict(literals(controller), wk_root=inv.root, wk_commit=head(inv), wk_project=PROJECT, wk_controller=controller.name,
                   wk_controller_home=inv.wk_home, wk_store=store.directory(inv.wk_home), wk_websocat=websocat(inv.wk_home),
                   wk_claude_placeholder=json.loads(injector.placeholder()), ansible_ssh_common_args=" ".join(ALIVE),
+                  ansible_python_interpreter=PYTHON,
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
                   wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
                   wk_https_push=[list(pair) for pair in human.HTTPS_PUSH])
