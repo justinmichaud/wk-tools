@@ -14,7 +14,9 @@ two is a bug.
 
 - **Servers** (`moose`, Linux; `tolken`, macOS) hold workspaces, build, run,
   test and benchmark WebKit, and drive the bench boards. A server is never
-  shared: one person, their agents, nobody else.
+  shared: one person, their agents, nobody else. The exception is a
+  **shared machine** (`buildbox4`), somebody else's box that colleagues use
+  too: see Shared machines.
 - The **controller** (`alce`) is the one authority. It holds every
   credential, the injector, the fleet's list of workspaces, and the one
   checkout of `wk` that provisions. Everything that installs, provisions or
@@ -26,7 +28,9 @@ two is a bug.
   without a password; `wk machine setup` does the rest.
 - Every connection is Tailscale: ssh is Tailscale SSH, authorised by the
   tailnet's policy, and no machine holds an `authorized_keys` entry or an ssh
-  key for another. The person and the controller may ssh into every machine,
+  key for another, but for a shared machine off the tailnet: the controller
+  and each workstation hold one key for it, authorised there and on its
+  gateway. The person and the controller may ssh into every machine,
   and servers into each other; nothing but the person logs in to the
   controller.
 - A server reaches the controller only through the controller's API and the
@@ -127,6 +131,7 @@ HTTP on the tailnet address):
 | `GET /ws` | every name and its server |
 | `POST /credentials` | a person's session's: the asking server's push keys made anew, and the GitHub and Bugzilla logins |
 | `POST /revoke` | before an agent session: every push key of the asking server's revoked |
+| `POST /logins` | a session that holds them in memory (a shared machine's, a workstation's): the logins alone, no push key |
 
 The caller is the tailnet node `tailscale whois` names for the request's
 address; a node with no conf is refused.
@@ -271,6 +276,42 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too.
+
+## Shared machines
+
+A shared machine is a box wk borrows and others use too (`buildbox4`). wk
+supports building, running, testing, pushing, `git-webkit pr` and agents there,
+and is respectful: a bounded share of the machine, nothing of the person's
+left at rest, nothing another user of the machine can reach.
+
+- Its conf is `kind=linux` with `gateway=<host>:<port>`, the ssh gateway it
+  is reached through (it is off the tailnet), and `memory` and `cores`, wk's
+  share. It is never installed: it is set up, checked and used as it is.
+- The controller reaches it by ssh through the gateway with a key of its own
+  (`~/.ssh/id_wk_shared`); a person authorises that key once, on the gateway
+  and the machine, and `wk machine setup` says so until they have. Each setup
+  authorises every workstation's key there too, for the person and Zed.
+- **The tunnel.** A systemd user unit on the controller,
+  `wk-tunnel-<machine>`, holds `ssh -N` with two remote forwards to Unix
+  sockets under `<wk home>/run/` on the machine, which ssh makes 0600:
+  `api.sock` to the API's own socket for that machine
+  (`<wk home>/run/api-<machine>.sock` on the controller), and `injector.sock`
+  to the injector. The socket is the API's asker: it cannot be spoofed by
+  another machine, and no other user of the shared machine reaches it.
+- **Agents.** Each workspace's container runs `lib/wk/creds/relay.py` as its
+  first process: the container's own `127.0.0.1:<injector port>`, in its own
+  network namespace, relayed to `injector.sock`. An agent's proxy is that
+  address, so the claude.ai login is reachable from the container alone.
+- **A person's credentials** are the session's memory alone: `wk enter` asks
+  `POST /logins` (the GitHub and Bugzilla logins, no push key) and gives them
+  to the shell as its environment, which `podman exec` takes by name, never on
+  a command line. Nothing is written; they leave with the shell. A push goes
+  to GitHub over HTTPS with that token, through a credential helper `env.sh`
+  configures that answers nothing in a shell without one (an agent's).
+- **The workstation** does the same for one command: `wk logins -- git-webkit
+  pr` runs it with the logins in its environment and git configured to push
+  over HTTPS with the token, so `git-webkit pr` works on the workstation with
+  nothing held there.
 
 ## Credentials
 

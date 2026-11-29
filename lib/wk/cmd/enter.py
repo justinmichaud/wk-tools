@@ -19,14 +19,14 @@ from wk.workspace import lifecycle
 COMMAND = Command(on=SERVERS, takes=("ws",), tail=True)
 
 
-def set_up(inv, ws, driver):
+def set_up(inv, ws, driver, logins=None):
     """git-webkit's setup of the checkout, run once in a person's shell, which holds the GitHub login it verifies the
     fork with. One that fails is said, and the shell opens all the same."""
     m = inv.here
     if inv.env.get("WK_AGENT") or webkit.set_up(m.read(ws.path + "/src/.git/config")):
         return
     info("setting up git-webkit in %s, once: `git-webkit setup --defaults`" % ws.name)
-    r = m.act(driver.enter_argv(ws, webkit.SETUP_ARGV, False), stream=True)
+    r = m.act(driver.enter_argv(ws, webkit.SETUP_ARGV, False, inherit=logins or {}), stream=True, env=logins or None)
     if not r.ok:
         warn("git-webkit setup exited %d, so git-webkit may ask for what it lacks: `Tools/Scripts/git-webkit setup` in the "
              "checkout runs it again" % r.rc)
@@ -41,8 +41,10 @@ def main(args, inv):
     if running:
         warn("an agent session runs on %s and can read this shell's credentials:\n    %s"
              % (inv.fleet.hostname, "\n    ".join(running)))
-    client.credentials(inv)
+    # On a shared machine the logins are this session's environment alone: wk enter runs on the machine itself, so
+    # env= is its own process's environment, and podman exec takes them by name.
+    logins = client.credentials(inv)
     if ws.state != READY:
         driver.create(ws)
-    set_up(inv, ws, driver)
-    return inv.here.act(driver.enter_argv(ws, args.tail, tty), stream=True, tty=tty).rc
+    set_up(inv, ws, driver, logins)
+    return inv.here.act(driver.enter_argv(ws, args.tail, tty, inherit=logins), stream=True, tty=tty, env=logins or None).rc

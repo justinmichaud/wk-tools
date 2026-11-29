@@ -28,8 +28,9 @@ class Container(Driver):
 
     kind = "container"
 
-    def __init__(self, machine, home, image, own=None):
-        self.m, self.home, self.image, self.own = machine, home, image, own
+    def __init__(self, machine, home, image, own=None, relay=None):
+        """`relay`: on a shared machine off the tailnet, the container's first process, which reaches the injector."""
+        self.m, self.home, self.image, self.own, self.relay = machine, home, image, own, relay
 
     def inside(self):
         return self.m.exists(INSIDE)
@@ -50,7 +51,7 @@ class Container(Driver):
                       "--cgroup-parent=wk.slice", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "--volume", "%s:%s" % (self.m.home, self.m.home), "--volume", "%s:%s" % (self.home, self.home),
                       "--volume", "%s:%s:ro" % (store, store), "--env", "HOME=" + self.m.home, "--env", "WK_WORKSPACE=" + ws.name,
-                      "--workdir", ws.path + "/src", self.image, "sleep", "infinity"],
+                      "--workdir", ws.path + "/src", self.image] + (self.relay or ["sleep", "infinity"]),
              "`wk doctor` names what the container needs; `wk machine setup` pulls the image")
 
     def limits(self):
@@ -80,14 +81,17 @@ class Container(Driver):
         status = self.m.run(["podman", "container", "inspect", "--format", "{{.State.Status}}", "wk-" + ws.name]).out.strip()
         return READY if status == "running" else BROKEN
 
-    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False):
+    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=()):
+        """`inherit`: variables the command takes from podman's own environment by name, so a value (a session's login)
+        is never on a command line, which every user of a shared machine can read."""
         if not task and self.inside():
             return direct(ws, argv, cwd)
-        return ["podman", "exec", "--interactive"] + ["--tty"] * tty + ["--workdir", cwd or ws.path + "/src", "wk-" + ws.name] + list(argv)
+        return (["podman", "exec", "--interactive"] + ["--tty"] * tty + [w for name in sorted(inherit) for w in ("--env", name)]
+                + ["--workdir", cwd or ws.path + "/src", "wk-" + ws.name] + list(argv))
 
-    def enter_argv(self, ws, argv=(), tty=False):
+    def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         # podman exec sets no SHELL.
-        return self.exec_argv(ws, ["env", "SHELL=/bin/bash"] + entered(ws, self.home, argv), tty=tty)
+        return self.exec_argv(ws, ["env", "SHELL=/bin/bash"] + entered(ws, self.home, argv), tty=tty, inherit=inherit)
 
 
 class Plain(Driver):
@@ -110,5 +114,5 @@ class Plain(Driver):
     def exec_argv(self, ws, argv, cwd=None, tty=False, task=False):
         return direct(ws, argv, cwd)
 
-    def enter_argv(self, ws, argv=(), tty=False):
+    def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         return entered(ws, self.home, argv)

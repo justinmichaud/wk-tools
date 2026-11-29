@@ -21,13 +21,35 @@ BUGZILLA = urllib.parse.urlsplit(PROJECT["bugzilla"]).hostname.upper().replace("
 ENV = (("GITHUB_COM_USERNAME", "github-user"), ("GITHUB_COM_TOKEN", "github-token"), ("GH_TOKEN", "github-token"),
        (BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
 # An agent's own process: its program is one the agents role installed. `ps`, which Linux and macOS read alike.
+# A push to GitHub over HTTPS answered with the session's token, read from its environment when git asks, and nothing
+# when there is none (an agent's session): what a shared machine's env.sh and a workstation's `wk logins` configure, so
+# a push and `git-webkit pr` need no key there. The helper is configuration, not a secret.
+HELPER = ('!f() { test "$1" = get && test -n "$GITHUB_COM_TOKEN" && '
+          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; }; f')
+HTTPS_PUSH = (("credential.https://github.com.helper", HELPER), ("url.https://github.com/.pushInsteadOf", "git@github.com:"),
+              ("url.https://github.com/.pushInsteadOf", "ssh://git@github.com/"))
+
+
+def git_env(pairs):
+    """git's configuration as its environment (GIT_CONFIG_COUNT, _KEY_<n>, _VALUE_<n>; git 2.31 on)."""
+    env = {"GIT_CONFIG_COUNT": str(len(pairs))}
+    for n, (key, value) in enumerate(pairs):
+        env.update({"GIT_CONFIG_KEY_%d" % n: key, "GIT_CONFIG_VALUE_%d" % n: value})
+    return env
+
+
 AGENT = re.compile(r"\s*(\d+) (\S*/cache/agents/(claude|pi)/\S*)(.*)")
 
 
-def made(inv, server):
+def logins(inv):
+    """{variable: value}: the logins git-webkit and gh read, those the controller holds."""
     store = inv.secrets()
     env = {var: store.get(name) for var, name in ENV}
-    return {"deploy": rotation.rotate(inv, server), "env": {var: value for var, value in env.items() if value}}
+    return {var: value for var, value in env.items() if value}
+
+
+def made(inv, server):
+    return {"deploy": rotation.rotate(inv, server), "env": logins(inv)}
 
 
 def script(env):

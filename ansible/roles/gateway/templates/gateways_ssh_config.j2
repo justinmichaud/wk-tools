@@ -1,0 +1,24 @@
+# Written by wk: a shared machine off the tailnet is reached by ssh through its gateway (its conf's gateway=).
+{% for name, gateway in wk_gateways | dictsort %}
+
+Host {{ gateway.split(':')[0] }}
+  Port {{ gateway.split(':')[1] | default(22) }}
+  User {{ wk_users[name] }}
+{% if wk_gateway_identity is defined %}
+  IdentityFile {{ wk_gateway_identity }}
+  IdentitiesOnly yes
+{% endif %}
+  StrictHostKeyChecking accept-new
+  ConnectTimeout 10
+
+Host {{ name }}
+  User {{ wk_users[name] }}
+  ProxyJump {{ gateway.split(':')[0] }}
+{% if wk_gateway_identity is defined %}
+  IdentityFile {{ wk_gateway_identity }}
+  IdentitiesOnly yes
+{% endif %}
+  StrictHostKeyChecking accept-new
+  ServerAliveInterval 30
+  ServerAliveCountMax 6
+{% endfor %}

@@ -37,12 +37,13 @@ class Driver:
         """ready | absent | broken for the driver's part alone, unknown where it cannot be asked."""
         raise NotImplementedError
 
-    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False):
+    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=()):
         """The argv that runs `argv` inside the workspace from `cwd` (default: the checkout); on this terminal when
-        `tty`. `task` says the server's task daemon will run it, not this process."""
+        `tty`. `task` says the server's task daemon will run it, not this process. `inherit` names variables of this
+        process's environment the command is given, by name and never by value."""
         raise NotImplementedError
 
-    def enter_argv(self, ws, argv=(), tty=False):
+    def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         """The argv of the person's login shell in the checkout, with the delivered credentials where the server
         holds any: it runs `argv`, or with none is interactive; on this terminal when `tty`."""
         raise NotImplementedError

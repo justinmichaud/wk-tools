@@ -1,0 +1,84 @@
+---
+# A shared machine off the tailnet (its conf's gateway=): the controller's tunnel to it, and the workstation's key.
+# The tunnel is a systemd user unit on the controller, ssh with two remote forwards: <wk home>/run/api.sock on the
+# machine to the API's socket for that machine alone, and <wk home>/run/injector.sock to the injector. ssh makes both
+# sockets 0600, so no other user of the machine reaches either (DESIGN.md, Shared machines).
+
+- name: Read the controller's user and tailnet address
+  ansible.builtin.command:
+    argv: [sh, -c, 'id -u && tailscale ip -4 | head -1']
+  delegate_to: "{{ wk_controller }}"
+  register: wk_controller_ids
+  changed_when: false
+  check_mode: false
+
+- name: Write the tunnel's unit
+  ansible.builtin.template:
+    src: wk-tunnel.service.j2
+    dest: "{{ wk_controller_home | dirname }}/.config/systemd/user/{{ wk_tunnel_unit }}"
+    mode: "0644"
+  vars:
+    wk_controller_address: "{{ wk_controller_ids.stdout_lines[1] }}"
+  delegate_to: "{{ wk_controller }}"
+  register: wk_tunnel_written
+
+- name: Ask whether the API answers this machine on its socket
+  ansible.builtin.stat:
+    path: "{{ wk_controller_home }}/run/api-{{ inventory_hostname }}.sock"
+  delegate_to: "{{ wk_controller }}"
+  register: wk_api_socket
+
+# The API opens a shared machine's socket when it starts.
+- name: Restart the API for a machine it has no socket for
+  ansible.builtin.systemd_service:
+    name: wk-api.service
+    scope: user
+    state: restarted
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ wk_controller_ids.stdout_lines[0] }}"
+  delegate_to: "{{ wk_controller }}"
+  when: not wk_api_socket.stat.exists or not wk_api_socket.stat.issock
+
+- name: Run the tunnel
+  ansible.builtin.systemd_service:
+    name: "{{ wk_tunnel_unit }}"
+    scope: user
+    enabled: true
+    state: "{{ 'restarted' if wk_tunnel_written is changed else 'started' }}"
+    daemon_reload: true
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ wk_controller_ids.stdout_lines[0] }}"
+  delegate_to: "{{ wk_controller }}"
+
+- name: Wait for the tunnel's sockets
+  ansible.builtin.wait_for:
+    path: "{{ item }}"
+    timeout: 60
+  loop: ["{{ wk_gateway_run }}/api.sock", "{{ wk_gateway_run }}/injector.sock"]
+
+# The person at a workstation reaches the machine too, with the workstation's own key, which its role made.
+- name: Read each workstation's key
+  ansible.builtin.slurp:
+    src: "/home/{{ hostvars[item]['ansible_user'] }}/.ssh/id_ed25519.pub"
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['workstation'] | default([]) }}"
+  register: wk_workstation_keys
+  ignore_unreachable: true
+
+- name: Authorize the controller's key and each workstation's here
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/authorized_keys"
+    line: "{{ item }}"
+    create: true
+    mode: "0600"
+  loop: "{{ [wk_gateway_pub.content | b64decode | trim] + (wk_workstation_keys.results | selectattr('content', 'defined')
+            | map(attribute='content') | map('b64decode') | map('trim') | list) }}"
+
+- name: Authorize each workstation's on the gateway
+  ansible.builtin.command:
+    argv: [ssh, -o, BatchMode=yes, "{{ wk_gateway.split(':')[0] }}",
+           "grep -qxF {{ item | quote }} ~/.ssh/authorized_keys 2>/dev/null && echo kept || echo {{ item | quote }} >> ~/.ssh/authorized_keys"]
+  loop: "{{ wk_workstation_keys.results | selectattr('content', 'defined') | map(attribute='content') | map('b64decode') | map('trim') | list }}"
+  delegate_to: "{{ wk_controller }}"
+  register: wk_gateway_authorized
+  changed_when: wk_gateway_authorized.stdout | trim != 'kept'

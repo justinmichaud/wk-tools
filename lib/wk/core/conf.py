@@ -2,6 +2,7 @@
 
     kind=linux            workstation | controller | linux | mac      (required)
     user=me               the login ssh uses there, when it is not this one's      (optional)
+    gateway=host:port     a shared machine off the tailnet, reached by ssh through this gateway  (optional)
 
 The file is named for the machine's tailnet name, which is also its hostname. Any other lowercase key is a literal
 a lane reads with `conf.get("key")`."""
@@ -36,6 +37,11 @@ class Conf:
     @property
     def holds_workspaces(self):
         return self.kind in DRIVERS
+
+    @property
+    def gateway(self):
+        """The ssh gateway a shared machine off the tailnet is reached through, or None: one on the tailnet."""
+        return self.values.get("gateway")
 
     @property
     def driver(self):

@@ -15,7 +15,7 @@ from tests.provision import SHA, checkout, controller
 from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
-from wk.creds import injector
+from wk.creds import human, injector
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -23,7 +23,7 @@ CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=
          "vault": "kind=controller\ninjector_port=3129\nlitellm_url=https://llm.example/v1"}
 PLAYBOOK = ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py"]
 SITE = [ROOT + "/ansible/site.yml"]
-ROLES = ["agents", "controller", "credentials", "mirror", "pueue", "sdk", "wk", "workstation", "xcode"]
+ROLES = ["agents", "controller", "credentials", "gateway", "mirror", "pueue", "sdk", "wk", "workstation", "xcode"]
 INSTALL = "    sudo apt install ansible\n"
 
 
@@ -63,7 +63,7 @@ class TestInventory(unittest.TestCase):
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
             "wk_claude_placeholder": json.loads(injector.placeholder()),
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new",
-            "wk_users": {"lin": "jm"}})
+            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]})
 
     def test_the_controllers_wk_home_is_where_wk_runs_from(self):
         inventory = json.loads(make().wk("machine", "inventory", env={"WK_HOME": "/srv/wk"}).out)["all"]["vars"]

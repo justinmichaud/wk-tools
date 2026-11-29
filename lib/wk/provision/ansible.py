@@ -13,7 +13,7 @@ from wk.core.act import barrier, die
 from wk.core.errors import NEEDS_PERSON
 from wk.core.machine import ALIVE
 from wk.core.vars import VARS
-from wk.creds import injector, store
+from wk.creds import human, injector, store
 from wk.webkit import PROJECT
 
 INSTALL = "sudo apt install ansible"
@@ -44,15 +44,17 @@ def host(conf):
 
 def inventory(inv):
     """What Ansible's script inventory plugin reads: a group per kind and each machine's variables. The controller's
-    literals are every host's defaults; every machine's user= is every host's `wk_users`, which a workstation's ssh
-    config names."""
+    literals are every host's defaults; every machine's user= is every host's `wk_users`, and every shared machine's
+    gateway= its `wk_gateways`, which the controller's and a workstation's ssh configs name."""
     fleet = inv.fleet
     hosts, controller = fleet.machines(), fleet.controller
     groups = {kind: {"hosts": [c.name for c in hosts if c.kind == kind]} for kind in ("workstation", "controller", "linux", "mac")}
     shared = dict(literals(controller), wk_root=inv.root, wk_commit=head(inv), wk_project=PROJECT, wk_controller=controller.name,
                   wk_controller_home=inv.wk_home, wk_store=store.directory(inv.wk_home), wk_websocat=websocat(inv.wk_home),
                   wk_claude_placeholder=json.loads(injector.placeholder()), ansible_ssh_common_args=" ".join(ALIVE),
-                  wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")})
+                  wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
+                  wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
+                  wk_https_push=[list(pair) for pair in human.HTTPS_PUSH])
     return dict(groups, all={"vars": shared}, _meta={"hostvars": {c.name: host(c) for c in hosts}})
 
 

@@ -172,11 +172,11 @@ class FakeDriver(seams.Driver):
     def state(self, ws):
         return seams.READY if (self.machine.name, ws.name) in self.made else seams.ABSENT
 
-    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False):
+    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=()):
         return ["fake-exec"] + ["-t"] * tty + [ws.name, cwd or ws.path + "/src"] + list(argv)
 
-    def enter_argv(self, ws, argv=(), tty=False):
-        return ["fake-enter"] + ["-t"] * tty + [ws.name] + list(argv)
+    def enter_argv(self, ws, argv=(), tty=False, inherit=()):
+        return ["fake-enter"] + ["-t"] * tty + ["--env=" + name for name in sorted(inherit)] + [ws.name] + list(argv)
 
 
 class FakeTasks(seams.Tasks):

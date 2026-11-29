@@ -48,6 +48,19 @@
             wk_args: [wk, new, "{{ wk_check_ws }}", --force]
 
         # One command, so the first build that fails ends the check: a loop would go on to the next preset.
+        # wk's share (DESIGN.md, Tasks): the container is made under wk.slice with the slice's ceiling on itself, so no
+        # build takes a machine down, a shared one least of all.
+        - name: The workspace is bounded by wk's share of the machine
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: >-
+              test "$(podman container inspect --format '{{ '{{' }}.HostConfig.CgroupParent{{ '}}' }} {{ '{{' }}.HostConfig.Memory{{ '}}' }}' "wk-$0")"
+              = "wk.slice $(( $(sed -n 's/^memory_mb //p' "${WK_HOME:-$HOME/wk}/limits") * 1048576 ))"
+            wk_args: ["{{ wk_check_ws }}"]
+          when: "'linux' in group_names"
+          changed_when: false
+
         - name: Build each preset
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"

@@ -83,7 +83,7 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_steps_are_these_in_this_order(self):
         self.assertEqual(re.findall(r"\n +- name: (.+)", playbook()), [
             "Gather the login's shell", "Name the workspace once", "Make, build, run and test the workspace",
-            "Make the workspace", "Build each preset", "Run a line in jsc",
+            "Make the workspace", "The workspace is bounded by wk's share of the machine", "Build each preset", "Run a line in jsc",
             "An agent answers through the injector, its session taking a person's credentials away",
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "Take the person's credentials away again", "Run a JSC stress test",
@@ -97,7 +97,7 @@ class TestThePlaybook(unittest.TestCase):
          else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
         self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
         self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
-        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 12)
+        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 13)
 
     def test_an_agent_answers_its_shell_is_refused_a_push_and_a_persons_is_not(self):
         text = playbook()

@@ -64,6 +64,21 @@
     create: true
     mode: "0600"
 
+# The workstation's own key, for the shared machines off the tailnet: setting one up authorizes it there and on its
+# gateway. A machine on the tailnet needs no key (Tailscale SSH).
+- name: Make the workstation's ssh key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "wk {{ inventory_hostname }}", -f, "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"]
+    creates: "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"
+
+- name: Write the ssh config of every shared machine
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
+    block: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/roles/gateway/templates/gateways_ssh_config.j2') }}"
+    marker: "# {mark} wk gateways"
+    create: true
+    mode: "0600"
+
 # git itself, with no includes followed: community.general.git_config reads the included file's own include.path too,
 # saw two values and wrote the setting again on every run.
 - name: Read the included git settings

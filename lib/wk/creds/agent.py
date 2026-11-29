@@ -7,9 +7,10 @@ LOGIN_DIR = "claude-login"
 
 
 def injector(inv):
-    """The injector's "host:port" on the tailnet."""
+    """The injector's "host:port" on the tailnet; on a shared machine off it, the relay's in the workspace's container."""
     controller = inv.fleet.controller
-    return "%s:%s" % (controller.name, controller.get("injector_port", VARS["wk_injector_port"]))
+    port = controller.get("injector_port", VARS["wk_injector_port"])
+    return "%s:%s" % ("127.0.0.1" if inv.fleet.here.gateway else controller.name, port)
 
 
 def agent_env(inv):

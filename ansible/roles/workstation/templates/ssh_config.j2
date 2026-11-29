@@ -7,18 +7,8 @@ Host {{ name }}
   ServerAliveCountMax 6
 {% endfor %}
 
-# Igalia's build machines, behind its gateway, with the person's own key.
-Host igalia.com
-  User jmichaud
-  Port 6789
-  StrictHostKeyChecking accept-new
-  ConnectTimeout 10
-
-Host buildbox4
-  HostName buildbox4
-  User jmichaud
-  ProxyJump igalia.com
-
+# Igalia's other build machines, behind its gateway (whose Host the shared machines' block names), with the
+# workstation's key.
 Host devbox-arm64-2
   HostName bbox-12-arm64
   User jmichaud

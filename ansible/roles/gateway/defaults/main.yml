@@ -1,0 +1,7 @@
+---
+# The controller's home is its wk home's parent.
+wk_controller_ssh: "{{ wk_controller_home | dirname }}/.ssh"
+wk_gateway_key: "{{ wk_controller_ssh }}/id_wk_shared"
+# Where a shared machine reaches the API and the injector: the tunnel's two sockets, 0600 in a 0700 directory.
+wk_gateway_run: "{{ wk_home }}/run"
+wk_tunnel_unit: "wk-tunnel-{{ inventory_hostname }}.service"

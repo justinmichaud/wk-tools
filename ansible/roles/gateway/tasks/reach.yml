@@ -1,0 +1,51 @@
+---
+# Run before anything else touches a shared machine off the tailnet: the controller reaches it by ssh through its
+# gateway, with a key of the controller's own, the one ssh key wk keeps (DESIGN.md, Shared machines). Every task here
+# runs on the controller.
+
+- name: Make the controller's key for shared machines
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "wk {{ wk_controller }}", -f, "{{ wk_gateway_key }}"]
+    creates: "{{ wk_gateway_key }}"
+  delegate_to: "{{ wk_controller }}"
+
+- name: Read its public half
+  ansible.builtin.slurp:
+    src: "{{ wk_gateway_key }}.pub"
+  delegate_to: "{{ wk_controller }}"
+  register: wk_gateway_pub
+
+- name: Make the controller's ~/.ssh
+  ansible.builtin.file:
+    path: "{{ wk_controller_ssh }}"
+    state: directory
+    mode: "0700"
+  delegate_to: "{{ wk_controller }}"
+
+- name: Write the controller's ssh config of every shared machine
+  ansible.builtin.blockinfile:
+    path: "{{ wk_controller_ssh }}/config"
+    block: "{{ lookup('ansible.builtin.template', 'gateways_ssh_config.j2') }}"
+    marker: "# {mark} wk gateways"
+    create: true
+    mode: "0600"
+  vars:
+    wk_gateway_identity: "{{ wk_gateway_key }}"
+  delegate_to: "{{ wk_controller }}"
+
+# The first time, a person authorizes the key: the controller has no way in before it.
+- name: Reach the machine through its gateway
+  ansible.builtin.command:
+    argv: [ssh, -o, BatchMode=yes, -o, ConnectTimeout=20, "{{ inventory_hostname }}", "true"]
+  delegate_to: "{{ wk_controller }}"
+  register: wk_gateway_reached
+  changed_when: false
+  failed_when: false
+
+- name: Ask for the key's authorization
+  ansible.builtin.fail:
+    msg: >-
+      the controller cannot reach {{ inventory_hostname }} through {{ wk_gateway }} ({{ wk_gateway_reached.stderr | trim }}).
+      Add its key to ~/.ssh/authorized_keys on {{ wk_gateway.split(':')[0] }} and on {{ inventory_hostname }}, from a
+      machine that reaches both, then set up again: {{ wk_gateway_pub.content | b64decode | trim }}
+  when: wk_gateway_reached.rc != 0

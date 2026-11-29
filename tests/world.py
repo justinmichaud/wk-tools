@@ -18,6 +18,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import urllib.parse
 from unittest import mock
 
 import wk.cmd
@@ -118,17 +119,25 @@ class World:
         base = controller and "http://%s:%d/" % (controller, client.port(self.confs[controller]))
 
         def request(method, url, headers=None, body=None, timeout=net.TIMEOUT):
-            if not base or not url.startswith(base):
+            who = None
+            if url.startswith("http+unix://"):
+                # A shared machine's tunnel socket: there only when its conf says gateway=, and its asker is that machine.
+                where, _, rest = url[len("http+unix://"):].partition("/")
+                if not (controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/api.sock"):
+                    raise net.NoAnswer("FileNotFoundError: no socket at %s" % urllib.parse.unquote(where))
+                path, who = "/" + rest, self.confs[caller]
+            elif not base or not url.startswith(base):
                 return before(method, url, headers, body, timeout)
+            else:
+                path = url[len(base) - 1:]
             if self.machines[controller].down:
                 raise net.NoAnswer("the fake is down")
-            path = url[len(base) - 1:]
             (self.journal.read if method == "GET" else self.journal.effect)(controller, "%s %s" % (method, path))
             flags, self.journal.muted = act.flags, self.journal.muted + 1
             act.begin(act.Flags())
             try:
                 with contextlib.redirect_stderr(io.StringIO()):
-                    status, doc = server.answer(self.inv(controller), method, path, caller)
+                    status, doc = server.answer(self.inv(controller), method, path, caller, who)
             finally:
                 act.begin(flags)
                 self.journal.muted -= 1
