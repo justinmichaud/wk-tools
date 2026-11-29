@@ -17,13 +17,16 @@ BUGZILLA = urllib.parse.urlsplit(PROJECT["bugzilla"]).hostname.upper().replace("
 ENV = (("GITHUB_COM_USERNAME", "github-user"), ("GITHUB_COM_TOKEN", "github-token"), ("GH_TOKEN", "github-token"),
        (BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
 NAMES = tuple(sorted({var for var, _ in ENV}))
-# A push to GitHub over HTTPS answered with the session's token, read from its environment when git asks, and nothing
+# A push to GitHub over HTTPS answered with the session's token, read from its environment when git asks, and a refusal
 # when there is none (an agent's session): what every server's env.sh and a workstation's `wk logins` configure, so
 # a push and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
-HELPER = ('!f() { test "$1" = get && test -n "$GITHUB_COM_TOKEN" && '
-          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; }; f')
-HTTPS_PUSH = (("credential.https://github.com.helper", HELPER), ("url.https://github.com/.pushInsteadOf", "git@github.com:"),
-              ("url.https://github.com/.pushInsteadOf", "ssh://git@github.com/"))
+# It is GitHub's one helper: the empty value first drops every helper configured before it, such as the osxkeychain of
+# Xcode's git on a Mac, whose keychain may hold a person's login; and `quit=1` stops git from prompting, which under a
+# terminal waits for an answer nobody gives (measured: the check's agent push on tolken).
+HELPER = ('!f() { test "$1" = get || return 0; if test -n "$GITHUB_COM_TOKEN"; then '
+          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; else echo quit=1; fi; }; f')
+HTTPS_PUSH = (("credential.https://github.com.helper", ""), ("credential.https://github.com.helper", HELPER),
+              ("url.https://github.com/.pushInsteadOf", "git@github.com:"), ("url.https://github.com/.pushInsteadOf", "ssh://git@github.com/"))
 
 
 def git_env(pairs):

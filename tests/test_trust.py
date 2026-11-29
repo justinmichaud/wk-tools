@@ -8,6 +8,9 @@ change that fails one is a change to the design, made there first."""
 import glob
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from tests import ROOT
@@ -68,6 +71,36 @@ class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
         w = World()
         for path in ("/credentials", "/revoke"):
             self.assertEqual(server.answer(w.inv("vault"), "POST", path, None, w.confs["lin"])[0], 404, path)
+
+
+class TestGitAsksTheSessionAlone(unittest.TestCase):
+    """The real git, with the configuration env.sh and `wk logins` give it, asked for GitHub's login with no terminal."""
+
+    def fill(self, token):
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("live: no git here")
+        with tempfile.TemporaryDirectory() as tmp:
+            # A helper configured before wk's that knows a login, as Xcode's git's osxkeychain does with a person's keychain.
+            with open(os.path.join(tmp, "gitconfig"), "w") as f:
+                f.write('[credential]\n\thelper = "!f() { echo username=kc; echo password=from-the-keychain; }; f"\n')
+            env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **human.git_env(human.HTTPS_PUSH))
+            if token:
+                env["GITHUB_COM_TOKEN"] = token
+            return subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=env,
+                                  capture_output=True, text=True, timeout=20, start_new_session=True)
+
+    def test_a_session_with_the_token_is_answered_with_it_and_nothing_else(self):
+        r = self.fill("ghp_t")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("password=ghp_t\n", r.stdout)
+        self.assertNotIn("from-the-keychain", r.stdout)
+
+    def test_a_session_with_none_is_refused_at_once_and_given_no_other_helpers_login(self):
+        r = self.fill(None)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("from-the-keychain", r.stdout)
 
 
 class TestAnAgentStartsWithNone(unittest.TestCase):
