@@ -8,14 +8,17 @@ import json
 import re
 
 from wk import creds
-from wk.core.act import die, info
+from wk.api import client
+from wk.core.act import barrier, die, info, warn
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
-from wk.creds import human
+from wk.creds import hooks as creds_hooks, human
 from wk.workspace import lifecycle
 
 # On a server of the owner's an agent asks permission for nothing (DESIGN.md, Trust).
 MODE = ["--dangerously-skip-permissions"]
+# How long the injector is given to answer through a shared machine's tunnel before the session is refused.
+TUNNEL_TIMEOUT = 10
 
 
 def claude_bin(home):
@@ -52,12 +55,25 @@ def start(inv, agent, name, tail):
     if not m.exists(argv[0]):
         die("%s is not installed on %s: there is no %s\n    %swk machine setup %s, typed on %s"
             % (agent, conf.name, argv[0], NEEDS[agent] and NEEDS[agent] % conf.name, conf.name, inv.fleet.controller.name))
+    if agent == "claude" and conf.gateway:
+        through_tunnel(inv, agent)
     if agent == "claude":
         trust(m, ws.path + "/src")
     info("starting %s in %s" % (agent, name))
     unset = [w for var in human.NAMES for w in ("-u", var)]
     env = ["env"] + unset + ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name] + ["%s=%s" % kv for kv in sorted(extra.items())]
     return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty), stream=True, tty=tty).rc
+
+
+def through_tunnel(inv, agent):
+    """On a shared machine off the tailnet the agent reaches claude.ai through the controller's tunnel: one that is down
+    refuses the session, naming where to look, rather than leaving an agent that cannot answer."""
+    good, detail, answered = creds_hooks.through_tunnel(inv, inv.wk_home, TUNNEL_TIMEOUT)
+    if not answered:
+        barrier("the injector does not answer through the controller's tunnel: %s, so %s would not reach claude.ai\n    %s"
+                % (detail, agent, client.tunnel(inv)), NEEDS_PERSON)
+    elif not good:
+        warn("the injector answers through the tunnel, but: %s" % detail)
 
 
 def answered(text, checkout):

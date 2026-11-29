@@ -8,18 +8,22 @@ import socket
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 from tests.world import CONFS, World
 from tests.ws import server
 from wk.agent import session
+from wk.api import hooks as api_hooks
 from wk.core.conf import parse
+from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.core.machine import Result
-from wk.creds import human, net, relay
+from wk.creds import hooks as creds_hooks, human, net, relay
 from wk.workspace import driver
 from wk.workspace.drivers import ENTER
 
 SHARED = dict(CONFS, lin="kind=linux\ngateway=gate.example:6789\nmemory=96G\ncores=64")
 SRC = "/home/u/wk/ws/x/src"
+TUNNEL = "on vault, `systemctl --user status wk-tunnel-lin` says why the tunnel is down; `wk machine setup lin` there starts it again"
 LOGINS = {"GITHUB_COM_TOKEN": "ghp_t", "GH_TOKEN": "ghp_t", human.BUGZILLA + "_USERNAME": "me@example.org"}
 
 
@@ -71,6 +75,7 @@ class TestAPersonsSession(unittest.TestCase):
         self.assertEqual(r.code, 0)
         self.assertEqual(r.effects[-1], "[lin] fake-enter x true")
         self.assertIn("so this shell has no GitHub or Bugzilla login", r.err)
+        self.assertIn("did not answer through its tunnel to lin (the fake is down): " + TUNNEL, r.err)
 
     def test_the_name_is_reserved_over_the_tunnel_as_this_machine(self):
         server(self.w)
@@ -88,6 +93,40 @@ class TestAnAgent(unittest.TestCase):
         r = w.wk("ai", "claude", "x", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
         self.assertIn("HTTPS_PROXY=http://127.0.0.1:3128", r.effects[-1])
+
+    def test_it_asks_the_injector_through_the_tunnel_first(self):
+        w = world(here="lin")
+        w.workspace("x")
+        w.machines["lin"].files[session.claude_bin("/home/u/wk")] = "claude"
+        r = w.wk("ai", "claude", "x", "--", "-p", "hi")
+        self.assertEqual(r.calls[0], "[vault] injector GET /")
+
+    def test_a_tunnel_that_is_down_refuses_the_session_naming_where_to_look_and_force_crosses_it(self):
+        w = world(here="lin")
+        w.workspace("x")
+        w.machines["lin"].files[session.claude_bin("/home/u/wk")] = "claude"
+        w.machines["vault"].down = True
+        r = w.wk("ai", "claude", "x", "--", "-p", "hi")
+        self.assertEqual((r.code, r.effects), (4, []))
+        self.assertIn("error: the injector does not answer through the controller's tunnel: nothing answers at "
+                      "/home/u/wk/run/injector.sock (ConnectionRefusedError: [Errno 111] Connection refused), so claude would not "
+                      "reach claude.ai\n    " + TUNNEL, r.err)
+        r = w.wk("ai", "claude", "x", "--force", "--", "-p", "hi")
+        self.assertEqual(r.code, 0)
+        self.assertIn("HTTPS_PROXY=http://127.0.0.1:3128", r.effects[-1])
+
+    def test_pi_and_a_machine_on_the_tailnet_ask_no_tunnel(self):
+        w = world(here="lin")
+        w.workspace("x")
+        w.machines["lin"].files[session.pi_bin("/home/u/wk")] = "pi"
+        w.machines["vault"].down = True
+        self.assertEqual(w.wk("ai", "pi", "x", "--", "-p", "hi").code, 0)
+        w = World(here="lin")
+        w.workspace("x")
+        w.machines["lin"].files[session.claude_bin("/home/u/wk")] = "claude"
+        r = w.wk("ai", "claude", "x", "--", "-p", "hi")
+        self.assertEqual(r.code, 0)
+        self.assertNotIn("injector GET", " ".join(r.calls))
 
     def test_the_container_runs_the_relay_first(self):
         w = world(here="lin", seams={"driver": driver})
@@ -132,6 +171,35 @@ class TestTheAPI(unittest.TestCase):
         self.assertEqual(r.effects[0], "[vault] POST /logins")
         self.assertIn("[mac] tailscale ip -4 vault", r.calls)
         self.assertNotIn("api.sock", " ".join(r.calls))
+
+
+class TestDoctor(unittest.TestCase):
+    def test_a_shared_machine_asks_the_injector_through_the_tunnel(self):
+        w = world(here="lin")
+        m = w.machines["lin"]
+        m.on(("ls", "-ld"), "")
+        with mock.patch.object(net, "request", w._api("lin")):
+            self.assertEqual(creds_hooks.doctor(w.inv("lin"), w.confs["lin"], None)[1],
+                             DoctorRow("injector", OK, "it holds the claude.ai login", "wk machine setup vault --stage controller"))
+            w.machines["vault"].down = True
+            self.assertEqual(creds_hooks.doctor(w.inv("lin"), w.confs["lin"], None)[1],
+                             DoctorRow("injector", UNKNOWN, "nothing answers at /home/u/wk/run/injector.sock (ConnectionRefusedError: "
+                                       "[Errno 111] Connection refused)", TUNNEL))
+            self.assertEqual(api_hooks.doctor(w.inv("lin"), w.confs["lin"], None)[0].remedy, TUNNEL)
+
+    def test_the_controller_reports_each_tunnels_unit(self):
+        w = world(here="vault")
+        fix = "`systemctl --user status wk-tunnel-lin` says why; `wk machine setup lin` starts it again"
+        w.machines["vault"].on(("systemctl", "--user", "is-active", "wk-tunnel-lin"), "active\n")
+        with mock.patch.object(net, "request", w._api("vault")):
+            self.assertEqual(api_hooks.doctor(w.inv("vault"), w.confs["vault"], None)[1:],
+                             [DoctorRow("tunnel", OK, "wk-tunnel-lin: active", fix)])
+            w.machines["vault"].on(("systemctl", "--user", "is-active", "wk-tunnel-lin"), Result(3, "activating\n"))
+            self.assertEqual(api_hooks.doctor(w.inv("vault"), w.confs["vault"], None)[1:],
+                             [DoctorRow("tunnel", MISSING, "wk-tunnel-lin: activating", fix)])
+        w = World(here="vault")
+        with mock.patch.object(net, "request", w._api("vault")):
+            self.assertEqual([row.name for row in api_hooks.doctor(w.inv("vault"), w.confs["vault"], None)], ["api"])
 
 
 class TestTheRelay(unittest.TestCase):

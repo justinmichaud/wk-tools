@@ -49,8 +49,16 @@ def ask(inv, method, path, timeout=None):
     return send() if method == "GET" else act.act(controller.name, "%s %s" % (method, path), send, (200, {}))
 
 
+def tunnel(inv):
+    """On a shared machine off the tailnet, where a person looks when the controller's tunnel to it is down."""
+    return "on %s, `systemctl --user status wk-tunnel-%s` says why the tunnel is down; `wk machine setup %s` there starts it again" % (
+        inv.fleet.controller.name, inv.fleet.here.name, inv.fleet.here.name)
+
+
 def said(inv, status, doc):
     name = inv.fleet.controller.name
+    if status is None and inv.fleet.here.gateway:
+        return "the controller, %s, did not answer through its tunnel to %s (%s): %s" % (name, inv.fleet.here.name, doc["message"], tunnel(inv))
     if status is None:
         return "the controller, %s, did not answer (%s)" % (name, doc["message"])
     return "the controller, %s, answered HTTP %d: %s" % (name, status, doc.get("message", ""))

@@ -123,6 +123,12 @@ class World:
             if url.startswith("http+unix://"):
                 # A shared machine's tunnel socket: there only when its conf says gateway=, and its asker is that machine.
                 where, _, rest = url[len("http+unix://"):].partition("/")
+                if controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/injector.sock":
+                    # The injector through the tunnel: a plain request is answered with its banner.
+                    if self.machines[controller].down:
+                        raise net.NoAnswer("ConnectionRefusedError: [Errno 111] Connection refused")
+                    self.journal.read(controller, "injector %s /%s" % (method, rest))
+                    return 400, b"wk injector: a forward proxy, CONNECT only\r\nlogin held\r\n"
                 if not (controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/api.sock"):
                     raise net.NoAnswer("FileNotFoundError: no socket at %s" % urllib.parse.unquote(where))
                 path, who = "/" + rest, self.confs[caller]

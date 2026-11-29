@@ -42,10 +42,26 @@ def answering(url, remedy):
     return DoctorRow("injector", OK if good else MISSING, detail, remedy)
 
 
+def through_tunnel(inv, wk, timeout=net.TIMEOUT):
+    """On a shared machine off the tailnet: (whether the injector answers through the tunnel's socket under `wk`, and
+    holds the login; what it said, or why no answer came; whether any answer came)."""
+    path = "%s/%s" % (wk, agent.INJECTOR_SOCKET)
+    try:
+        good, detail = holds(*net.request("GET", net.unix_url(path, "/"), timeout=timeout))
+    except net.NoAnswer as e:
+        return False, "nothing answers at %s (%s)" % (path, e), False
+    return good, detail, True
+
+
 def doctor(inv, conf, ws):
     if ws is not None:
         return []
     m = inv.machine(conf.name)
+    if conf.holds_workspaces and conf.gateway:
+        good, detail, answered = through_tunnel(inv, inv.wk_home_on(m))
+        remedy = "wk machine setup %s --stage controller" % inv.fleet.controller.name if answered else client.tunnel(inv)
+        row = DoctorRow("injector", OK if good else MISSING if answered else UNKNOWN, detail, remedy)
+        return [delivered(inv, conf, m, inv.wk_home_on(m)), row]
     if conf.holds_workspaces:
         return [delivered(inv, conf, m, inv.wk_home_on(m))]
     store = inv.wk_home_on(m) + "/secrets"

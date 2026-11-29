@@ -300,6 +300,18 @@ left at rest, nothing another user of the machine can reach.
   (`<wk home>/run/api-<machine>.sock` on the controller), and `injector.sock`
   to the injector. The socket is the API's asker: it cannot be spoofed by
   another machine, and no other user of the shared machine reaches it.
+- **When the tunnel is down**, the unit starts it again every 15 s, removing
+  the sockets a dropped connection left first; it is enabled under the
+  controller's lingering login, so it comes back with the controller. A
+  forwarded connection reaches the API's socket and the injector only when
+  it is made, so neither needs to run before the tunnel. Meanwhile `wk ai
+  claude` on the machine refuses to start (`--force` crosses it), `wk enter`
+  opens a shell without the logins, and each names where to look:
+  `systemctl --user status wk-tunnel-<machine>` on the controller. `wk doctor`
+  asks the injector through the tunnel there, and reports each tunnel's unit
+  on the controller. A running container's relay connects to the socket for
+  each connection, so it works again once the tunnel is back, with no new
+  container.
 - **Agents.** Each workspace's container runs `lib/wk/creds/relay.py` as its
   first process: the container's own `127.0.0.1:<injector port>`, in its own
   network namespace, relayed to `injector.sock`. An agent's proxy is that

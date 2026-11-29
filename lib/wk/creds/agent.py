@@ -4,6 +4,8 @@ from wk.core.vars import VARS
 
 CA = "injector-ca.pem"
 LOGIN_DIR = "claude-login"
+# On a shared machine off the tailnet, under its wk home: the controller's tunnel forwards it to the injector.
+INJECTOR_SOCKET = "run/injector.sock"
 
 
 def port(inv):
