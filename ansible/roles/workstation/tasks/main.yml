@@ -145,16 +145,6 @@
   become: true
   when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
 
-# A gsd-power already running keeps what it read at its start: on 29 Nov it suspended ante 15 min after the setting was
-# changed. A session's is started again, so it reads the setting now; with no session there is none to restart.
-- name: Restart a running session's power daemon
-  ansible.builtin.command:
-    argv: [systemctl, --user, try-restart, org.gnome.SettingsDaemon.Power.service]
-  environment:
-    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
-  when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
-  failed_when: false
-
 # GDM's greeter has its own settings, from /etc/gdm3/greeter.dconf-defaults, compiled at each start of gdm.
 - name: Never suspend at the login screen
   community.general.ini_file:

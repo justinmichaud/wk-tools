@@ -260,6 +260,5 @@ class TestAWorkstationNeverSleeps(unittest.TestCase):
             tasks = f.read()
         for line in ("AllowSuspend=no", "AllowHibernation=no", "AllowHybridSleep=no", "AllowSuspendThenHibernate=no",
                      "sleep-inactive-ac-type='nothing'", "power-button-action='interactive'",
-                     "/org/gnome/settings-daemon/plugins/power/power-button-action",
-                     "argv: [systemctl, --user, try-restart, org.gnome.SettingsDaemon.Power.service]"):
+                     "/org/gnome/settings-daemon/plugins/power/power-button-action"):
             self.assertIn(line, tasks)
