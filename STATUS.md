@@ -24,7 +24,9 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk machine setup <workstation>`: the `workstation` role (apt with passwordless sudo, Zed by its installer, the person's Zed settings and keymap, an ssh `Host` per machine, their git settings, no idle suspend on mains), then `wk` | yes | the inventory and the line; its syntax | yes: ante, from alce, a second run `changed=0` |
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
 | Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | yes: moose, `wk machine check`'s last step after `wk rm`; alce's setup reclaimed the old 246 MB OpenBao download and kept the Ubuntu image |
-| wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it |
+| wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it, the container proved under `wk.slice` with that ceiling |
+| Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | no: buildbox4's first setup stops, as it should, until a person authorizes the controller's key on igalia.com and buildbox4 |
+| `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | no: ante offline |
 | A workstation never suspends by itself: a locked system dconf default and the greeter's; `--from` proves both | yes | yes | ante set up, both read `'nothing'` and the key not writable; the `--from` check not yet run: ante offline since 08:50 on 29 Nov |
 | `wk gc` reclaims Claude Code's sessions and answers of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
@@ -283,3 +285,15 @@ What the live runs corrected: the unit directory is made before a unit is writte
   alarm, a key or the power button within minutes did. A workstation now never suspends by itself.
 - ante dropped off the tailnet again about 08:50 on 29 Nov, after its setup (second run `changed=0`) and before any
   idle timer could fire under the new settings; why is not yet read (it needs a person to wake it).
+
+## buildbox4, 2026-11-29
+
+- buildbox4: Debian 13, 128 cores, 172 GB, no sudo, off the tailnet behind Igalia's gateway (`igalia.com:6789`, a
+  separate machine with its own home), lingering on, rootless podman 5.4.2, the memory controller delegated to the
+  login's systemd (`systemd-run --user --scope -p MemoryMax=1G` reads back 1073741824). Its old design's wk is still
+  there: a 13 GB mirror, an old `wk-pueued`, no secrets. The shims, the `.bashrc` line sourcing the gone
+  `tools/shell/bashrc` (which printed an error at every login) and the stale git include were removed by hand
+  (`~/.bashrc.before-wk-cleanup` kept).
+- The first `wk machine setup buildbox4` made the controller's key (`~/.ssh/id_wk_shared` on alce, `wk alce`) and its
+  ssh config, and stopped asking for that key's authorization on igalia.com and buildbox4: a person's step.
+- `tests.test_creds_injector`'s non-TLS client test is flaky on alce's one core (one run in three; also at b19ac76b).
