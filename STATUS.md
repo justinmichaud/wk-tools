@@ -40,7 +40,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | `wk machine install <mac>`: the one Terminal line, a one-off pre-approved tagged auth key from the tailnet's API | yes | yes, HTTP scripted | no |
 | The playbook: `xcode` (the controller's `.xip`, `xip --expand`, `/Applications`, select, licence, first launch) | yes | its syntax | no: tolken holds Xcode, and its first launch is not run (Needs a person) |
 | `wk doctor`'s `api` row: the API asked from the machine typed on | yes | yes | yes: tolken |
-| `wk enter` as the person's door: a shell, a command, with and without a terminal | yes | yes | yes: moose (credentials sourced) |
+| `wk enter` as the person's door: a shell, a command, with and without a terminal | yes | yes | yes: moose (the logins in memory) |
 | `wk sync` typed by a person | yes | yes | no (`wk sync` ran as the playbook's first fetch) |
 | The `plain` driver | yes | yes | yes: tolken |
 | The `container` driver (rootless podman, the SDK image) | yes | yes: the podman lines | yes: moose |
@@ -54,8 +54,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The credentials as files under the controller's `secrets/`, 0600 in 0700 directories: `wk key set`, `wk key ls` | yes | yes, against real files | no |
 | `wk key check` | yes | yes | no |
 | Each credential's rule and live probe | yes | yes, HTTP scripted | yes: `github-user`, `github-token`, `tailnet-api-key`, `claude-login`; no for `bugzilla-*`, `litellm-key` |
-| `wk key rotate <server>`: a writable deploy key per fork, the server's older ones deleted, the private halves as JSON; it asks, `--yes` answers | yes | yes, HTTP and ssh-keygen scripted | yes: alce, for tolken, by the `credentials` role |
-| A person's credentials: `wk enter` asks `POST /credentials` (push keys made anew, the GitHub and Bugzilla logins) and writes `deploy/` and `credentials.sh`; `wk ai` removes them and asks `POST /revoke`, marks the session `WK_AGENT`, and `wk enter` under it is given none; a running agent is named | yes | yes | yes: moose, 2026-11-28 (below) |
+| One credential model everywhere: every `wk enter` asks `POST /logins` and holds the logins in the shell's environment alone (`podman exec --env NAME`), nothing written; `env.sh` always configures the HTTPS push helper; no deploy keys, `POST /credentials`, `POST /revoke` or `wk key rotate`; `wk ai` asks nothing, marks the session `WK_AGENT` and unsets every login variable; `wk enter` under it is given none; a running agent is named; setup removes an older wk's `deploy/`, `credentials.sh`, `ssh_config`, `known_hosts` and ssh's `Include`, and `wk doctor` names any | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29 (below) |
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
@@ -66,7 +65,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The playbook: `wk`, `pueue`, `mirror`, `sdk`, `agents` (Claude Code) | yes | its syntax, by Ansible | yes: moose; tolken but `sdk` |
 | The playbook: pi | yes | its syntax | no: neither server's login `PATH` has node >= 22.19 |
 | The playbook: `controller` (`bin/wk`, the pinned websocat, the injector and the API, each restarted when older than its program or unit) | yes | its syntax; no handler, no registered name hiding an inventory variable | yes: alce, a second run `changed=0` |
-| The playbook: `credentials` (the rotation, `env.sh`, `ssh_config`) | yes | its syntax | yes: tolken |
+| The playbook: `credentials` (`env.sh`, the leftovers of the push keys removed) | yes | its syntax | yes: moose, buildbox4, a second run `changed=0` |
 | The playbook on a Mac (launchd) | yes | its syntax | yes: tolken |
 | `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken |
 | `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | no |
@@ -303,3 +302,20 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - `wk machine check moose --from ante` waited for 3 h 46 min on a build that had ended in 7 min 43 s: the async poll
   delegated to ante ran with moose's discovered `/usr/bin/python3.12`, which Debian 13 lacks, and failed silently on
   each try (buildbox4's passed: Debian 13 like ante). Every machine's interpreter is now `/usr/bin/python3`.
+
+## One credential model everywhere, 2026-11-29
+
+ef42006d: every server works as buildbox4 and ante already did. A person's session asks `POST /logins` and holds the
+logins in memory alone; a push goes over HTTPS with the token; no deploy keys, no `POST /credentials` or `/revoke`,
+no `wk key rotate`; `wk ai` asks the controller nothing and unsets every login variable in the agent's session.
+
+- The forks held no deploy key before the change (GitHub answered `200 []` for all three: moose's last `wk ai` had
+  revoked its keys), and still hold none after both checks, so there was nothing to delete.
+- `wk machine setup alce` restarted `wk-api` at ef42006d (`changed=2`). `wk machine setup moose`: exit 0,
+  `changed=4` (the commit, `env.sh`, `secrets/deploy`, `ssh_config` and `known_hosts` removed, ssh's `Include`
+  removed); a second run `changed=0`. buildbox4 the same, `changed=4`, then `changed=0`. ante `changed=1` (the
+  commit), then `changed=0`. Afterwards `secrets/` on moose and buildbox4 holds `env.sh` alone.
+- `wk machine check moose --from ante`: exit 0, `ok=18 failed=0`: an agent's push refused, a person's dry-run push
+  over HTTPS with the session's token, the new step "The server holds no credential of a person's", and every
+  earlier step. `wk machine check buildbox4 --from ante`: exit 0, `ok=18 failed=0`.
+- `./wk selftest` on alce: 695 tests, the one known flaky failure (`tests.test_creds_injector`'s non-TLS client).
