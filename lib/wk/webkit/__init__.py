@@ -140,7 +140,9 @@ def missing_argv(src, tests):
 
 # git-webkit's own setup of a checkout: WebKit's git configuration and hooks, and the person's fork verified with
 # their GitHub login. --defaults asks nothing; it marks the checkout webkitscmpy.setup = true when it succeeds.
-SETUP_ARGV = ["sh", "-c", "exec Tools/Scripts/git-webkit setup --defaults < /dev/null"]
+# It runs under the system's python3, as a task does: a login's newer one (Homebrew's 3.15 on tolken) finds no
+# MarkupSafe archive for its jinja2 and the hooks are not installed (measured, 2026-11-29).
+SETUP_ARGV = ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults < /dev/null']
 SET_UP = re.compile(r"^\[webkitscmpy\][^\[]*^\s*setup\s*=\s*true\s*$", re.M)
 
 

@@ -224,7 +224,8 @@ converges. A half-made workspace is wiped, never repaired.
   Git settings carry the measured fixes: no tags, commit-graph writing off.
   The person's identity is every server's (`roles/wk/files/person.gitconfig`).
 - The first person's `wk enter` in a checkout runs `git-webkit setup
-  --defaults` there, with their GitHub login: WebKit's git configuration and
+  --defaults` there, under the system's `PATH` first (a login's newer
+  `python3` lacks archives WebKit pins), with their GitHub login: WebKit's git configuration and
   hooks, and their fork verified. `git-webkit pr` then asks nothing.
 - `wk sync [<ws>]` fetches the mirror from GitHub, then `origin` in one
   workspace or in every one. Only remote-tracking branches move.

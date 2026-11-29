@@ -127,7 +127,8 @@ class TestGitWebkitSetup(unittest.TestCase):
 
     def test_it_runs_once_before_the_shell(self):
         r = self.w.wk("enter", "x", "--", "true")
-        self.assertEqual(r.effects, [ASK, "[lin] fake-enter x sh -c 'exec Tools/Scripts/git-webkit setup --defaults < /dev/null'",
+        self.assertEqual(r.effects, [ASK, "[lin] fake-enter x sh -c 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:\"$PATH\" exec Tools/Scripts/git-webkit setup "
+                                     "--defaults < /dev/null'",
                                      "[lin] fake-enter x true"])
         self.assertIn("==> setting up git-webkit in x, once", r.err)
 
