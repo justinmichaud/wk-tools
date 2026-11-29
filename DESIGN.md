@@ -407,7 +407,8 @@ All of it runs on the controller, typed by the person.
   every entry beside one, at any depth (an earlier Claude Code, websocat,
   Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
   controller and every server. `wk rm` removes the workspace's ended tasks
-  and their logs, and what Claude Code keeps of its checkout. The `sdk` role
+  and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
+  the same of a workspace that is gone. The `sdk` role
   removes every image but the pinned one that no container uses. The install
   forgets its bridge's job. A server holds no credential of a person's, and
   a setup removes what an older wk wrote there for one.
@@ -483,7 +484,10 @@ A person reinstalls macOS; the controller does everything after the tailnet.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
    <mac>` installs Xcode from the `.xip` kept in the controller's `cache/`
    (downloaded once by the person: Apple's download needs an Apple Account),
-   accepts its licence, and runs every role as on any server.
+   accepts its licence, and runs every role as on any server. Selecting Xcode,
+   its licence and its first launch need root; where sudo refuses, every other
+   role still runs and the setup fails last, naming what a person types on the
+   Mac.
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 

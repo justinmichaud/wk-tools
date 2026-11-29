@@ -136,3 +136,11 @@ class TestNothingStaysBehind(unittest.TestCase):
         self.assertEqual(sorted(p for p in self.lin.files if "/.claude/projects/" in p), ["/home/u/.claude/projects/-home-u-wk-ws-y-src/s.jsonl"])
         self.assertIn("/home/u/wk/ws/y/src", self.lin.files["/home/u/.claude.json"])
         self.assertNotIn("/home/u/wk/ws/x/src", self.lin.files["/home/u/.claude.json"])
+
+    def test_wk_gc_takes_the_ended_tasks_of_a_workspace_that_is_gone_and_keeps_another_workspaces(self):
+        self.lin.remove("/home/u/wk/ws/x")
+        r = self.w.wk("gc", "--yes")
+        self.assertEqual(r.code, 0)
+        self.assertIn("tasks x", r.out)
+        self.assertIn("[lin] task forget 0 2", r.effects)
+        self.assertEqual([t.label for t in self.w.tasks("lin").status()], ["y:build:jsc-release"])
