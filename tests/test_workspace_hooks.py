@@ -55,8 +55,26 @@ class TestDoctor(unittest.TestCase):
         server(self.w, "mac")
         self.assertEqual([(r.name, r.status) for r in self.rows("mac")], [("mirror", OK)])
 
-    def test_a_workspace_has_no_row_of_its_own(self):
-        self.assertEqual(self.rows("lin", self.w.workspace("x")), [])
+    def wired(self, ws, origin="https://github.com/WebKit/WebKit.git", fork="https://github.com/justinmichaud/WebKit.git", setup=True):
+        self.w.machines["lin"].files[ws.path + "/src/.git/config"] = (
+            '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n'
+            '[remote "fork"]\n\turl = %s\n\ttagOpt = --no-tags\n' % (origin, fork) + "[webkitscmpy]\n\tsetup = true\n" * setup)
+        return ws
+
+    def test_a_ready_workspace_wired_and_set_up_is_all_ok(self):
+        ws = self.wired(self.w.workspace("x"))
+        self.assertEqual(self.rows("lin", ws), [
+            DoctorRow("workspace", OK, "ready", "`wk enter x` starts its container"),
+            DoctorRow("remotes", OK, "", "`wk enter x -- git remote set-url <remote> <url>`, or `wk rm x` and `wk new x`"),
+            DoctorRow("git-webkit", OK, "", "a person's first `wk enter x` sets it up")])
+
+    def test_a_broken_workspace_a_wrong_remote_and_no_setup_are_each_missing(self):
+        ws = self.wired(self.w.workspace("x", state=seams.BROKEN), origin="https://example.test/w.git", fork="", setup=False)
+        self.assertEqual([(r.name, r.status, r.detail) for r in self.rows("lin", ws)], [
+            ("workspace", MISSING, "broken"),
+            ("remotes", MISSING, "origin is https://example.test/w.git, not https://github.com/WebKit/WebKit.git; "
+                                 "fork is absent, not https://github.com/justinmichaud/WebKit.git"),
+            ("git-webkit", MISSING, "the checkout is not set up")])
 
 
 class TestGc(unittest.TestCase):

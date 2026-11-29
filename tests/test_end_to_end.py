@@ -168,7 +168,12 @@ class TestYourServers(EndToEnd):
             doctor = self.ok(w.wk("doctor", on=on))
             self.assertEqual([line for line in doctor.out.splitlines() if not line.startswith(" ")], [on])
             self.assertEqual([line for line in doctor.out.splitlines() if line.startswith(" ") and not line.startswith("  ok  ")], [])
-        self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n" % name)
+        # The fake git writes no config: here is the one `wk new` wires and a person's first `wk enter` sets up.
+        w.machines[name].files[SRC + "/.git/config"] = ('[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
+                                                        '[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n'
+                                                        '[webkitscmpy]\n\tsetup = true\n')
+        self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n"
+                         "  ok       remotes\n  ok       git-webkit\n" % name)
         self.assertIn("error: workspace x has a running task (x:build:jsc-release)", self.ok(w.wk("rm", "x", "--yes", on=name), 2).err)
         self.ok(w.wk("build", "x", "--kill", on=name))
         self.assertEqual(self.ok(w.wk("rm", "x", "--yes", on=name)).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed
