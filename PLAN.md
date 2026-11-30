@@ -390,7 +390,7 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [x] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
       48-52 s cold, 14-16 s warm ccache): `wk build`, `wk run` and `wk test` of `jsc-debug` and `jsc-release` on a
       Mac, proven on tolken with a stress test.
-- [ ] **B1a. A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
+- [ ] **B1a. (In code 2026-11-30; the proof on a fresh Mac is M2 and M3.) A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
       (on tolken they are CMake.app's link in `/usr/local/bin` and Homebrew's). In the `xcode` role or a task file
       beside it: assert each is on the login's `PATH` and name `brew install cmake ninja ccache` when one is not, as
       the wk role asserts python3 and git; add them to the Mac's join line (`lib/wk/provision/join.py`), which
@@ -608,7 +608,7 @@ below:
 
 Needs N1 to N6.
 
-- [ ] **M0. The Mac's install turns Spotlight off.** A wiped Mac server needs no Spotlight. Do it where the Mac's
+- [ ] **M0. (In code 2026-11-30; unproven until the fresh tolken: whether every volume then reports disabled.) The Mac's install turns Spotlight off.** A wiped Mac server needs no Spotlight. Do it where the Mac's
       root steps already are: the `xcode` role's root steps (they use `become`, and name what a person types when
       sudo refuses) gain `mdutil -a -i off` (indexing off on every volume), made idempotent by reading `mdutil -a -s`
       first; a `wk doctor` row on a Mac says whether indexing is off. Not in the join line a person types, which

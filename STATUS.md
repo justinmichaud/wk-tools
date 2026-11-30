@@ -1326,3 +1326,22 @@ b-series commit "A Claude session's shell commands reach the network themselves"
 - alce's tests: OK, the live ones among them (the launcher's environment, and the file sourced in a real shell).
 - Not yet: moose, buildbox4 and tolken, which get the file and `wk ai claude`'s new start line at their next setup
   (held back while agents measure builds on moose and buildbox4); a session on buildbox4, whose proxy is the relay.
+
+## A Mac's build tools and Spotlight, in code, 2026-11-30
+
+By an agent in a worktree, then two corrections; `./wk selftest` 829 tests, OK. Nothing was run on a Mac.
+
+- B1a: the Mac's join line is `brew install tailscale cmake ninja ccache`; the `xcode` role first asks `cmake`,
+  `ninja` and `ccache` for their versions and refuses the Mac naming `brew install cmake ninja ccache`; `wk doctor`
+  on a Mac has a row for each. The role asks under the login's `PATH` with `/opt/homebrew/bin` and `/usr/local/bin`
+  after it, where a build looks: a fresh Mac's login `PATH` has no Homebrew until the wk role, which runs later,
+  links the profile.
+- M0: among the `xcode` role's root steps, `/usr/bin/mdutil -a -i off` when `mdutil -a -s` says `Indexing enabled`
+  of a volume; `wk doctor`'s `spotlight` row. tolken's own `mdutil -a -s` today (read, nothing changed): `/`,
+  `/System/Volumes/Data` and `/System/Volumes/Preboot` `Indexing enabled.`, three other volumes `Indexing
+  disabled.` or `Indexing and searching disabled.`; the row's test reads those words. tolken today has no `cmake`,
+  `ninja`, `ccache` or `brew` on the `PATH` of an ssh command.
+- Unproven until the fresh tolken (M2, M3): that `mdutil -a -i off` leaves every volume reporting disabled (else a
+  setup reports a change each run), the assert on a real Mac, and the timings M0 names.
+- Found and left: the `xcode` role's rescue calls any failed root step a refused sudo and lists steps that already
+  ran; the pueue row's remedy lacks ", typed on <controller>".

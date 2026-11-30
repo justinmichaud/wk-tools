@@ -8,16 +8,20 @@
   ansible.builtin.command:
     argv: ["{{ item }}", --version]
   loop: [cmake, ninja, ccache]
+  # Where a build looks (lib/wk/webkit, MAC_PATH): a fresh Mac's login PATH has no Homebrew until the wk role, which
+  # runs after this one, links the profile that adds it.
+  environment:
+    PATH: "{{ wk_login_path.stdout }}:/opt/homebrew/bin:/usr/local/bin"
   register: wk_build_tools
   changed_when: false
   failed_when: false
   check_mode: false
 
-- name: Assert each is on the login shell's PATH
+- name: Assert each is where a build finds it
   ansible.builtin.assert:
     that: wk_build_tools.results | rejectattr('rc', 'eq', 0) | list | length == 0
     fail_msg: >-
       {{ inventory_hostname }} has no {{ wk_build_tools.results | rejectattr('rc', 'eq', 0) | map(attribute='item') | join(', ') }}
-      on its login shell's PATH, and a jsc build needs it: type on it `brew install cmake ninja ccache`,
+      on its login shell's PATH or in Homebrew's bin, and a jsc build needs it: type on it `brew install cmake ninja ccache`,
       then wk machine setup {{ inventory_hostname }} again
     quiet: true

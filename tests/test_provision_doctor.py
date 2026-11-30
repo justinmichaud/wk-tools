@@ -222,6 +222,11 @@ class TestMacRows(unittest.TestCase):
         self.assertEqual(self.w.wk("doctor").effects, [])
 
     def test_spotlight_that_does_not_say_is_unknown(self):
+        # tolken's own words on 2026-11-30, macOS 27.0.1: three volumes indexed, three not.
+        self.mac.on(("mdutil", "-a", "-s"), "/:\n\tIndexing enabled. \n/System/Volumes/Data:\n\tIndexing enabled. \n/System/Volumes/Preboot:\n"
+                    "\tIndexing enabled. \n/Users/u/Library/Developer/CoreDevice/DeviceFS:\n\tIndexing and searching disabled.\n"
+                    "/Volumes/WK Bench:\n\tIndexing disabled.\n")
+        self.assertEqual(self.rows()[1]["spotlight"][:2], ("MISSING", "indexing is on for /, /System/Volumes/Data, /System/Volumes/Preboot"))
         self.mac.on(("mdutil", "-a", "-s"), "/:\n\tError: unknown indexing state.\n")
         self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "/: Error: unknown indexing state.", ""))
         self.mac.on(("mdutil", "-a", "-s"), Result(127, "", "sh: mdutil: command not found\n"))
