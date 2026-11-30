@@ -386,7 +386,17 @@ All of it runs on the controller, typed by the person.
   `ansible-playbook -i ansible/inventory.py --limit <server> ansible/site.yml`
   and returns its exit code. `--stage <role>` adds `--tags <role>`;
   `--dry-run` adds `--check --diff`. The same line typed by hand does the
-  same.
+  same, unbounded.
+- **The controller is bounded.** It is small (alce: 1 core, 1 GB), and what
+  runs underneath it is not wk's. Where the login has a systemd user manager,
+  every playbook (`setup`, `install`, `check`, `save`) runs in a transient
+  scope, `systemd-run --user --scope`, with `wk_controller_play`'s bounds
+  (`group_vars/all.json`: shares of the memory, no swap, a task count): past
+  them the kernel kills the playbook, never thrashes the controller, and wk
+  says where to look. The injector, the API and each tunnel run in one
+  slice, `wk-controller.slice`, with `wk_controller_slice`'s; the injector
+  holds at most 256 connections and the API 64, the next waiting for one to
+  end, and the API closes an asker silent for 30 s.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`

@@ -12,6 +12,14 @@
   changed_when: false
   check_mode: false
 
+# The tunnel runs in the controller's slice, which the controller role writes too: this setup may come first.
+- name: Write the controller's slice
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/roles/controller/templates/wk-controller.slice.j2"
+    dest: "{{ wk_controller_home | dirname }}/.config/systemd/user/wk-controller.slice"
+    mode: "0644"
+  delegate_to: "{{ wk_controller }}"
+
 - name: Write the tunnel's unit
   ansible.builtin.template:
     src: wk-tunnel.service.j2

@@ -3,6 +3,9 @@
 Description=wk tunnel: {{ inventory_hostname }} to the API and the injector
 
 [Service]
+# In the controller's slice, with the injector and the API. Restart=always every 15 s is at most 4 starts a minute, each
+# two ssh processes: well under systemd's start limit, so the tunnel keeps trying for as long as the far side is away.
+Slice=wk-controller.slice
 # A socket a dropped connection left would refuse the forward.
 ExecStartPre=/usr/bin/ssh -o BatchMode=yes {{ inventory_hostname }} 'mkdir -p -m 700 {{ wk_gateway_run }} && rm -f {{ wk_gateway_run }}/api.sock {{ wk_gateway_run }}/injector.sock'
 ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R {{ wk_gateway_run }}/api.sock:{{ wk_controller_home }}/run/api-{{ inventory_hostname }}.sock -R {{ wk_gateway_run }}/injector.sock:{{ wk_controller_address }}:{{ wk_injector_port }} {{ inventory_hostname }}
