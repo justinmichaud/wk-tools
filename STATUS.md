@@ -1299,3 +1299,15 @@ Code alone, by an agent in a worktree; `./wk selftest` on ante: 823 tests, OK. N
   installed packages equal to `wk_install_packages`, which tools the tests run for real).
 - Found and left: `unzip` in `wk_install_packages` is used by nothing; DESIGN.md's `wk machine check` paragraph
   omits steps the playbook has.
+
+## ante's own checkout, from moose's mirror, 2026-11-30
+
+`wk machine setup ante`, typed on alce at 781d296c: exit 0 in 1602 s, most of it `Copy the seed's mirror` (moose's
+14 GB through ssh and tar, at the 11 MB/s of ante's 100 Mb/s link; a git clone of that mirror over ssh had spent
+90 s enumerating objects and sent nothing).
+
+- `~/src/WebKit` on ante: `origin`, `wpe`, `fork` and `forkwpe` at their GitHub URLs with 247, 136 and 229 refs
+  under the last three; no `alternates`; `main` three commits behind `origin/main`, which the setup's own `git
+  fetch --all` had moved after the clone (`git pull` there). The copy under `~/wk/git` is gone.
+- Not yet: a second setup (expected: the checkout left as it is, the fetch alone); a build in that checkout (the
+  earlier native build was in a shallow clone since removed).

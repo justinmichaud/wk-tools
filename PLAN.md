@@ -65,6 +65,13 @@ claude.ai login cannot be shared (a refresh by one holder ends the other's), so 
 their own on ante and a setup that no longer removes it. And `wk machine check moose --from ante` has not run with
 its changed step.
 
+Night of 2026-11-30 to 12-01 (STATUS.md's last sections): `wk new` fetches the mirror and makes a checkout with
+origin, wpe, fork and forkwpe wired and fetched (12 s on moose, 17 s on buildbox4); a bare `wk status` works on
+ante and alce, name first; ante's `~/src/WebKit` is its setup's, copied from moose's mirror (`seed=moose` in
+alce's conf); C6, C13 and C14 are done. Found and for the person: ante's Ethernet link fell to 100 Mb/s at about
+18:10 on 30 Nov (reseat or replace the cable), and alce's upload is 2.1 MB/s, which every agent session's
+downloads cross (the injector is the session's proxy for every host): an item to design, not started.
+
 ## Rules for whoever works on this
 
 The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
