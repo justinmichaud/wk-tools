@@ -465,7 +465,9 @@ All of it runs on the controller, typed by the person.
   scope, `systemd-run --user --scope`, with `wk_controller_play`'s bounds
   (`group_vars/all.json`: shares of the memory, no swap, a task count): past
   them the kernel kills the playbook, never thrashes the controller, and wk
-  says where to look. The injector, the API and each tunnel run in one
+  says where to look. Claude Code's installer, which a controller setup runs
+  for `wk key login`, runs in a scope of its own with the same bounds: beside
+  the playbook it came within 10% of them. The injector, the API and each tunnel run in one
   slice, `wk-controller.slice`, with `wk_controller_slice`'s; the injector
   holds at most 256 connections and the API 64, the next waiting for one to
   end, and the API closes an asker silent for 30 s.

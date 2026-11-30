@@ -305,10 +305,12 @@ What the live runs corrected: the unit directory is made before a unit is writte
   `/login`, and whether `/remote-control` is needed; `wk doctor`'s `claude login` row missing; `wk machine setup <server>
   --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
 - TODO: logging in to Claude again with `wk key login`, typed by the person on alce once it is back:
-  1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Install Claude Code
-     2.1.308` changed (the installer says it needs some 512 MB free: under the play's scope, `MemoryMax=50%` of 1 GB,
-     it may be killed; should it be, the setup says where to look, and that is for the person to decide), the injector
-     restarted (its unit now names alce), and `wk doctor` on alce `ok claude code 2.1.308, for wk key login`.
+  1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Look for the
+     controller's user manager` ok for both paths, `Run the installer for the pinned version` changed (in a scope of its
+     own: while it runs, `systemctl --user list-units --type=scope` shows a second `run-*.scope` beside the playbook's),
+     the injector restarted (its unit now names alce), and `wk doctor` on alce `ok claude code 2.1.308, for wk key
+     login`. Should the installer be killed all the same (exit 137, its "512MB" line), `journalctl --user -b | grep -i
+     oom` and `free -m` say why.
   2. `wk key login` on alce, in a terminal: open the URL Claude Code prints, sign in with the account kept for this
      purpose, paste the code back. Expect `==> stored claude-login: Anthropic accepts it; only the injector holds it`,
      the playbook's `Deliver the login` changed, then `claude-login: ok, Anthropic answered a request through the
@@ -628,11 +630,25 @@ On this Mac and in the code alone; alce is down and nothing was run against a re
   `refresh_token_expires_in`, or now + 30 days when the endpoint gives none; a refresh takes the endpoint's new
   `refresh_token_expires_in` when given and keeps the old end otherwise; it warns 3 days before. That is what STATUS's
   "26 days" was read from. The injector did not take a refresh's new end before today; it does now.
-- The store's probe for `claude-login` asks `GET /v1/models?limit=1` with the bearer and `anthropic-version` alone;
-  Claude Code sends `anthropic-beta: oauth-2025-04-20` with a claude.ai login, and `wk key login`'s proof through the
-  injector sends it too. A fake OAuth token is refused alike with and without the header (`OAuth access token is
-  invalid`), so whether a real login needs it there is unknown until step 2 above. The probe is unchanged: a changed
-  probe is a changed `wk key set`.
-- Claude Code's installer says it needs about 512 MB free; the controller's play scope gives at most half of alce's
-  1 GB to the playbook and what it runs. Step 1 above says what to expect.
+- Every request wk makes with a claude.ai login (the store's probe, so `wk key set`, `wk key check` and `wk key login`;
+  and the proof through the injector) sends `rules.OAUTH_HEADERS`: `anthropic-version` and `anthropic-beta:
+  oauth-2025-04-20`, which 2.1.308 sends beside `Authorization: Bearer <accessToken>` (its minified
+  `"anthropic-beta":ap` with `ap="oauth-2025-04-20"`; a live test reads the pinned binary for it). A fake OAuth token
+  is refused alike with and without the header (`OAuth access token is invalid`), so whether a real login needed it
+  is not known; sent, it cannot hurt.
+- Claude Code's installer on alce. `install.sh <version>` checks nothing about memory: it fetches the *latest*
+  version's number, that version's `manifest.json` (a SHA-256 and size per platform), and that binary (or its `.zst`,
+  with `manifest.zst.json`'s checksum, where `zstd` is installed), checks the SHA-256, and runs `<latest> install
+  <version>`, which fetches the pinned binary itself. "Claude Code needs roughly 512MB of free memory" is printed only
+  after that step was killed with 137 on Linux. Measured on this Mac (`/usr/bin/time -l`; a staging HOME in a scratch
+  directory): `install.sh 2.1.308` peaks at 246 MiB in one process, 15 s; `2.1.332 install 2.1.308` alone 245 MiB;
+  2.1.308's `--version` 44 MiB, `auth login --help` 135 to 252 MiB, `auth status --json` 251 MiB. The real
+  `agents/tasks/claude.yml` under the real Ansible, its whole process tree sampled every 50 ms: 444 and 460 MiB at
+  the peak (the latest binary 224, a second Claude Code 82, Ansible's three Pythons 148, bash 3). alce's play bound,
+  `MemoryMax=50%` of 1 GB, is some 485 MiB: within 10%, on macOS's numbers, and past `MemoryHigh=40%`. So on the
+  controller alone, where the login has a user manager, the installer runs in a transient scope of its own with the
+  same bounds (`wk_controller_play`): about 310 MiB against its own 485, the playbook's scope keeping some 150. No
+  bound is raised; the box's total is unchanged (some 47% of 1 GB while it runs). Servers run the same task file and
+  the installer as before. `wk key login` runs `auth login` alone in the play's bounds (about 250 MiB by the numbers
+  above). Linux's own peaks are not measured: moose is out of reach from here.
 
