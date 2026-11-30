@@ -18,7 +18,16 @@ if there is none, the work below was not recorded and is to be redone or read fr
   --yes` if it is still there).
 - **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
   is `cache-test`.
-- **Builds by hand on ante, and the store there** (B7, B4): scripts and a WebKit clone in `ante:~/perf-scratch`,
+- **Builds by hand on ante, and the store there** (B7, B4): NO build ran: the permission system refused the
+  agent's build command three times, also after the person said "I allow the builds on ante" in the chat (a
+  subagent's permissions do not follow from that: the person allows the command in the permission settings, or
+  types it). ante has the v6 image (pulled by hand) and still the v5 one (`podman rmi
+  ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493`); 130 GB free. The first line to type on ante: `cd ~/perf-scratch &&
+  ./run.sh A-rel-cold-upstream ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c -e
+  CCACHE_DIR=$HOME/perf-scratch/ccache-A -- Tools/Scripts/build-webkit --jsc-only --release`. For the store,
+  read-only: the SDK's script writes `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel|
+  connect-timeout=500` and `reshare = true` and knocks first; drop `reshare` and add `|read-only=true`.
+  Also: scripts and a WebKit clone in `ante:~/perf-scratch`,
   logs in its `logs/` and in `alce:~/wk-op-logs/perf-ante/`. Do not run `wk machine setup ante` until the person
   has typed `wk machine save ante` (W5): each setup writes the saved GNOME settings over what they changed.
 - **Track R's Linux measurements on moose** were stopped before any experiment, at the person's word: "save the
