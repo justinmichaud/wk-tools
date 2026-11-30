@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -275,6 +276,34 @@ class TestWksShare(unittest.TestCase):
         self.assertIn("wk_cores | default(ansible_facts['processor_nproc'])", tasks)
         self.assertIn('dest: "{{ wk_home }}/limits"', tasks)
         self.assertIn("Slice=wk.slice", self.read("pueue", "templates", "wk-pueued.service.j2"))
+
+
+class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
+    """pueued's launchd agent, written by a real Ansible from the role's template: launchd starts an agent of any other
+    ProcessType as a daemon, and every build and test under it then runs at a lower scheduler priority than a login shell's
+    (measured on tolken: 20 against 31)."""
+
+    def test_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_logins_path(self):
+        ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(tmp + "/play.yml", "w") as f:
+                f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                        "    - ansible.builtin.template:\n        src: %s/ansible/roles/pueue/templates/wk.pueued.plist.j2\n"
+                        "        dest: %s/wk.pueued.plist\n" % (ROOT, tmp))
+            with open(tmp + "/vars.json", "w") as f:
+                json.dump({"wk_pueued": ["/h/cache/pueue/pueued", "--config", "/h/pueue/pueue.yml"], "wk_login_path": {"stdout": "/usr/bin:/bin"}}, f)
+            r = subprocess.run([ansible, "-i", "localhost,", "-e", "@" + tmp + "/vars.json", "-e",
+                                "ansible_python_interpreter={{ ansible_playbook_python }}", tmp + "/play.yml"],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=tmp,
+                               env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=tmp + "/local", ANSIBLE_REMOTE_TEMP=tmp + "/remote"))
+            self.assertEqual(r.returncode, 0, r.stdout.decode())
+            with open(tmp + "/wk.pueued.plist", "rb") as f:
+                agent = plistlib.load(f)
+        self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": ["/h/cache/pueue/pueued", "--config", "/h/pueue/pueue.yml"],
+                                 "EnvironmentVariables": {"PATH": "/usr/bin:/bin"}, "ProcessType": "Interactive",
+                                 "RunAtLoad": True, "KeepAlive": True})
 
 
 class TestAStepOnlyAPersonCanTake(unittest.TestCase):

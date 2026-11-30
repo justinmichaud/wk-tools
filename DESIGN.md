@@ -298,7 +298,12 @@ converges. A half-made workspace is wiped, never repaired.
 
 - pueue runs from wk's pinned binaries under wk's own config in `pueue/`:
   one daemon per server, kept running by a systemd user unit of a lingering
-  user on Linux and a launchd agent on a Mac.
+  user on Linux and a launchd agent on a Mac. The agent's `ProcessType` is
+  `Interactive`: launchd starts an agent of any other type as a daemon, and
+  what pueued runs then has the scheduler's priority 20 where a login
+  shell's processes have 31. Measured on tolken with two temporary agents,
+  the same cold `jsc-debug` build run alternately: 144 and 168 s under the
+  plain agent, 75 s under the interactive one.
 - A task starts from an empty environment: the system's `PATH`
   (`/usr/bin:/bin:/usr/sbin:/sbin`) and the login's `HOME`, `USER`,
   `LOGNAME`, `SHELL`, `TMPDIR`, `LANG` and `XDG_RUNTIME_DIR`. pueue would give
@@ -365,6 +370,7 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | A Mac's `jsc-debug` and `jsc-release`: `build-jsc --cmake`, not its default Xcode build | upstream's own CMake and Ninja build of the same products (`jsc-all`), measured on tolken at WebKit 8457cc509074, debug, cold, ten jobs, the machine busy: Xcode 467 s, CMake 155 to 174 s (84 s on a quieter run). It writes `compile_commands.json` itself, where xcodebuild's `--export-compile-commands` turns precompiled headers off. `--cmake` is upstream's flag; the tests and `jsc` are given the build's directory as `WEBKIT_OUTPUTDIR`, which the scripts take whole whatever built it |
 | `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on a Mac's jsc presets | the file does two things to an unmodified tree. It writes the ccache launcher with the `ivfsoverlay` sloppiness: a public SDK's compiles pass `-ivfsoverlay`, and with WebKit's own launcher 0 of 503 were cacheable, with this one 503 of 503, all hits on a clean rebuild (29 s where the cold build was 84 s). And it links `LowLevelInterpreter`'s object file instead of its target, so that JavaScriptCore's compiles do not wait for `LLIntAssembly.h`: its first compile starts 17 s into ninja's run instead of 25 s, and a cold debug build with ccache disabled took 74.4 and 78.5 s with the file against 81.7 and 85.5 s without, run alternately (7 s, 9%). Either is removed when upstream does it |
 | A Mac's jsc build has `/opt/homebrew/bin` and `/usr/local/bin` on its `PATH`, after the system's | `cmake`, `ninja` and `ccache` are not Xcode's, and a task's `PATH` is the system's alone; after it, so that `python3`, `ruby` and `perl` stay the system's |
+| A Mac's pueued is a launchd agent with `ProcessType` `Interactive` | a task is to run as the same command typed in a terminal does: under a plain agent every compile of a build ran at priority 20 and took about twice as long (Tasks) |
 | `--validateOptions=1` on every `jsc` that `wk run` starts | a mistyped option is refused instead of ignored |
 | `-DENABLE_WPE_PLATFORM=ON` on `wpe-release` | the WPE platform API, which the port's default leaves off |
 | `wk test` on a jsc preset: `--no-build --no-fail-fast --child-processes=<n>`, and the tests named after `--` made into `--filter` | the build is `wk build`'s, sized; run-javascriptcore-tests takes no path, and ignores a bare word |
