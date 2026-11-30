@@ -3,6 +3,8 @@ import contextlib
 import io
 import select
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -113,6 +115,26 @@ class TestLocal(OnDisk):
         self.m.remove(os.path.join(self.dir, "t"))
         self.assertFalse(self.m.exists(os.path.join(self.dir, "t")))
 
+    def test_a_lock_another_process_holds_is_refused_and_is_free_again_when_that_process_is_killed(self):
+        path = os.path.join(self.dir, "ws", "x", ".making")
+        holder = subprocess.Popen([sys.executable, "-c", HOLD, os.path.join(ROOT, "lib"), path], stdout=subprocess.PIPE)
+        self.addCleanup(holder.stdout.close)
+        self.addCleanup(holder.kill)
+        self.assertEqual(holder.stdout.readline(), b"held\n")
+        self.assertEqual((self.m.lock(path), self.m.locked(path)), (None, True))
+        holder.kill()
+        holder.wait()
+        self.assertFalse(self.m.locked(path))
+        with self.m.lock(path):
+            self.assertTrue(self.m.locked(path))
+        self.assertFalse(self.m.locked(path))
+
+    def test_a_lock_makes_its_file_and_one_that_is_not_there_is_nobodys(self):
+        path = os.path.join(self.dir, "ws", "x", ".making")
+        self.assertEqual((self.m.locked(path), self.m.exists(path)), (False, False))
+        with self.m.lock(path):
+            self.assertTrue(self.m.exists(path))
+
     def test_home_is_the_logins_home(self):
         self.assertEqual(self.m.home, os.environ["HOME"])
 
@@ -123,10 +145,21 @@ class TestLocal(OnDisk):
             self.m.write(path, "x")
             self.m.remove(self.dir)
             self.assertEqual(self.m.act(["touch", path]).rc, 0)
+            with self.m.lock(path):
+                pass
         self.assertEqual(err.getvalue(), "would: [here] write {0}\nwould: [here] remove {1}\n"
-                                         "would: [here] touch {0}\n".format(path, self.dir))
+                                         "would: [here] touch {0}\nwould: [here] lock {0}\n".format(path, self.dir))
         self.assertEqual((self.m.exists(path), self.m.run(["echo", "read"]).out), (False, "read\n"))
 
+
+# Another process: it takes the lock as `wk new` does, says so, and stays.
+HOLD = """import sys, time
+sys.path.insert(0, sys.argv[1])
+from wk.core.machine import Local
+held = Local().lock(sys.argv[2])
+print("held" if held else "refused", flush=True)
+time.sleep(60)
+"""
 
 STUB = """#!/bin/sh
 printf '%s\\n' "$@" >"$STUB/argv"

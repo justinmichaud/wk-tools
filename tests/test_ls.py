@@ -2,7 +2,6 @@ import unittest
 
 from tests.world import World
 from wk.core import seams
-from wk.core.machine import Result
 
 
 class TestLsOnAServer(unittest.TestCase):
@@ -28,22 +27,14 @@ class TestLsOnAServer(unittest.TestCase):
 
     def test_no_ready_and_a_wk_new_running_is_creating(self):
         self.w.workspace("my-ws", state=seams.BROKEN)
-        self.w.machines["lin"].on(("pgrep",), "4242\n")
-        r = self.w.wk("ls")
-        self.assertEqual((r.out.split()[-1], r.calls), ("creating", ["[lin] pgrep -f 'wk new (.* )?[m]y-ws( |$)'"]))
+        with self.w.machines["lin"].lock("/home/u/wk/ws/my-ws/.making"):
+            self.assertEqual(self.w.wk("ls").out.split()[-1], "creating")
+        self.assertEqual(self.w.wk("ls").out.split()[-1], "broken")
 
     def test_ready_whose_drivers_part_is_not_up_is_broken(self):
         self.w.workspace("x")
         self.w.made.clear()
         self.assertEqual(self.w.wk("ls").out.split()[-1], "broken")
-
-    def test_a_pgrep_that_fails_is_not_read_as_no_process(self):
-        self.w.workspace("x", state=seams.BROKEN)
-        self.w.machines["lin"].on(("pgrep",), Result(127, "", "pgrep: not found\n"))
-        r = self.w.wk("ls")
-        self.assertEqual((r.code, r.out), (1, ""))
-        self.assertIn("error: cannot tell whether a `wk new x` is running on lin: pgrep failed (exit 127): pgrep: not found\n", r.err)
-        self.assertEqual(self.w.wk("ls", "--force").out.split()[-1], "broken")
 
     def test_listing_changes_nothing(self):
         self.w.workspace("x", state=seams.BROKEN)

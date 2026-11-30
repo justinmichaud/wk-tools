@@ -59,7 +59,8 @@ class TestFake(Wet):
     def test_a_machine_that_is_down_raises_unreachable_from_every_method(self):
         self.m.down = True
         for ask in (lambda: self.m.run(["true"]), lambda: self.m.act(["true"]), lambda: self.m.read("/x"), lambda: self.m.exists("/x"),
-                    lambda: self.m.listdir("/x"), lambda: self.m.write("/x", ""), lambda: self.m.remove("/x")):
+                    lambda: self.m.listdir("/x"), lambda: self.m.write("/x", ""), lambda: self.m.remove("/x"), lambda: self.m.lock("/x"),
+                    lambda: self.m.locked("/x")):
             self.assertRaises(Unreachable, ask)
 
     def test_under_dry_run_nothing_changes_and_nothing_is_journalled(self):
@@ -69,6 +70,22 @@ class TestFake(Wet):
             self.m.remove("/f")
             self.assertEqual((self.m.act(["rm", "/f"]).rc, self.m.files, len(self.journal.effects())), (0, {"/f": ""}, 1))
         self.assertEqual(err.getvalue(), "would: [srv] remove /f\nwould: [srv] rm /f\n")
+
+    def test_a_lock_is_one_holders_until_it_lets_go_and_makes_its_file(self):
+        held = self.m.lock("/ws/x/.making")
+        self.assertEqual((self.m.lock("/ws/x/.making"), self.m.locked("/ws/x/.making"), self.m.files), (None, True, {"/ws/x/.making": ""}))
+        with held:
+            pass
+        self.assertEqual((self.m.locked("/ws/x/.making"), self.m.locked("/absent")), (False, False))
+        with self.m.lock("/ws/x/.making"):
+            self.assertTrue(self.m.locked("/ws/x/.making"))
+        self.assertEqual(self.journal.effects(), ["[srv] lock /ws/x/.making"] * 3)
+
+    def test_under_dry_run_a_lock_is_not_taken_and_the_command_goes_on(self):
+        act.begin(act.Flags(dry_run=True))
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.m.lock("/ws/x/.making"):
+            self.assertEqual((self.m.locked("/ws/x/.making"), self.m.files), (False, {}))
+        self.assertEqual(err.getvalue(), "would: [srv] lock /ws/x/.making\n")
 
     def test_it_makes_its_own_journal_when_given_none(self):
         self.assertEqual(Fake("solo").journal.entries, [])

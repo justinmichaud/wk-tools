@@ -9,7 +9,7 @@ import unittest
 
 from tests import REAL_PATH
 from tests.world import World
-from tests.ws import FETCH, HOME, MAKE, RESERVE, inv, server
+from tests.ws import FETCH, HOME, LOCK, MAKE, RESERVE, inv, server
 from wk.core import seams
 from wk.core.errors import Refused
 from wk.core.machine import Local, Result
@@ -153,7 +153,7 @@ class TestContainer(unittest.TestCase):
         m.files[ENV_SH] = ""
         m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         podman(m, None)
-        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE] + FETCH + MAKE[:-2] + [RUN, MAKE[-1]])
+        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [RUN, MAKE[-1]])
         podman(m, "running")
         self.assertEqual(w.wk("ls", on="lin").out.split(), ["x", "lin", "container", "ready"])
         self.assertEqual(w.wk("rm", "x", "--yes", on="lin").effects[1], "[lin] podman rm --force --ignore wk-x")

@@ -229,7 +229,7 @@ fake in a unit test.
 
 | Seam | Interface | Implementations |
 | --- | --- | --- |
-| `Machine` | run, act, read, write, create, remove, exists, listdir | `Local`, `Ssh`, `Fake` |
+| `Machine` | run, act, read, write, create, remove, exists, listdir, and on the host itself lock, locked | `Local`, `Ssh`, `Fake` |
 | `Clock` | now, sleep, wait_until | real, fake |
 | `Driver` | create, destroy, state, exec argv, enter argv | `Container`, `Plain`, fake |
 | `Tasks` | add, status, log, forget, kill, wait, follow, quiet | pueue, fake |
@@ -265,6 +265,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `ws/<name>/src` | server | the checkout: `git clone` from the mirror, its objects hard-linked, borrowing nothing |
 | `ws/<name>/build` | server | build output, a directory per preset, and the workspace's ccache |
 | `ws/<name>/.ready` | server | written last by `wk new`; absent means half-made |
+| `ws/<name>/.making` | server | the file `wk new` holds locked (`flock`) while it runs: locked means one is making it |
 | `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins |
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
@@ -282,7 +283,10 @@ converges. A half-made workspace is wiped, never repaired.
   naming the holder, when another server holds it; the controller not
   answering is a barrier). Then: fetch the mirror from GitHub, clone, wire the
   remotes, create the container if the driver has one, write `.ready`. A name
-  this server already holds is made again from wherever it got to. The mirror
+  this server already holds is made again from wherever it got to. From the
+  reservation on it holds a lock on `.making`, which the kernel drops when
+  the process ends, however it ends: a second `wk new` of the name is refused
+  meanwhile, and `wk ls` says `creating`. The mirror
   is fetched first so that the checkout is the day's WebKit; one that cannot
   be fetched is a barrier, and forced, the clone is of the mirror as it is.
   The clone hard-links the mirror's object files (copies them, on another

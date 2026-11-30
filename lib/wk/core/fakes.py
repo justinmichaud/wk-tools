@@ -1,6 +1,7 @@
 """In-memory stand-ins for every seam. They share one Journal, which records what happened in order and is where a
 kill-point test stops a command."""
 
+import contextlib
 import dataclasses
 import shlex
 import sys
@@ -79,13 +80,14 @@ class Fake(Machine):
     modes     {path: mode} as written
     calls     every Call run or acted, in order
     down      True makes every method raise Unreachable
+    locks     the paths locked now; a test holds `lock(path)` itself to be the other process
     on(prefix, answer)   scripts every command whose argv starts with `prefix` (the longest match wins). `answer` is
               a str (its stdout), a Result, or a function of the Call returning either or None; the function may
               edit `files`. A `run` nothing scripts is an AssertionError; an `act` nothing scripts succeeds."""
 
     def __init__(self, name, journal=None):
         self.name, self.journal, self._home = name, journal or Journal(), "/home/u"
-        self.files, self.modes, self.calls, self.scripts, self.down = {}, {}, [], {}, False
+        self.files, self.modes, self.calls, self.scripts, self.down, self.locks = {}, {}, [], {}, False, set()
 
     def on(self, prefix, answer):
         self.scripts[tuple(prefix)] = answer
@@ -151,6 +153,19 @@ class Fake(Machine):
     def _remove(self, path):
         for p in [p for p in self.files if p == path or p.startswith(path.rstrip("/") + "/")]:
             del self.files[p]
+
+    def _lock(self, path):
+        if path in self.locks:
+            return None
+        self.files.setdefault(path, "")
+        self.locks.add(path)
+        held = contextlib.ExitStack()
+        held.callback(self.locks.discard, path)
+        return held
+
+    def locked(self, path):
+        self._up()
+        return path in self.locks
 
 
 class FakeDriver(seams.Driver):

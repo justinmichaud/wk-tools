@@ -98,7 +98,7 @@ class TestRealGit(unittest.TestCase):
         fleet = Fleet(lambda: w.confs, "mac", None, self.m)
         lifecycle.make(Inv("/", {"WK_HOME": self.home}, fleet, w.clock, None, {}, {"driver": lambda inv, kind, machine: Plain(self.home)}), "x")
         src = self.home + "/ws/x/src"
-        self.assertEqual(self.m.listdir(self.home + "/ws/x"), [".ready", "build", "src"])
+        self.assertEqual(self.m.listdir(self.home + "/ws/x"), [".making", ".ready", "build", "src"])
         # Every remote is wired to GitHub and fetched as the clone ends: its branches are there, and no tag.
         self.assertEqual(self.git("-C", src, "for-each-ref", "--format=%(refname)").split(),
                          ["refs/heads/main", "refs/remotes/fork/fork-work", "refs/remotes/fork/late", "refs/remotes/forkwpe/forkwpe-work",

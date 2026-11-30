@@ -56,7 +56,7 @@ class TestRm(unittest.TestCase):
     def test_one_that_a_wk_new_is_making_is_refused_as_busy(self):
         w = World(here="lin")
         w.workspace("x", state=seams.BROKEN)
-        w.machines["lin"].on(("pgrep",), "4242\n")
+        w.machines["lin"].lock("/home/u/wk/ws/x/.making")
         r = w.wk("rm", "x", "--yes")
         self.assertEqual((r.code, r.effects), (2, []))
         self.assertIn("error: a `wk new x` is making it on lin: wait for it to end\n", r.err)

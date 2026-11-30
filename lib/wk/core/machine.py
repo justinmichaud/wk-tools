@@ -5,12 +5,16 @@
     m.write(path, text, mode="600")            # atomic; parents made; bytes travel on stdin, never argv
     m.create(path, text)                       # only when there is no such file (O_EXCL): True when this call made it
     m.read(path)  m.exists(path)  m.listdir(path)  m.remove(path)
+    with m.lock(path): ...                     # this process's until closed or dead; None while another holds it
+    m.locked(path)                             # whether a process holds it
 
 Paths are absolute; `m.home` is the login's home. `run` and `act` take input= (str or bytes, on stdin), timeout=
 (seconds; rc 124 and the whole process group killed), cwd=, env= (a dict added to the environment; never a secret, it
 is argv on the far side), stream=True (output goes to the terminal, not the Result) and tty=True (interactive).
 A machine that does not answer raises Unreachable from any method."""
 
+import contextlib
+import fcntl
 import functools
 import os
 import shlex
@@ -57,7 +61,8 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
 
 
 class Machine:
-    """The interface. An implementation supplies _run, _write, _create, _remove, read, exists, listdir and home."""
+    """The interface. An implementation supplies _run, _write, _create, _remove, read, exists, listdir and home; one a
+    command runs on, `Local`, also _lock and locked: a lock is one host's."""
 
     name = ""
 
@@ -79,6 +84,11 @@ class Machine:
     def remove(self, path):
         """The file or the whole tree at `path`; an absent one is already removed."""
         self._gate("remove %s" % path, lambda: self._remove(path))
+
+    def lock(self, path):
+        """The file `path`, made if there is none, locked for this process: a context manager whose exit releases it, as
+        the process's death does. None while another process holds it; nothing waits."""
+        return self._gate("lock %s" % path, lambda: self._lock(path), contextlib.nullcontext())
 
 
 WRITE = 'mkdir -p "$(dirname "$1")" && (umask 077 && cat >"$1.tmp") && chmod "$2" "$1.tmp" && mv -f "$1.tmp" "$1"'
@@ -128,6 +138,28 @@ class Local(Shell):
 
     def _run(self, argv, **how):
         return local_run(argv, **how)
+
+    def _lock(self, path, make=True):
+        # flock's lock belongs to the open file, so the kernel drops it when the process holding it dies, however it dies.
+        if make:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        f = open(path, "a" if make else "r")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            f.close()
+            return None
+        return f
+
+    def locked(self, path):
+        """Whether a process holds the lock on `path`, this one included. A file that is not there is nobody's."""
+        try:
+            held = self._lock(path, make=False)
+        except FileNotFoundError:
+            return False
+        if held:
+            held.close()
+        return held is None
 
 
 # ConnectTimeout bounds a dead address; the keep-alives bound a session whose far end vanishes mid-command. A node's

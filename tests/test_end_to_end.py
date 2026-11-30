@@ -117,11 +117,11 @@ class EndToEnd(unittest.TestCase):
     def started(self, w, name):
         """`wk new x`, a detached build and its status, on the server `name`; returns the build's line."""
         made = self.ok(w.wk("new", "x", on=name))
-        self.assertEqual(made.effects[:4], ["[vault] PUT /ws/x", "[%s] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % (name, MIRROR),
+        self.assertEqual(made.effects[:5], ["[vault] PUT /ws/x", "[%s] lock %s/.making" % (name, WS), "[%s] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % (name, MIRROR),
                                             "[%s] git -C %s symbolic-ref HEAD refs/heads/main" % (name, MIRROR),
                                             "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 "
                                             "-c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (name, MIRROR, SRC)])
-        self.assertEqual(made.effects[12:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+        self.assertEqual(made.effects[13:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready"])

@@ -12,6 +12,7 @@ SRC = HOME + "/ws/x/src"
 CLONE = "[lin] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 -c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (MIRROR, SRC)
 FETCH = ["[lin] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % MIRROR,
          "[lin] git -C %s symbolic-ref HEAD refs/heads/main" % MIRROR]
+LOCK = "[lin] lock %s/ws/x/.making" % HOME
 MAKE = [CLONE,
         "[lin] git -C %s remote set-url origin %s" % (SRC, UPSTREAM),
         "[lin] git -C %s config --replace-all remote.origin.fetch +refs/heads/main:refs/remotes/origin/main" % SRC,

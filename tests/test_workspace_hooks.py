@@ -104,5 +104,5 @@ class TestGc(unittest.TestCase):
         self.w.made.discard(("lin", "down"))
         self.assertEqual(self.rows(), [])
         self.w.workspace("x", state=seams.BROKEN)
-        self.w.machines["lin"].on(("pgrep",), "4242\n")
+        self.w.machines["lin"].lock("/home/u/wk/ws/x/.making")
         self.assertEqual(self.rows(), [])
