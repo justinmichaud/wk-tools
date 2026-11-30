@@ -547,6 +547,44 @@ class TestCerts(Loopback):
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(tmp, "new")).st_mode), 0o700)
 
 
+class TestBounded(Loopback):
+    """However many clients connect, the injector holds at most `most` connections, and so at most that many threads."""
+
+    def bounded(self):
+        class Two(injector.Injector):
+            most, wait = 2, 1
+        server = Two(("127.0.0.1", 0), self.dir, self.holder, self.trust, self.dial)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def tunnel(self, server):
+        sock = socket.create_connection(server.server_address, 5)
+        self.addCleanup(sock.close)
+        sock.settimeout(10)
+        sock.sendall(b"CONNECT elsewhere.example:80 HTTP/1.1\r\n\r\n")
+        self.established(sock)
+        return sock
+
+    def plain(self, server):
+        with socket.create_connection(server.server_address, 5) as sock:
+            sock.settimeout(10)
+            sock.sendall(b"GET / HTTP/1.0\r\n\r\n")
+            return self.everything(sock)
+
+    def test_past_its_bound_a_connection_waits_for_one_to_end_then_is_closed_unanswered(self):
+        server = self.bounded()
+        first, _ = self.tunnel(server), self.tunnel(server)
+        self.assertEqual(self.plain(server), b"")
+        self.assertLogged("closed a connection unanswered: 2 are open")
+        first.close()
+        self.assertIn(b"wk injector: a forward proxy, CONNECT only", self.plain(server))
+
+    def test_the_bound_is_some_hundreds_of_connections(self):
+        self.assertEqual((injector.Injector.most, injector.Injector.wait), (256, injector.READ_TIMEOUT))
+
+
 class TestMain(Loopback):
     def test_it_listens_on_the_tailnet_address_with_the_login_under_its_directory(self):
         served = []

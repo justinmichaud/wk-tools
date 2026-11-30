@@ -13,7 +13,7 @@ credential model everywhere).
 ## Pass 1
 
 The fleet the live column is about: alce (the controller, Ubuntu 26.04 x86_64, 1 core, 1 GB; down since 2026-11-29
-23:30 UTC, Needs a person), moose (a Linux server, Ubuntu 24.04 aarch64, 80 cores, podman 4.9.3; offline from
+23:30 UTC with the box under it, Needs a person), moose (a Linux server, Ubuntu 24.04 aarch64, 80 cores, podman 4.9.3; offline from
 2026-11-23, reinstalled from nothing 2026-11-28), tolken (a Mac server, macOS 27.0.1, 10 cores, 32 GB, Xcode), buildbox4
 (a shared machine, Debian 13, 128 cores, 172 GB), ante (the workstation, Debian 13 x86_64, GNOME, an HP ProDesk 600
 G4). The oldest moose rows were typed on tolken while it was the client of the previous design; the later ones on
@@ -84,6 +84,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The playbook on a Mac (launchd; the agent booted out and in again when its plist changes) | yes | its syntax | yes: tolken; a changed plist: no |
 | `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken; 2026-11-29 every step but the workstation's (`ok=14 failed=0`), the Linux-only share step skipped |
 | A shared machine's tunnel down: `wk ai claude` refused (`--force` crosses it), the API's unanswered requests naming `systemctl --user status wk-tunnel-<machine>` on the controller, `wk doctor`'s `injector` row through the tunnel and the controller's `tunnel` row per unit | yes | yes | no: alce went down first (below) |
+| The controller bounded (2026-11-30): every playbook in a `systemd-run --user --scope` with `wk_controller_play`'s bounds (memory shares, no swap, tasks) where the login has a user manager, and a warning naming where to look when the kernel kills it; the injector, the API and the tunnels in `wk-controller.slice`; the injector at most 256 connections, the API 64 and a silent asker closed after 30 s | yes | yes: the scope's line and its absence without a bus, the kill's warning; both servers' bounds on loopback sockets; the slice and the tunnel unit rendered by a real Ansible | no: alce is down |
 | `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | yes: moose (`wk doctor <ws>` now has rows; `wk gc` with a half-made workspace, which now releases its name), alce (exit 0 once the injector row asks the tailnet address); on ante both are refused, as declared |
 | `wk machine install` on the controller: the refusals, the question, the `ansible-playbook` line, `--rehearse`, `--dry-run` | yes | yes | no |
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
@@ -260,8 +261,11 @@ What the live runs corrected: the unit directory is made before a unit is writte
 
 ## Needs a person
 
-- alce stopped answering at 23:30 UTC on 2026-11-29, four minutes into `wk machine setup buildbox4`, and had not come
-  back by 01:50 UTC: a person powers it on again. Then buildbox4's tunnel should come back by itself (below).
+- alce stopped answering at about 23:26 UTC on 2026-11-29, 30 s into `wk machine setup buildbox4`, and had not come
+  back by 07:37 UTC on 30 Nov, nor had immich and nextcloud, which went in the same minutes (below): a person at the
+  box under them reads its console and logs, then starts it again, and reads alce's `journalctl -b -1` and
+  `/tmp/setup-bb4-1.log`. Then `wk machine setup alce`, which puts the controller's units in their slice; buildbox4's
+  tunnel should come back by itself, its stale sockets removed by the unit's `ExecStartPre`.
 - The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days, and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it, as DESIGN.md's Credentials says (Logging in to Claude again), with the steps under Not yet verified live.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
@@ -522,3 +526,78 @@ refused so that nothing left the machine), each login delivered by the controlle
   `loggedIn` true with an item of a fake login under that name, false without). The credentials role's keychain tasks,
   run by the real Ansible on this Mac with `wk_home` a scratch path, removed an item made for each of wk's two
   directories (`changed`), and a second run was `changed=0`.
+
+## alce and the box under it down, 2026-11-30
+
+Read from tolken at 07:35 UTC, changing nothing anywhere; alce's own logs are out of reach until it is back.
+
+- `tailscale status --json`: alce `Online: true` but `LastSeen 2026-11-29T23:30:00.1Z`, no handshake, nothing received;
+  `tailscale ping alce` no reply, ssh to it `connect ... Operation timed out`. immich and nextcloud (`tag:app`) `Online:
+  false`, `LastSeen` the same `23:30:00.1Z`. fbi-surveillance-gateway (`tag:app`, an exit node) is `Online: true` and
+  does not answer `tailscale ping` either. Every one of them has the home DERP region `tor`, as overleaf and frigate do;
+  moose, ante and tolken are on one LAN (192.168.1.x, `mad`), where moose and ante answered at once. So alce sits at a
+  site of its own with those services, and at least three of that site's nodes went silent together. The control
+  server rounds a recent `LastSeen` (two other nodes read `05:30:00.1Z` and `07:30:00.1Z`), so "together" is a bucket
+  of minutes, not an instant. What the box is (a hypervisor, a container host, one small machine) the tailnet does not
+  show. Control still calling alce and the gateway online while neither answers is unexplained.
+- What the session driving alce ran, from its transcript. On alce: a read of the units (all three `enabled`, `Linger=yes`,
+  `wk-api` 30.1 MB, peak 33.1 MB; the tunnel 4 MB), `git pull --ff-only` to 6d1eae34 and `wk machine setup alce` (17.7 s,
+  `ok=23 changed=2`: the API's unit and its restart at 23:25:51), then `wk machine setup buildbox4 >
+  /tmp/setup-bb4-1.log` over ssh, which dropped (`Read from remote host alce: Operation timed out`). Nothing else was
+  changed on alce. On buildbox4: reads, and at about 01:45 UTC, long after alce went, `kill -TERM` of the tunnel's own
+  `sshd-session` (pid 1009042), which left both sockets refusing for the unit's `ExecStartPre` to remove.
+- `wk machine setup buildbox4` had already run on alce twice on 29 Nov (`ok=68 changed=22`, and again after ef42006d),
+  and `wk machine check buildbox4 --from ante` once, each without trouble.
+- When alce stopped, read on buildbox4 at 07:48 UTC (its user journal and `~/.ansible/tmp`): the setup's `ssh
+  buildbox4 true` ended at 23:26:11 UTC, the facts were gathered at 23:26:19, the login's `PATH` read at 23:26:23, and
+  at 23:26:26 the next module (`AnsiballZ_command.py`, the linger task's) was copied there and never run: its
+  directory is still there. The ssh connection from the gateway closed at 23:42:14, some 15.8 min later, which is
+  Linux's give-up on a peer that acknowledges nothing (about 15.4 min of retransmissions). So alce went silent at
+  about 23:26:26, 30 s into the setup and in its first, light tasks, not four minutes in; and abruptly: a kernel
+  thrashing its swap still acknowledges TCP, and would have kept that connection open.
+
+What a shared machine's setup puts on the controller, from the code: one `ansible-playbook`, limited to one host, so
+one worker at a time; each task over ssh through the gateway (two ssh processes, kept by ControlPersist), and some
+delegated to alce itself (`ssh-keygen`, slurp, template, stat, the units) or to ante (its key). The large things run on
+buildbox4: `get_url`, the SDK image's pull and the mirror's fetch (already there, so no-ops), each polled every 30 s.
+Nothing large is read or copied on alce (no xip, no Ubuntu image, nothing of `cache/`); the `file` lookups read small
+secrets. ansible-playbook 2.22 peaked at 74 MB on tolken over 20 local tasks; on alce, with a worker, a module's
+Python and the ssh processes, some 200 to 300 MB is the estimate. Nothing loops fast: the tunnel starts at most 4
+times a minute, the polls are 30 s apart, pueue's retries are 10. The injector and the API each made a thread per
+connection with no bound, and the API's handler had no timeout, but nothing on buildbox4 connected then (no container,
+no workspace) and the API's journal shows a few requests an hour. No log grows fast enough to fill a disk.
+
+The hypotheses, most likely first:
+
+1. The box under alce stopped, abruptly, taking alce, immich and nextcloud with it. For: the three went silent in the
+   same bucket, the person saw the box down, and alce's TCP stopped at once rather than slowing. Against wk as its
+   cause: the same setup ran twice that day on the same 1 GB, and it stopped 30 s in, in tasks that hold little
+   memory on alce. Its trigger is unknown: the box's own work, its hardware or its power; or a box that over-commits
+   memory answering alce's growth as the playbook started (its first ansible-playbook with its inventory and worker,
+   30 s after the API restarted) by killing or stalling its guests. Only the latter is wk's, and the box's own log
+   decides it.
+2. The site's uplink or power, with every node there gone. For: the exit node there does not answer either, and a lost
+   uplink also stops TCP at once. Against: the person says the box went down, and control still calls two of the
+   nodes online.
+3. alce alone, frozen by its own memory pressure, with the box failing apart from it. Against: the same bucket for
+   three nodes, and a thrashing guest would have kept acknowledging TCP.
+4. A flood from wk (the tunnel's restarts, the relay reconnecting, threads without bound) or a full disk. Ruled out by
+   the code and the journal above: nothing loops faster than 15 s, nothing was connecting, nothing writes much.
+
+What makes wk unable to do it again, with nothing the person types changed (DESIGN.md, Provisioning):
+
+- Every playbook on the controller runs in `systemd-run --user --scope` with `wk_controller_play` (MemoryHigh 40%,
+  MemoryMax 50%, MemorySwapMax 0, TasksMax 512) where the login has a user manager: past it the kernel kills the
+  playbook instead of the box thrashing, and wk names `journalctl --user -b` and `free -m`. Without a bus it runs as
+  before, as the line typed by hand does.
+- The injector, the API and each tunnel run in `wk-controller.slice` (`wk_controller_slice`: MemoryHigh 20%, MemoryMax
+  25%, no swap, TasksMax 512). The injector holds at most 256 connections and the API 64; the next waits for one to end
+  (30 s) and is then closed; the API closes an asker silent for 30 s. Together the bounds leave the system a quarter.
+- The tunnel's `Restart=always`, `RestartSec=15` stays: it is under systemd's start limit, so it never gives up.
+- Not done, as they need root or change the machine: a cap on journald (its default is 10% of the disk, at most 4 GB),
+  a swap file or more memory for alce.
+
+Unit-tested: the scope's line, and its absence without a bus; the warning on a kill; both servers' bounds and the API's
+idle close on loopback sockets; the playbooks' syntax by Ansible; the slice and the tunnel unit rendered by a real
+Ansible. Not yet verified live: the slice and the scope on alce, systemd's memory controller delegated to alce's user
+manager (buildbox4's was), and a playbook's real peak there.

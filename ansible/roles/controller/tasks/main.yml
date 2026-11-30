@@ -68,6 +68,13 @@
 - name: Deliver the stored claude.ai login
   ansible.builtin.import_tasks: login.yml
 
+# The injector, the API and each shared machine's tunnel run in one bounded slice, never swapped (STATUS.md, 2026-11-30).
+- name: Write the controller's slice
+  ansible.builtin.template:
+    src: wk-controller.slice.j2
+    dest: "{{ wk_unit_dir }}/wk-controller.slice"
+    mode: "0644"
+
 - name: Write the units
   ansible.builtin.template:
     src: "{{ item }}.j2"

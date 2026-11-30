@@ -16,6 +16,8 @@ from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
 from wk.creds import agent, human, injector
+from wk.core.vars import VARS
+from wk.provision import ansible
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -133,6 +135,42 @@ class TestMachineSetup(unittest.TestCase):
         r = make(sha="").wk("machine", "setup", "lin", "--force")
         self.assertEqual((r.code, r.err, r.effects),
                          (1, "error: %s has no commit to give a machine: run wk from a clone of its repository\n" % ROOT, []))
+
+    def bounded(self):
+        """A controller whose login has a systemd user manager: its bus, and systemd-run."""
+        vault = self.w.machines["vault"]
+        vault.files["/run/user/1000/bus"], vault.files[ansible.SYSTEMD_RUN] = "", ""
+        return {"XDG_RUNTIME_DIR": "/run/user/1000"}
+
+    def test_under_a_user_manager_the_playbook_runs_in_a_scope_bounded_never_swapped(self):
+        r = self.w.wk("machine", "setup", "lin", env=self.bounded())
+        scope = [ansible.SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect", "--property=MemoryHigh=40%",
+                 "--property=MemoryMax=50%", "--property=MemorySwapMax=0", "--property=TasksMax=512", "--"]
+        self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(scope + PLAYBOOK + ["--limit", "lin"] + SITE)]))
+        self.assertEqual([c.env for c in self.w.machines["vault"].calls if c.argv[0] == ansible.SYSTEMD_RUN], [LOCALE])
+
+    def test_a_dry_run_is_bounded_too(self):
+        env = self.bounded()
+        self.w.machines["vault"].on((ansible.SYSTEMD_RUN,), "")
+        r = self.w.wk("machine", "setup", "lin", "--dry-run", env=env)
+        self.assertIn("[vault] %s --user --scope" % ansible.SYSTEMD_RUN, "\n".join(r.calls))
+
+    def test_without_a_user_managers_bus_the_playbook_runs_as_typed_by_hand(self):
+        self.w.machines["vault"].files[ansible.SYSTEMD_RUN] = ""
+        r = self.w.wk("machine", "setup", "lin", env={"XDG_RUNTIME_DIR": "/run/user/1000"})
+        self.assertEqual(r.effects, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)])
+
+    def test_a_playbook_the_kernel_killed_says_where_to_look(self):
+        self.w.machines["vault"].on((ansible.SYSTEMD_RUN,), Result(137))
+        r = self.w.wk("machine", "setup", "lin", env=self.bounded())
+        self.assertEqual(r.code, 137)
+        self.assertIn("warning: the playbook was killed: past the controller's bounds (MemoryHigh=40%, MemoryMax=50%, "
+                      "MemorySwapMax=0, TasksMax=512), or by a person\n    journalctl --user -b | grep -i oom, and free -m, say which\n", r.err)
+
+    def test_the_controllers_bounds_are_shares_of_its_memory_and_leave_the_system_a_quarter(self):
+        play, units = VARS["wk_controller_play"], VARS["wk_controller_slice"]
+        self.assertEqual((play["MemorySwapMax"], units["MemorySwapMax"]), ("0", "0"))
+        self.assertLessEqual(int(play["MemoryMax"].rstrip("%")) + int(units["MemoryMax"].rstrip("%")), 75)
 
     def test_a_workstation_is_set_up_as_any_machine(self):
         self.assertEqual(played(self.w.wk("machine", "setup", "desk"))[-1], ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "desk"] + SITE)
