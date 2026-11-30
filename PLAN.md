@@ -566,7 +566,7 @@ STATUS.md, tick it. If a step fails, stop the track, record what it printed, and
       `lib/wk/webkit/__init__.py` is too low: record the measurement, then raise the figure.
 - [ ] **L8. `wk` typed inside the container:** in `wk enter <ws>` on moose: `wk status <ws>`, `wk build <ws>
       jsc-release --detach`, `wk status <ws> --wait`, `wk run <ws> -- -e 'print(1)'` each work.
-- [ ] **L9. `CCACHE_BASEDIR`:** DESIGN.md's departures table says whether wk's own `CCACHE_BASEDIR` is needed "is
+- [x] **L9. (Answered 2026-11-30 by B3's measurement: inert, the SDK compiles the sources as `/sdk/webkit/...`; the line was removed at 9a41896e.) `CCACHE_BASEDIR`:** DESIGN.md's departures table says whether wk's own `CCACHE_BASEDIR` is needed "is
       measured on a server". Measure: build `jsc-release` twice in two workspaces; `ccache -s` (with wk's
       `CCACHE_DIR`) shows the second build's hit rate, with wk's `CCACHE_BASEDIR` and without it. Keep the line
       only if it raises the hit rate; otherwise delete it and its row in the table.
