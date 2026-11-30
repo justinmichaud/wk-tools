@@ -597,9 +597,10 @@ All of it runs on the controller, typed by the person.
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, node,
-  websocat, Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
-  controller and every server; a workstation, where `wk gc` does not run,
-  keeps an earlier samply or Claude Code until a person removes it. `wk rm` removes the workspace's ended tasks
+  websocat, samply, Ubuntu image or Xcode). Each lane pins what its roles
+  install on that kind of machine and nothing else. `wk machine setup` ends
+  with `wk gc --yes` on every machine it sets up: the controller, a server
+  and a workstation. `wk rm` removes the workspace's ended tasks
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
   the same of a workspace that is gone. The `sdk` role
   removes every image but the pinned one that no container uses. The install

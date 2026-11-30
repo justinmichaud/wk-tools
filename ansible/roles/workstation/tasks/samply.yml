@@ -1,6 +1,6 @@
 ---
 # samply, the profiler: upstream's release, pinned and checksummed, unpacked once under cache/ and linked into bin,
-# which is on the login's PATH. `wk gc` does not run on a workstation, so an earlier pin's directory stays.
+# which is on the login's PATH. `wk gc` keeps it and reclaims an earlier pin's.
 
 - name: Assert this platform has a pinned samply
   ansible.builtin.assert:

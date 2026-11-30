@@ -254,6 +254,15 @@
           changed_when: false
           failed_when: wk_check_sleep.rc != 0 or wk_check_sleep.stdout_lines not in [['s "no"'], ['s "na"']]
 
+        # Nothing accumulates there either (DESIGN.md): the workstation's cache holds its pinned samply and Claude Code alone.
+        - name: The workstation has nothing to reclaim
+          ansible.builtin.command:
+            argv: [sh, -lc, 'exec wk "$@"', wk, gc]
+          when: wk_check_from | length > 0
+          register: wk_check_gc_at
+          changed_when: false
+          failed_when: wk_check_gc_at.rc != 0 or wk_check_gc_at.stdout_lines != ['nothing to reclaim']
+
       always:
         - name: Remove the workspace
           ansible.builtin.command:

@@ -5,7 +5,8 @@ from wk.tasks.pueue import VERSION, Pueue
 
 
 def pins(inv, conf):
-    return ["pueue-" + VERSION]
+    """The pinned pueue, which a server alone is given."""
+    return ["pueue-" + VERSION] if conf.holds_workspaces else []
 
 
 def doctor(inv, conf, ws):

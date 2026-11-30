@@ -94,7 +94,8 @@ class TestThePlaybook(unittest.TestCase):
             "A command typed on the workstation that a server runs is refused, naming where it runs",
             "wk zed on the workstation opens the checkout on this server",
             "claude on the workstation answers through the injector",
-            "The workstation never suspends by itself", "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
+            "The workstation never suspends by itself", "The workstation has nothing to reclaim", "Remove the workspace",
+            "Nothing of the workspace is left, and nothing is left to reclaim"])
 
     def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
         text = playbook()
@@ -128,7 +129,7 @@ class TestThePlaybook(unittest.TestCase):
 
     def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
         text = playbook()
-        self.assertEqual(text.count("when: wk_check_from | length > 0"), 5)
+        self.assertEqual(text.count("when: wk_check_from | length > 0"), 6)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
 

@@ -61,8 +61,10 @@ class TestDoctor(unittest.TestCase):
         w.workspace("x", on="lin")
         self.assertEqual(self.rows(w, "lin", "x"), [])
 
-    def test_gc_keeps_the_pinned_claude_and_pi_and_reclaims_an_earlier_claude(self):
-        self.assertEqual(hooks.pins(None, None), ["agents/claude/2.1.308", "agents/pi", "node-" + VARS["wk_node"]])
+    def test_gc_keeps_the_pinned_claude_on_every_kind_of_machine_and_node_and_pi_on_a_server(self):
+        w = make()
+        self.assertEqual([hooks.pins(None, w.confs[name]) for name in ("lin", "mac")], [["agents/claude/2.1.308", "agents/pi", "node-" + VARS["wk_node"]]] * 2)
+        self.assertEqual([hooks.pins(None, w.confs[name]) for name in ("desk", "vault")], [["agents/claude/2.1.308"]] * 2)
 
 
 class TestWhatTheRoleInstalls(unittest.TestCase):

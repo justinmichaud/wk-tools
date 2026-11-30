@@ -153,7 +153,7 @@
         PATH: "{{ wk_login_path.stdout }}"
       register: wk_gc
       changed_when: wk_gc.stdout | trim != 'nothing to reclaim'
-      when: "'workstation' not in group_names and not ansible_check_mode"
+      when: not ansible_check_mode
       tags: [always]
 
     # A step only a person can take (Xcode's first launch as root, when sudo refuses) leaves the rest of the setup run,

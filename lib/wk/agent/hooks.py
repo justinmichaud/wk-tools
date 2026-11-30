@@ -6,8 +6,11 @@ from wk.core.vars import VARS
 
 
 def pins(inv, conf):
-    """The pinned Claude Code and the pinned node (an earlier pin's is reclaimed), and pi's npm prefix."""
-    return ["agents/claude/" + VARS["wk_claude_version"], "agents/pi", "node-" + VARS["wk_node"]]
+    """The pinned Claude Code (an earlier pin's is reclaimed), which every kind of machine is given: a server for its
+    agents, the controller for `wk key login`, a workstation for the person's `claude`. A server's agents role installs
+    the pinned node and pi's npm prefix too."""
+    claude = ["agents/claude/" + VARS["wk_claude_version"]]
+    return claude + ["agents/pi", "node-" + VARS["wk_node"]] if conf.holds_workspaces else claude
 
 
 def doctor(inv, conf, ws):

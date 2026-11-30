@@ -4,9 +4,9 @@ Lists what each lane can reclaim with its size, asks once, and removes it. It re
 
 from wk.core import hooks
 from wk.core.act import confirm
-from wk.core.decl import CONTROLLER, SERVERS, Command
+from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command
 
-COMMAND = Command(on=CONTROLLER + SERVERS)
+COMMAND = Command(on=CONTROLLER + SERVERS + WORKSTATION)
 
 
 def main(args, inv):

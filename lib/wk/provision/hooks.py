@@ -14,8 +14,10 @@ def doctor(inv, conf, ws):
 
 
 def pins(inv, conf):
-    """The controller's downloads: websocat, the Xcode a Mac is installed from, and Ubuntu's image for each Linux server's
-    release and architecture."""
+    """The downloads no other lane owns. A workstation's: samply. The controller's: websocat, the Xcode a Mac is installed
+    from, and Ubuntu's image for each Linux server's release and architecture."""
+    if conf.kind == "workstation":
+        return ["samply-" + VARS["wk_samply_version"]]
     if conf.kind != "controller":
         return []
     images = {VARS["wk_ubuntu"][c.get("os")][c.get("arch")]["url"].rsplit("/", 1)[-1] for c in inv.fleet.machines()

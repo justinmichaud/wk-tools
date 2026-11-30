@@ -5,6 +5,7 @@ from wk.core.vars import VARS
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.provision import HOME, lanes, server
 from tests.world import World
+from wk.core import hooks
 from wk.core.machine import Result
 
 SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "vault": "kind=controller"}
@@ -47,7 +48,6 @@ class TestGc(unittest.TestCase):
     def test_it_reclaims_on_the_machine_it_is_typed_on_alone(self):
         r = self.w.wk("gc", "--yes", on="mac")
         self.assertEqual((r.out, r.effects), ("old                          1 MB\n", ["[mac] remove /junk/old"]))
-        self.assertIn("error: wk gc runs on the controller or a Linux server or a Mac server", self.w.wk("gc", on="desk").err)
 
     def test_a_listing_that_failed_is_refused_and_nothing_is_reclaimed(self):
         self.lin.files["/junk-unlisted"] = "1"
@@ -127,3 +127,62 @@ class TestPinnedPaths(unittest.TestCase):
                             HOME + "/cache/ubuntu-22.04.4-live-server-arm64.iso": "x", HOME + "/cache/openbao-2.7.3/bao": "x"})
         r = self.w.wk("gc", "--yes", on="vault")
         self.assertEqual(r.effects, ["[vault] remove %s/cache/openbao-2.7.3" % HOME, "[vault] remove %s/cache/ubuntu-22.04.4-live-server-arm64.iso" % HOME])
+
+
+CLAUDE, SAMPLY = "agents/claude/" + VARS["wk_claude_version"], "samply-" + VARS["wk_samply_version"]
+SERVER = [CLAUDE, "agents/pi", "node-" + VARS["wk_node"], "pueue-" + VARS["wk_pueue_version"]]
+# What each kind's roles install under cache/ (ansible/site.yml), which is what `wk gc` keeps there: a role that comes
+# to install another download is given its pin by its lane, and its row here.
+INSTALLED = {
+    "desk": [CLAUDE, SAMPLY],
+    "lin": SERVER,
+    "mac": SERVER,
+    "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
+              VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],
+}
+
+
+class TestEachKindPinsWhatItsRolesInstall(unittest.TestCase):
+    def test_the_pins_of_each_kind_of_machine_are_exactly_what_its_roles_install_in_its_cache(self):
+        w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))
+        self.assertEqual({name: hooks.collect("pins", w.inv(name), w.confs[name]) for name in INSTALLED}, INSTALLED)
+
+
+class TestAWorkstation(unittest.TestCase):
+    """A workstation holds no workspace and no pueue: its cache alone is looked into."""
+
+    def setUp(self):
+        self.w = World(confs=SMALL)
+        self.desk = self.w.machines["desk"]
+        self.desk.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
+        self.kept = {"%s/cache/%s/samply" % (HOME, SAMPLY): "x", "%s/cache/%s/claude" % (HOME, CLAUDE): "x"}
+        self.desk.files.update(self.kept)
+
+    def test_with_its_pinned_samply_and_claude_alone_it_has_nothing_to_reclaim(self):
+        r = self.w.wk("gc", "--yes", on="desk")
+        self.assertEqual((r.code, r.out, r.err, r.effects), (0, "nothing to reclaim\n", "", []))
+        self.assertEqual([call.argv for call in self.desk.calls], [])
+
+    def test_an_earlier_samply_an_earlier_claude_and_each_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
+        self.desk.files.update({HOME + "/cache/samply-0.12.0/samply": "x", HOME + "/cache/samply.stage/samply.tar.xz": "x",
+                                HOME + "/cache/agents/claude/2.1.200/claude": "x", HOME + "/cache/agents/claude/.stage/install.sh": "x"})
+        r = self.w.wk("gc", "--yes", on="desk")
+        self.assertEqual((r.code, r.err), (0, ""))
+        self.assertEqual(r.effects, ["[desk] remove %s/cache/%s" % (HOME, rel) for rel in
+                                     ("agents/claude/.stage", "agents/claude/2.1.200", "samply-0.12.0", "samply.stage")])
+        self.assertEqual({path: text for path, text in self.desk.files.items() if "/cache/" in path}, self.kept)
+        self.assertEqual(self.w.wk("gc", on="desk").out, "nothing to reclaim\n")
+
+    def test_what_a_server_alone_is_given_is_not_kept_on_a_workstation(self):
+        self.desk.files.update({HOME + "/cache/pueue-%s/pueue" % VARS["wk_pueue_version"]: "x", HOME + "/cache/agents/pi/node_modules/pi": "x"})
+        r = self.w.wk("gc", "--yes", on="desk")
+        self.assertEqual(r.effects, ["[desk] remove %s/cache/agents/pi" % HOME, "[desk] remove %s/cache/pueue-%s" % (HOME, VARS["wk_pueue_version"])])
+
+    def test_the_dry_run_is_the_plan_and_a_killed_run_converges(self):
+        def make():
+            w = World(confs=SMALL)
+            w.machines["desk"].on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
+            w.machines["desk"].files.update(dict(self.kept, **{HOME + "/cache/samply-0.12.0/samply": "x", HOME + "/cache/samply.stage/x": "x"}))
+            return w
+        dry_run_is_the_plan(self, make, "gc", "--yes")
+        converges(self, make, "gc", "--yes")
