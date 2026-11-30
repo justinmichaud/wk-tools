@@ -4,6 +4,34 @@ What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
 round). Read "Rules for whoever works on this" before touching anything.
 
+## Handover, 2026-11-30 (read first)
+
+One long session did the audit, the deletion round, tracks C, G, W, H and most of B, and set up alce, moose, ante
+and buildbox4 from this tree (STATUS.md has every record, newest last). When it ended, four agents were still
+working; their results may not all be written here. For each, look for a dated section at the end of STATUS.md;
+if there is none, the work below was not recorded and is to be redone or read from the logs named.
+
+- **The Mac deep dive on tolken** (B1 follow-up): debug info in a Mac's `jsc-release`, `wk test` with named tests
+  skipping the test binaries (Mac and Linux), and Mac build speed. Its code is on a local branch
+  `worktree-agent-ae8896d127b13f2eb` in this repository's `.claude/worktrees/`: review it, run `./wk selftest`,
+  merge it into `rewrite`, push, and record its measurements. Its workspace on tolken is `bspeed` (`wk rm bspeed
+  --yes` if it is still there).
+- **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
+  is `cache-test`.
+- **Builds by hand on ante, and the store there** (B7, B4): scripts and a WebKit clone in `ante:~/perf-scratch`,
+  logs in its `logs/` and in `alce:~/wk-op-logs/perf-ante/`. Do not run `wk machine setup ante` until the person
+  has typed `wk machine save ante` (W5): each setup writes the saved GNOME settings over what they changed.
+- **Track R's Linux measurements on moose** were stopped early at the person's word: "save the redesign tasks for
+  later". Whatever was measured is in `alce:~/wk-op-logs/r1/`. Track R is otherwise untouched: start at R0 and R1.
+
+Machines as they were left: alce, moose, ante and buildbox4 are set up from this tree (moose and buildbox4 were
+being given the v6 SDK image, B5: check `podman images` there); tolken is NOT (old commit; its reinstall is next:
+Track M, whose note says what the setup must deliver). On moose a tmux session `rc-test` runs Claude with Remote
+Control in a workspace `rc-test` for the person to see in claude.ai: `tmux kill-session -t rc-test`, then `wk rm
+rc-test --yes`, once they have. The shell's startup files are links on alce, moose, ante and buildbox4, not yet on
+tolken (H3). Next, in order: finish what the four agents left (above), the Mac's reinstall and Track M, Track R,
+then what is unticked in Tracks L, S, F and E.
+
 ## Rules for whoever works on this
 
 The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
