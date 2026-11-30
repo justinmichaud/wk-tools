@@ -29,16 +29,18 @@ wk rm fix
 ## Building by hand on the workstation
 
 The workstation is also the way through when wk or the controller is broken, or is what you are changing. It
-works with wk out of the way: `wk machine setup` gives it what JavaScriptCore builds with (Debian's compiler, CMake,
+works with wk out of the way: `wk machine setup` gives it what JavaScriptCore builds with (Debian's clang and lld, CMake,
 Ninja, Ruby, ICU, ccache) and your GitHub and Bugzilla logins, which every interactive shell exports from
 `~/wk/secrets/env.sh`. You build in a checkout of your own with upstream's scripts, outside the SDK's container:
 
 ```
 git clone https://github.com/WebKit/WebKit.git ~/src/WebKit && cd ~/src/WebKit
-Tools/Scripts/build-webkit --jsc-only --release
+Tools/Scripts/build-webkit --jsc-only --release --no-fatal-warnings
 WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(1+1)'
 Tools/Scripts/git-webkit setup      # once: your fork, the hooks
 Tools/Scripts/git-webkit pr         # commit, push to your fork, open the pull request
 ```
 
-`git push` to GitHub goes over HTTPS with the token, as on a server. Nothing here asks the controller.
+`--no-fatal-warnings` is upstream's own option: Debian 13's clang 19 is one WebKit supports, and it warns where the
+SDK's clang 21 does not. Measured on ante (6 cores, 16 GB): 591 s cold. `git push` to GitHub goes over HTTPS with
+the token, as on a server. Nothing here asks the controller.

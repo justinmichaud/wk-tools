@@ -10,7 +10,8 @@ measured then, kept as it was measured. The push keys, their rotation
 aliases those records mention were removed on 2026-11-29 (ef42006d, One
 credential model everywhere). `wk ai claude --own-login`, the connection bounds, a conf's `cmake=` and
 `sdk_image=`, the `WK_MAX_JOBS` and `WK_MB_PER_JOB` overrides, the dconf, greeter and udev halves of a workstation's
-no-sleep, and the removal of what an older wk wrote were removed on 2026-11-30 (the deletion round, below). What is
+no-sleep, and the removal of what an older wk wrote were removed on 2026-11-30 (the deletion round, below). `wk logins` and a workstation's
+podman and SDK image were removed later that day (the last section). What is
 left to do is in `PLAN.md`.
 
 ## Pass 1
@@ -26,18 +27,18 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | --- | --- | --- | --- |
 | Launcher, dispatcher, declared commands, `--yes`, `--force`, exit codes | yes | yes | yes |
 | `--dry-run` | yes | yes | yes: moose, `wk --dry-run new`, `build`, `rm`, `stop --tasks`, `gc --yes` printed each change and made none; `wk machine check` proves it on `rm` and `new` |
-| A command typed on a kind of machine it does not run on is refused, naming where it runs | yes | yes | yes: `wk build`, `new`, `doctor`, `gc` on ante, `wk build` on alce, `wk zed`, `logins`, `machine setup` on moose, each exit 1 naming where it runs; `wk machine check --from` proves `wk zed` on the server and `wk build` on the workstation |
+| A workspace's command typed on the workstation or the controller is typed, through ssh, on the server the controller says holds it; `--on <machine>` names the machine; a command that names neither is refused, naming where it runs and `--on` (2026-11-30, the last section) | yes | yes | yes: on ante, for moose and buildbox4: `wk new --on`, `ls`, `status`, `enter`, `doctor`, `build --detach`, `status` (exit 2 while it built), `build --kill`, `status` (exit 1), `status --json`; a bare `wk status` on ante exit 1 naming `--on`; `wk zed` on moose refused; `wk machine check --from` with its new step: not yet run |
 | Machine confs (`kind`: workstation, controller, linux, mac; `user`), the fleet, `wk machine ls`, `wk machine inventory` on the controller | yes | yes | the confs and the inventory: every `wk machine setup` and `check` on alce; `wk machine ls` typed: no |
 | `wk help`, `wk selftest` | yes | yes | yes |
 | The mirror, `wk new`, `wk rm`, `wk ls` on a server, `wk enter -- <command>` | yes | yes, and against a real local git | yes: moose |
 | `wk ls` on a workstation or the controller: the controller's API asked | yes | yes | yes: alce; ante, by `wk machine check --from ante` |
-| `wk zed <ws>` on a workstation: the controller's API asked, the server's home read | yes | yes | yes: ante, `e2e` on moose |
+| `wk zed <ws>` on a workstation: the controller's API asked, the server's home read | yes | yes | yes: ante, `e2e` on moose; 2026-11-30 a real window each for a workspace on moose and on buildbox4, Zed's remote server 1.30.2 running on both |
 | `wk machine setup <workstation>`: the `workstation` role (apt with passwordless sudo, Zed by its installer, the person's Zed settings and keymap, an ssh `Host` per machine, their git settings, no idle suspend on mains), then `wk` | yes | the inventory and the line; its syntax | yes: ante, from alce, a second run `changed=0` |
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
 | Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | yes: moose, `wk machine check`'s last step after `wk rm`; alce's setup reclaimed the old 246 MB OpenBao download and kept the Ubuntu image |
 | wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it, the container proved under `wk.slice` with that ceiling |
 | Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | yes: buildbox4, 2026-11-29: after a person authorized the controller's key, setup `ok=68 changed=22`; the tunnel's sockets 0600 in a 0700 `run/`, `wk.slice` 98304 MB and 64 cores with no swap, ante's key authorized there and on the gateway; `wk machine check buildbox4 --from ante` passes every step (the workspace bounded by the share, build, jsc, an agent's answer through the relay, its push refused, a person's push with the logins in memory, git-webkit set up, git pull, a stress test, wk ls, wk zed, nothing left); a tunnel that is down (2026-11-30, below): a dead controller left both sockets hanging, a dead session left them refusing, and sshd removes neither, which the unit's `ExecStartPre` does; the restarts of the unit and of `wk-api`, a dropped connection, and the re-proof under today's changes: not yet, alce is down |
-| `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | yes: ante, `git push --dry-run git@github.com:<fork>` answered `* [new branch]` over HTTPS, no token in the shell after; the controller gives no Bugzilla password yet |
+| A workstation holds the person's GitHub and Bugzilla logins at rest: `secrets/env.sh`, 0600, exported by every interactive shell, with the server's git configuration; `wk logins` and the API's logins for a workstation are removed (2026-11-30, the last section) | yes | yes; the role's `logins.yml` by a real Ansible on alce, the file sourced and the real git answered with the token | yes: ante, a new interactive shell holds the user and a 40-character token, `git credential fill` answers with them, `git push --dry-run origin rewrite` in wk's checkout authenticated; the controller holds no Bugzilla password yet |
 | A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
@@ -1189,3 +1190,44 @@ storage since it is read-only`; remote writes 0 in every run). From Igalia's net
   (priority 20): debug 145 s, release 352 s; `wk run` prints 42; a named test exits 0 in 15 s; an unnamed `wk test`
   built the 94 further steps and ran testmasm.
 
+
+## wk typed on ante runs on the servers, and ante is the way through, 2026-11-30
+
+At the person's word: which server holds a workspace is the controller's to say, never a setting of the machine typed
+on; and ante holds no workspace but works with wk out of the way. 425319e9 and b5166f71, then the commit that adds
+this section; `./wk selftest` 842 tests OK on ante and on alce (there with the live Ansible tests).
+
+- Typed on ante. `wk status`: exit 1, `wk status runs on a Linux server or a Mac server (buildbox4, moose, tolken),
+  and this is ante, a workstation: `--on <machine>` types it there`. `wk status --on moose` and `--on buildbox4`:
+  `no tasks`, exit 0. `wk new on-moose --on moose` 25 s and `wk new on-buildbox4 --on buildbox4` 20 s; `wk ls` names
+  both with their servers. With no `--on`, the controller says who holds the workspace: `wk status on-moose`,
+  `wk enter on-moose -- git log -1` (git-webkit set up by that first shell), `wk doctor on-moose` (three rows ok),
+  the same for `on-buildbox4`. `wk build on-moose jsc-debug --detach` queued 76 jobs; `wk status on-moose` exit 2
+  while it built, `--log` its output, `wk build on-moose --kill`, then `wk status on-moose` exit 1 (`killed`);
+  `--json` and a pipe (`wk ls --on moose | cat`) print plainly.
+- Zed: `wk zed on-moose` and `wk zed on-buildbox4` each opened a window; `zed-remote-server-stable-1.30.2` ran on
+  moose and on buildbox4 (through the gateway) within 45 s.
+- `wk machine check moose --from ante`, typed on alce at b5166f71: exit 0, `ok=24 changed=9 failed=0 skipped=1`
+  (pi's answer), with the step "A workspace's command typed on the workstation runs on this server".
+- `wk machine setup alce`: `ok=24 changed=2` (the API's unit and its restart). `wk machine setup ante`: `ok=43
+  changed=4`: the packages, `secrets/`, `env.sh`, and Zed's `keymap.json`, which Zed had rewritten on ante at 19:13
+  that evening (its own `keymap.json.012e3d16.bak` beside it is byte-equal to the role's file); the setup put the
+  role's back. For the person: once Zed has rewritten it again, `wk machine save ante` on alce.
+- ante's logins at rest: `~/wk/secrets` 0700, `env.sh` 0600, exporting `GITHUB_COM_USERNAME`, `GITHUB_COM_TOKEN`,
+  `GH_TOKEN` and `BUGS_WEBKIT_ORG_USERNAME` (the controller holds no Bugzilla password). A new interactive shell
+  holds them; `git credential fill` for github.com answers with the user and the token; `git push --dry-run origin
+  rewrite` in `~/wk/tools` authenticated (`Everything up-to-date`), where before the setup the same push failed
+  `could not read Username`. Not run: `git-webkit pr`.
+- JavaScriptCore by hand on ante, outside any container, in a shallow clone at d658728192 (ccache empty before each):
+  - Debian's GCC 14.2 (the script warns `clang and clang++ not found in PATH`): failed after 148 s,
+    `wtf/simde/arm/neon.h:26997: 'uint8_t Multiply(uint8_t, uint8_t)' defined but not used [-Werror=unused-function]`.
+  - Debian's clang 19.1.7 and lld: failed after 39 s, `wtf/StdLibExtras.h:580: 'noescape' attribute only applies to
+    pointer arguments [-Werror,-Wignored-attributes]`. WebKit's CMake accepts clang 19; the SDK has 21.
+  - clang 19 with upstream's `--no-fatal-warnings`: `Tools/Scripts/build-webkit --jsc-only --release
+    --no-fatal-warnings` exit 0 in 591 s, the linker LLD; `WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(1+1)'`
+    prints 2. clang and lld were installed by hand for this and are now in the role's packages.
+- Left on the machines: workspaces `on-moose` and `on-buildbox4`, open in the person's Zed (`wk rm on-moose`, `wk rm
+  on-buildbox4` on ante); ante's podman, its two SDK images and their copies (PLAN.md, B7, has the lines).
+- Not changed: ante's `claude`, which still answers through the injector and so needs alce. A copy of the claude.ai
+  login cannot be shared with the injector (a refresh by one holder ends the other's); a sign-in of the person's own
+  on ante would be independent, and the setup removes such a login today.

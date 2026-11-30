@@ -57,6 +57,14 @@ ante no longer undoes their desktop; the `rc-test` session on moose was seen to 
 for the v6 image was started from alce (`~/wk-op-logs/pass14.out` there says how it ended: check it, and run it
 again if it did not finish with `changed=0`). README.md says where each command works and how to build by hand.
 
+Later still on 2026-11-30, at the person's word (STATUS.md, the last section): wk's commands typed on ante run on
+the server that holds the workspace, and `--on <machine>` names one; ante is the way through, independent of wk
+(JavaScriptCore built by hand outside the container, the GitHub and Bugzilla logins at rest there, `wk logins`
+gone). Left open for the person: ante's `claude` still goes through the injector, so it needs alce; a copy of the
+claude.ai login cannot be shared (a refresh by one holder ends the other's), so independence there is a sign-in of
+their own on ante and a setup that no longer removes it. And `wk machine check moose --from ante` has not run with
+its changed step.
+
 ## Rules for whoever works on this
 
 The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
@@ -445,19 +453,12 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       release build with one job running); its siblings take 27 s. (2) After the injected file, JavaScriptCore's
       compiles still wait 36 s: its derived-source commands are order-only on the WTF and bmalloc object-library
       targets. Also `-g` costs 22% on that bundle; split DWARF costs nothing.
-- [ ] **B7. (The by-hand line is in README.md, built once on ante; left: time it with the `CCACHE_*` part, run
-      `jsc`, the Igalia store, remove the v5 image.) ante builds by hand.** The person decided (2026-11-30): "Builds only, by hand": podman and the SDK's
-      image on the workstation and nothing else of a server's. Done live: `wk machine setup ante` installed podman
-      5.4.2 and uidmap and pulled the image (7 min). **Not done: no build has run on ante.** The agent's command
-      that starts one (`podman run ... build-webkit` over ssh) was refused by the permission system twice; the
-      person allows it or types it. Ready on ante: `~/perf-scratch` (a shallow WebKit clone at d4ceb05a7e, `run.sh`,
-      `nlog.py`); the first line to type is in STATUS.md. Learned so far, to put right in DESIGN.md's by-hand line
-      once a build has passed: the first `podman run --userns=keep-id` of an image takes about 5 minutes and 21 GB
-      (podman's id-shifted copy of the layers); in the container `HOME` is the working directory, so give
-      `-e CCACHE_DIR=<somewhere outside the checkout>`; the image has no `/wkdev-sdk` scripts (the SDK's
-      `wkdev-create` mounts them), and upstream's `wkdev-create` also passes `--pids-limit -1`, `--ulimit host`,
-      `seccomp=unconfined` and host namespaces, untested whether a JSC build needs any. Then B4's cache test there,
-      on the v6 image (pull by a setup at 5ae4efc2 or later; remove the v5 image and its copy by hand).
+- [x] **B7. (Superseded 2026-11-30.) ante builds by hand, outside the container.** The person decided, later
+      the same day: ante is the way through, independent of wk: JavaScriptCore by hand with the system's own
+      compiler, and no podman or SDK image. The workstation role installs what JSCOnly builds with from apt;
+      README.md has the lines; STATUS.md, the last section, has what was measured. For the person, once, by hand:
+      `podman rmi ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493` (34 GB and
+      podman's copies), then `sudo apt remove podman uidmap` if nothing else of theirs uses them.
 
 ## Track R: redesign, builds by hand are as safe as builds by wk
 
@@ -677,7 +678,7 @@ proves it on every fresh server) unless it says it is done once by hand. Needs L
 Needs L3, M4 and N7. Typed by the person's side: ante and Zed. This is the acceptance test of the rewrite; when
 every item is ticked, pass 1 of DESIGN.md's Plan is done.
 
-- [ ] **E1. A day's work on Linux, from ante:** `ssh moose wk new e2e`; `wk zed e2e` on ante opens the checkout
+- [ ] **E1. A day's work on Linux, from ante:** `wk new e2e --on moose`; `wk zed e2e` on ante opens the checkout
       in Zed; in Zed's terminal `wk ai claude e2e` starts Claude with Remote Control named `e2e`; ask it to
       change one line of JSC and build and test it (it uses `wk build e2e jsc-release --detach`, `wk status e2e
       --wait`, `wk test e2e -- <a stress test>`); it commits.
@@ -688,8 +689,8 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
 - [ ] **E4. A pull request, for real, once:** in `wk enter e2e`, `git-webkit pr --draft` against a throwaway
       Bugzilla bug the person names; it asks nothing; close the PR after. Record the PR's number in STATUS.md.
 - [ ] **E5. pi:** (needs C9, N8) `wk ai pi e2e -- -p "Reply with exactly: OK"` prints `OK` on moose and tolken.
-- [ ] **E6. `wk logins -- git-webkit pr --help` on ante** exits 0, and afterwards `env | grep -i token` in a new
-      shell there finds nothing.
+- [ ] **E6. `git-webkit pr`, for real, once, by hand on ante** in a checkout of the person's own, with the logins
+      its `secrets/env.sh` holds and nothing of wk's typed (needs N7 for the Bugzilla half). Close the PR after.
 - [ ] **E7. Logging in to Claude again:** STATUS.md, Not yet verified live, lists six steps for `wk key login`;
       do them with the person and tick them there.
 - [ ] **E8. A reboot of alce:** afterwards `wk doctor` on alce is all `ok` (the injector, the API and each tunnel
