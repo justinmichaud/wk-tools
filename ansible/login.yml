@@ -1,0 +1,22 @@
+---
+# `wk key login`'s delivery: the controller role's login.yml alone, so a login just stored reaches the injector without
+# a whole setup. `wk key login` runs
+#   ansible-playbook -i ansible/inventory.py --limit <controller> ansible/login.yml
+# and `wk machine setup <controller>` runs the same tasks within the controller role.
+
+- name: Give the injector the stored claude.ai login
+  hosts: controller
+  gather_facts: false
+  vars:
+    wk_home: "{{ wk_controller_home }}"
+
+  tasks:
+    - name: Ask for the credentials' names
+      ansible.builtin.import_role:
+        name: credentials
+        tasks_from: names
+
+    - name: Deliver the stored claude.ai login
+      ansible.builtin.import_role:
+        name: controller
+        tasks_from: login

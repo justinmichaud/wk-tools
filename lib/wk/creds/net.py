@@ -3,6 +3,7 @@ and a test replaces it, so no test reaches the network."""
 
 import http.client
 import socket
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,9 +33,10 @@ def unix_url(path, rest):
     return "http+unix://%s%s" % (urllib.parse.quote(path, safe=""), rest)
 
 
-def request(method, url, headers=None, body=None, timeout=TIMEOUT):
+def request(method, url, headers=None, body=None, timeout=TIMEOUT, proxy=None, ca=None):
     """(status, body) of one request; NoAnswer when none came within `timeout` seconds. `body` is bytes. A URL of
-    unix_url's is asked over that socket."""
+    unix_url's is asked over that socket. `proxy` ("http://host:port") is asked to CONNECT to an https URL's host, and
+    `ca` (a PEM file) is the one CA trusted for it: the injector's own."""
     if url.startswith("http+unix://"):
         where, _, rest = url[len("http+unix://"):].partition("/")
         conn = UnixConnection(urllib.parse.unquote(where), timeout)
@@ -48,7 +50,10 @@ def request(method, url, headers=None, body=None, timeout=TIMEOUT):
             conn.close()
     req = urllib.request.Request(url, method=method, data=body, headers=dict({"User-Agent": "wk"}, **(headers or {})))
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        opener = urllib.request.urlopen if not (proxy or ca) else urllib.request.build_opener(
+            urllib.request.ProxyHandler({"https": proxy} if proxy else None),
+            *([urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=ca))] if ca else [])).open
+        with opener(req, timeout=timeout) as r:
             return r.status, r.read()
     except urllib.error.HTTPError as e:
         with e:

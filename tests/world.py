@@ -119,7 +119,7 @@ class World:
         controller = next((c.name for c in self.confs.values() if c.kind == "controller"), None)
         base = controller and "http://%s:%d/" % (controller, client.port(self.confs[controller]))
 
-        def request(method, url, headers=None, body=None, timeout=net.TIMEOUT):
+        def request(method, url, headers=None, body=None, timeout=net.TIMEOUT, **how):
             who = None
             if url.startswith("http+unix://"):
                 # A shared machine's tunnel socket: there only when its conf says gateway=, and its asker is that machine.
@@ -134,7 +134,7 @@ class World:
                     raise net.NoAnswer("FileNotFoundError: no socket at %s" % urllib.parse.unquote(where))
                 path, who = "/" + rest, self.confs[caller]
             elif not base or not url.startswith(base):
-                return before(method, url, headers, body, timeout)
+                return before(method, url, headers, body, timeout, **how)
             else:
                 path = url[len(base) - 1:]
             if self.machines[controller].down:

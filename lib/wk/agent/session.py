@@ -67,9 +67,8 @@ def own_login_rule(inv, conf, home):
             "until it is removed, where no server holds a credential (DESIGN.md, Trust)%s\n"
             "    in the session: /login, then /remote-control if Claude says Remote Control needs a login\n"
             "    to remove it: %s, or `wk machine setup %s --stage credentials`, typed on %s\n"
-            "    the way through without it: log in to Claude again for the injector, `wk key set claude-login` then "
-            "`wk machine setup %s --stage controller`, typed on %s"
-            % (conf.name, where, shared, remove, conf.name, controller, controller, controller))
+            "    the way through without it: log in to Claude again for the injector, `wk key login`, typed on %s"
+            % (conf.name, where, shared, remove, conf.name, controller, controller))
 
 
 def start(inv, agent, name, tail, own=False):
@@ -90,7 +89,7 @@ def start(inv, agent, name, tail, own=False):
         barrier(own_login_rule(inv, conf, inv.wk_home))
         m.act(["mkdir", "-p", "-m", "700", creds_agent.own_login(inv.wk_home)])
     elif agent == "claude" and conf.gateway:
-        through_tunnel(inv, agent)
+        through_tunnel(inv, agent, name)
     if agent == "claude":
         trust(m, ws.path + "/src")
     info("starting %s in %s%s" % (agent, name, " with a login of its own" if own else ""))
@@ -100,13 +99,14 @@ def start(inv, agent, name, tail, own=False):
     return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty), stream=True, tty=tty).rc
 
 
-def through_tunnel(inv, agent):
+def through_tunnel(inv, agent, ws_name):
     """On a shared machine off the tailnet the agent reaches claude.ai through the controller's tunnel: one that is down
     refuses the session, naming where to look, rather than leaving an agent that cannot answer."""
     good, detail, answered = creds_hooks.through_tunnel(inv, inv.wk_home, TUNNEL_TIMEOUT)
     if not answered:
-        barrier("the injector does not answer through the controller's tunnel: %s, so %s would not reach claude.ai\n    %s"
-                % (detail, agent, client.tunnel(inv)), NEEDS_PERSON)
+        barrier("the injector does not answer through the controller's tunnel: %s, so %s would not reach claude.ai\n    %s\n"
+                "    the way through meanwhile: `wk ai %s %s --own-login --force`, a login at rest here until the next setup removes it"
+                % (detail, agent, client.tunnel(inv), agent, ws_name), NEEDS_PERSON)
     elif not good:
         warn("the injector answers through the tunnel, but: %s" % detail)
 

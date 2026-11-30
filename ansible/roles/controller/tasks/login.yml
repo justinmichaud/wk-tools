@@ -1,16 +1,16 @@
 ---
-# The injector's claude.ai login, from the store's claude-login. The controller role runs it, and
-# tests/test_provision_setup.py runs it alone against a scratch directory.
+# The injector's claude.ai login, from the store's claude-login. The controller role runs it, `wk key login` runs it
+# alone (ansible/login.yml), and tests/test_provision_setup.py runs it alone against a scratch directory.
 #
 # The injector rewrites the login at each refresh, and the refresh spends the stored copy's refresh token: delivered
 # again, the stored copy would be refused. So the login is delivered only when it is new to the injector: when the
-# stored one differs from the one delivered last, whose digest the marker keeps (a `wk key set claude-login` since),
-# or when the injector holds none. A setup with neither leaves the refreshed login alone. The injector reads the file
-# at each request, so it takes a new login with no restart, and forgets the refusal of the one before.
+# stored one differs from the one delivered last, whose digest the marker keeps (a `wk key login` since), or when the
+# injector holds none. A setup with neither leaves the refreshed login alone. The injector reads the file at each
+# request, so it takes a new login with no restart, and forgets the refusal of the one before.
 
 - name: Say why the injector holds no login
   ansible.builtin.debug:
-    msg: "the controller holds no claude-login, so the injector holds no login: wk key set claude-login, then this again"
+    msg: "the controller holds no claude-login, so the injector holds no login: `wk key login`, typed on {{ inventory_hostname }}"
   when: "'claude-login' not in wk_store_names"
 
 - name: Deliver the stored claude.ai login

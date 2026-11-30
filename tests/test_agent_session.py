@@ -150,8 +150,8 @@ def rule(on="lin", where=OWN, remove="rm -rf " + OWN, shared=""):
             "removed, where no server holds a credential (DESIGN.md, Trust)%s\n"
             "    in the session: /login, then /remote-control if Claude says Remote Control needs a login\n"
             "    to remove it: %s, or `wk machine setup %s --stage credentials`, typed on vault\n"
-            "    the way through without it: log in to Claude again for the injector, `wk key set claude-login` then "
-            "`wk machine setup vault --stage controller`, typed on vault" % (on, where, shared, remove, on))
+            "    the way through without it: log in to Claude again for the injector, `wk key login`, typed on vault"
+            % (on, where, shared, remove, on))
 
 
 class TestOwnLogin(unittest.TestCase):

@@ -4,7 +4,8 @@
     rule.check(value)           # None, or why the value is not one
     rule.probe(value, ctx)      # (OK | BAD | UNKNOWN, one line); UNKNOWN is an issuer that did not answer
 
-`ctx` is a Context: the store's other values, the time, and the controller's litellm_url."""
+`ctx` is a Context: the store's other values, the time, the controller's litellm_url and its name. `keep` is how
+`wk key set` and `wk key login` store a value."""
 
 import dataclasses
 import json
@@ -12,7 +13,7 @@ import re
 import urllib.parse
 from typing import Callable, Optional
 
-from wk.core.act import die
+from wk.core.act import barrier, die, warn
 from wk.creds import injector, net
 from wk.webkit import PROJECT
 
@@ -32,6 +33,7 @@ class Context:
     get: Callable
     now: float
     litellm: Optional[str]
+    controller: str = "the controller"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -40,6 +42,11 @@ class Rule:
     what: str
     check: Callable
     probe: Callable
+    how: str = ""       # how a person stores it, when not `wk key set <name>`
+
+    @property
+    def set_by(self):
+        return self.how or "`wk key set %s`" % self.name
 
 
 def ask(method, url, token=None, body=None, headers=None, timeout=net.TIMEOUT):
@@ -150,8 +157,8 @@ def claude_login_probe(value, ctx):
     oauth = injector.parse(value)
     gone = oauth.get("refreshTokenExpiresAt")
     if isinstance(gone, (int, float)) and gone <= ctx.now * 1000:
-        return BAD, ("its refresh token expired %d day(s) ago, so nothing can refresh it: log in to Claude again, then `wk key set claude-login`"
-                     % ((ctx.now - gone / 1000) // 86400))
+        return BAD, ("its refresh token expired %d day(s) ago, so nothing can refresh it: %s"
+                     % ((ctx.now - gone / 1000) // 86400, injector.relogin(ctx.controller)))
     if oauth["expiresAt"] <= ctx.now * 1000:
         return UNKNOWN, "the stored copy's access token has expired; the injector holds the refreshed one, and `wk doctor` asks it"
     # An accepted bearer answers 200 and a refused one 401; no model is run.
@@ -159,7 +166,8 @@ def claude_login_probe(value, ctx):
     if status == 200:
         return OK, "Anthropic accepts it; only the injector holds it"
     if status == 401:
-        return BAD, "Anthropic does not accept it (HTTP 401): the login was revoked, or another holder refreshed it and spent this one"
+        return BAD, ("Anthropic does not accept it (HTTP 401): the login was revoked, or another holder refreshed it and spent this one; %s"
+                     % injector.relogin(ctx.controller))
     return unanswered("GET /v1/models", status, doc)
 
 
@@ -205,8 +213,8 @@ RULES = (
     Rule("bugzilla-password", "your %s password, which git-webkit sends with bugzilla-user" % BUGZILLA, bugzilla_password_check,
          lambda value, ctx: bugzilla_probe(ctx.get("bugzilla-user"), value)),
     Rule("litellm-key", "pi's model key for the controller's litellm_url; it is the one key an agent can read", litellm_key_check, litellm_key_probe),
-    Rule("claude-login", "the claude.ai login document (.credentials.json) of a `claude` logged in for this purpose alone; "
-         "only the injector holds it", claude_login_check, claude_login_probe),
+    Rule("claude-login", "the claude.ai login document (.credentials.json) of a `claude` logged in for this purpose alone, "
+         "which `wk key login` makes; only the injector holds it", claude_login_check, claude_login_probe, "`wk key login`"),
     Rule("tailnet-auth-key", "the auth key a new server joins the tailnet with", tailnet_key_check, tailnet_key_probe),
     Rule("tailnet-api-key", "a tailnet API access token; `wk machine install` finds a reinstalled server's new node and retires its old one with it",
          tailnet_api_key_check, tailnet_api_key_probe),
@@ -216,6 +224,27 @@ RULES = (
          one_line, unasked(INSTALL_ASKS)),
 )
 BMC_WHAT = "one half of the login of a server's BMC, which `wk machine install` installs it through"
+
+
+def context(inv):
+    store = inv.secrets()
+    return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name)
+
+
+def keep(inv, rule, value):
+    """Store `value` as `rule`'s credential, after checking it: refused when its shape is wrong, a barrier when its
+    issuer refuses it, stored and said to be unverified when the issuer did not answer. Returns what to say: "stored
+    <name>" and the probe's verdict."""
+    why = rule.check(value)
+    if why:
+        die("that is not %s: %s\n    nothing is stored" % (rule.what, why))
+    verdict, detail = rule.probe(value, context(inv))
+    if verdict == BAD:
+        barrier("%s: %s\n    nothing is stored" % (rule.name, detail))
+    if verdict == UNKNOWN:
+        warn("%s is stored unverified: %s" % (rule.name, detail))
+    inv.secrets().put(rule.name, value)
+    return "stored %s%s" % (rule.name, ": " + detail if verdict == OK else "")
 
 
 def find(name):

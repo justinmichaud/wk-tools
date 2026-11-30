@@ -110,7 +110,8 @@ class TestAnAgent(unittest.TestCase):
         self.assertEqual((r.code, r.effects), (4, []))
         self.assertIn("error: the injector does not answer through the controller's tunnel: nothing answers at "
                       "/home/u/wk/run/injector.sock (ConnectionRefusedError: [Errno 111] Connection refused), so claude would not "
-                      "reach claude.ai\n    " + TUNNEL, r.err)
+                      "reach claude.ai\n    " + TUNNEL + "\n    the way through meanwhile: `wk ai claude x --own-login --force`, a "
+                      "login at rest here until the next setup removes it\n    --force crosses this\n", r.err)
         r = w.wk("ai", "claude", "x", "--force", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
         self.assertIn("HTTPS_PROXY=http://127.0.0.1:3128", r.effects[-1])

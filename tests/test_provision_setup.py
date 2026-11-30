@@ -401,6 +401,31 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
             with open(self.tmp + "/item-" + name) as f:
                 self.assertEqual(f.read(), agent.keychain_item("/home/u/wk/" + name) + "\n")
 
+    def test_live_wk_key_logins_playbook_delivers_the_stored_login_to_the_controller_alone_and_only_when_new(self):
+        bin_ = self.tmp + "/root"
+        os.makedirs(bin_)
+        with open(bin_ + "/wk", "w") as f:
+            f.write("#!/bin/sh\necho claude-login\n")       # what `wk key ls` says
+        os.chmod(bin_ + "/wk", 0o755)
+        with open(self.tmp + "/hosts", "w") as f:
+            f.write("[controller]\nvault ansible_connection=local\n[linux]\nlin ansible_connection=local\n")
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump({"wk_store": self.store, "wk_controller_home": self.tmp, "wk_root": bin_}, f)
+
+        def play():
+            r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "--limit", "vault", "-e", "@" + self.tmp + "/vars.json", "-e",
+                                "ansible_python_interpreter={{ ansible_playbook_python }}", ROOT + "/ansible/login.yml"],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                               env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+            self.assertEqual(r.returncode, 0, r.stdout.decode())
+            return r.stdout.decode()
+        self.key_set("access-1", "refresh-1")
+        self.assertIn("changed=3", play())
+        self.assertEqual(self.held(), ("access-1", "refresh-1"))
+        self.refresh("access-1b", "refresh-1b")
+        self.assertIn("changed=0", play())
+        self.assertEqual(self.held(), ("access-1b", "refresh-1b"))
+
     def test_live_an_injector_that_lost_its_login_is_given_the_stored_one_again(self):
         self.key_set("access-1", "refresh-1")
         self.setup_()

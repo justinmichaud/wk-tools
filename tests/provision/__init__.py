@@ -13,6 +13,7 @@ import functools
 from unittest import mock
 
 from tests import ROOT
+from wk.agent import session
 from wk.core import hooks
 from wk.core.machine import Result
 from wk.provision import ansible
@@ -45,6 +46,7 @@ def controller(m, home=HOME):
     m.on(("xorriso", "-version"), "xorriso 1.5.6\n")
     m.on(("qemu-nbd", "--version"), "qemu-nbd 8.2.2\n")
     m.files[ansible.websocat(home)] = ""
+    m.files[session.claude_bin(home)] = ""
 
 
 def server(m, home=HOME):

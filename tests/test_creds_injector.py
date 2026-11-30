@@ -16,7 +16,7 @@ from unittest import mock
 
 from tests.credsworld import login
 from wk.core.fakes import FakeClock
-from wk.creds import injector
+from wk.creds import hooks, injector, net
 from wk.creds.injector import Holder, LoginError
 
 LOG = injector.log
@@ -78,8 +78,8 @@ class TestTokenEndpoint(unittest.TestCase):
     def test_a_refusal_means_the_login_expired_was_revoked_or_spent(self):
         for code in (400, 401, 403):
             with self.error(code) as e:
-                self.assertRaisesRegex(LoginError, r"refused to refresh the claude.ai login \(HTTP %d\): it expired, was revoked.*"
-                                                   r"log in to Claude again, `wk key set claude-login`" % code, self.ask, e)
+                self.assertRaisesRegex(injector.Spent, r"refused to refresh the claude.ai login \(HTTP %d\): it expired, was revoked, "
+                                                       r"or something else holds and spent it$" % code, self.ask, e)
 
     def test_a_refusal_carries_the_endpoints_own_code_and_description(self):
         with self.error(400, b'{"error": "invalid_grant", "error_description": "Refresh token expired", "other": "x"}') as e:
@@ -103,7 +103,7 @@ class Held(unittest.TestCase):
         self.path = os.path.join(self.tmp, ".credentials.json")
         self.clock = FakeClock(1000.0)
         self.asked, self.answers = [], []
-        self.holder = Holder(self.path, self.clock.now, self.ask)
+        self.holder = Holder(self.path, self.clock.now, self.ask, "vault")
         patch = mock.patch.object(injector, "log", lambda message: None)
         patch.start()
         self.addCleanup(patch.stop)
@@ -187,7 +187,7 @@ class TestHolder(Held):
         self.assertEqual((got, self.asked), (["made-by-another"], []))
 
     def test_no_login_or_an_unusable_one_names_the_remedy(self):
-        self.assertRaisesRegex(LoginError, "holds no claude.ai login: `wk key set claude-login`, then `wk machine setup`", self.holder.access_token)
+        self.assertRaisesRegex(LoginError, "holds no claude.ai login: log in to Claude again: `wk key login`, typed on vault$", self.holder.access_token)
         self.assertIn("holds no claude.ai login", self.holder.state())
         self.hold(injector.placeholder())
         self.assertRaisesRegex(LoginError, r"unusable \(it is a server's placeholder", self.holder.access_token)
@@ -209,10 +209,43 @@ class TestHolder(Held):
         dead = json.loads(login(0))
         dead["claudeAiOauth"]["refreshTokenExpiresAt"] = 999000
         self.hold(json.dumps(dead))
-        self.assertIn("has expired, its refresh token too: log in to Claude again, `wk key set claude-login`", self.holder.state())
-        dead["claudeAiOauth"]["refreshTokenExpiresAt"] = 1001000
-        self.hold(json.dumps(dead))
-        self.assertEqual(self.holder.state(), "login held")
+        self.assertEqual("the claude.ai login here has expired, its refresh token too: log in to Claude again: `wk key login`, typed on vault",
+                         self.holder.state())
+
+    def test_a_refused_refresh_names_wk_key_login_on_the_controller_and_one_that_may_pass_does_not(self):
+        self.hold(login(0))
+        self.answers = [injector.Spent("refused (HTTP 400, invalid_grant)"), LoginError("down; it is tried again")]
+        self.assertRaisesRegex(LoginError, r"^refused \(HTTP 400, invalid_grant\) -- log in to Claude again: `wk key login`, typed on vault$",
+                               self.holder.access_token)
+        self.assertEqual(self.holder.state(), "refused (HTTP 400, invalid_grant) -- log in to Claude again: `wk key login`, typed on vault")
+        self.hold(login(0, refresh="refresh-new"))
+        self.assertRaisesRegex(LoginError, "^down; it is tried again$", self.holder.access_token)
+
+    def test_the_days_its_refresh_token_has_left_are_in_its_state_and_a_few_days_before_it_ends_it_says_to_log_in_again(self):
+        doc = json.loads(login())
+        for days, said in ((20.5, "login held; its refresh token ends in 20 day(s), on 1970-01-21"),
+                           (3.5, "login held; its refresh token ends in 3 day(s), on 1970-01-04"),
+                           (3, "the claude.ai login here ends within 3 day(s), on 1970-01-04, with its refresh token; before then, log in "
+                               "to Claude again: `wk key login`, typed on vault"),
+                           (0.5, "the claude.ai login here ends within 1 day(s), on 1970-01-01, with its refresh token; before then, log in "
+                                 "to Claude again: `wk key login`, typed on vault"),
+                           (-1, "the claude.ai login here ends with its access token, its refresh token gone: log in to Claude "
+                                "again: `wk key login`, typed on vault")):
+            doc["claudeAiOauth"]["refreshTokenExpiresAt"] = int((1000 + days * 86400) * 1000)
+            self.hold(json.dumps(doc))
+            self.assertEqual(self.holder.state(), said, days)
+
+    def test_a_refresh_keeps_when_the_refresh_token_ends_or_takes_the_endpoints_new_end(self):
+        doc = json.loads(login(0))
+        doc["claudeAiOauth"]["refreshTokenExpiresAt"] = 5000000
+        self.hold(json.dumps(doc))
+        self.answers = [{"access_token": "access-two", "expires_in": 3600}]
+        self.holder.access_token()
+        self.assertEqual(self.doc()["claudeAiOauth"]["refreshTokenExpiresAt"], 5000000)
+        self.hold(json.dumps(doc))
+        self.answers = [{"access_token": "access-three", "expires_in": 3600, "refresh_token_expires_in": 86400}]
+        self.holder.access_token()
+        self.assertEqual(self.doc()["claudeAiOauth"]["refreshTokenExpiresAt"], (1000 + 86400) * 1000)
 
 
 class TestRequestRewriting(unittest.TestCase):
@@ -433,11 +466,23 @@ class TestInjectorEndToEnd(Loopback):
             self.assertEqual(self.send(HEAD + extra + b"\r\n\r\nhi").split(b" ")[1], status)
         self.assertEqual(self.upstream.seen, [])
 
+    def test_wk_key_logins_proof_asks_through_it_as_an_agent_does_trusting_its_ca_alone(self):
+        url, proxy = "https://api.anthropic.com/v1/models?limit=1", "http://%s:%d" % self.server.server_address
+        headers = dict(hooks.OAUTH_HEADERS, Authorization="Bearer " + injector.PLACEHOLDER)
+        got = net.request("GET", url, headers, timeout=10, proxy=proxy, ca=os.path.join(self.dir, "ca.pem"))
+        head = self.upstream.seen[-1][0]
+        self.assertEqual((got, injector.header(head, b"authorization"), injector.header(head, b"anthropic-beta")),
+                         ((200, b"ok"), b"Bearer the-real-token", b"oauth-2025-04-20"))
+        with self.assertRaisesRegex(net.NoAnswer, "CERTIFICATE_VERIFY_FAILED"):
+            net.request("GET", url, headers, timeout=10, proxy=proxy)
+
     def test_without_a_usable_login_the_placeholder_is_answered_401_naming_the_remedy(self):
         os.unlink(self.holder.path)
         got = self.send(HEAD + b"\r\n\r\nhi")
         self.assertTrue(got.startswith(b"HTTP/1.1 401 Unauthorized\r\n"), got)
-        self.assertIn(b"put no claude.ai login on this request: this machine holds no claude.ai login: `wk key set claude-login`", got)
+        self.assertIn(b"put no claude.ai login on this request: this machine holds no claude.ai login: log in to Claude again: "
+                      b"`wk key login`, typed on the controller\r\nthe way through meanwhile: `wk ai claude <ws> --own-login --force` "
+                      b"on the server, a login at rest there until its next setup removes it\r\n", got)
         self.assertEqual(self.upstream.seen, [])
 
     def test_a_websocket_upgrade_passes_both_ways_with_the_bytes_sent_early(self):

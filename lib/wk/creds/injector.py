@@ -1,13 +1,14 @@
 """The injector: the forward proxy on the controller that holds the one claude.ai login.
 
-    python3 -I injector.py <directory> <port>
+    python3 -I injector.py <directory> <port> [<controller>]
 
 It listens on this machine's tailnet address. `CONNECT` to one of Claude's three hosts ends TLS here, with a leaf of
 the CA in <directory>, and each request's placeholder bearer becomes the real access token; any other host is
 tunnelled untouched. A plain request is answered with the injector's own state, which is what `wk doctor` reads.
 
 <directory> holds ca.key, ca.pem (what every agent session trusts), the leaf, and login/.credentials.json, which
-this process alone refreshes. The file imports nothing of wk's: the playbook's injector role copies it there alone."""
+this process alone refreshes. <controller> is this machine's conf name, which what it says to a person names. The file
+imports nothing of wk's: the playbook's controller role copies it there alone."""
 
 import errno
 import fcntl
@@ -37,6 +38,10 @@ MARGIN_MS = 300000
 REFRESH_TIMEOUT = 20
 DEFAULT_EXPIRES_S = 3600
 BACKOFF_S = 60
+# Claude Code keeps when the login's refresh token ends (refreshTokenExpiresAt: the token endpoint's
+# refresh_token_expires_in at login, or 30 days; a refresh's when it gives one) and warns this many days before.
+WARN_DAYS = 3
+DAY_S = 86400
 
 READ_TIMEOUT = 30
 UPSTREAM_TIMEOUT = 12
@@ -58,6 +63,19 @@ def log(message):
 
 class LoginError(Exception):
     pass
+
+
+class Spent(LoginError):
+    """The token endpoint refused the login: only a new one serves again."""
+
+
+def relogin(controller):
+    return "log in to Claude again: `wk key login`, typed on %s" % controller
+
+
+# What an agent is told when no login can be put on its request: the manual way through, and its cost.
+WAY_THROUGH = ("the way through meanwhile: `wk ai claude <ws> --own-login --force` on the server, a login at rest there "
+               "until its next setup removes it")
 
 
 def placeholder():
@@ -101,6 +119,8 @@ def refreshed(oauth, got, now):
                expiresAt=int((now + float(got.get("expires_in") or DEFAULT_EXPIRES_S)) * 1000))
     if got.get("scope"):
         new["scopes"] = got["scope"].split()
+    if isinstance(got.get("refresh_token_expires_in"), (int, float)):
+        new["refreshTokenExpiresAt"] = int((now + got["refresh_token_expires_in"]) * 1000)
     return new
 
 
@@ -120,9 +140,8 @@ def ask_token_endpoint(body, urlopen=urllib.request.urlopen):
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         if e.code in (400, 401, 403):
-            raise LoginError("%s refused to refresh the claude.ai login (HTTP %d%s): it expired, was revoked, or something else "
-                             "holds and spent it -- log in to Claude again, `wk key set claude-login`, then `wk machine setup` this "
-                             "machine" % (TOKEN_URL, e.code, refusal(e.read())))
+            raise Spent("%s refused to refresh the claude.ai login (HTTP %d%s): it expired, was revoked, or something else "
+                        "holds and spent it" % (TOKEN_URL, e.code, refusal(e.read())))
         raise LoginError("%s answered HTTP %d to a refresh; it is tried again" % (TOKEN_URL, e.code))
     except (OSError, ValueError) as e:
         raise LoginError("could not refresh the claude.ai login at %s (%s); it is tried again" % (TOKEN_URL, e))
@@ -131,17 +150,18 @@ def ask_token_endpoint(body, urlopen=urllib.request.urlopen):
 class Holder:
     """The login file and its one refresher. A refresh spends the refresh token, so it happens under a lock, once."""
 
-    def __init__(self, path, clock=time.time, ask=ask_token_endpoint):
+    def __init__(self, path, clock=time.time, ask=ask_token_endpoint, controller="the controller"):
         self.path, self.clock, self.ask, self.failed = path, clock, ask, None
+        self.relogin = relogin(controller)
 
     def read(self):
         try:
             with open(self.path) as f:
                 return parse(f.read())
         except FileNotFoundError:
-            raise LoginError("this machine holds no claude.ai login: `wk key set claude-login`, then `wk machine setup` this machine")
+            raise LoginError("this machine holds no claude.ai login: %s" % self.relogin)
         except ValueError as e:
-            raise LoginError("the claude.ai login here is unusable (%s): `wk key set claude-login`, then `wk machine setup` this machine" % e)
+            raise LoginError("the claude.ai login here is unusable (%s): %s" % (e, self.relogin))
 
     def access_token(self):
         oauth = self.read()
@@ -160,11 +180,12 @@ class Holder:
         try:
             new = refreshed(oauth, self.ask(refresh_body(oauth)), self.clock())
         except LoginError as e:
-            self.failed = (oauth["refreshToken"], self.clock() + BACKOFF_S, str(e))
-            raise
+            said = "%s -- %s" % (e, self.relogin) if isinstance(e, Spent) else str(e)
+            self.failed = (oauth["refreshToken"], self.clock() + BACKOFF_S, said)
+            raise LoginError(said)
         with open(self.path) as f:
             doc = json.load(f)
-        # A login delivered while the token endpoint was asked (the controller role's, after `wk key set claude-login`)
+        # A login delivered while the token endpoint was asked (`wk key login`'s, or a setup's after `wk key set claude-login`)
         # is the person's new one: it is kept, and the one refreshed serves this request alone.
         if (doc.get("claudeAiOauth") or {}).get("refreshToken") != oauth["refreshToken"]:
             log("a new claude.ai login was delivered during a refresh; it is kept")
@@ -177,19 +198,28 @@ class Holder:
         return oauth
 
     def state(self):
-        """One line: "login held", or why no request can be given the login."""
+        """One line: "login held", and when its refresh token ends where Claude Code wrote it down; or why no request
+        can be given the login, or that it ends within WARN_DAYS."""
         try:
             oauth = self.read()
         except LoginError as e:
             return str(e)
-        if fresh(oauth, self.clock()):
-            return "login held"
-        if self.failed and self.failed[0] == oauth["refreshToken"]:
+        now, ok = self.clock(), fresh(oauth, self.clock())
+        if not ok and self.failed and self.failed[0] == oauth["refreshToken"]:
             return self.failed[2]
         gone = oauth.get("refreshTokenExpiresAt")
-        if isinstance(gone, (int, float)) and gone <= self.clock() * 1000:
-            return "the claude.ai login here has expired, its refresh token too: log in to Claude again, `wk key set claude-login`, then `wk machine setup` this machine"
-        return "login held"
+        if not isinstance(gone, (int, float)):
+            return "login held"
+        left = gone / 1000 - now
+        if left <= 0 and not ok:
+            return "the claude.ai login here has expired, its refresh token too: %s" % self.relogin
+        on = time.strftime("%Y-%m-%d", time.gmtime(gone / 1000))
+        if left <= 0:
+            return "the claude.ai login here ends with its access token, its refresh token gone: %s" % self.relogin
+        if left <= WARN_DAYS * DAY_S:
+            return "the claude.ai login here ends within %d day(s), on %s, with its refresh token; before then, %s" % (
+                -(-left // DAY_S), on, self.relogin)
+        return "login held; its refresh token ends in %d day(s), on %s" % (left // DAY_S, on)
 
 
 def request_line(head):
@@ -438,7 +468,8 @@ class Connection(socketserver.BaseRequestHandler):
                 token = self.server.holder.access_token()
             except LoginError as e:
                 log("%s refused: %s" % (said, e))
-                return client.sendall(answer(b"401 Unauthorized", b"the wk injector put no claude.ai login on this request: %s\r\n" % str(e).encode()))
+                return client.sendall(answer(b"401 Unauthorized", b"the wk injector put no claude.ai login on this request: %s\r\n%s\r\n"
+                                             % (str(e).encode(), WAY_THROUGH.encode())))
         upgrade = header(head, b"upgrade") is not None
         try:
             opened.append(self.server.dial(host, 443))
@@ -465,9 +496,9 @@ class Connection(socketserver.BaseRequestHandler):
 
 
 def main(argv):
-    directory, port = argv
+    directory, port, controller = (list(argv) + ["the controller"])[:3]
     address = subprocess.run(["tailscale", "ip", "-4"], check=True, stdout=subprocess.PIPE).stdout.decode().split()[0]
-    holder = Holder(os.path.join(directory, "login", ".credentials.json"))
+    holder = Holder(os.path.join(directory, "login", ".credentials.json"), controller=controller)
     with Injector((address, int(port)), directory, holder, ssl.create_default_context()) as server:
         log("listening on %s:%s for %s; every other host is tunnelled" % (address, port, ", ".join(HOSTS)))
         server.serve_forever()

@@ -63,7 +63,8 @@ class TestKeySet(unittest.TestCase):
     def test_a_new_claude_login_is_said_to_go_to_the_injector_by_the_controllers_own_setup(self):
         r = self.set("claude-login", login(), {("GET", "https://api.anthropic.com/v1/models?limit=1"): (200, {})})
         self.assertIn("==> stored claude-login: Anthropic accepts it; only the injector holds it; "
-                      "`wk machine setup vault --stage controller` gives it to the injector\n", r.err)
+                      "`wk machine setup vault --stage controller` gives it to the injector; `wk key login`, typed on vault, makes a "
+                      "login, stores it and gives it at once\n", r.err)
 
     def test_the_placeholder_or_a_file_that_is_no_login_is_refused_saying_why(self):
         for value, why in ((injector.placeholder(), "it is a server's placeholder, not a login"),

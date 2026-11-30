@@ -10,6 +10,8 @@ CA = "injector-ca.pem"
 LOGIN_DIR = "claude-login"
 # `wk ai claude --own-login`'s: where Claude keeps a login of its own on the server, which no server should hold.
 OWN_LOGIN_DIR = "claude-own-login"
+# The injector's directory under the controller's wk home (the controller role's wk_injector_dir): its CA, its login.
+INJECTOR_DIR = "injector"
 # On a shared machine off the tailnet, under its wk home: the controller's tunnel forwards it to the injector.
 INJECTOR_SOCKET = "run/injector.sock"
 # What agent_env sets, which a session with a login of its own has unset.

@@ -23,17 +23,21 @@ def world(**secrets):
 
 
 class Http:
-    """A scripted `net.request`: answers[(method, url)] is (status, body), or an Exception to raise. `asked` records
-    every request as (method, url, headers, body); an answer that is an exception, Killed too, is raised."""
+    """A scripted `net.request`: answers[(method, url)] is (status, body), or an Exception to raise, or a list of those,
+    one per request in turn. `asked` records every request as (method, url, headers, body), and `through` its proxy and
+    CA, (proxy, ca); an answer that is an exception, Killed too, is raised."""
 
     def __init__(self, answers):
-        self.answers, self.asked = answers, []
+        self.answers, self.asked, self.through = answers, [], []
 
-    def __call__(self, method, url, headers=None, body=None, timeout=None):
+    def __call__(self, method, url, headers=None, body=None, timeout=None, proxy=None, ca=None):
         self.asked.append((method, url, headers or {}, body))
+        self.through.append((proxy, ca))
         if (method, url) not in self.answers:
             raise AssertionError("an unscripted request: %s %s" % (method, url))
         answer = self.answers[(method, url)]
+        if isinstance(answer, list):
+            answer = answer.pop(0)
         if isinstance(answer, BaseException):
             raise answer
         status, body = answer

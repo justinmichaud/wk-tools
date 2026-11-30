@@ -1,5 +1,6 @@
 ---
-# The controller's own: `wk` in its bin; the pinned websocat an install carries the image to a BMC with; and two
+# The controller's own: `wk` in its bin; the pinned websocat an install carries the image to a BMC with; the agents
+# role's pinned Claude Code, which `wk key login` runs to log in to Claude again (only that: alce has 1 GB); and two
 # systemd user units: the injector, the forward proxy that holds the one claude.ai login (lib/wk/creds/injector.py),
 # which makes its own CA at its first start, and the API, `wk serve` (lib/wk/api).
 
@@ -45,6 +46,11 @@
     dest: "{{ wk_websocat }}"
     checksum: "sha256:{{ wk_websocat_assets[wk_websocat_platform].sha256 }}"
     mode: "0755"
+
+- name: Install the pinned Claude Code, for `wk key login`
+  ansible.builtin.import_role:
+    name: agents
+    tasks_from: claude
 
 - name: Make the injector's directories
   ansible.builtin.file:

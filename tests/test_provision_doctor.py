@@ -2,6 +2,7 @@ import unittest
 
 from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, provisioned, server
 from tests.world import World
+from wk.agent import session
 from wk.core.machine import Result
 from wk.provision import ansible
 
@@ -9,7 +10,7 @@ SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "va
 CONTROLLER = ("vault\n  ok       ssh            OpenSSH_9.6\n  ok       git            git version 2.43.0\n"
               "  ok       tailscale      100.64.0.1 vault\n  ok       ansible        ansible-playbook [core 2.19.3]\n"
               "  ok       xorriso        xorriso 1.5.6\n  ok       qemu-nbd       qemu-nbd 8.2.2\n"
-              "  ok       websocat       %s\n" % ansible.websocat(HOME))
+              "  ok       websocat       %s\n  ok       claude code    2.1.308, for `wk key login`\n" % ansible.websocat(HOME))
 SETUP = "wk machine setup lin, typed on vault"
 
 
@@ -184,6 +185,10 @@ class TestControllerRows(Own):
     def test_a_websocat_not_fetched_is_missing_and_the_controller_stage_fetches_it(self):
         del self.vault.files[ansible.websocat(HOME)]
         self.assertEqual(self.rows()["websocat"], ("missing", ansible.websocat(HOME), "wk machine setup vault --stage controller"))
+
+    def test_a_claude_code_not_installed_is_missing_and_the_controller_stage_installs_it_for_wk_key_login(self):
+        del self.vault.files[session.claude_bin(HOME)]
+        self.assertEqual(self.rows()["claude code"], ("missing", "2.1.308, for `wk key login`", "wk machine setup vault --stage controller"))
 
     def test_a_tailscale_that_is_stopped_is_missing_and_one_that_hangs_is_unknown(self):
         self.vault.on(("tailscale", "status"), Result(1, "", "Tailscale is stopped.\n"))

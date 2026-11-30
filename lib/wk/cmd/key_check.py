@@ -12,12 +12,12 @@ COMMAND = Command(on=CONTROLLER, readonly=True, default=True)
 def main(args, inv):
     store = inv.secrets()
     held = store.list()
-    ctx = rules.Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"))
+    ctx = rules.context(inv)
     bad = False
     for name in [r.name for r in rules.RULES] + rules.named(held):
         rule = rules.find(name)
         if name not in held:
-            print("%-28s %-8s %-8s %s: `wk key set %s`" % (name, "absent", "-", rule.what, name))
+            print("%-28s %-8s %-8s %s: %s" % (name, "absent", "-", rule.what, rule.set_by))
             continue
         verdict, detail = rule.probe(store.get(name), ctx)
         bad = bad or verdict == rules.BAD

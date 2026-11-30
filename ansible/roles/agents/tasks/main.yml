@@ -1,56 +1,8 @@
 ---
-# The agents: Claude Code pinned and fetched once, pi from npm, and Claude's configuration.
+# The agents: Claude Code pinned and fetched once (claude.yml), pi from npm, and Claude's configuration.
 
-- name: Look for the pinned Claude Code
-  ansible.builtin.stat:
-    path: "{{ wk_claude_dir }}/{{ wk_claude_under }}"
-  register: wk_claude
-
-# The official installer installs into HOME, so it runs with a staging HOME that is then moved into place whole.
-- name: Install Claude Code {{ wk_claude_version }}
-  when: not wk_claude.stat.exists and not ansible_check_mode
-  block:
-    - name: Clear the staging home
-      ansible.builtin.file:
-        path: "{{ wk_claude_stage }}"
-        state: absent
-
-    - name: Make the staging home
-      ansible.builtin.file:
-        path: "{{ wk_claude_stage }}"
-        state: directory
-        mode: "0755"
-
-    - name: Fetch the official installer
-      ansible.builtin.get_url:
-        url: https://claude.ai/install.sh
-        dest: "{{ wk_claude_stage }}/install.sh"
-        mode: "0644"
-
-    - name: Run the installer for the pinned version
-      ansible.builtin.command:
-        argv: [bash, "{{ wk_claude_stage }}/install.sh", "{{ wk_claude_version }}"]
-        creates: "{{ wk_claude_stage }}/{{ wk_claude_under }}"
-      environment:
-        HOME: "{{ wk_claude_stage }}"
-
-    - name: Look for what the installer left
-      ansible.builtin.stat:
-        path: "{{ wk_claude_stage }}/{{ wk_claude_under }}"
-      register: wk_claude_staged
-
-    - name: Assert the installer left the pinned version
-      ansible.builtin.assert:
-        that: wk_claude_staged.stat.exists and wk_claude_staged.stat.executable
-        fail_msg: >-
-          the installer left no Claude Code {{ wk_claude_version }} on {{ inventory_hostname }}:
-          claude.ai must answer from there; then wk machine setup {{ inventory_hostname }}
-        quiet: true
-
-    - name: Move the staging home into place
-      ansible.builtin.command:
-        argv: [mv, "{{ wk_claude_stage }}", "{{ wk_claude_dir }}"]
-        creates: "{{ wk_claude_dir }}"
+- name: Install the pinned Claude Code
+  ansible.builtin.import_tasks: claude.yml
 
 - name: Ask node for its version
   ansible.builtin.command:

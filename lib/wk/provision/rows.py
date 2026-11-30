@@ -4,7 +4,9 @@ import shlex
 
 from wk.core import hooks
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
+from wk.agent import session
 from wk.core.machine import TIMED_OUT
+from wk.core.vars import VARS
 from wk.provision import ansible
 
 PYTHON = (3, 9)
@@ -81,11 +83,14 @@ def server(inv, conf):
 
 def controller(inv, conf):
     m, apt = inv.here, "sudo apt install %s"
-    pinned = ansible.websocat(inv.wk_home)
+    pinned, claude = ansible.websocat(inv.wk_home), session.claude_bin(inv.wk_home)
     return [tool(m, "ssh", ["ssh", "-V"], apt % "openssh-client"),
             tool(m, "git", ["git", "--version"], apt % "git"),
             tool(m, "tailscale", ["tailscale", "status", "--peers=false"], "install Tailscale, then `tailscale up`", TAILSCALE_TIMEOUT),
             tool(m, "ansible", ["ansible-playbook", "--version"], ansible.INSTALL, env=ansible.LOCALE),
             tool(m, "xorriso", ["xorriso", "-version"], apt % "xorriso"),
             tool(m, "qemu-nbd", ["qemu-nbd", "--version"], apt % "qemu-utils"),
-            DoctorRow("websocat", OK if m.exists(pinned) else MISSING, pinned, "wk machine setup %s --stage controller" % conf.name)]
+            DoctorRow("websocat", OK if m.exists(pinned) else MISSING, pinned, "wk machine setup %s --stage controller" % conf.name),
+            # `wk key login` runs it, and nothing else does here.
+            DoctorRow("claude code", OK if m.exists(claude) else MISSING, "%s, for `wk key login`" % VARS["wk_claude_version"],
+                      "wk machine setup %s --stage controller" % conf.name)]

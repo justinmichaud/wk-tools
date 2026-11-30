@@ -19,7 +19,7 @@ class Rules(unittest.TestCase):
     def probe(self, name, value, answers, store=None, now=1000.0, litellm=URL):
         self.http = Http(answers)
         with self.http.patch():
-            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm))
+            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm, "vault"))
 
     def verdict(self, *args, **kwargs):
         return self.probe(*args, **kwargs)[0]
@@ -132,7 +132,7 @@ class TestClaudeLogin(Rules):
         dead["claudeAiOauth"]["refreshTokenExpiresAt"] = (1000 - 3 * 86400) * 1000
         got = self.probe("claude-login", json.dumps(dead), {}, now=1000.0)
         self.assertEqual((got, self.http.asked), ((BAD, "its refresh token expired 3 day(s) ago, so nothing can refresh it: log in to Claude "
-                                                        "again, then `wk key set claude-login`"), []))
+                                                        "again: `wk key login`, typed on vault"), []))
         dead["claudeAiOauth"]["refreshTokenExpiresAt"] = 1001000
         self.assertEqual(self.verdict("claude-login", json.dumps(dead), {}, now=1000.0), UNKNOWN)
 

@@ -197,7 +197,7 @@ class TestYourServers(EndToEnd):
         self.assertIn("error: wk new runs on a Linux server or a Mac server (box, lin, mac), and this is vault, the controller",
                       self.ok(w.wk("new", "x", on="vault"), 1).err)
         self.assertEqual([line.split()[1] for line in self.ok(w.wk("doctor", on="vault")).out.splitlines()[1:]],
-                         ["api", "secrets", "injector", "ssh", "git", "tailscale", "ansible", "xorriso", "qemu-nbd", "websocat"])
+                         ["api", "secrets", "injector", "ssh", "git", "tailscale", "ansible", "xorriso", "qemu-nbd", "websocat", "claude"])
 
     def test_the_workstation_lists_every_workspace_the_controller_holds_and_opens_one_in_zed(self):
         w = world()
