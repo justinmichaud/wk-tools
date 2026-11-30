@@ -7,9 +7,11 @@ from wk.creds import agent, injector, net, rules
 
 
 def delivered(inv, conf, m, wk):
-    """One row for what delivery leaves on a server."""
+    """One row for what delivery leaves on a server: pi's models too, when the controller's conf names their endpoint."""
     want = {"%s/%s/.credentials.json" % (wk, agent.LOGIN_DIR): "600", "%s/%s" % (wk, agent.CA): "644",
-            wk + "/secrets": "d700", wk + "/secrets/env.sh": "600", m.home + "/.pi/agent/models.json": "600"}
+            wk + "/secrets": "d700", wk + "/secrets/env.sh": "600"}
+    if inv.fleet.controller.get("litellm_url"):
+        want[m.home + "/.pi/agent/models.json"] = "600"
     lacking = hooks.lacking(m, want)
     said = lacking and "absent or wrongly moded: " + ", ".join(sorted(lacking)) or ""
     return DoctorRow("credentials", MISSING if said else OK, said,

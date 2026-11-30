@@ -4,5 +4,8 @@ wk_claude_dir: "{{ wk_agents }}/claude/{{ wk_claude_version }}"
 wk_claude_stage: "{{ wk_agents }}/claude/.stage"
 wk_claude_under: ".local/share/claude/versions/{{ wk_claude_version }}"
 wk_pi_dir: "{{ wk_agents }}/pi"
-wk_node_usable: >-
-  {{ wk_node_found.rc == 0 and (wk_node_found.stdout | trim | regex_replace('^v', '')) is version(wk_node, '>=') }}
+wk_node_dir: "{{ wk_home }}/cache/node-{{ wk_node }}"
+wk_node_stage: "{{ wk_home }}/cache/node.stage"
+wk_node_platform: "{{ ansible_facts['system'] }} {{ ansible_facts['architecture'] }}"
+wk_node_name: "node-v{{ wk_node }}-{{ wk_node_assets[wk_node_platform].target }}"
+wk_node_archive: "{{ wk_node_name }}.{{ wk_node_assets[wk_node_platform].archive }}"

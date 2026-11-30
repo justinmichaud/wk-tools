@@ -29,18 +29,26 @@ def pi_bin(home):
     return home + "/cache/agents/pi/node_modules/.bin/pi"
 
 
+def node_bin(home):
+    """The pinned node's bin directory: node, and the npm pi is installed with."""
+    return "%s/cache/node-%s/bin" % (home, VARS["wk_node"])
+
+
+# pi's launcher is a script `env` finds node for: the pinned node's bin goes first on the PATH the session has, which
+# only the session's own shell knows.
+NODE_FIRST = 'PATH="$0:$PATH" exec "$@"'
+
+
 def claude(inv, ws, home):
-    """(the start line, what the session's environment adds)."""
-    return [claude_bin(home)] + MODE + ["--remote-control", ws.name], dict(creds.agent_env(inv), DISABLE_AUTOUPDATER="1")
+    """(the files the agent is, the start line, what the session's environment adds)."""
+    return [claude_bin(home)], [claude_bin(home)] + MODE + ["--remote-control", ws.name], dict(creds.agent_env(inv), DISABLE_AUTOUPDATER="1")
 
 
 def pi(inv, ws, home):
-    return [pi_bin(home)], {}
+    return [node_bin(home) + "/node", pi_bin(home)], ["sh", "-c", NODE_FIRST, node_bin(home), pi_bin(home)], {}
 
 
 START = {"claude": claude, "pi": pi}
-# What the playbook installs an agent from; it installs none of it.
-NEEDS = {"claude": "", "pi": "install node >= %s and npm on %%s, then: " % VARS["wk_node"]}
 
 
 def start(inv, agent, name, tail):
@@ -51,10 +59,11 @@ def start(inv, agent, name, tail):
         die("an agent's session needs a terminal and there is none: give the agent its prompt, `wk ai %s %s -- -p <prompt>`" % (agent, name),
             NEEDS_PERSON)
     conf, m, ws = inv.fleet.here, inv.here, lifecycle.ready(inv, name)
-    argv, extra = START[agent](inv, ws, inv.wk_home)
-    if not m.exists(argv[0]):
-        die("%s is not installed on %s: there is no %s\n    %swk machine setup %s, typed on %s"
-            % (agent, conf.name, argv[0], NEEDS[agent] and NEEDS[agent] % conf.name, conf.name, inv.fleet.controller.name))
+    files, argv, extra = START[agent](inv, ws, inv.wk_home)
+    for path in files:
+        if not m.exists(path):
+            die("%s is not installed on %s: there is no %s\n    wk machine setup %s, typed on %s"
+                % (agent, conf.name, path, conf.name, inv.fleet.controller.name))
     if agent == "claude" and conf.gateway:
         through_tunnel(inv, agent)
     if agent == "claude":

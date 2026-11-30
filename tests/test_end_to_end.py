@@ -52,10 +52,10 @@ def machine(w, name):
     daemon.save(dict(daemon.state, groups=dict(daemon.state["groups"], build={"status": "Running", "parallel_tasks": 1})))
     f.update({HOME + "/cache/pueue-4.0.5/pueue": "", HOME + "/cache/pueue-4.0.5/pueued": "", MIRROR + "/HEAD": "ref: refs/heads/main\n",
               MIRROR + "/config": mirror.CONFIG, MIRROR + "/refs/heads/main": "5e1f\n", CLAUDE: "claude", session.pi_bin(HOME): "pi",
+              session.node_bin(HOME) + "/node": "node",
               "/home/u/.claude/CLAUDE.md": "", "/home/u/.claude/settings.json": "{}", PLACEHOLDER: "-rw-------", CA: "-rw-r--r--"})
     f.update(DELIVERED)
     m.on(("id", "-un"), "u\n")
-    m.on(("node", "--version"), "v22.19.0\n")
     m.on(("git", "clone"), lambda call: f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n"}))
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
     m.on(("sh", "-c", 'cd "$0" && exec "$@"'), lambda call: inside(w, name, list(call.argv[4:])))

@@ -118,7 +118,7 @@ class TestAnAgent(unittest.TestCase):
     def test_pi_and_a_machine_on_the_tailnet_ask_no_tunnel(self):
         w = world(here="lin")
         w.workspace("x")
-        w.machines["lin"].files[session.pi_bin("/home/u/wk")] = "pi"
+        w.machines["lin"].files.update({session.pi_bin("/home/u/wk"): "pi", session.node_bin("/home/u/wk") + "/node": "node"})
         w.machines["vault"].down = True
         self.assertEqual(w.wk("ai", "pi", "x", "--", "-p", "hi").code, 0)
         w = World(here="lin")

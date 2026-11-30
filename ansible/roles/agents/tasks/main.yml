@@ -1,30 +1,21 @@
 ---
-# The agents: Claude Code pinned and fetched once (claude.yml), pi from npm, and Claude's configuration.
+# The agents: Claude Code pinned and fetched once (claude.yml), pi from npm by a pinned node (node.yml), and Claude's
+# configuration.
 
 - name: Install the pinned Claude Code
   ansible.builtin.import_tasks: claude.yml
 
-- name: Ask node for its version
-  ansible.builtin.command:
-    argv: [node, --version]
-  register: wk_node_found
-  changed_when: false
-  failed_when: false
-  check_mode: false
+- name: Install the pinned node
+  ansible.builtin.import_tasks: node.yml
 
-- name: Say why pi is not installed
-  ansible.builtin.debug:
-    msg: >-
-      pi is not installed on {{ inventory_hostname }}: it needs node >= {{ wk_node }} and npm,
-      and node --version says {{ wk_node_found.stdout | default('', true) | trim or 'nothing' }}
-  when: not wk_node_usable
-
-# --prefix: without it npm installs into the nearest directory above that holds a package.json.
+# --prefix: without it npm installs into the nearest directory above that holds a package.json. npm, and pi's launcher
+# after it, is a script `env` finds node for: the pinned node is first on its PATH.
 - name: Install pi
   ansible.builtin.command:
-    argv: [npm, install, --ignore-scripts, --prefix, "{{ wk_pi_dir }}", "{{ wk_pi_package }}"]
+    argv: ["{{ wk_node_dir }}/bin/npm", install, --ignore-scripts, --prefix, "{{ wk_pi_dir }}", "{{ wk_pi_package }}"]
     creates: "{{ wk_pi_dir }}/node_modules/.bin/pi"
-  when: wk_node_usable
+  environment:
+    PATH: "{{ wk_node_dir }}/bin:{{ wk_login_path.stdout }}"
 
 - name: Make Claude's configuration directory
   ansible.builtin.file:
@@ -32,17 +23,14 @@
     state: directory
     mode: "0755"
 
-# Both files are the login's own, which a person may have written: what is replaced is kept beside it.
 - name: Write the agent's instructions
   ansible.builtin.copy:
     src: CLAUDE.md
     dest: "{{ ansible_facts['env']['HOME'] }}/.claude/CLAUDE.md"
     mode: "0644"
-    backup: true
 
 - name: Write Claude's settings
   ansible.builtin.template:
     src: settings.json.j2
     dest: "{{ ansible_facts['env']['HOME'] }}/.claude/settings.json"
     mode: "0644"
-    backup: true

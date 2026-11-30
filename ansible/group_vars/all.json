@@ -30,7 +30,24 @@
   "wk_claude_version": "2.1.308",
   "wk_xcode_xip": "Xcode_27.2.xip",
   "wk_pi_package": "@earendil-works/pi-coding-agent",
-  "wk_node": "22.19",
+  "wk_node": "22.23.5",
+  "wk_node_assets": {
+    "Linux x86_64": {
+      "target": "linux-x64",
+      "archive": "tar.xz",
+      "sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8"
+    },
+    "Linux aarch64": {
+      "target": "linux-arm64",
+      "archive": "tar.xz",
+      "sha256": "2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09"
+    },
+    "Darwin arm64": {
+      "target": "darwin-arm64",
+      "archive": "tar.gz",
+      "sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d"
+    }
+  },
   "wk_ubuntu": {
     "24.04": {
       "codename": "noble",
