@@ -721,3 +721,27 @@ the box under it down" above, which were made without those logs.
   frame). The same play had run twice that day. alce was at 6d1eae34: none of the memory bounds of 30 Nov were on it.
 - A known fault of this NIC family with TSO and GSO on, which `eno1` has. PLAN.md, Track G, turns them off.
 
+## The host's NIC offloads off, and the tailnet's routes, 2026-11-30
+
+PLAN.md, Track G, done by ssh from tolken. Only the host was changed.
+
+- G1. On the host, before: `tcp-segmentation-offload: on`, `generic-segmentation-offload: on`. `ethtool -K eno1 tso
+  off gso off` (exit 0); after, from a new connection, both `off` and no `Hardware Unit Hang` in `dmesg`.
+  `/etc/network/interfaces` (its copy beside it, `interfaces.bak-2026-11-30`) gained one line under `iface eno1 inet
+  manual`: `post-up /usr/sbin/ethtool -K eno1 tso off gso off`. `ifreload -a --syntax-check` exits 1 with one warning
+  about the untouched `bridge-fd 0` of `vmbr0` and nothing about `eno1`. Not proven: that the line runs at boot
+  (`eno1` has no `auto` and comes up as the bridge's port); that needs a reboot with somebody at the box.
+- G2. `pct start 100` (nextcloud) and `pct start 103` (immich): both `running`, both answer `tailscale ping`, direct
+  after the first pongs. Their `onboot: 0` is unchanged. Containers 101 (overleaf) and 102 (frigate) were stopped and
+  left so.
+- G4. Two sites: the host and alce on one LAN (nearest DERP Toronto, UPnP port mapping), moose, tolken and ante on
+  another (nearest DERP Madrid, no port mapping). Every machine: UDP true, `MappingVariesByDestIP` false. Every pair
+  that the policy lets see each other is direct: host and alce 0 to 1 ms; moose, tolken and ante 3 to 5 ms; across
+  the sites 131 to 144 ms. Three pairs (alce to moose, alce to ante, host to ante) answered through DERP (`mad`) on a
+  first run of three pings and direct minutes later: an idle path warming up with no port mapping on one side, not a
+  fault. The host and moose do not see each other, by the policy (`tag:app`, `tag:wk-server`). ante refuses ssh from
+  tolken (`tag:workstation`), as DESIGN.md has it: the controller alone sshes into a workstation.
+- G5. Tailscale 1.104.7 everywhere (1.104.5 on the host). alce accepts routes (10.99.0.0/24, 10.99.1.0/24), nobody
+  else does; no machine uses an exit node; MagicDNS resolves every visible name. One departure: tolken's `RunSSH` is
+  false, as its GUI Tailscale app serves no ssh, which its reinstall mends (PLAN.md, N5). Nothing was changed.
+

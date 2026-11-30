@@ -228,26 +228,32 @@ it is typed by hand over ssh, one at a time, and recorded in STATUS.md with the 
 The host has no out-of-band access: **never restart its networking, never `ifdown`, never reboot it, never
 `tailscale down`**; a mistake needs a person at the box.
 
-- [ ] **G1. The NIC's segmentation offloads are off, now and after a reboot.** On the host: record
+- [x] **G1. The NIC's segmentation offloads are off, now and after a reboot.** On the host: record
       `ethtool -k eno1 | grep -E 'segmentation|scatter'` before; `ethtool -K eno1 tso off gso off`; confirm ssh
       still answers and `dmesg | tail` shows no new hang; then add `post-up /sbin/ethtool -K eno1 tso off gso off`
       under `iface eno1` in `/etc/network/interfaces` (keep a copy of the file beside it first), and check the
       file parses with `ifreload -a --syntax-check` (ifupdown2) without applying it.
       Done when: `ethtool -k eno1` shows both off, and the file holds the line.
-- [ ] **G2. nextcloud and immich run again.** `pct start 100`, `pct start 103`; each answers on the tailnet.
+- [x] **G2. nextcloud and immich run again.** `pct start 100`, `pct start 103`; each answers on the tailnet.
       Their `onboot: 0` is left as it is: report it to the person, who decides whether they start with the host.
-- [ ] **G3. The record.** STATUS.md's section on the hang gains what G1 and G2 printed.
-- [ ] **G4. Every machine reaches every other directly.** On each of alce, moose, tolken, ante and the host:
+- [x] **G3. The record.** STATUS.md's section on the hang gains what G1 and G2 printed.
+- [x] **G4. Every machine reaches every other directly.** On each of alce, moose, tolken, ante and the host:
       `tailscale version`, `tailscale netcheck`, and `tailscale ping -c 3 <each other machine>`. A pair that
       answers "via DERP" after three pings is relayed: find why (UDP blocked, a NAT that maps ports per
       destination, `--netfilter-mode`, a firewall) from `netcheck` and `tailscale status --json`'s `CurAddr` and
       `Relay`. Make a table in STATUS.md: pair, direct or relayed, latency, why.
-- [ ] **G5. Each machine's Tailscale settings are what DESIGN.md says.** `tailscale debug prefs` (read-only) on
+- [x] **G5. Each machine's Tailscale settings are what DESIGN.md says.** `tailscale debug prefs` (read-only) on
       each: alce has `RouteAll` (accept-routes) on, as the BMCs need; no machine uses an exit node; every server
       and alce have `RunSSH`; MagicDNS resolves each machine's name on each. Fix a wrong one with `tailscale set
       --<flag>` alone (it changes one setting and keeps the rest; never `tailscale up` with flags, which resets
       the others). Whatever needs the tailnet's admin console or a router (a port forward for UDP 41641, the
       policy file) goes to the person as a list, not done.
+- [ ] **G7. For the person (from G1 to G5, 2026-11-30; STATUS.md has the detail):** a reboot of the host with
+      somebody at the box, to prove the `post-up` line runs when `eno1` comes up as the bridge's port; whether
+      containers 100 and 103 start with the host (`onboot: 0` today); the host's Tailscale auto-update, which
+      restarts tailscaled on a box with no way in but the network; the host's `/etc/hosts`, which gives its own
+      name 192.168.1.60 where its address is 192.168.4.60; nextcloud's `systemctl is-system-running` says
+      `degraded`.
 - [ ] **G6. For the person, not done by an agent:** the host has no watchdog for a hung NIC and no out-of-band
       access; alce, which holds every credential, shares one consumer NIC with everything else on the box.
 
