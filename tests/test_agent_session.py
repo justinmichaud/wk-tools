@@ -100,10 +100,10 @@ class TestStart(unittest.TestCase):
         self.assertIn("HTTPS_PROXY=http://vault:9000 ", r.calls[-1])
         self.assertIn("https_proxy=http://vault:9000 ", r.calls[-1])
 
-    def test_it_is_refused_on_a_workstation(self):
+    def test_on_a_workstation_it_is_refused_for_a_workspace_no_server_holds(self):
         r = World(commands=[agent_toy]).wk("ai", "claude", "x", tty=True)
-        self.assertEqual((r.code, r.calls), (1, []))
-        self.assertIn("error: wk ai runs on a Linux server or a Mac server (box, lin, mac), and this is desk", r.err)
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertIn("error: no server holds a workspace named x", r.err)
 
     def test_answers_claude_already_holds_are_not_written_again(self):
         w = make()

@@ -154,16 +154,22 @@ two is a bug.
 workstation           server (linux | mac)                      controller (alce)
 -----------           --------------------                      -----------------
 Zed  --ssh-->         wk <cmd> <ws> ...                         secrets/   every credential, 0600
-wk ls, wk zed           |- workspace: ~/wk/ws/<name>/src        injector   the one claude.ai login
+wk ls, wk zed, --on     |- workspace: ~/wk/ws/<name>/src        injector   the one claude.ai login
 wk logins               |- driver:    container | plain         wk serve   the API: names, a person's logins
                         |- tasks:     pueue                     wk-tunnel-<machine>, to a shared machine
                         |- secrets/:  env.sh, no secret         wk machine install | setup | check | save
                         '- mirror:    ~/wk/git/WebKit.git       wk key set | ls | check | login
 ```
 
-A command that works on a workspace is typed on the server that holds it, in
-Zed's terminal or over ssh. There is no hand-over and no command asks every
-server: what the fleet as a whole knows, the controller holds.
+A command that works on a workspace runs on the server that holds it. Typed
+there, in Zed's terminal or over ssh, it runs at once. Typed on the workstation
+or the controller, wk asks the controller which server holds the workspace
+(`GET /ws`) and types the same line there through ssh, with the terminal when
+there is one; the exit code is the server's. `--on <machine>`, a global flag,
+names the machine instead: `wk new <ws> --on <server>` makes a workspace from
+the workstation, and `wk status --on <server>` reads a server's tasks. Which
+server holds what is never a setting of the machine typed on: no command asks
+every server, and what the fleet as a whole knows, the controller holds.
 
 The controller's API (`wk serve`, one systemd user unit, standard library
 HTTP on the tailnet address):
@@ -189,8 +195,11 @@ These are enforced once, in the dispatcher, from a table each command declares.
 - A command is one module in `lib/wk/cmd/`, found by listing the directory:
   `build.py` is `wk build`, `key_set.py` is the verb `wk key set`. No file
   lists the commands.
-- A command typed on a kind of machine it does not run on is refused, naming
-  where it runs.
+- A command typed on a kind of machine it does not run on is typed, through
+  ssh, on the server that holds its workspace (Shape); one that names no
+  workspace is refused, naming where it runs and `--on <machine>`.
+- `--on <machine>` types any command on that machine through ssh, wherever
+  the flag stands before `--`; the other global flags travel with it.
 - `inv` is the one object a command reaches machines, the clock, the fleet,
   drivers, tasks and secrets through. A test builds it of fakes. A machine's
   wk home is asked of it and computed nowhere else.
@@ -294,7 +303,10 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk ls` asks the controller for every name and its server; on a server,
   `wk ls` lists that server's own workspaces with their state.
 - `wk zed <ws>` on the workstation asks the controller which server holds
-  `<ws>` and opens `ssh://<server>/<checkout>` in Zed.
+  `<ws>` and opens `ssh://<server>/<checkout>` in Zed. Every other command of
+  a workspace's typed there (`wk build <ws>`, `wk status <ws>`, `wk enter
+  <ws>`, `wk rm <ws>`) is typed on that server through ssh, and `wk new <ws>
+  --on <server>` makes one.
 - `wk rm <ws>` refuses under a queued or running task, asks, then removes
   container and directory, and releases the name last. The `.ready` marker
   goes first.

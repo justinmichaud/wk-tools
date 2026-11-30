@@ -10,11 +10,21 @@ section of the design.
 | Machine | Commands |
 | --- | --- |
 | a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `test`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
-| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk logins -- <command>`, `wk gc`, and `claude` |
+| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk logins -- <command>`, `wk gc`, and `claude`; every server command, typed there through ssh |
 | the controller (`alce`) | `wk machine setup|install|check|save|ls`, `wk key ...`, `wk doctor`, `wk gc` |
 
-`wk build`, `wk status` and the rest of a workspace's commands are refused on the workstation, naming where they
-run: it holds no workspace. Type them on the server, over ssh or in Zed's terminal (`wk zed <ws>` opens it).
+The workstation holds no workspace, and drives every server's. A command that names a workspace is typed on the
+server the controller says holds it; `--on <machine>` names the machine for one that names none:
+
+```
+wk new fix --on moose        # made on moose
+wk build fix jsc-release     # the controller says moose holds fix: typed there through ssh
+wk status fix --follow
+wk enter fix                 # a shell in its container, with your logins
+wk zed fix                   # the checkout, in Zed's remote project
+wk status --on buildbox4     # that machine's tasks
+wk rm fix
+```
 
 ## Building by hand on the workstation
 

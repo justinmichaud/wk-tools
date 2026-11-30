@@ -108,7 +108,6 @@ class TestNew(unittest.TestCase):
         self.assertEqual((r.code, r.effects), (1, [RESERVE]))
         self.assertIn("error: a `wk new x` is making it on lin already: wait for it to end\n", r.err)
 
-    def test_it_is_refused_on_a_workstation(self):
+    def test_on_a_workstation_it_is_refused_until_a_server_is_named(self):
         r = World().wk("new", "x")
-        self.assertEqual((r.code, r.calls), (1, []))
-        self.assertIn("error: wk new runs on a Linux server or a Mac server (box, lin, mac), and this is desk, a workstation", r.err)
+        self.assertEqual((r.code, r.effects, r.err), (1, [], 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n'))

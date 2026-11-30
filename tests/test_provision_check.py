@@ -91,7 +91,7 @@ class TestThePlaybook(unittest.TestCase):
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "The server holds no credential of a person's", "Run a JSC stress test",
             "The workstation lists the workspace on this server",
-            "A command typed on the workstation that a server runs is refused, naming where it runs",
+            "A workspace's command typed on the workstation runs on this server",
             "wk zed on the workstation opens the checkout on this server",
             "claude on the workstation answers through the injector",
             "The workstation never suspends by itself", "The workstation has nothing to reclaim", "Remove the workspace",
@@ -147,13 +147,12 @@ class TestThePlaybook(unittest.TestCase):
                        'wk --dry-run new "$0-dry"', 'test ! -e "${WK_HOME:-$HOME/wk}/ws/$0-dry"', 'wk ls | grep -Eq "^$0 .* ready$"'):
             self.assertIn(needle, step)
 
-    def test_a_command_on_the_wrong_kind_of_machine_is_refused_naming_where_it_runs_on_the_server_and_the_workstation(self):
-        server, desk = self.step("A command typed on a server that"), self.step("A command typed on the workstation that")
+    def test_a_workstations_command_is_refused_on_the_server_and_a_workspaces_typed_on_the_workstation_runs_on_the_server(self):
+        server, desk = self.step("A command typed on a server that"), self.step("A workspace's command typed on the workstation")
         self.assertIn("wk_args: [wk, zed, \"{{ wk_check_ws }}\"]", server)
         self.assertIn("failed_when: wk_check_kind.rc != 1 or 'wk zed runs on a workstation' not in wk_check_kind.stderr", server)
-        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, build, "{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]""", desk)
-        self.assertIn("'wk build runs on a Linux server or a Mac server' not in wk_check_kind_at.stderr", desk)
-        self.assertIn("('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr", desk)
+        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, doctor, "{{ wk_check_ws }}"]""", desk)
+        self.assertIn("(wk_check_ws ~ ' (workspace on ' ~ inventory_hostname ~ ')') not in wk_check_kind_at.stdout", desk)
 
     def test_the_workstations_claude_step_run_for_real_answers_only_from_wks_launcher_with_no_login_at_rest(self):
         """The step's own line, in a login shell whose HOME is the test's and whose ~/.profile is the link the wk role

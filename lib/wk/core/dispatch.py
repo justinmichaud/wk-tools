@@ -6,6 +6,7 @@ import pkgutil
 import socket
 import sys
 
+from wk.api import client
 from wk.core import act, decl
 from wk.core.clock import Clock
 from wk.core.conf import THE, load
@@ -15,7 +16,9 @@ from wk.core.inv import Inv
 from wk.core.machine import Local, Ssh
 
 GLOBALS = {"--dry-run": "dry_run", "-n": "dry_run", "--yes": "yes", "-y": "yes", "--force": "force", "--quiet": "quiet"}
+ON = "--on"
 GLOBAL_HELP = """global flags:
+  --on <machine>  type the command on that machine, through ssh
   --dry-run, -n   print each state change and make none
   --yes, -y       answer yes to the one question a destructive command asks
   --force         cross a refusal that exists because of a rule
@@ -50,6 +53,41 @@ def where(fleet, kinds):
     return "%s (%s)" % (" or ".join(THE[kind] for kind in kinds), ", ".join(names) or "machines/ has none")
 
 
+def elsewhere(words):
+    """(the words without `--on <machine>`, the machine or None)."""
+    if ON not in words:
+        return words, None
+    at = words.index(ON)
+    if at + 1 == len(words):
+        raise Usage("%s needs a machine: %s <machine>" % (ON, ON))
+    return words[:at] + words[at + 2:], words[at + 1]
+
+
+def there(inv, cmd, args, on):
+    """The machine a command typed here is typed on instead, through ssh, or None for this one: the machine --on names;
+    else, for a workspace's command typed where it does not run, the server the controller says holds the workspace."""
+    fleet = inv.fleet
+    if on is None:
+        ws = getattr(args, "ws", None)
+        if cmd.on is None or fleet.here.kind in cmd.on or not ws or not set(decl.SERVERS) <= set(cmd.on):
+            return None
+        on = client.holders(inv).get(ws)
+        if on is None:
+            raise Refused("no server holds a workspace named %s: `wk ls` lists them, and `%s <server>` says where to make one (%s)"
+                          % (ws, ON, ", ".join(c.name for c in fleet.servers())))
+    conf = fleet.get(on)
+    if conf.kind == "remote":
+        raise Refused("%s is %s, which wk only names: no wk is typed there" % (on, THE[conf.kind]))
+    return None if conf.name == fleet.hostname else conf.name
+
+
+def forward(inv, name, argv):
+    """`wk <argv>` typed on the machine `name`, with this terminal when there is one; its exit code. A read here: the
+    wk there gates its own changes, and --dry-run travels in argv."""
+    tty = inv.stdin.isatty() and sys.stdout.isatty()
+    return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty).rc
+
+
 def help_text(key, module):
     cmd = module.COMMAND
     width = max([len(o.flag) for o in cmd.opts] or [0])
@@ -64,10 +102,11 @@ def main(argv, inv):
     usage = "usage: wk <command> [<args>]    (`wk help` lists the commands)"
     try:
         cut = argv.index("--") if "--" in argv else len(argv)
-        for word in argv[:cut]:
+        head, on = elsewhere(argv[:cut])
+        for word in head:
             if word in GLOBALS:
                 setattr(flags, GLOBALS[word], True)
-        words = [w for w in argv[:cut] if w not in GLOBALS and w not in HELP]
+        words = [w for w in head if w not in GLOBALS and w not in HELP]
         key, rest = resolve(inv.commands, words or ["help"])
         module = importlib.import_module(inv.commands[key])
         cmd = module.COMMAND
@@ -77,8 +116,11 @@ def main(argv, inv):
             return 0
         args = decl.parse(cmd, rest, argv[cut + 1:] if cut < len(argv) else None)
         flags.readonly, flags.destructive = cmd.readonly, cmd.destructive
+        target = there(inv, cmd, args, on)
+        if target:
+            return forward(inv, target, head + argv[cut:])
         if cmd.on is not None and inv.fleet.here.kind not in cmd.on:
-            raise Refused("wk %s runs on %s, and this is %s, %s: type it there"
+            raise Refused("wk %s runs on %s, and this is %s, %s: `--on <machine>` types it there"
                           % (" ".join(key), where(inv.fleet, cmd.on), inv.fleet.hostname, THE[inv.fleet.here.kind]))
         return module.main(args, inv) or 0
     except Usage as e:

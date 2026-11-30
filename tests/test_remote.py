@@ -93,7 +93,7 @@ class TestCommands(unittest.TestCase):
                              (("stop",), "a Linux server or a Mac server (box, lin)"), (("machine", "ls"), "the controller (vault)")):
             r = w.wk(*words, on="far")
             self.assertEqual((r.code, r.out, r.calls), (1, "", []), words)
-            self.assertEqual(r.err, "error: wk %s runs on %s, and this is far, a remote machine: type it there\n" % (" ".join(words), where))
+            self.assertEqual(r.err, "error: wk %s runs on %s, and this is far, a remote machine: `--on <machine>` types it there\n" % (" ".join(words), where))
 
     def test_the_api_answers_one_nothing(self):
         w = make()

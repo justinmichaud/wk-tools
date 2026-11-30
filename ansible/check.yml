@@ -212,14 +212,14 @@
           changed_when: false
           failed_when: (wk_check_ls.stdout_lines | select('match', '^' ~ wk_check_ws ~ ' +' ~ inventory_hostname ~ '$') | list | length) != 1
 
-        - name: A command typed on the workstation that a server runs is refused, naming where it runs
+        # A workspace's command typed on the workstation is typed on the server the controller says holds it.
+        - name: A workspace's command typed on the workstation runs on this server
           ansible.builtin.command:
-            argv: [sh, -lc, 'exec wk "$@"', wk, build, "{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]
+            argv: [sh, -lc, 'exec wk "$@"', wk, doctor, "{{ wk_check_ws }}"]
           when: wk_check_from | length > 0
           register: wk_check_kind_at
           changed_when: false
-          failed_when: wk_check_kind_at.rc != 1 or 'wk build runs on a Linux server or a Mac server' not in wk_check_kind_at.stderr
-            or inventory_hostname not in wk_check_kind_at.stderr or ('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr
+          failed_when: wk_check_kind_at.rc != 0 or (wk_check_ws ~ ' (workspace on ' ~ inventory_hostname ~ ')') not in wk_check_kind_at.stdout
 
         - name: wk zed on the workstation opens the checkout on this server
           ansible.builtin.command:

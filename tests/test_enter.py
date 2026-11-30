@@ -33,10 +33,15 @@ class TestEnter(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "make", "-j", "4")
         self.assertEqual((r.code, r.effects), (3, [ASK, "[lin] fake-enter x make -j 4"]))
 
-    def test_typed_on_a_workstation_it_is_refused_naming_the_servers(self):
+    def test_typed_on_a_workstation_it_is_typed_on_the_server_that_holds_the_workspace(self):
+        r = self.w.wk("enter", "x", "--", "true", on="desk")
+        self.assertEqual((r.code, r.effects), (0, [ASK, "[lin] fake-enter x true"]))
+        self.assertEqual(r.calls[:3], ["[desk] tailscale ip -4 vault", "[vault] GET /ws", "[lin] wk enter x -- true"])
+
+    def test_typed_on_a_workstation_for_a_workspace_no_server_holds_it_is_refused_naming_the_servers(self):
         r = World().wk("enter", "x", "--", "true")
-        self.assertEqual((r.code, r.calls), (1, []))
-        self.assertIn("error: wk enter runs on a Linux server or a Mac server (box, lin, mac), and this is desk, a workstation", r.err)
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertEqual(r.err, 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n')
 
     def test_on_each_real_driver_with_and_without_a_terminal_it_is_the_one_wrapper_that_sources_the_delivered_environment(self):
         for on, before in (("lin", "podman exec --interactive%s --workdir " + SRC + " wk-x env SHELL=/bin/bash "), ("mac", "%.0s")):

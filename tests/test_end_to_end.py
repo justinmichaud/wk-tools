@@ -193,8 +193,7 @@ class TestYourServers(EndToEnd):
 
     def test_the_controller_holds_no_workspace_and_reports_its_secrets_the_injector_and_its_tools(self):
         w = world()
-        self.assertIn("error: wk new runs on a Linux server or a Mac server (box, lin, mac), and this is vault, the controller",
-                      self.ok(w.wk("new", "x", on="vault"), 1).err)
+        self.assertEqual(self.ok(w.wk("new", "x", on="vault"), 1).err, 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n')
         self.assertEqual([line.split()[1] for line in self.ok(w.wk("doctor", on="vault")).out.splitlines()[1:]],
                          ["api", "secrets", "injector", "ssh", "host", "git", "tailscale", "ansible", "xorriso", "qemu-nbd", "websocat", "claude"])
 

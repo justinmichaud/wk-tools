@@ -168,22 +168,69 @@ class TestWhere(Typed):
 
     def test_on_another_kind_it_is_refused_naming_where_it_runs_and_what_this_machine_is(self):
         r = self.w.wk("desk", on="lin")
-        self.assertEqual((r.code, r.err, r.calls), (1, "error: wk desk runs on a workstation (desk), and this is lin, a Linux server: type it there\n", []))
+        self.assertEqual((r.code, r.err, r.calls), (1, "error: wk desk runs on a workstation (desk), and this is lin, a Linux server: `--on <machine>` types it there\n", []))
 
     def test_a_server_command_runs_on_a_server_and_asks_no_one(self):
         r = self.w.wk("far", "x", "--", "-j", "4", on="mac")
         self.assertEqual((r.code, r.out, r.calls), (0, "ran on mac: x ['-j', '4']\n", ["[mac] write /far/x"]))
 
-    def test_a_server_command_is_refused_on_the_workstation_and_on_the_controller_naming_the_servers(self):
+    def test_a_server_command_that_names_no_workspace_is_refused_off_a_server_naming_the_servers(self):
         for name, what in (("desk", "a workstation"), ("vault", "the controller")):
-            r = self.w.wk("far", "x", on=name)
+            r = self.w.wk("far", on=name)
             self.assertEqual((r.code, r.err, r.calls), (1, "error: wk far runs on a Linux server or a Mac server (box, lin, mac), and this is %s, %s: "
-                                                           "type it there\n" % (name, what), []))
+                                                           "`--on <machine>` types it there\n" % (name, what), []))
+
+    def test_a_workspaces_command_typed_off_a_server_is_typed_on_the_server_the_controller_says_holds_it(self):
+        self.w.reserve("x", "mac")
+        for name in ("desk", "vault"):
+            r = self.w.wk("far", "x", "--rc", "3", "--", "-j", "4", on=name)
+            self.assertEqual((r.code, r.calls), (3, ["[%s] tailscale ip -4 vault" % name, "[vault] GET /ws",
+                                                     "[mac] wk far x --rc 3 -- -j 4", "[mac] write /far/x"]))
+
+    def test_a_workspace_no_server_holds_is_refused_naming_the_servers_and_on(self):
+        r = self.w.wk("far", "x")
+        self.assertEqual((r.code, r.effects, r.err), (1, [], "error: no server holds a workspace named x: `wk ls` lists them, and "
+                                                             "`--on <server>` says where to make one (box, lin, mac)\n"))
+
+    def test_a_controller_that_does_not_say_who_holds_it_needs_a_person(self):
+        self.w.machines["vault"].down = True
+        r = self.w.wk("far", "x")
+        self.assertEqual((r.code, r.effects), (4, []))
+        self.assertIn("error: the controller, vault, did not answer", r.err)
+
+    def test_on_types_the_command_on_the_machine_it_names_wherever_the_flag_stands_and_asks_no_one(self):
+        self.w.reserve("x", "mac")
+        for words in (("--on", "lin", "far", "x"), ("far", "x", "--on", "lin"), ("far", "--on", "lin", "x")):
+            r = self.w.wk(*words)
+            self.assertEqual((r.code, r.calls), (0, ["[lin] wk far x", "[lin] write /far/x"]), words)
+
+    def test_on_carries_the_global_flags_and_the_tail_and_leaves_a_tails_own_on_alone(self):
+        r = self.w.wk("far", "--on", "lin", "--dry-run", "--", "--on", "mac")
+        self.assertEqual((r.code, r.calls, r.effects), (0, ["[lin] wk far --dry-run -- --on mac"], []))
+
+    def test_on_this_machine_is_the_command_typed_here(self):
+        self.assertEqual(self.w.wk("desk", "--on", "desk").out, "at the desk\n")
+        self.assertIn("error: wk far runs on a Linux server or a Mac server", self.w.wk("far", "--on", "desk").err)
+
+    def test_on_a_machine_that_does_not_answer_needs_a_person(self):
+        self.w.machines["lin"].down = True
+        r = self.w.wk("far", "--on", "lin")
+        self.assertEqual((r.code, r.effects), (4, []))
+        self.assertIn("error: cannot reach lin", r.err)
+
+    def test_on_needs_a_machine_that_has_a_conf_and_runs_wk(self):
+        r = self.w.wk("far", "--on")
+        self.assertEqual((r.code, r.err.splitlines()[0]), (1, "error: --on needs a machine: --on <machine>"))
+        r = self.w.wk("far", "--on", "nowhere")
+        self.assertEqual((r.code, r.err), (1, "error: no machine named nowhere: machines/ has box, desk, lin, mac, vault\n"))
+        w = World(commands=[toy], confs={"desk": "kind=workstation", "far": "kind=remote\nuser=u"})
+        r = w.wk("desk", "--on", "far")
+        self.assertEqual((r.code, r.calls, r.err), (1, [], "error: far is a remote machine, which wk only names: no wk is typed there\n"))
 
     def test_a_kind_no_machine_has_is_said_to_be_none(self):
         w = World(commands=[toy], confs={"lin": "kind=linux"})
         self.assertEqual(w.wk("desk", on="lin").err,
-                         "error: wk desk runs on a workstation (machines/ has none), and this is lin, a Linux server: type it there\n")
+                         "error: wk desk runs on a workstation (machines/ has none), and this is lin, a Linux server: `--on <machine>` types it there\n")
 
     def test_a_command_that_runs_anywhere_needs_no_conf_for_this_machine(self):
         self.assertEqual(self.w.wk("grp", on="stranger").out, "one\n")
