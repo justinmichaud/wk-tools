@@ -3,7 +3,7 @@ import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
-from tests.ws import CLONE, HOME, MAKE, MIRROR, RESERVE, WIPE, server
+from tests.ws import CLONE, FETCH, HOME, MAKE, MIRROR, RESERVE, WIPE, server
 from wk.core import seams
 from wk.core.machine import Result
 
@@ -22,7 +22,7 @@ class TestNew(unittest.TestCase):
 
     def test_it_reserves_the_name_then_clones_wires_makes_the_drivers_part_and_writes_ready_last(self):
         r = self.w.wk("new", "x")
-        self.assertEqual((r.code, r.effects), (0, [RESERVE] + MAKE))
+        self.assertEqual((r.code, r.effects), (0, [RESERVE] + FETCH + MAKE))
         self.assertIn("==> workspace x is ready on lin: `wk enter x`\n", r.err)
         self.assertEqual((self.w.machines["lin"].files[HOME + "/ws/x/.ready"], self.w.machines["vault"].files[RECORD]), ("", "lin"))
         self.assertEqual(self.w.made, {("lin", "x")})
@@ -31,7 +31,7 @@ class TestNew(unittest.TestCase):
         self.w.workspace("x", state=seams.BROKEN)
         self.w.machines["lin"].files[HOME + "/ws/x/build/junk"] = "1"
         r = self.w.wk("new", "x")
-        self.assertEqual((r.code, r.effects), (0, [RESERVE] + WIPE + MAKE))
+        self.assertEqual((r.code, r.effects), (0, [RESERVE] + FETCH + WIPE + MAKE))
         self.assertNotIn(HOME + "/ws/x/build/junk", self.w.machines["lin"].files)
 
     def test_a_made_workspace_is_refused(self):
@@ -43,15 +43,24 @@ class TestNew(unittest.TestCase):
     def test_a_mirror_that_was_never_fetched_is_refused_naming_setup(self):
         self.w.machines["lin"].on(("git", "-C", MIRROR, "rev-parse"), Result(128))
         r = self.w.wk("new", "x")
-        self.assertEqual((r.code, r.err, r.effects),
-                         (1, "error: the mirror on lin lacks a branch of main: `wk machine setup lin` makes it\n", [RESERVE]))
+        self.assertEqual((r.code, r.err, r.effects), (1, "==> fetching the mirror from GitHub\nerror: the mirror on lin lacks a branch of main: "
+                                                         "`wk machine setup lin` makes it\n", [RESERVE] + FETCH))
+
+    def test_a_mirror_that_cannot_be_fetched_is_a_barrier_and_forced_the_clone_is_of_the_mirror_as_it_is(self):
+        self.w.machines["lin"].on(("git", "-C", MIRROR, "fetch"), Result(128, "", "fatal: unable to access github.com\n"))
+        r = self.w.wk("new", "x")
+        self.assertEqual((r.code, r.effects), (1, [RESERVE, FETCH[0]]))
+        self.assertIn("fatal: unable to access github.com\n    check that lin reaches github.com, then `wk sync` again\n"
+                      "    forced, the workspace is cloned from the mirror as it is\n    --force crosses this\n", r.err)
+        r = self.w.wk("new", "x", "--force")
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, FETCH[0]] + MAKE))
 
     def test_a_clone_that_fails_ends_it_with_what_git_said_and_no_ready(self):
         self.w.machines["lin"].on(("git", "clone"), Result(128, "", "fatal: no space left\n"))
         r = self.w.wk("new", "x")
         self.assertEqual(r.code, 1)
         self.assertIn("failed on lin (exit 128): fatal: no space left\n    `wk new x` again remakes it\n", r.err)
-        self.assertEqual(r.effects, [RESERVE, CLONE])
+        self.assertEqual(r.effects, [RESERVE] + FETCH + [CLONE])
 
     def test_a_name_that_cannot_be_a_directory_and_a_container_is_refused(self):
         for name in ("X", "a_b", "a/b", "a.b"):
@@ -92,7 +101,7 @@ class TestNew(unittest.TestCase):
     def test_force_makes_it_here_with_no_reservation_and_says_so_again_at_exit(self):
         self.w.machines["vault"].down = True
         r = self.w.wk("new", "x", "--force")
-        self.assertEqual((r.code, r.effects), (0, MAKE))
+        self.assertEqual((r.code, r.effects), (0, FETCH + MAKE))
         self.assertTrue(r.err.splitlines()[-2].startswith("warning: this command was forced past: the controller, vault, did not answer"), r.err)
 
     def test_a_refusal_of_the_controllers_is_a_barrier_naming_what_it_said(self):

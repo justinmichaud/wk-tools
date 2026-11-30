@@ -60,7 +60,9 @@ class TestDoctor(unittest.TestCase):
     def wired(self, ws, origin="https://github.com/WebKit/WebKit.git", fork="https://github.com/justinmichaud/WebKit.git", setup=True):
         self.w.machines["lin"].files[ws.path + "/src/.git/config"] = (
             '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n'
-            '[remote "fork"]\n\turl = %s\n\ttagOpt = --no-tags\n' % (origin, fork) + "[webkitscmpy]\n\tsetup = true\n" * setup)
+            '[remote "fork"]\n\turl = %s\n\ttagOpt = --no-tags\n' % (origin, fork)
+            + '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n'
+            + '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n' + "[webkitscmpy]\n\tsetup = true\n" * setup)
         return ws
 
     def test_a_ready_workspace_wired_and_set_up_is_all_ok(self):

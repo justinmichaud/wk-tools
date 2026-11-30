@@ -23,6 +23,7 @@ from wk.core.machine import Result
 from wk.creds import human, injector
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
+from wk.workspace import lifecycle
 
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=mac\ncmake=/opt/cmake",
          "vault": "kind=controller\ninjector_port=3129\nlitellm_url=https://llm.example/v1"}
@@ -74,7 +75,9 @@ class TestInventory(unittest.TestCase):
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
             "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH],
-            "wk_logins": [list(pair) for pair in human.ENV]})
+            "wk_logins": [list(pair) for pair in human.ENV],
+            "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
+        self.assertEqual(self.inventory["all"]["vars"]["wk_checkout"][0][-2:], ["{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}"])
 
     def test_the_controllers_wk_home_is_where_wk_runs_from(self):
         inventory = json.loads(make().wk("machine", "inventory", env={"WK_HOME": "/srv/wk"}).out)["all"]["vars"]

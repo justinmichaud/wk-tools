@@ -117,9 +117,11 @@ class EndToEnd(unittest.TestCase):
     def started(self, w, name):
         """`wk new x`, a detached build and its status, on the server `name`; returns the build's line."""
         made = self.ok(w.wk("new", "x", on=name))
-        self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s"
-                         % (name, MIRROR, SRC)])
-        self.assertEqual(made.effects[6:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+        self.assertEqual(made.effects[:4], ["[vault] PUT /ws/x", "[%s] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % (name, MIRROR),
+                                            "[%s] git -C %s symbolic-ref HEAD refs/heads/main" % (name, MIRROR),
+                                            "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 "
+                                            "-c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (name, MIRROR, SRC)])
+        self.assertEqual(made.effects[12:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready"])
@@ -128,7 +130,7 @@ class EndToEnd(unittest.TestCase):
         line = added(w, name)[0]
         self.assertEqual(line[:len(TASK[name]) + len(BUILD[name])], TASK[name] + BUILD[name])
         status = self.ok(w.wk("status", "x", on=name), 2)
-        self.assertEqual(status.out, "running  x:build:jsc-release            0m00s\n")
+        self.assertEqual(status.out, "x:build:jsc-release            running  0m00s\n")
         return line
 
     def agent(self, w, name):
@@ -170,6 +172,8 @@ class TestYourServers(EndToEnd):
         # The fake git writes no config: here is the one `wk new` wires and a person's first `wk enter` sets up.
         w.machines[name].files[SRC + "/.git/config"] = ('[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
                                                         '[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n'
+                                                        '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n'
+                                                        '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n'
                                                         '[webkitscmpy]\n\tsetup = true\n')
         self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n"
                          "  ok       remotes\n  ok       git-webkit\n" % name)

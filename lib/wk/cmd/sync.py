@@ -1,6 +1,7 @@
 """Fetch WebKit into the server's mirror, then into its workspaces.
 
-The mirror fetches from GitHub; each workspace then fetches `origin`, which is GitHub too.
+The mirror fetches every remote from GitHub (origin's main, and every branch of wpe, fork and forkwpe); each workspace
+then fetches its remotes, which are GitHub's too.
 `wk sync <ws>` fetches that one workspace; `wk sync` fetches every one on the server. Only remote-tracking branches
 move: no checkout is touched."""
 
@@ -18,5 +19,5 @@ def main(args, inv):
     mirror.configure(m, home)
     mirror.fetch(m, home)
     for ws in found:
-        info("fetching origin in %s" % ws.name)
+        info("fetching every remote in %s" % ws.name)
         lifecycle.fetch(m, ws)

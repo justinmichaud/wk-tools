@@ -32,10 +32,11 @@ wk rm fix
 The workstation is also the way through when wk or the controller is broken, or is what you are changing. It
 works with wk out of the way: `wk machine setup` gives it what JavaScriptCore builds with (Debian's clang and lld, CMake,
 Ninja, Ruby, ICU, ccache) and your GitHub and Bugzilla logins, which every interactive shell exports from
-`~/wk/secrets/env.sh`. You build in a checkout of your own with upstream's scripts, outside the SDK's container:
+`~/wk/secrets/env.sh`. You build in your own checkout, `~/src/WebKit`, with upstream's scripts, outside the SDK's
+container:
 
 ```
-git clone https://github.com/WebKit/WebKit.git ~/src/WebKit && cd ~/src/WebKit
+cd ~/src/WebKit        # made and fetched by the setup: origin, wpe, fork and forkwpe
 Tools/Scripts/build-webkit --jsc-only --release --no-fatal-warnings
 WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(1+1)'
 Tools/Scripts/git-webkit setup      # once: your fork, the hooks

@@ -4,7 +4,8 @@
     user=me               the login ssh uses there, when it is not this one's      (optional)
     gateway=host:port     a shared machine off the tailnet, reached by ssh through this gateway  (optional)
 
-The file is named for the machine's tailnet name, which is also its hostname. Any other lowercase key is a literal
+On the controller, `seed=<server>` names the fleet's seed: the server whose mirror a workstation's checkout is copied
+from. The file is named for the machine's tailnet name, which is also its hostname. Any other lowercase key is a literal
 a lane reads with `conf.get("key")`.
 
 A remote machine is one somebody else runs: wk only names it, in a workstation's ssh config, and never provisions,

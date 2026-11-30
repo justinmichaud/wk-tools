@@ -46,7 +46,7 @@ def one(m, ws):
     """A workspace's rows: its state, its remotes as `wk new` wires them, and git-webkit's setup of its checkout."""
     config = m.read(ws.path + "/src/.git/config") or ""
     wrong = ["%s is %s, not %s" % (name, url or "absent", want)
-             for name, want, url in (("origin", PROJECT["upstream"], remote(config, "origin")), ("fork", PROJECT["fork"], remote(config, "fork")))
+             for name, want in (("origin", PROJECT["upstream"]),) + mirror.REMOTES for url in [remote(config, name)]
              if url != want]
     return [DoctorRow("workspace", OK if ws.state == READY else MISSING, ws.state, "`wk enter %s` starts its container" % ws.name),
             DoctorRow("remotes", MISSING if wrong else OK, "; ".join(wrong),

@@ -2,8 +2,8 @@
 
 It lists the server's tasks; `wk status <ws>` lists one workspace's. Typed on the workstation or the controller with no
 workspace, it is typed on every server the controller says holds one, each in turn, and exits with the worst of their
-codes. Each line is a state (queued, running, stalled,
-done, failed, killed), the task's label `<ws>:<what>:<preset>`, and its age. A running task whose log has not grown for 300 s
+codes. Each line is the task's label `<ws>:<what>:<preset>`, its state
+(queued, running, stalled, done, failed, killed), and its age. A running task whose log has not grown for 300 s
 is called silent, and after 1800 s stalled.
 
 --log prints the end of the workspace's latest log, --follow streams it until the task ends, --wait blocks while

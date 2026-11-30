@@ -191,7 +191,7 @@ class TestThePlaybook(unittest.TestCase):
         step = self.step("wk build --kill ends")
         for needle in ('wk build "$0" "$1" --detach', 'wk status "$0" --follow > "$f"', 'until pgrep -f -- "/ws/$0/build/"',
                        'wk build "$0" --kill', 'wait $p; test $? = 1 && test -s "$f"', 'wk status "$0" --wait; test $? = 1',
-                       'grep -q "^killed "', 'while pgrep -f -- "/ws/$0/build/"', 'test $i -lt 60', 'wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]'):
+                       'grep -q " killed "', 'while pgrep -f -- "/ws/$0/build/"', 'test $i -lt 60', 'wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]'):
             self.assertIn(needle, step)
 
     def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):

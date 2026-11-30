@@ -5,6 +5,7 @@ import dataclasses
 import re
 
 from wk.core.act import barrier, die, info, must
+from wk.core.errors import Refused
 from wk.core.seams import ABSENT, BROKEN, CREATING, READY, Workspace
 from wk.webkit import PROJECT
 from wk.workspace import mirror
@@ -77,6 +78,29 @@ def wipe(inv, m, ws):
     m.remove(ws.path)
 
 
+def checkout(store, src):
+    """The git command lines, in order, that make the checkout `src` from the mirror `store`: the clone, then the remotes.
+    `wk new` runs them on a server, and a workstation's setup for the person's own checkout (the inventory's wk_checkout)."""
+    # A clone of a path hard-links the mirror's object files rather than borrowing them (`--shared`): nothing is copied,
+    # and nothing done to the mirror afterwards, a repack or its removal, reaches the checkout. On another filesystem git
+    # copies them instead, slower but acceptable; an explicit `--local` makes that fatal (measured, git 2.54).
+    # checkout.workers=0 checks the tree out on every core: 10 s for WebKit's 480 000 files on moose, 33 s on one.
+    # The second refspec brings the mirror's refs/remotes/<name>/* as the checkout's own: every remote is fetched as the
+    # clone ends, with nothing asked of the network.
+    clone = ["git", "clone", "--no-tags", "-c", "fetch.writeCommitGraph=false", "-c", "gc.writeCommitGraph=false",
+             "-c", "checkout.workers=0", "-c", "remote.origin.fetch=+refs/remotes/*:refs/remotes/*", store, src]
+    # origin is GitHub's, as WebKit's own setup has it: its pre-push hook classifies a commit by the remotes' URLs, and a
+    # push URL of any other shape left origin unclassified and refused every push. Pushing there needs commit rights,
+    # which no server holds. It is fetched there for the mirror's branches alone. GitHub's URL is also where the PR tool
+    # reads the project from. The other remotes are wired with every branch, as the mirror holds them.
+    refspecs = ["+refs/heads/%s:refs/remotes/origin/%s" % (b, b) for b in PROJECT["branches"]]
+    wiring = ([["remote", "set-url", "origin", PROJECT["upstream"]], ["config", "--replace-all", "remote.origin.fetch", refspecs[0]]]
+              + [["config", "--add", "remote.origin.fetch", r] for r in refspecs[1:]]
+              + [words for name, url in mirror.REMOTES
+                 for words in (["remote", "add", name, url], ["config", "remote.%s.tagOpt" % name, "--no-tags"])])
+    return [clone] + [["git", "-C", src] + words for words in wiring]
+
+
 def make(inv, name):
     """Converge this server on a ready workspace `name`. A half-made one is wiped and remade."""
     m, home = inv.here, inv.wk_home
@@ -84,29 +108,21 @@ def make(inv, name):
     store, src, again = mirror.where(home), ws.path + "/src", "`wk new %s` again remakes it" % name
     if made(m, ws):
         die("workspace %s is already on %s: `wk enter %s` uses it, `wk rm %s` removes it" % (name, ws.server, name, name))
+    # The mirror is fetched first, so the clone is today's WebKit with every remote's branches, and the next is quick too.
+    info("fetching the mirror from GitHub")
+    mirror.configure(m, home)
+    try:
+        mirror.fetch(m, home)
+    except Refused as e:
+        barrier("%s\n    forced, the workspace is cloned from the mirror as it is" % e)
     if not mirror.fetched(m, home):
         die("the mirror on %s lacks a branch of %s: `wk machine setup %s` makes it" % (ws.server, ", ".join(PROJECT["branches"]), ws.server))
     if m.exists(ws.path):
         info("wiping the half-made %s" % ws.path)
         wipe(inv, m, ws)
     info("cloning %s from the mirror" % src)
-    # A clone of a path hard-links the mirror's object files rather than borrowing them (`--shared`): nothing is copied,
-    # and nothing done to the mirror afterwards, a repack or its removal, reaches the checkout. On another filesystem git
-    # copies them instead, slower but acceptable; an explicit `--local` makes that fatal (measured, git 2.54).
-    # checkout.workers=0 checks the tree out on every core: 10 s for WebKit's 480 000 files on moose, 33 s on one.
-    must(m, ["git", "clone", "--no-tags", "-c", "fetch.writeCommitGraph=false", "-c", "gc.writeCommitGraph=false",
-             "-c", "checkout.workers=0", store, src], again)
-    # origin is GitHub's, as WebKit's own setup has it: its pre-push hook classifies a commit by the remotes' URLs, and a
-    # push URL of any other shape left origin unclassified and refused every push. Pushing there needs commit rights,
-    # which no server holds. It is fetched there for the mirror's branches alone: `git pull` is today's WebKit, and starts
-    # from every object the mirror held at the clone, so it downloads only what the checkout lacks. GitHub's URL is also
-    # where the PR tool reads the project from.
-    refspecs = ["+refs/heads/%s:refs/remotes/origin/%s" % (b, b) for b in PROJECT["branches"]]
-    for words in ([["remote", "set-url", "origin", PROJECT["upstream"]],
-                   ["config", "--replace-all", "remote.origin.fetch", refspecs[0]]]
-                  + [["config", "--add", "remote.origin.fetch", r] for r in refspecs[1:]]
-                  + [["remote", "add", "fork", PROJECT["fork"]], ["config", "remote.fork.tagOpt", "--no-tags"]]):
-        must(m, ["git", "-C", src] + words, again)
+    for argv in checkout(store, src):
+        must(m, argv, again)
     must(m, ["mkdir", "-p", ws.path + "/build"], again)
     inv.driver(ws.driver, m).create(ws)
     m.write(ws.path + "/.ready", "")
@@ -114,4 +130,4 @@ def make(inv, name):
 
 
 def fetch(m, ws):
-    must(m, ["git", "-C", ws.path + "/src", "fetch", "origin"], "`wk sync %s` again" % ws.name)
+    must(m, ["git", "-C", ws.path + "/src", "fetch", "--all", "--prune", "--jobs=4"], "`wk sync %s` again" % ws.name)

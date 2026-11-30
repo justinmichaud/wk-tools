@@ -1,4 +1,6 @@
-"""The mirror: a server's one bare WebKit repository, which every workspace's checkout is cloned from.
+"""The mirror: a server's one bare WebKit repository, which every workspace's checkout is cloned from. It holds
+origin's branches as its own and every branch of each other remote (REMOTES) under refs/remotes/<name>/, so a clone
+of it is a checkout with every remote fetched.
 
 Its `config` file is wk's whole: written, never edited, so a wrong setting is found by comparing two strings.
 `wk sync` owns it: the playbook's mirror role runs `wk sync` on a server whose mirror lacks a branch."""
@@ -21,6 +23,10 @@ CONFIG = """[core]
 \turl = %s
 \ttagOpt = --no-tags
 %s""" % (PROJECT["upstream"], "".join("\tfetch = +refs/heads/%s:refs/heads/%s\n" % (b, b) for b in PROJECT["branches"]))
+# A checkout's remotes beside origin, each with all its branches: WPE's downstream and the person's forks of both.
+REMOTES = tuple((name, PROJECT[name]) for name in ("wpe", "fork", "forkwpe"))
+CONFIG += "".join('[remote "%s"]\n\turl = %s\n\ttagOpt = --no-tags\n\tfetch = +refs/heads/*:refs/remotes/%s/*\n' % (name, url, name)
+                  for name, url in REMOTES)
 
 
 def where(home):
@@ -43,7 +49,8 @@ def fetched(m, home):
 
 def fetch(m, home):
     path = where(home)
-    must(m, ["git", "-C", path, "fetch", "origin"], "check that %s reaches github.com, then `wk sync` again" % m.name)
+    must(m, ["git", "-C", path, "fetch", "--multiple", "--prune", "--jobs=4", "origin"] + [name for name, _ in REMOTES],
+         "check that %s reaches github.com, then `wk sync` again" % m.name)
     # `git fetch` in a bare repository overwrites HEAD with the remote's default branch (measured, git 2.48.1).
     must(m, ["git", "-C", path, "symbolic-ref", "HEAD", "refs/heads/" + PROJECT["branches"][0]], "`wk sync` again")
 

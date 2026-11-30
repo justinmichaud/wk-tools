@@ -7,11 +7,11 @@ from wk.core import seams
 from wk.core.machine import Result
 from wk.workspace import mirror
 
-REFRESH = ["[lin] git -C %s fetch origin" % MIRROR, "[lin] git -C %s symbolic-ref HEAD refs/heads/main" % MIRROR]
+REFRESH = ["[lin] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % MIRROR, "[lin] git -C %s symbolic-ref HEAD refs/heads/main" % MIRROR]
 
 
 def fetch(name, on="lin"):
-    return "[%s] git -C %s/ws/%s/src fetch origin" % (on, HOME, name)
+    return "[%s] git -C %s/ws/%s/src fetch --all --prune --jobs=4" % (on, HOME, name)
 
 
 def make(**how):

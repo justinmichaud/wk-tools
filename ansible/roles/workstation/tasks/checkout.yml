@@ -1,0 +1,64 @@
+---
+# The person's own WebKit checkout on the workstation, <home>/{{ wk_workstation_checkout }}: made once, as `wk new` makes
+# a workspace's (the inventory's wk_checkout: the clone that hard-links, then the remotes origin, wpe, fork and
+# forkwpe), from a copy of the mirror of the fleet's seed (the controller's conf, seed=), and fetched at every setup.
+# The copy is the seed's files as they are, through ssh and tar: a git clone of a mirror that is never repacked spends
+# minutes enumerating before it sends anything (measured, STATUS.md). A checkout already there is the person's and is
+# never remade; the copy is removed last, so one found beside a checkout is a setup killed half-way, made again.
+
+- name: Look for the checkout and for a copy of the seed's mirror
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: ["{{ wk_workstation_src }}/.git/HEAD", "{{ wk_home }}/git/{{ wk_project.mirror }}"]
+  register: wk_checkout_found
+
+- name: Make the checkout from the seed's mirror
+  when: (not wk_checkout_found.results[0].stat.exists or wk_checkout_found.results[1].stat.exists) and not ansible_check_mode
+  block:
+    - name: Assert the fleet has a seed
+      ansible.builtin.assert:
+        that: wk_seed is defined
+        fail_msg: "no seed: set seed=<server> in machines/{{ wk_controller }}.conf, the server whose mirror a checkout is copied from"
+        quiet: true
+
+    - name: Remove what a killed setup left
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: ["{{ wk_workstation_src }}", "{{ wk_home }}/git/{{ wk_project.mirror }}"]
+
+    - name: Make the directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ wk_home }}/git", "{{ wk_workstation_src | dirname }}"]
+
+    # The seed's wk home is its login's ~/wk, where ssh starts.
+    - name: Copy the seed's mirror
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail;
+          ssh -o BatchMode=yes {{ ((wk_users[wk_seed] ~ '@') if wk_seed in wk_users else '') ~ wk_seed }}
+          {{ ('tar -C wk/git -cf - ' ~ wk_project.mirror) | quote }} | tar -C {{ (wk_home ~ '/git') | quote }} -xf -
+        executable: /bin/bash
+      # Some 13 GB at the speed of the link between them.
+      async: 14400
+      poll: 30
+
+    - name: Clone it and wire the remotes, as wk new does
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop: "{{ wk_checkout }}"
+
+    # The checkout's objects are hard links: nothing of it goes with the copy.
+    - name: Remove the copy
+      ansible.builtin.file:
+        path: "{{ wk_home }}/git/{{ wk_project.mirror }}"
+        state: absent
+
+- name: Fetch every remote of the checkout
+  ansible.builtin.command:
+    argv: [git, -C, "{{ wk_workstation_src }}", fetch, --all, --prune, --jobs=4]
+  changed_when: false
+  when: not ansible_check_mode

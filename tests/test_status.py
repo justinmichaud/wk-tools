@@ -54,14 +54,14 @@ class TestCode(unittest.TestCase):
 
 
 class TestLine(unittest.TestCase):
-    def test_a_line_is_the_state_the_label_and_the_age(self):
-        self.assertEqual(status.line(row("running")), "running  x:build:jsc-release            1m05s")
-        self.assertEqual(status.line(row("queued", age=7300)), "queued   x:build:jsc-release            2h01m")
+    def test_a_line_is_the_label_the_state_and_the_age(self):
+        self.assertEqual(status.line(row("running")), "x:build:jsc-release            running  1m05s")
+        self.assertEqual(status.line(row("queued", age=7300)), "x:build:jsc-release            queued   2h01m")
 
     def test_an_ended_task_says_how_long_ago_and_a_failed_one_its_exit_code(self):
-        self.assertEqual(status.line(row("done", rc=0)), "done     x:build:jsc-release            1m05s ago")
-        self.assertEqual(status.line(row("failed", rc=2)), "failed   x:build:jsc-release            1m05s ago, exit 2")
-        self.assertEqual(status.line(row("killed")), "killed   x:build:jsc-release            1m05s ago")
+        self.assertEqual(status.line(row("done", rc=0)), "x:build:jsc-release            done     1m05s ago")
+        self.assertEqual(status.line(row("failed", rc=2)), "x:build:jsc-release            failed   1m05s ago, exit 2")
+        self.assertEqual(status.line(row("killed")), "x:build:jsc-release            killed   1m05s ago")
 
     def test_silence_is_said_from_300_s(self):
         self.assertEqual([status.line(row("running", silent=s))[40:] for s in (299, 300)], ["1m05s", "1m05s, silent for 300s"])
@@ -85,12 +85,12 @@ class TestStatus(unittest.TestCase):
         w = busy()
         w.clock.sleep(125)
         r = w.wk("status")
-        self.assertEqual((r.code, r.out, r.err, r.effects), (2, "running  x:build:jsc-release            2m05s\n"
-                                                                "queued   y:build:gtk-debug              2m05s\n", "", []))
+        self.assertEqual((r.code, r.out, r.err, r.effects), (2, "x:build:jsc-release            running  2m05s\n"
+                                                                "y:build:gtk-debug              queued   2m05s\n", "", []))
 
     def test_a_workspace_names_its_own_tasks_only(self):
         r = busy().wk("status", "y")
-        self.assertEqual((r.code, r.out), (2, "queued   y:build:gtk-debug              0m00s\n"))
+        self.assertEqual((r.code, r.out), (2, "y:build:gtk-debug              queued   0m00s\n"))
 
     def test_idle_is_0_and_says_so(self):
         r = world().wk("status")
@@ -101,24 +101,24 @@ class TestStatus(unittest.TestCase):
         w.pueue["lin"].finish(0, rc=1)
         w.wk("build", "y", "--kill")
         r = w.wk("status")
-        self.assertEqual((r.code, r.out), (1, "failed   x:build:jsc-release            0m00s ago, exit 1\n"
-                                              "killed   y:build:gtk-debug              0m00s ago\n"))
+        self.assertEqual((r.code, r.out), (1, "x:build:jsc-release            failed   0m00s ago, exit 1\n"
+                                              "y:build:gtk-debug              killed   0m00s ago\n"))
         w.wk("build", "x", "--detach")
         w.pueue["lin"].finish(2)
-        self.assertEqual((w.wk("status", "x").code, w.wk("status", "x").out), (0, "done     x:build:jsc-release            0m00s ago\n"))
+        self.assertEqual((w.wk("status", "x").code, w.wk("status", "x").out), (0, "x:build:jsc-release            done     0m00s ago\n"))
 
     def test_a_silent_build_is_warned_about_from_300_s_and_stalled_and_3_from_1800_s(self):
         w = busy()
         w.clock.sleep(400)
         r = w.wk("status", "x")
-        self.assertEqual((r.code, r.out, r.err), (2, "running  x:build:jsc-release            6m40s, silent for 400s\n",
+        self.assertEqual((r.code, r.out, r.err), (2, "x:build:jsc-release            running  6m40s, silent for 400s\n",
                                                   "warning: x:build:jsc-release has printed nothing for 400s: after 1800s it is called stalled\n"))
         w.clock.sleep(1500)
         w.pueue["lin"].grew[0] = w.clock.now() - 20
-        self.assertEqual(w.wk("status", "x").out, "running  x:build:jsc-release            31m40s\n")
+        self.assertEqual(w.wk("status", "x").out, "x:build:jsc-release            running  31m40s\n")
         w.clock.sleep(1780)
         r = w.wk("status", "x")
-        self.assertEqual((r.code, r.out, r.err), (3, "stalled  x:build:jsc-release            1h01m, silent for 1800s\n", ""))
+        self.assertEqual((r.code, r.out, r.err), (3, "x:build:jsc-release            stalled  1h01m, silent for 1800s\n", ""))
 
     def test_json_is_one_object_of_rows_with_their_server(self):
         r = busy().wk("status", "x", "--json")
@@ -129,7 +129,7 @@ class TestStatus(unittest.TestCase):
         w = busy()
         w.clock.after(95, lambda: w.pueue["lin"].finish(0, rc=2))
         r = w.wk("status", "x", "--wait")
-        self.assertEqual((r.code, r.out, w.clock.now()), (1, "failed   x:build:jsc-release            0m00s ago, exit 2\n", 1100.0))
+        self.assertEqual((r.code, r.out, w.clock.now()), (1, "x:build:jsc-release            failed   0m00s ago, exit 2\n", 1100.0))
 
     def test_wait_stops_waiting_for_a_task_that_stalls(self):
         w = busy()
@@ -142,13 +142,13 @@ class TestStatus(unittest.TestCase):
         r = w.wk("status", "x", "--log")
         lines = r.out.splitlines()
         self.assertEqual((r.code, len(lines), lines[0], lines[-3:]),
-                         (1, 101, "line 52", ["[2/9] b", "FAILED: b.o", "failed   x:build:jsc-release            0m00s ago, exit 1"]))
+                         (1, 101, "line 52", ["[2/9] b", "FAILED: b.o", "x:build:jsc-release            failed   0m00s ago, exit 1"]))
 
     def test_follow_streams_the_latest_task_until_it_ends_then_reports(self):
         w = busy()
         w.pueue["lin"].ending(0, "[9/9] jsc\n")
         r = w.wk("status", "x", "--follow")
-        self.assertEqual((r.code, r.out), (0, "[9/9] jsc\ndone     x:build:jsc-release            0m00s ago\n"))
+        self.assertEqual((r.code, r.out), (0, "[9/9] jsc\nx:build:jsc-release            done     0m00s ago\n"))
         self.assertIn("[lin] %s follow 0" % PUEUE, r.calls)
 
     def test_log_and_follow_need_a_workspace_and_one_that_has_run_something(self):

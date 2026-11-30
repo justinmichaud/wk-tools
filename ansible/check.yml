@@ -90,12 +90,12 @@
           vars:
             wk_script: >-
               wk build "$0" "$1" --detach || exit;
-              i=0; until wk status "$0" | grep -q "^running "; do i=$((i+1)); test $i -lt 120 || exit; sleep 1; done;
+              i=0; until wk status "$0" | grep -q " running "; do i=$((i+1)); test $i -lt 120 || exit; sleep 1; done;
               f=$(mktemp); wk status "$0" --follow > "$f" 2>&1 & p=$!;
               i=0; until pgrep -f -- "/ws/$0/build/" > /dev/null; do i=$((i+1)); test $i -lt 600 || exit; sleep 1; done;
               sleep 10; wk build "$0" --kill || exit;
               wait $p; test $? = 1 && test -s "$f" || exit; rm -f "$f";
-              wk status "$0" --wait; test $? = 1 && wk status "$0" | grep -q "^killed " || exit;
+              wk status "$0" --wait; test $? = 1 && wk status "$0" | grep -q " killed " || exit;
               i=0; while pgrep -f -- "/ws/$0/build/" > /dev/null; do i=$((i+1)); test $i -lt 60 || exit; sleep 1; done
             wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]
           changed_when: false

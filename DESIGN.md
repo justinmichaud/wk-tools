@@ -26,7 +26,8 @@ two is a bug.
   no workspace and runs no task. It is also the way through when wk or the
   controller is broken, or is what is being changed, and for that it works
   with wk out of the way: it builds JavaScriptCore by hand with upstream's
-  scripts and the system's own compiler, outside the SDK's container
+  scripts and the system's own compiler, in a checkout its setup makes
+  (Workspaces), outside the SDK's container
   (`README.md`, "Building by hand on the workstation"), and it holds the
   person's GitHub and Bugzilla logins at rest, so `git push` and `git-webkit
   pr` work in a checkout of their own (Credentials). The person's own `claude`
@@ -279,27 +280,41 @@ converges. A half-made workspace is wiped, never repaired.
 
 - `wk new <ws>` on a server reserves the name with the controller (refused,
   naming the holder, when another server holds it; the controller not
-  answering is a barrier). Then: clone, wire remotes, create the container if
-  the driver has one, write `.ready`. A name this server already holds is
-  made again from wherever it got to. The clone hard-links the mirror's
-  object files (copies them, on another filesystem) and checks the tree out on
-  every core (`checkout.workers=0`): about 11 s. It borrows nothing, so a
-  checkout outlives anything done to the mirror. A workspace made when wk
-  cloned with `--shared` keeps its `alternates` into the mirror; it is not
-  migrated, and the mirror never repacks by itself.
+  answering is a barrier). Then: fetch the mirror from GitHub, clone, wire the
+  remotes, create the container if the driver has one, write `.ready`. A name
+  this server already holds is made again from wherever it got to. The mirror
+  is fetched first so that the checkout is the day's WebKit; one that cannot
+  be fetched is a barrier, and forced, the clone is of the mirror as it is.
+  The clone hard-links the mirror's object files (copies them, on another
+  filesystem) and checks the tree out on every core (`checkout.workers=0`). It
+  is a whole repository of its own, not a link to another: it borrows nothing,
+  so a checkout outlives anything done to the mirror, and what it costs is
+  the checked-out tree alone. A workspace made when wk cloned with `--shared`
+  keeps its `alternates` into the mirror; it is not migrated, and the mirror
+  never repacks by itself.
 - Remotes: `origin` (WebKit on GitHub, its main alone, as WebKit's setup has
-  it: git-webkit's pre-push hook classifies commits by the remotes' URLs), `fork`
-  (yours, its HTTPS URL, pushed to with a person's session's token). `git pull` fetches from
-  GitHub only what the checkout lacks, which starts as the mirror at the clone,
-  so it is today's WebKit with no `wk sync`.
+  it: git-webkit's pre-push hook classifies commits by the remotes' URLs), `wpe`
+  (WPE's downstream, WebPlatformForEmbedded/WPEWebKit), `fork` and `forkwpe`
+  (yours of each, pushed to over HTTPS with a person's session's token), the
+  last three with every branch. The mirror holds them all (`refs/heads/main`,
+  and `refs/remotes/<name>/*` for the others), and the clone takes those refs
+  as its own, so every remote is fetched as `wk new` ends, with nothing more
+  asked of the network. `git pull` and `git fetch <remote>` later go to GitHub
+  for what the checkout lacks.
   Git settings carry the measured fixes: no tags, commit-graph writing off.
   The person's identity is every server's (`roles/wk/files/person.gitconfig`).
 - The first person's `wk enter` in a checkout runs `git-webkit setup
   --defaults` there, under the system's `PATH` first (a login's newer
   `python3` lacks archives WebKit pins), with their GitHub login: WebKit's git configuration and
   hooks, and their fork verified. `git-webkit pr` then asks nothing.
-- `wk sync [<ws>]` fetches the mirror from GitHub, then `origin` in one
-  workspace or in every one. Only remote-tracking branches move.
+- `wk sync [<ws>]` fetches the mirror from GitHub, then every remote in one
+  workspace or in every one. Only remote-tracking branches move. Every setup
+  of a server runs it.
+- The workstation's own checkout, `~/src/WebKit`, is its setup's: made once
+  with the same clone and remotes from a copy of the mirror of the fleet's
+  seed (the controller's conf, `seed=<server>`), taken as files through ssh
+  and removed after, and fetched at every setup. A checkout already there is
+  the person's and is never remade.
 - Drivers:
   - `container`: Linux. Rootless podman and the SDK image, one idle container
     per workspace; a command is a `podman exec`. Two mounts at the server's

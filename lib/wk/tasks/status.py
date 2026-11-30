@@ -44,7 +44,7 @@ def line(row):
         words.append("exit %d" % row["rc"])
     if row["silent"] is not None and row["silent"] >= WARN:
         words.append("silent for %ds" % row["silent"])
-    return ("%-8s %-30s %s" % (row["state"], row["label"], ", ".join(words))).rstrip()
+    return ("%-30s %-8s %s" % (row["label"], row["state"], ", ".join(words))).rstrip()
 
 
 def normalise(text):

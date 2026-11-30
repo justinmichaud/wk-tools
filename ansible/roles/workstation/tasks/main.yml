@@ -136,3 +136,8 @@
 # hand.
 - name: Give the person's shells their logins
   ansible.builtin.import_tasks: logins.yml
+
+- name: Make and fetch the person's WebKit checkout
+  ansible.builtin.import_tasks: checkout.yml
+  vars:
+    wk_workstation_src: "{{ ansible_facts['env']['HOME'] }}/{{ wk_workstation_checkout }}"
