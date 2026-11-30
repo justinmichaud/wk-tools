@@ -287,7 +287,10 @@ Asked for by the person on 2026-11-30 and done that day; STATUS.md has each reco
       client. Open `wk zed <ws>` once in the desktop session, and an interactive `claude` once.
 - [x] **W6.** `wk machine check moose --from ante` passes with its new step, `claude on the workstation answers
       through the injector`.
-- [ ] **W7. (Code done 2026-11-30, cdfdf5ad: `wk gc` runs on a workstation and keeps samply and Claude Code; the
+- [x] **W8.** Remote Control is on in every Claude session (`remoteControlAtStartup`, in a server's settings and in
+      the file the workstation's launcher gives Claude), and connects through the injector on moose, buildbox4 and
+      ante (STATUS.md). Left to the person: see a session in claude.ai.
+- [x] **W7. (Code done 2026-11-30, cdfdf5ad: `wk gc` runs on a workstation and keeps samply and Claude Code; the
       person decided "wk gc should cover everything".)** Live: after `wk machine setup ante`, `samply --version` and
       `claude --version` still answer on ante and `wk gc` there prints `nothing to reclaim`.
 

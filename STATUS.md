@@ -958,3 +958,29 @@ differ (the overlay flag and the SDK).
 - No tests were run against binaries built this way beyond `jsc -e`.
 - The ccache half is macOS-only by construction. The graph half is generic
   to Ninja but was only exercised on the Mac port.
+
+## Remote Control through the injector, and wk gc on a workstation, 2026-11-30
+
+- Remote Control, read from real sessions in tmux and the injector's journal (12:50 to 13:25 UTC, Claude Code
+  2.1.308): on moose `wk ai claude rc-test` shows `/remote-control is active` with a claude.ai session link; the same
+  on buildbox4 through the tunnel and the relay (`[bridge:repl] handleStateChange state=connected`), where `wk ai
+  claude rc-test -- -p "Reply with exactly: OK"` prints `OK` and `wk doctor` is all ok; and on ante with the launcher.
+  The journal: `api.anthropic.com POST /v1/code/sessions with the login -> 200`, `.../bridge with the login -> 200`,
+  the worker's event stream and heartbeat `as sent -> 200`; no 401, 403 or refused OAuth endpoint. Remote Control's
+  bridge is `api.anthropic.com` alone: no host beside the injector's three (read from Claude's `--debug-file`).
+  Not proven: the session seen in claude.ai, and the hosts used once a remote client drives it.
+- On by default: Claude Code's own key `remoteControlAtStartup` (what `/config`, "Enable Remote Control for all
+  sessions", writes to `~/.claude/settings.json`). Without it a plain `claude` starts no bridge; with it, given by
+  `--settings`, it does; `-p` and `--version` are unaffected. At 6ac8ffd7 it is in a server's settings.json and in
+  `<wk home>/claude-settings.json`, which the workstation's launcher passes.
+- An interactive `claude` on ante with the placeholder shows the theme picker, the security notes and the folder's
+  trust dialog, and no login prompt.
+- Setups at 6ac8ffd7 (cdfdf5ad's `wk gc` on a workstation included), typed on alce, each machine twice: alce
+  `changed=2` then 0, ante `changed=4` then 0, moose `changed=2` then 0, buildbox4 `changed=2` then 0, all exit 0.
+  After: on ante `claude -p` prints `OK`, `wk gc` prints `nothing to reclaim` (exit 0), `cache/` holds
+  `samply-0.13.1` and `agents/claude/2.1.308`; moose's settings.json has the key.
+- buildbox4's `~/.bash_profile` line 3 sources `~/wk/tools/shell/bashrc`, of the previous tree, and every login shell
+  prints that it is not there: the person's to remove.
+- Left running for the person to see: tmux session `rc-test` on moose, workspace `rc-test`. To end it: `tmux
+  kill-session -t rc-test`, then `wk rm rc-test --yes`.
+
