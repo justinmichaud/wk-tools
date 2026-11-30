@@ -118,7 +118,7 @@ wk ls, wk zed           |- workspace: ~/wk/ws/<name>/src        injector   the o
 wk logins               |- driver:    container | plain         wk serve   the API: names, a person's logins
                         |- tasks:     pueue                     wk-tunnel-<machine>, to a shared machine
                         |- secrets/:  env.sh, no secret         wk machine install | setup | check | save
-                        '- mirror:    ~/wk/git/WebKit.git       wk key set | ls | check
+                        '- mirror:    ~/wk/git/WebKit.git       wk key set | ls | check | login
 ```
 
 A command that works on a workspace is typed on the server that holds it, in
@@ -326,7 +326,10 @@ left at rest, nothing another user of the machine can reach.
   it is made, so neither needs to run before the tunnel. Meanwhile `wk ai
   claude` on the machine refuses to start (`--force` crosses it), `wk enter`
   opens a shell without the logins, and each names where to look:
-  `systemctl --user status wk-tunnel-<machine>` on the controller. `wk doctor`
+  `systemctl --user status wk-tunnel-<machine>` on the controller. `wk ai
+  claude`'s refusal also names the way through meanwhile, `wk ai claude <ws>
+  --own-login --force`, and its cost: a login at rest there until the next
+  setup removes it. `wk doctor`
   asks the injector through the tunnel there, and reports each tunnel's unit
   on the controller. A running container's relay connects to the socket for
   each connection, so it works again once the tunnel is back, with no new
@@ -376,18 +379,38 @@ left at rest, nothing another user of the machine can reach.
   host is tunnelled untouched. Nobody logs in to Claude on a server, but
   through `wk ai claude --own-login` when the injector cannot serve (Agent
   sessions).
-- **Logging in to Claude again.** When the injector's login is refused (it
-  expired, was revoked, or something else spent it), the injector says so, and
-  `wk doctor` on the controller with it. The person makes a login for this
-  purpose alone with a server's pinned Claude Code (`claude auth login`, which
-  prints a URL and takes the code back), in a scratch directory there that they
-  remove once it is stored: `wk key set claude-login`, then `wk machine setup
-  <controller> --stage controller`. The login is delivered only when it is new
-  to the injector (its digest is not the one delivered last) or the injector
-  holds none, so a later setup leaves the injector's refreshed login alone. The
-  injector reads its file at each request: no restart, and the refusal of the
-  old login holds back nothing of the new. Servers keep their placeholder, so
-  running agents work again with nothing done on any server.
+- **Logging in to Claude again** is a routine, every few weeks, and one
+  command typed on the controller: `wk key login`. Claude Code's own `auth
+  login --claudeai` runs there, the agents role's pinned one (the controller
+  role installs it under `cache/`, for this alone: no agent runs on the
+  controller), in a scratch directory of 0700 under the wk home that is
+  `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR`, in the
+  controller's bounded scope. The person opens the URL it prints and pastes
+  the code back. The login it writes is checked and stored as `wk key set
+  claude-login` stores one, the scratch directory is removed whatever happens,
+  `ansible/login.yml` (the controller role's delivery alone) gives it to the
+  injector, and one request through the injector that needs the login (the
+  placeholder's, for Anthropic's model list, trusting the injector's CA) proves
+  it: `claude-login: ok, ...`. The real login is never on a server, and the
+  store holds the one copy at rest. Without a terminal it needs a person (4).
+- The login is delivered only when it is new to the injector (its digest is
+  not the one delivered last) or the injector holds none, so a later setup
+  leaves the injector's refreshed login alone. The injector reads its file at
+  each request: no restart, and the refusal of the old login holds back
+  nothing of the new. Servers keep their placeholder, so running agents work
+  again with nothing done on any server.
+- **When to log in again** is known as far as Claude Code knows it: it writes
+  `refreshTokenExpiresAt` into the login (the token endpoint's
+  `refresh_token_expires_in`, or 30 days from the login when the endpoint
+  gives none), and the injector keeps it, or takes a refresh's new one, as
+  Claude Code does. The injector's state, and `wk doctor`'s injector row with
+  it, says the days left; three days before the end (when Claude Code itself
+  starts to warn) the row is missing and names `wk key login`, typed on the
+  controller. When the login is refused, ends or is missing, the injector says
+  so in its state and in the 401 it answers an agent's request with, which
+  also names the way through meanwhile: `wk ai claude <ws> --own-login
+  --force` (Agent sessions), a login at rest on that server until its next
+  setup removes it.
 
 ## Agent sessions
 
@@ -451,7 +474,8 @@ All of it runs on the controller, typed by the person.
 - Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models,
   and no claude.ai login at rest),
-  `xcode` (Mac), `controller` (websocat, the injector and the API, `wk serve`),
+  `xcode` (Mac), `controller` (websocat, the agents role's pinned Claude Code
+  for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
   on the machine and its gateway),
