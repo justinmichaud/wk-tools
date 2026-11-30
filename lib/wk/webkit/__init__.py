@@ -46,11 +46,9 @@ class Preset:
 
 
 PRESETS = (
-    Preset("jsc-debug", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--debug"), "JSCOnly/Debug",
-           "-DENABLE_OFFLINE_ASM_ALT_ENTRY=1", jsc_only=True),
+    Preset("jsc-debug", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--debug"), "JSCOnly/Debug", jsc_only=True),
     Preset("jsc-debug", MAC, XCODE, "build-jsc", ("--debug",), "Debug", jsc_only=True),
-    Preset("jsc-release", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release",
-           RELEASE + " -DENABLE_OFFLINE_ASM_ALT_ENTRY=0", jsc_only=True),
+    Preset("jsc-release", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release", RELEASE, jsc_only=True),
     Preset("jsc-release", MAC, XCODE, "build-jsc", ("--release",), "Release", jsc_only=True),
     Preset("gtk-debug", LINUX, CMAKE, "build-webkit", ("--gtk", "--debug"), "GTK/Debug"),
     Preset("gtk-release", LINUX, CMAKE, "build-webkit", ("--gtk", "--release"), "GTK/Release", RELEASE),
@@ -99,11 +97,12 @@ def build_argv(preset, src, out, jobs, extra_cmake=""):
     cmake = " ".join(filter(None, [COMMON, preset.cmake] + extra_cmake.split(",")))
     env = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, "CCACHE_BASEDIR=" + src,
            "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "NUMBER_OF_PROCESSORS=%d" % jobs,
-           "CMAKE_BUILD_PARALLEL_LEVEL=%d" % jobs,
            "WEBKIT_NINJA_LINK_MAX=1"]   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3
-    if preset.jsc_only:
-        env.append("WK_USE_CCACHE=YES")   # WebKitCCache.cmake reads it; without it every JSC build goes cold silently
-    return ["env"] + env + [script, "--no-fatal-warnings"] + list(preset.flags) + ["--cmakeargs=" + cmake, "--makeargs=-j%d" % jobs]
+    # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes
+    # cold silently.
+    ccache = ["--use-ccache"] if preset.jsc_only else []
+    return (["env"] + env + [script, "--no-fatal-warnings"] + ccache + list(preset.flags)
+            + ["--cmakeargs=" + cmake, "--makeargs=-j%d" % jobs])
 
 
 def run_argv(preset, out, args):

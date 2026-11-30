@@ -59,6 +59,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | `wk build`, `wk run`, `wk test` for `jsc-release` | yes | yes | yes: moose, tolken |
 | `wk build` for `mac-release` | yes | yes | yes: tolken |
 | The other presets (`jsc-debug`, `gtk-*`, `wpe-release`, `mac-debug`) | yes | yes | `jsc-debug`, `gtk-release`, `wpe-release`: moose, 2026-11-29, built, run and tested (below); `gtk-debug`, `mac-debug`: no |
+| The CMake build line nearer build-webkit's own (2026-11-30): no `-DENABLE_OFFLINE_ASM_ALT_ENTRY`, which no CMake file reads (Platform.h sets it on Cocoa alone); no `CMAKE_BUILD_PARALLEL_LEVEL`, as `--makeargs=-jN` reaches ninja; `--use-ccache` for `WK_USE_CCACHE=YES` | yes | yes | no |
 | The credentials as files under the controller's `secrets/`, 0600 in 0700 directories: `wk key set`, `wk key ls` | yes | yes, against real files | no |
 | `wk key check` | yes | yes | no |
 | Each credential's rule and live probe | yes | yes, HTTP scripted | yes: `github-user`, `github-token`, `tailnet-api-key`, `claude-login`; no for `bugzilla-*`, `litellm-key` |

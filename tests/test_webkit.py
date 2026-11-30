@@ -42,18 +42,17 @@ class TestBuild(unittest.TestCase):
 
     def test_a_cmake_jsc_build(self):
         self.assertEqual(self.build("jsc-release", "linux"),
-                         ["env"] + CCACHE + ["NUMBER_OF_PROCESSORS=8", "CMAKE_BUILD_PARALLEL_LEVEL=8", "WEBKIT_NINJA_LINK_MAX=1", "WK_USE_CCACHE=YES",
-                                             "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--jsc-only", "--release",
-                                             "--cmakeargs=%s %s -DENABLE_OFFLINE_ASM_ALT_ENTRY=0" % (COMMON, RELEASE), "--makeargs=-j8"])
+                         ["env"] + CCACHE + ["NUMBER_OF_PROCESSORS=8", "WEBKIT_NINJA_LINK_MAX=1",
+                                             "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--use-ccache", "--jsc-only", "--release",
+                                             "--cmakeargs=%s %s" % (COMMON, RELEASE), "--makeargs=-j8"])
 
     def test_a_debug_build_pins_no_optimisation(self):
-        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s -DENABLE_OFFLINE_ASM_ALT_ENTRY=1" % COMMON,
-                                                                 "--makeargs=-j8"])
+        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
         self.assertEqual(self.build("gtk-debug", "linux")[-4:], ["--gtk", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
 
     def test_a_full_port_does_not_ask_webkit_for_ccache_and_takes_the_machines_own_flags_last(self):
         argv = self.build("wpe-release", "linux", 3, "-DUSE_LIBBACKTRACE=OFF,-DENABLE_JOURNALD_LOG=OFF")
-        self.assertEqual(argv[8:], ["NUMBER_OF_PROCESSORS=3", "CMAKE_BUILD_PARALLEL_LEVEL=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
+        self.assertEqual(argv[8:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
                                     "--no-fatal-warnings", "--wpe", "--release",
                                     "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON -DUSE_LIBBACKTRACE=OFF -DENABLE_JOURNALD_LOG=OFF" % (COMMON, RELEASE),
                                     "--makeargs=-j3"])
