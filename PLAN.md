@@ -53,9 +53,10 @@ Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisi
 
 These block the tracks named. Nothing in this file works around them.
 
-- [ ] **N1. Push `rewrite`** (`git push origin rewrite`), or say that the agent may. Blocks every live item.
-- [ ] **N2. Bring alce back, with more memory than 1 GB** (2 GB or more; the host reserves it, no overcommit). Read
-      the host's log for why it stopped and add it to STATUS.md, "alce and the box under it down". Blocks L, M, S, E.
+- [x] **N1. Push `rewrite`.** The person said on 2026-11-30 that an agent may always push to wk-tools: push after
+      every commit (never a force-push).
+- [x] **N2. alce is back** (2026-11-30 10:17 UTC). It has 2 GB, not 1 GB, and memory was not the cause: the host's
+      network card hung (STATUS.md, "The host's network card hung"). Track G fixes the host.
 - [ ] **N3. On alce, once:** `cd ~/wk/tools && git pull --ff-only`,
       `rm -f ~/.config/systemd/user/wk-controller.slice && systemctl --user daemon-reload`, then
       `wk machine setup alce`. Blocks L, M, S, E.
@@ -69,10 +70,8 @@ These block the tracks named. Nothing in this file works around them.
 - [ ] **N7. `wk key set bugzilla-password` on alce.** Blocks E4 (`git-webkit pr`).
 - [ ] **N8. pi:** give the LiteLLM endpoint's URL (it becomes `litellm_url=` in `machines/alce.conf`) and
       `wk key set litellm-key` on alce. Blocks C9's live half and E5.
-- [ ] **N9. Decide:** `ansible/roles/workstation/templates/ssh_config.j2` names two Igalia machines
-      (`devbox-arm64-2`, `devbox-armhf-2`) and a username in code, which DESIGN.md forbids ("Code never names a
-      machine"). Either they become `machines/*.conf` files of a kind wk does not provision, or they leave wk and
-      live in the person's own ssh config. Until decided, leave the file alone.
+- [x] **N9. Decided** (2026-11-30): the Igalia hosts live in conf files in this repository, as machines of a
+      `remote` kind. That is item C15.
 - [ ] **N10. Decide:** C12 (a workspace's path in the controller's record, and the remote `Machine` removed).
 
 ## Track C: code, no machine needed
@@ -204,6 +203,53 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       `ansible/group_vars/all.json`, or remove from that list what nothing uses: check `unzip`, `xz-utils`,
       `dbus-user-session` each against the roles before removing); the roles list (pi's node); "Workstation holds
       no credential" (it holds an ssh key for the shared machine: say so in Vocabulary).
+
+- [ ] **C15. A `remote` machine: one wk only names.** The person decided this (N9).
+      Where: `lib/wk/core/conf.py` (`KINDS`, `THE`), `lib/wk/provision/ansible.py` (`inventory`),
+      `ansible/roles/workstation/templates/ssh_config.j2`, `machines/`, DESIGN.md (Vocabulary, Provisioning).
+      Do: add the kind `remote`: a machine somebody else runs that the person reaches by ssh and wk never
+      provisions, installs, checks or runs a command on. Its conf: `kind=remote`, `user=`, optional `host=` (ssh's
+      `HostName`, when it is not the file's name) and optional `gateway=` (ssh's `ProxyJump`). It holds no
+      workspace, is no Ansible host (it is in no inventory group; give the inventory one new variable listing
+      the remote machines, as `wk_users` and `wk_gateways` are given), and `wk machine setup|install|check` of
+      one is refused saying what it is. The workstation's ssh config gets a `Host` block per remote machine from
+      that variable. Add `machines/devbox-arm64-2.conf` and `machines/devbox-armhf-2.conf` with exactly what the
+      template hardcodes today, and delete the hardcoded blocks. No new command, option or role.
+      Done when: the rendered ssh config for ante is byte-identical to today's for those two hosts (a live test
+      that renders the template with a real Ansible, as `tests/test_known_hosts.py` does), and the template
+      names no machine.
+
+## Track G: the host under alce, and the tailnet's routes
+
+The box alce runs on is a Proxmox host, tailnet node `fbi-surveillance-gateway` (a ThinkCentre M720q; alce is VM
+104, nextcloud and immich are containers 100 and 103). On 2026-11-29 its onboard Intel NIC (`e1000e`, `eno1`) hung
+for 11 hours (STATUS.md). It is not a wk machine: nothing here goes into wk's code or playbooks. Every change on
+it is typed by hand over ssh, one at a time, and recorded in STATUS.md with the command and what it printed.
+The host has no out-of-band access: **never restart its networking, never `ifdown`, never reboot it, never
+`tailscale down`**; a mistake needs a person at the box.
+
+- [ ] **G1. The NIC's segmentation offloads are off, now and after a reboot.** On the host: record
+      `ethtool -k eno1 | grep -E 'segmentation|scatter'` before; `ethtool -K eno1 tso off gso off`; confirm ssh
+      still answers and `dmesg | tail` shows no new hang; then add `post-up /sbin/ethtool -K eno1 tso off gso off`
+      under `iface eno1` in `/etc/network/interfaces` (keep a copy of the file beside it first), and check the
+      file parses with `ifreload -a --syntax-check` (ifupdown2) without applying it.
+      Done when: `ethtool -k eno1` shows both off, and the file holds the line.
+- [ ] **G2. nextcloud and immich run again.** `pct start 100`, `pct start 103`; each answers on the tailnet.
+      Their `onboot: 0` is left as it is: report it to the person, who decides whether they start with the host.
+- [ ] **G3. The record.** STATUS.md's section on the hang gains what G1 and G2 printed.
+- [ ] **G4. Every machine reaches every other directly.** On each of alce, moose, tolken, ante and the host:
+      `tailscale version`, `tailscale netcheck`, and `tailscale ping -c 3 <each other machine>`. A pair that
+      answers "via DERP" after three pings is relayed: find why (UDP blocked, a NAT that maps ports per
+      destination, `--netfilter-mode`, a firewall) from `netcheck` and `tailscale status --json`'s `CurAddr` and
+      `Relay`. Make a table in STATUS.md: pair, direct or relayed, latency, why.
+- [ ] **G5. Each machine's Tailscale settings are what DESIGN.md says.** `tailscale debug prefs` (read-only) on
+      each: alce has `RouteAll` (accept-routes) on, as the BMCs need; no machine uses an exit node; every server
+      and alce have `RunSSH`; MagicDNS resolves each machine's name on each. Fix a wrong one with `tailscale set
+      --<flag>` alone (it changes one setting and keeps the rest; never `tailscale up` with flags, which resets
+      the others). Whatever needs the tailnet's admin console or a router (a port forward for UDP 41641, the
+      policy file) goes to the person as a list, not done.
+- [ ] **G6. For the person, not done by an agent:** the host has no watchdog for a hung NIC and no out-of-band
+      access; alce, which holds every credential, shares one consumer NIC with everything else on the box.
 
 ## Track L: the Linux server (moose), live
 

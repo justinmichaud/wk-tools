@@ -703,3 +703,21 @@ machine: alce is still down.
   now says so.
 - DESIGN.md's table of departures from upstream gained the lines the code had and the table lacked.
 
+## The host's network card hung, 2026-11-30
+
+Read on 2026-11-30 from the host's and alce's own journals, changing nothing; it replaces the hypotheses of "alce and
+the box under it down" above, which were made without those logs.
+
+- The box under alce is a Proxmox VE 9.2.5 host, tailnet node `fbi-surveillance-gateway` (Lenovo ThinkCentre M720q,
+  6 cores, 16 GB). alce is VM 104, with 2 GB (not 1 GB, as recorded above); nextcloud (100) and immich (103) are
+  containers; all are bridged on `vmbr0` over the onboard Intel NIC `eno1` (`e1000e`).
+- 2026-11-29 23:26:28 UTC, the host's kernel: `e1000e 0000:00:1f.6 eno1: Detected Hardware Unit Hang`, again every
+  2 s for 10 h 50 min (19,509 lines), with no adapter reset. No such line in any earlier boot back to 2026-07-30.
+- The host, alce and both containers kept running and logging, cut off from the network. No OOM kill, memory
+  pressure, lockup, I/O error or thermal event on the host or on alce; the host used 6.4 of 16.6 GB, alce 0.8 of 2.
+- 10:16:44 UTC both journals end with no shutdown sequence, and the host boots at 10:17:38: a power cycle (inferred).
+- The hang came 20 s after `wk machine setup buildbox4`'s first ssh from alce, whose traffic was nearly all that left
+  `eno1` in that minute (about 0.6 MB): most likely one of its frames met the NIC's fault (inferred; nothing logs the
+  frame). The same play had run twice that day. alce was at 6d1eae34: none of the memory bounds of 30 Nov were on it.
+- A known fault of this NIC family with TSO and GSO on, which `eno1` has. PLAN.md, Track G, turns them off.
+
