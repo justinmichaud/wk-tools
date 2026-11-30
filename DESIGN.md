@@ -21,9 +21,9 @@ two is a bug.
   credential, the injector, the fleet's list of workspaces, and the one
   checkout of `wk` that provisions. Everything that installs, provisions or
   checks a server is typed there by a person; nothing runs on a schedule.
-- The **workstation** (`ante`) runs Zed and drives the servers: every
-  command of wk's typed on it runs on a server, through ssh (Shape). It holds
-  no workspace and runs no task. It is also the way through when wk or the
+- The **workstation** (`ante`) runs Zed and drives the servers: a
+  workspace's command typed on it runs on the server that holds the
+  workspace, through ssh (Shape). It holds no workspace and runs no task. It is also the way through when wk or the
   controller is broken, or is what is being changed, and for that it works
   with wk out of the way: it builds JavaScriptCore by hand with upstream's
   scripts and the system's own compiler, in a checkout its setup makes
@@ -144,7 +144,7 @@ two is a bug.
 
 | Term | Meaning |
 | --- | --- |
-| workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest, and builds JavaScriptCore by hand. |
+| workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest and an ssh key of its own for a shared machine, and builds JavaScriptCore by hand. |
 | controller | The one machine that holds the credentials and the injector, and provisions, installs and checks servers. |
 | server | A machine that holds workspaces: `linux` or `mac`. Cattle. |
 | workspace | A named, disposable checkout for one task, on one server. |
@@ -178,8 +178,9 @@ names the machine instead: `wk new <ws> --on <server>` makes a workspace from
 the workstation, and `wk status --on <server>` reads a server's tasks. A bare
 `wk status` there is typed on every server the controller says holds a
 workspace, each in turn, and exits with the worst of their codes. Which
-server holds what is never a setting of the machine typed on: no command asks
-every server, and what the fleet as a whole knows, the controller holds.
+server holds what is never a setting of the machine typed on: no command
+searches the servers for a workspace, and what the fleet as a whole knows, the
+controller holds.
 
 The controller's API (`wk serve`, one systemd user unit, standard library
 HTTP on the tailnet address):
@@ -205,9 +206,10 @@ These are enforced once, in the dispatcher, from a table each command declares.
 - A command is one module in `lib/wk/cmd/`, found by listing the directory:
   `build.py` is `wk build`, `key_set.py` is the verb `wk key set`. No file
   lists the commands.
-- A command typed on a kind of machine it does not run on is typed, through
-  ssh, on the server that holds its workspace (Shape); one that names no
-  workspace is refused, naming where it runs and `--on <machine>`.
+- A workspace's command typed on a machine that holds none is typed, through
+  ssh, on the server that holds the workspace (Shape), whatever else the
+  command runs on. Any other command typed on a kind of machine it does not
+  run on is refused, naming where it runs and `--on <machine>`.
 - `--on <machine>` types any command on that machine through ssh, wherever
   the flag stands before `--`; the other global flags travel with it.
 - `inv` is the one object a command reaches machines, the clock, the fleet,
@@ -359,8 +361,9 @@ converges. A half-made workspace is wiped, never repaired.
   `SDKROOT` Apple's `/usr/bin/python3` exports, breaks WebKit's scripts.
 - `wk build <ws> [<preset>] [--detach]` adds a pueue task in the `build`
   group, whose parallel limit is 1. With no preset it repeats the last.
-- `wk status [<ws>]`, `--log`, `--follow`, `--wait` read pueue. Silence is
-  computed from the log's age on each read.
+- `wk status [<ws>]`, `--log`, `--follow`, `--wait` read pueue. A line is
+  the task's label, then its state, then its age. Silence is computed from
+  the log's age on each read.
 - `wk build <ws> --kill` and `wk stop` kill through pueue.
 - **wk's share:** on a Linux server every workspace runs under one systemd
   user slice, `wk.slice`, whose `MemoryMax` the kernel enforces, with no
@@ -627,8 +630,8 @@ All of it runs on the controller, typed by the person.
   the fleet's logins and the shared machines' gateways.
 - Roles: `wk` (with the shell's startup files, on every machine, and the ssh
   config that asks the tailnet for host keys, on every machine on the
-  tailnet; the controller is given both), `pueue`, `mirror`,
-  `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, pi and
+  tailnet; the controller is given both), `pueue`, `mirror` (`wk sync`, at
+  every setup), `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, pi and
   Claude's configuration), `credentials`
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
   when the controller's conf has `litellm_url`, and no claude.ai login at
@@ -650,7 +653,8 @@ All of it runs on the controller, typed by the person.
   per remote machine with its conf's `user`, `host` (`HostName`) and
   `gateway` (`ProxyJump`), its own key
   and the shared machines' ssh config, their git settings, the packages
-  JavaScriptCore builds with from apt, their GitHub and Bugzilla logins in
+  JavaScriptCore builds with from apt, their own checkout `~/src/WebKit`
+  from the seed's mirror (Workspaces), their GitHub and Bugzilla logins in
   `secrets/env.sh`, and no sleep:
   logind refuses every suspend, the one mechanism, since asleep it leaves the
   tailnet and ante's S3 did not come back from an idle suspend).
@@ -780,9 +784,12 @@ controller. The BMC is OpenBMC.
 - Conf keys: `bmc`, `arch` (`arm64`, `amd64`), `os` (`24.04`), `wifi`
   (optional interface), `console` (optional, `ttyAMA0,115200`), `user`.
 - The installed system: Ubuntu on LVM over the largest disk; one user with
-  sudo without a password and no ssh key; git,
-  podman, uidmap, python3, curl, openssl, tar; Tailscale, joined under the
-  server's name with `--ssh`; lingering on.
+  sudo without a password and no ssh key; the packages of
+  `wk_install_packages` in `ansible/group_vars/all.json` (git, podman, uidmap,
+  python3, curl, openssl, tar, unzip, xz-utils, ca-certificates,
+  dbus-user-session, tailscale), and wpasupplicant where the conf names a
+  `wifi` interface; Tailscale joined under the server's name with `--ssh`;
+  lingering on.
 
 ## Installing a Mac server
 
@@ -844,13 +851,22 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
 - `wk selftest` runs `tests/`: a command is typed into an in-memory world and
   the test asserts the exit code, the line a person acts on, the commands
   recorded in order, and the final state.
-- Crash safety is enumerated: each mutating command is killed after every
-  effect and re-run, and must reach the uninterrupted final state.
-- In unit tests every real machine tool is unreachable; a test that reaches
-  one fails. The playbooks' fronts are tested (inventory, the exact
+- Crash safety is enumerated (`tests/test_crash_safety.py`): each mutating
+  command is killed after every effect and re-run, and must reach the
+  uninterrupted final state, or is listed there with the reason a kill
+  leaves no half-state of wk's. A new command in neither list fails.
+- In unit tests the tools that reach a machine are unreachable: `ssh`, `scp`,
+  `podman`, `pueue`, `pueued`, `tailscale`, `zed` and `ansible-playbook` are
+  shims first on `PATH`, and a test that reaches one fails. `git`, `openssl`,
+  `sh` and the other shells, and python itself run for real, in a scratch
+  directory under an empty `HOME`: they are on every machine that runs the
+  suite, they reach no other machine, and what wk asks of them (a clone's
+  refs, the credential helper's answer, the injector's certificates, the
+  startup files, a lock that dies with its process) only the tool itself
+  proves. The playbooks' fronts are tested (inventory, the exact
   `ansible-playbook` lines, the refusals).
-- A behaviour that needs a real tool or server is a test marked `live`,
-  skipped by name when it is absent.
+- A behaviour that needs a real tool this machine may lack (Ansible) is a test
+  marked `live`, skipped by name when the tool is absent.
 - `wk machine check <server>` is the live end-to-end test of a server.
 
 ## Plan
