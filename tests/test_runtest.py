@@ -9,12 +9,16 @@ EXEC = "[lin] fake-exec x %s " % SRC
 JSC = EXEC + "sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && exec \"$0/bin/jsc\" \"$@\"' %s/JSCOnly/Release --validateOptions=1" % OUT
 
 
-def built(preset="jsc-release", on="lin"):
+def made(preset, on):
     w = world(here=on)
     w.workspace("x", on=on)
     w.wk("build", "x", preset, "--detach")
     w.pueue[on].finish(0)
     return w
+
+
+def built(preset="jsc-release"):
+    return made(preset, "lin")
 
 
 class TestRun(unittest.TestCase):
@@ -27,6 +31,12 @@ class TestRun(unittest.TestCase):
     def test_preset_chooses_another_build_and_a_full_port_runs_its_browser(self):
         r = built().wk("run", "x", "--preset", "gtk-debug")
         self.assertEqual((r.code, r.effects), (0, [EXEC + "env WEBKIT_OUTPUTDIR=%s/GTK/Debug Tools/Scripts/run-minibrowser --gtk --debug" % OUT]))
+
+    def test_on_a_mac_it_runs_the_cmake_builds_jsc_against_the_framework_beside_it(self):
+        for preset, built in (("jsc-debug", "Debug"), ("jsc-release", "Release")):
+            r = made(preset, "mac").wk("run", "x", "--", "-e", "print(1+1)")
+            self.assertEqual((r.code, r.effects), (0, ["[mac] fake-exec x %s env DYLD_FRAMEWORK_PATH=%s/cmake-mac/%s %s/cmake-mac/%s/jsc "
+                                                       "--validateOptions=1 -e 'print(1+1)'" % (SRC, OUT, built, OUT, built)]))
 
     def test_with_nothing_built_and_no_preset_it_is_refused(self):
         w = world()
@@ -50,6 +60,14 @@ class TestTest(unittest.TestCase):
                                               "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build", "--no-fail-fast",
                                               "--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$"])
         self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("default", "x:test:jsc-release")])
+
+    def test_on_a_mac_the_jsc_tests_are_given_the_cmake_builds_directory(self):
+        for preset, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
+            w = made(preset, "mac")
+            r = w.wk("test", "x", "--detach", "--", "JSTests/stress/a.js")
+            self.assertEqual((r.code, added(w, "mac")[1][3:]),
+                             (0, ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
+                                  "--no-fail-fast", "--child-processes=10", "--filter", r"^(stress/a\.js)(\..*)?$"]))
 
     def test_the_full_suite_runs_unless_a_person_asks_for_the_memory_limited_one_after_the_dash_dash(self):
         w = built()
