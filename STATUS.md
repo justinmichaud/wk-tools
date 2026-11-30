@@ -984,3 +984,18 @@ differ (the overlay flag and the SDK).
 - Left running for the person to see: tmux session `rc-test` on moose, workspace `rc-test`. To end it: `tmux
   kill-session -t rc-test`, then `wk rm rc-test --yes`.
 
+## The shell's startup files as links into the checkout, 2026-11-30
+
+- At 867c121a. `tests/test_shell.py` run in a scratch clone on moose (Ubuntu 24.04: bash 5, dash, no zsh) and on ante
+  (Debian 13: bash 5, dash, no zsh): 15 tests, OK, 4 skipped for zsh. On moose two failed first: Ubuntu's
+  `/etc/bash.bashrc` prints its sudo hint to an interactive shell of a new home; the tests' homes now hold the file
+  that quiets it.
+- Each machine's own `~/.profile`, `~/.bash_profile`, `~/.bashrc`, `~/.zprofile`, `~/.zshrc` copied to
+  `~/dotfiles-before-2026-11-30` on alce, buildbox4, moose and ante before any setup.
+- alce: `wk machine setup alce` `changed=3`, again `changed=0`; the links in place; a login shell finds
+  `~/wk/bin/wk`; `wk doctor` all ok.
+- buildbox4: `wk machine setup buildbox4` `changed=2`; `ssh buildbox4 true` prints nothing (the previous tree's
+  `tools/shell/bashrc` line went with its `.bash_profile`); a login shell finds wk; `wk doctor` all ok; `scp` works.
+  It has zsh, so a typed bash there becomes zsh, as the previous tree's rc had it.
+- moose, ante and tolken wait for the build measurements running on them.
+

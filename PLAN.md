@@ -294,6 +294,23 @@ Asked for by the person on 2026-11-30 and done that day; STATUS.md has each reco
       person decided "wk gc should cover everything".)** Live: after `wk machine setup ante`, `samply --version` and
       `claude --version` still answer on ante and `wk gc` there prints `nothing to reclaim`.
 
+## Track H: the shell's startup files
+
+Asked for by the person on 2026-11-30: "Update the bash profile everywhere (for zsh too) to be optimal and good and
+automated (symlink for updates)". Code done (496428fc): `ansible/roles/wk/files/shell/profile` and `rc`, ported from
+the previous tree's `shell/bashrc`, and `~/.profile`, `~/.bash_profile`, `~/.zprofile`, `~/.bashrc`, `~/.zshrc` on
+every machine are links to them. Each machine's own files of before are in `~/dotfiles-before-2026-11-30` there.
+
+- [x] **H1.** alce and buildbox4: set up, links in place, a login shell finds `wk`, `wk doctor` all ok, a plain
+      `ssh host true` and `scp` silent, buildbox4's stale `tools/shell/bashrc` error gone.
+- [ ] **H2.** moose and ante: the same, plus `wk enter <ws> -- git status` and an interactive `wk enter <ws>` in the
+      container on moose, and `wk machine check moose --from ante`.
+- [ ] **H3.** tolken (after its build measurements): copy its five files aside first; its `.zshrc` and `.zprofile`
+      hold the person's own lines (nvm among them), which go; the profile puts Homebrew's bin on `PATH` but runs no
+      `brew shellenv`.
+- [ ] **H4. For the person:** open Zed's remote terminal on moose and a new terminal on ante: the prompt, history
+      and keys are the previous tree's; say what is missing from the files of before.
+
 ## Track B: build speed
 
 Asked for by the person on 2026-11-30. The Mac findings are in STATUS.md ("A faster JSC build on a Mac"); the
