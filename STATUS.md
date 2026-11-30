@@ -305,12 +305,10 @@ What the live runs corrected: the unit directory is made before a unit is writte
   `/login`, and whether `/remote-control` is needed; `wk doctor`'s `claude login` row missing; `wk machine setup <server>
   --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
 - TODO: logging in to Claude again with `wk key login`, typed by the person on alce once it is back:
-  1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Look for the
-     controller's user manager` ok for both paths, `Run the installer for the pinned version` changed (in a scope of its
-     own: while it runs, `systemctl --user list-units --type=scope` shows a second `run-*.scope` beside the playbook's),
-     the injector restarted (its unit now names alce), and `wk doctor` on alce `ok claude code 2.1.308, for wk key
-     login`. Should the installer be killed all the same (exit 137, its "512MB" line), `journalctl --user -b | grep -i
-     oom` and `free -m` say why.
+  1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Run the installer for
+     the pinned version` changed, the injector restarted (its unit now names alce), and `wk doctor` on alce `ok claude
+     code 2.1.308, for wk key login`. Should the installer be killed (exit 137, its "512MB" line), `journalctl --user
+     -b | grep -i oom` and `free -m` say why.
   2. `wk key login` on alce, in a terminal: open the URL Claude Code prints, sign in with the account kept for this
      purpose, paste the code back. Expect `==> stored claude-login: Anthropic accepts it; only the injector holds it`,
      the playbook's `Deliver the login` changed, then `claude-login: ok, Anthropic answered a request through the
@@ -645,10 +643,6 @@ On this Mac and in the code alone; alce is down and nothing was run against a re
   2.1.308's `--version` 44 MiB, `auth login --help` 135 to 252 MiB, `auth status --json` 251 MiB. The real
   `agents/tasks/claude.yml` under the real Ansible, its whole process tree sampled every 50 ms: 444 and 460 MiB at
   the peak (the latest binary 224, a second Claude Code 82, Ansible's three Pythons 148, bash 3). alce's play bound,
-  `MemoryMax=50%` of 1 GB, is some 485 MiB: within 10%, on macOS's numbers, and past `MemoryHigh=40%`. So on the
-  controller alone, where the login has a user manager, the installer runs in a transient scope of its own with the
-  same bounds (`wk_controller_play`): about 310 MiB against its own 485, the playbook's scope keeping some 150. No
-  bound is raised; the box's total is unchanged (some 47% of 1 GB while it runs). Servers run the same task file and
-  the installer as before. `wk key login` runs `auth login` alone in the play's bounds (about 250 MiB by the numbers
-  above). Linux's own peaks are not measured: moose is out of reach from here.
+  `MemoryMax=50%` of 1 GB, is some 485 MiB: within 10%, on macOS's numbers. alce is to be given more memory, which
+  the bounds, being shares, follow; the installer runs under the play's scope as on any machine. Linux's own peaks are not measured: moose is out of reach from here.
 
