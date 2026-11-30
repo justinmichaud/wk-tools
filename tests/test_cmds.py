@@ -51,7 +51,7 @@ class TestSelftest(unittest.TestCase):
         w = World()
         w.machines["desk"].on((sys.executable,), Result(1))
         r = w.wk("selftest")
-        self.assertEqual((r.code, r.calls), (1, ["[desk] %s -I -m unittest discover -t %s -s %s/tests" % (sys.executable, ROOT, ROOT)]))
+        self.assertEqual((r.code, r.calls), (1, ["[desk] %s -I -W error -m unittest discover -t %s -s %s/tests" % (sys.executable, ROOT, ROOT)]))
 
     def test_a_pattern_selects_tests(self):
         w = World()

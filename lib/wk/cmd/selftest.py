@@ -10,5 +10,5 @@ COMMAND = Command(takes=("pattern?",), readonly=True)
 
 
 def main(args, inv):
-    argv = [sys.executable, "-I", "-m", "unittest", "discover", "-t", inv.root, "-s", inv.root + "/tests"]
+    argv = [sys.executable, "-I", "-W", "error", "-m", "unittest", "discover", "-t", inv.root, "-s", inv.root + "/tests"]
     return inv.here.run(argv + (["-k", args.pattern] if args.pattern else []), stream=True).rc

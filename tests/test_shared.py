@@ -249,7 +249,8 @@ class TestHTTPOverAUnixSocket(unittest.TestCase):
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
                 self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
-                status, body = net.request("POST", net.unix_url(path, "/logins"))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    status, body = net.request("POST", net.unix_url(path, "/logins"))
                 self.assertEqual((status, body), (200, b'{"method": "POST", "path": "/logins"}\n'))
             finally:
                 srv.shutdown()
