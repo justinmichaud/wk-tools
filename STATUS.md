@@ -1235,3 +1235,28 @@ this section; `./wk selftest` 842 tests OK on ante and on alce (there with the l
 - Not changed: ante's `claude`, which still answers through the injector and so needs alce. A copy of the claude.ai
   login cannot be shared with the injector (a refresh by one holder ends the other's); a sign-in of the person's own
   on ante would be independent, and the setup removes such a login today.
+
+## Where the bytes are slow: ante's Ethernet link and alce's upload, not the tailnet, 2026-11-30
+
+Measured at about 21:30 to 21:50 local, after the person doubted the tailnet's routing. Nothing was changed.
+
+- The tailnet uses UDP and a direct path on every pair: ante to moose `direct 192.168.1.40:41641` (the LAN), ante to
+  alce `direct 24.138.143.49:41641`, alce to moose and to ante `direct 79.153.206.205:<port>`; `tailscale netcheck`
+  on ante and moose: `UDP: true`, `MappingVariesByDestIP: false`; no DERP relay on any path. Tailscale 1.104.7.
+- Raw TCP from moose to ante, 400 MB: 11.08 MB/s to moose's LAN address, 10.55 MB/s to its tailnet address: the
+  tailnet costs 5%. Through ssh: 10.4 MB/s.
+- **ante's Ethernet is at 100 Mb/s.** `/sys/class/net/eno1/speed` 100, full duplex. Its kernel log: up at `1000 Mbps
+  Full Duplex` from boot; then, 3.6 h before this was read (about 18:10 local), the link went down and came up five
+  times in a minute: `100 Mbps Half Duplex`, `100 Mbps Full Duplex`, `1000 Mbps Half Duplex`, and last `100 Mbps
+  Full Duplex`, where it has stayed. No RX or TX errors counted. A link that drops from 1000 to 100 has lost one of
+  the cable's four pairs (the cable, its seating, or the switch's port): for the person to reseat or replace. Until
+  then everything ante sends or receives is under 12 MB/s: a CDN download 11.3 MB/s, upload 11.0 MB/s.
+- Each machine's own internet, against a CDN outside the tailnet (90 MB down, 60 MB up): ante 11.3 and 11.0 MB/s
+  (its link); moose, on WiFi alone (`wlo1`, -62 dBm; its three Ethernet ports have no carrier), 38.0 and 33.3 MB/s;
+  alce 93.5 MB/s down and **2.1 MB/s up**.
+- So alce to ante over the tailnet is 1.97 MB/s (alce's upload), and ante to alce 7.05 MB/s. Whatever an agent's
+  session downloads goes through the injector on alce (`HTTPS_PROXY`), so it arrives at alce's upload speed: a
+  shallow clone of WebKit from GitHub on ante was 7.3 MB/s without the proxy and 1.3 MB/s with it. The earlier
+  record here of "GitHub at 1 to 2 MB/s on ante" was that proxy, in the agent's own shell; a person's shell has none.
+- For the plan: an agent session's large downloads (a `git fetch`, a toolchain) through alce's 17 Mb/s upload; and
+  moose's link is WiFi.
