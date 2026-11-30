@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, provisioned, server
+from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, mac, provisioned, server
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -187,6 +187,32 @@ class TestServerRows(Own):
     def test_a_workspace_has_no_row_of_this_lanes(self):
         self.w.workspace("x", on="lin")
         self.assertEqual(self.w.wk("doctor", "x").out, "x (workspace on lin)\n")
+
+
+class TestMacRows(unittest.TestCase):
+    def setUp(self):
+        lanes(self, "tests.provision.own")
+        self.w = World(confs=SMALL, here="mac")
+        self.mac = self.w.machines["mac"]
+        server(self.mac)
+        provisioned(self.mac)
+        mac(self.mac)
+
+    def rows(self):
+        r = self.w.wk("doctor")
+        return r.code, rows(r.out)
+
+    def test_a_mac_has_a_row_for_each_build_tool_xcode_does_not_hold_after_python_and_git(self):
+        r = self.w.wk("doctor")
+        self.assertEqual(r.code, 0)
+        self.assertIn("  ok       git            git version 2.43.0\n  ok       cmake          cmake version 4.1.2\n"
+                      "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n  ok       wk commit ", r.out)
+
+    def test_each_build_tool_that_is_absent_is_missing_and_homebrew_installs_it(self):
+        for tool in ("cmake", "ninja", "ccache"):
+            self.mac.on((tool, "--version"), Result(127, "", "sh: %s: command not found\n" % tool))
+            code, found = self.rows()
+            self.assertEqual((code, found[tool]), (1, ("missing", "sh: %s: command not found" % tool, "brew install cmake ninja ccache")))
 
 
 class TestControllerRows(Own):

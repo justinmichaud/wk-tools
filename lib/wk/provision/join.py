@@ -1,6 +1,7 @@
 """A Mac server joins the tailnet by one line a person types in Terminal on the freshly installed Mac: Homebrew, its
-`tailscale` formula, the open-source tailscaled as the system's daemon, then `tailscale up --ssh` under a one-off,
-pre-approved, tagged auth key the controller makes through the tailnet's API, named for the Mac's conf."""
+`tailscale` formula and the build tools Xcode does not hold (cmake, ninja, ccache: the setup asserts them), the
+open-source tailscaled as the system's daemon, then `tailscale up --ssh` under a one-off, pre-approved, tagged auth
+key the controller makes through the tailnet's API, named for the Mac's conf."""
 
 import json
 import shlex
@@ -14,7 +15,7 @@ from wk.creds import rules
 EXPIRY = 24 * 3600
 # Homebrew's installer refuses sudo it would have to ask for when it runs unattended, so the line asks first.
 LINE = ('sudo -v && NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %(brew)s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
-        '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
+        '&& brew install tailscale cmake ninja ccache && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
         '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%(key)s --hostname=%(name)s')
 
 

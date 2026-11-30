@@ -1,7 +1,11 @@
 ---
 # Xcode on a Mac, from the .xip a person downloads once into the controller's cache: Apple's download needs an Apple
 # Account. It is installed where /Applications/Xcode.app is absent; then, as root, it is selected, its licence accepted
-# and its first launch run, each only while it is not yet so.
+# and its first launch run, each only while it is not yet so. Before any of it, the build tools Xcode does not hold are
+# asserted (tools.yml).
+
+- name: Assert the build tools Xcode does not hold
+  ansible.builtin.import_tasks: tools.yml
 
 - name: Look for Xcode
   ansible.builtin.stat:

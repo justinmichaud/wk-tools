@@ -59,6 +59,8 @@ def machine(w, name):
     m.on(("git", "clone"), lambda call: f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n"}))
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
     m.on(("sh", "-c", 'cd "$0" && exec "$@"'), lambda call: inside(w, name, list(call.argv[4:])))
+    if kind == "mac":
+        provision.mac(m)
     if kind == "linux":
         f["/etc/subuid"] = f["/etc/subgid"] = "u:165536:65536\n"
         f["/podman/image"] = IMAGE

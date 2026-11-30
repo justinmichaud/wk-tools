@@ -803,12 +803,16 @@ A person reinstalls macOS; the controller does everything after the tailnet.
 1. The person: Erase All Content and Settings (or a recovery reinstall),
    Setup Assistant creating the conf's `user` as an administrator, then one
    line in Terminal, which `wk machine install <mac>` prints on the
-   controller: it installs Homebrew's `tailscale` formula, runs
-   `sudo tailscaled install-system-daemon`, and joins with a one-off auth key
-   the controller made for it (`tailscale up --ssh --auth-key ...`), naming
-   the machine after its conf.
+   controller: it installs Homebrew, its `tailscale` formula and the build
+   tools Xcode does not hold (`brew install tailscale cmake ninja ccache`),
+   runs `sudo tailscaled install-system-daemon`, and joins with a one-off auth
+   key the controller made for it (`tailscale up --ssh --auth-key ...`),
+   naming the machine after its conf.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
-   <mac>` installs Xcode from the `.xip` kept in the controller's `cache/`
+   <mac>` asserts `cmake`, `ninja` and `ccache` on the login shell's `PATH`
+   (it installs none, as it installs no python3 or git, and names
+   `brew install cmake ninja ccache` where one is absent; `wk doctor` on a
+   Mac has a row for each), installs Xcode from the `.xip` kept in the controller's `cache/`
    (downloaded once by the person: Apple's download needs an Apple Account),
    accepts its licence, and runs every role as on any server. Selecting Xcode,
    its licence and its first launch need root; where sudo refuses, every other

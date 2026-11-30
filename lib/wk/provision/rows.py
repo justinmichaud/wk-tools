@@ -16,6 +16,7 @@ KNOWN_HOSTS = "lib/wk/core/known_hosts.py"
 LAYOUT = {"bin": "d755", "cache": "d755", "git": "d755", "ws": "d755", "secrets": "d700"}
 DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
+BREW = "brew install cmake ninja ccache"
 TAILSCALE_TIMEOUT = 4       # `tailscale status` hangs while its daemon is wedged
 
 
@@ -35,6 +36,11 @@ def prerequisites(m):
     if python.status == OK and tuple(int(n) for n in python.detail.split(".")) < PYTHON:
         python = DoctorRow("python3", MISSING, "%s is older than %d.%d" % ((python.detail,) + PYTHON), remedy)
     return [python, tool(m, "git", ["git", "--version"], remedy)]
+
+
+def build_tools(m):
+    """What a Mac's jsc presets build with and Xcode does not hold; the playbook asserts each and installs none."""
+    return [tool(m, name, [name, "--version"], BREW) for name in ("cmake", "ninja", "ccache")]
 
 
 def commit(m, home, remedy):
@@ -103,7 +109,8 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    return prerequisites(m) + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
+    mac = build_tools(m) if conf.kind == "mac" else []
+    return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 
 
 def controller(inv, conf):

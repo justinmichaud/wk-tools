@@ -131,7 +131,7 @@ class TestMachineInstall(unittest.TestCase):
 KEYS = ("POST", VARS["wk_tailnet_api"] + "/tailnet/-/keys")
 AUTH_KEY = "tskey-auth-k1-SECRET"
 JOINS = ('sudo -v && NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
-         '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
+         '&& brew install tailscale cmake ninja ccache && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
          '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%s --hostname=mac\n' % (VARS["wk_homebrew_install"], AUTH_KEY))
 
 
