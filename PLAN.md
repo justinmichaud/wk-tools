@@ -375,6 +375,30 @@ STATUS.md, tick it. If a step fails, stop the track, record what it printed, and
 
 ## Track M: the Mac server (tolken), live
 
+**Read this before setting the Mac up (written 2026-11-30; the Mac's setup is the next thing the person does).**
+tolken was set up from an old commit (0fbdc627) and never reinstalled; today's tree has not been applied to it by
+`wk machine setup`. What changed today that a Mac's setup must now deliver or meet, each to be proven by an item
+below:
+
+- **Build tools.** A Mac's `jsc-debug` and `jsc-release` build with `build-jsc --cmake` (PLAN B1), which needs
+  `cmake`, `ninja` and `ccache` on the login's `PATH`. No role installs or asserts them yet: do **B1a** before or with
+  M2, or the first `wk build` on a fresh Mac fails. On today's tolken they are CMake.app's link in `/usr/local/bin`
+  and Homebrew's `ninja` and `ccache`.
+- **The shell's startup files** become links into the checkout (PLAN H3): `~/.zshrc`, `~/.zprofile`, `~/.bashrc`,
+  `~/.bash_profile`, `~/.profile`. Whatever the Mac's own files held (nvm, `brew shellenv`) goes; the profile puts
+  `/opt/homebrew/bin` on `PATH` itself. Copy the five files to `~/dotfiles-before-<date>` first if the Mac is not
+  freshly installed.
+- **Tailscale.** The Mac must run the open-source `tailscaled` with `--ssh` (the line `wk machine install tolken`
+  prints), not the GUI app: until it does it has no Tailscale SSH, publishes no host keys, and ante cannot reach it
+  (N5, M1). Its tag becomes `tag:wk-server`.
+- **Claude.** Remote Control is on by a key in `~/.claude/settings.json` (the agents role writes it); pi runs on a
+  pinned node under `~/wk/cache` (no nvm, no Homebrew node needed). `wk doctor` on today's tolken shows node, pi,
+  credentials, `wk on PATH` and host keys MISSING: all five are what a setup from today's tree gives.
+- **Xcode's first launch** needs sudo once (N6).
+- **Spotlight** indexes a workspace's build directory during builds (B1c); the deep dive running on 2026-11-30 says
+  whether wk marks it not to be.
+- After the setup: M2 to M8 below, then `wk machine check tolken --from ante`.
+
 Needs N1 to N6.
 
 - [ ] **M1.** After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
