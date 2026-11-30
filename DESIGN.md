@@ -425,7 +425,9 @@ left at rest, nothing another user of the machine can reach.
   secret. It configures git to push to GitHub over HTTPS (`pushInsteadOf` for
   `git@github.com:` and `ssh://git@github.com/`) through a credential helper
   that answers with the session's token, and with nothing in a shell that has
-  none (an agent's). pi's `litellm-key` sits in `~/.pi/agent/models.json`.
+  none (an agent's). An interactive shell's rc sources it, and the rc is a
+  link into the checkout (Provisioning): no line in a dotfile names it.
+  pi's `litellm-key` sits in `~/.pi/agent/models.json`.
 - **A person's credentials.** Every `wk enter` asks the API's `POST /logins`
   and gives the shell the logins (`github-token` and the Bugzilla login, as
   `git-webkit` and `gh` read them) as its environment, which `podman exec`
@@ -538,8 +540,9 @@ All of it runs on the controller, typed by the person.
   is no host and in no group: every host's `wk_remotes` names each with its
   conf's `user`, `host` and `gateway`, as `wk_users` and `wk_gateways` name
   the fleet's logins and the shared machines' gateways.
-- Roles: `wk` (with the ssh config that asks the tailnet for host keys, on
-  every machine on the tailnet, the controller included), `pueue`, `mirror`,
+- Roles: `wk` (with the shell's startup files, on every machine, and the ssh
+  config that asks the tailnet for host keys, on every machine on the
+  tailnet; the controller is given both), `pueue`, `mirror`,
   `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, pi and
   Claude's configuration), `credentials`
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
@@ -564,6 +567,23 @@ All of it runs on the controller, typed by the person.
   and the shared machines' ssh config, their git settings, and no sleep:
   logind refuses every suspend, the one mechanism, since asleep it leaves the
   tailnet and ante's S3 did not come back from an idle suspend).
+- **The shell's startup files** are links on every machine (the controller,
+  a server, a shared machine, a workstation): `~/.profile`, `~/.bash_profile`
+  and `~/.zprofile` to `shell/profile`, and `~/.bashrc` and `~/.zshrc` to
+  `shell/rc`, both among the `wk` role's files in that machine's checkout. A
+  setup's new commit is so every shell's next start; a file already there is
+  replaced, and nothing is ever appended to a dotfile. `profile` is POSIX sh
+  (dash reads `~/.profile`, which is how `sh -lc` finds `wk` on a
+  workstation) and sets `PATH` alone: the wk home's `bin` first, then
+  `~/.local/bin`, then Homebrew's on a Mac, each once however shells nest;
+  an interactive bash then reads the rc, as zsh does by itself. `rc` is the
+  person's interactive shell, bash and zsh alike: `env.sh` where there is one
+  (Credentials), a `TERM` the machine knows, zsh in place of an interactive
+  bash where there is one (`NO_ZSH=1` stays in bash), history, keys and the
+  prompt. In a shell that is not interactive neither prints, fails or changes
+  a status: wk runs every remote command in a login shell, Ansible reads
+  one's `PATH`, and `wk enter <ws> -- <command>` is one. While a checkout is
+  missing the links dangle, and every shell starts without them, silently.
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
   person's Zed settings and keymap and their GNOME settings (`dconf dump /`,
   less what the role's `filter.awk` drops as one machine's or one moment's)
@@ -625,7 +645,8 @@ The controller itself is set up by hand once, from Ubuntu: `sudo apt install
 ansible git xorriso qemu-utils`, `sudo tailscale set --accept-routes` (the
 BMCs are behind tailnet subnet routes), `websocat` pinned in
 `group_vars/all.json`, a clone of this repository at `~/wk/tools`, `~/wk/bin`
-on `PATH`. Then `wk machine setup alce` runs the `controller` role there. Its `secrets/` is the one
+on `PATH`. Then `wk machine setup alce` runs the `controller` role there,
+whose links to the shell's startup files keep `~/wk/bin` on `PATH`. Its `secrets/` is the one
 copy of every credential; it is backed up by the person.
 
 ## Installing a Linux server

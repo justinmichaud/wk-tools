@@ -1,0 +1,270 @@
+# Every interactive shell's rc, on every machine: ~/.bashrc and ~/.zshrc are links to this file in the checkout
+# (DESIGN.md, Provisioning). Sourced by BOTH bash and zsh, so shell-specific code is inside the $BASH_VERSION /
+# $ZSH_VERSION guards. NO_ZSH=1 stays in bash.
+
+# A shell no login shell started (`ssh host command` sources ~/.bashrc on Ubuntu) still finds wk; the rest of PATH is
+# the profile's.
+case ":${PATH-}:" in
+  *":${WK_HOME:-${HOME-}/wk}/bin:"*) ;;
+  *) export PATH="${WK_HOME:-${HOME-}/wk}/bin${PATH:+:$PATH}" ;;
+esac
+
+case $- in   # interactive only: ~/.bashrc is sourced non-interactively by ssh's commands, scp and rsync, which must see no output. No bare `return`, which errors under zsh when the file is not sourced
+  *i*) _WK_INTERACTIVE=1 ;;
+  *)   _WK_INTERACTIVE=  ;;
+esac
+
+if [ -n "$_WK_INTERACTIVE" ]; then
+
+if ! infocmp "${TERM-}" >/dev/null 2>&1; then   # kitty/wezterm/alacritty set TERM to their own name and ssh forwards it as-is, and unless the remote has that terminfo (`kitten ssh` installs it, plain `ssh` never does) terminfo answers nothing; xterm-256color ships everywhere
+  export TERM=xterm-256color
+fi
+
+if [ -n "${BASH_VERSION-}" ] \
+   && [ -z "${BASH_EXECUTION_STRING-}" ] \
+   && [ -z "${BASH_TO_ZSH_GUARD-}" ] \
+   && [ -z "${NO_ZSH-}" ] \
+   && [ "$TERM" != "dumb" ] \
+   && [ -z "${INSIDE_EMACS-}" ] \
+   && [ -t 0 ]
+then   # skipped under zsh, so `shopt` never runs when ~/.zshrc sources this file; for `bash -ic <command>`, whose command an exec would drop; and for TERM=dumb / Emacs subshells, where zsh's prompt escapes break tramp
+  _wk_zsh=""   # homebrew is often missing from PATH under a stripped ssh environment
+  for _wk_c in \
+    "$(command -v zsh 2>/dev/null)" \
+    /opt/homebrew/bin/zsh \
+    /usr/local/bin/zsh \
+    /usr/bin/zsh \
+    /bin/zsh
+  do
+    if [ -n "$_wk_c" ] && [ -x "$_wk_c" ]; then _wk_zsh="$_wk_c"; break; fi
+  done
+  unset _wk_c
+
+  if [ -n "$_wk_zsh" ]; then
+    export BASH_TO_ZSH_GUARD=1
+    export SHELL="$_wk_zsh"
+
+    if [ "$(uname -s)" = "Darwin" ]; then   # every Terminal.app/iTerm2 tab is a login shell, so `exec zsh -l` would re-run path_helper via /etc/zprofile and put the system paths first
+      exec "$_wk_zsh"
+    elif shopt -q login_shell; then
+      exec "$_wk_zsh" -l
+    else
+      exec "$_wk_zsh"
+    fi
+
+    unset BASH_TO_ZSH_GUARD   # only reached if exec failed
+  fi
+  unset _wk_zsh
+fi
+
+# What the credentials role wrote on a server: git's HTTPS push with the session's token. It holds no secret.
+if [ -r "${WK_HOME:-${HOME-}/wk}/secrets/env.sh" ]; then
+  . "${WK_HOME:-${HOME-}/wk}/secrets/env.sh"
+fi
+
+if [ -n "${ZSH_VERSION-}" ]; then   # HISTFILE stays on local disk: a synced directory would be clobbered by two machines writing at once
+  HISTFILE="$HOME/.zsh_history"
+elif [ -n "${BASH_VERSION-}" ]; then
+  HISTFILE="$HOME/.bash_history"
+fi
+
+if [ -n "${ZSH_VERSION-}" ]; then
+
+  HISTSIZE=1200000   # memory >= SAVEHIST (disk), or the file truncates on every write; macOS's /etc/zshrc sets small limits first and these win, ~/.zshrc being read after
+  SAVEHIST=1000000
+
+  setopt EXTENDED_HISTORY        # write timestamp + duration per entry
+  setopt APPEND_HISTORY          # append at exit, never truncate the file
+  setopt INC_APPEND_HISTORY_TIME # write each command as it finishes, not at
+                                 # exit — survives kill -9, crashes, reboots,
+                                 # and closing the terminal with the X button
+  setopt HIST_FCNTL_LOCK         # fcntl() locking: correct and fast when many
+                                 # shells write concurrently
+  setopt HIST_VERIFY             # expand !! etc. onto the line, don't run blind
+  setopt HIST_IGNORE_SPACE       # leading space = deliberate omission (secrets)
+  setopt HIST_FIND_NO_DUPS       # dedupe search results only, not the file
+
+  unsetopt HIST_IGNORE_ALL_DUPS   # explicitly off, each of these four deleting entries
+  unsetopt HIST_SAVE_NO_DUPS
+  unsetopt HIST_EXPIRE_DUPS_FIRST
+  unsetopt HIST_IGNORE_DUPS
+
+  unsetopt SHARE_HISTORY
+
+  if [ -z "${WK_ZSH_VI:-}" ]; then bindkey -e; else bindkey -v; fi   # the keymap is chosen before any key is bound, `-e` linking a fresh emacs keymap over `main` and discarding bindings made while it was viins; zsh picks vi mode when $EDITOR/$VISUAL contains "vi", and WK_ZSH_VI=1 asks for it
+
+  # Bound explicitly: zle's terminfo defaults cover "no entry" but not "entry present but wrong" (`kbs` still ^H while kitty sends ^?), and zle turns on application cursor mode (`smkx`) for a prompt, where a terminal sends ^[OH / ^[OF instead of ^[[H / ^[[F, so both encodings are bound.
+  bindkey "^?"    backward-delete-char  # Backspace
+  bindkey "^H"    backward-delete-char  # Backspace, terminals/ttys still on kbs=^H
+  bindkey "^[[3~" delete-char           # Delete
+  bindkey "^[[H"  beginning-of-line     # Home
+  bindkey "^[OH"  beginning-of-line     # Home, application cursor mode
+  bindkey "^[[1~" beginning-of-line     # Home, older xterm encoding
+  bindkey "^[[7~" beginning-of-line     # Home, rxvt encoding
+  bindkey "^[[F"  end-of-line           # End
+  bindkey "^[OF"  end-of-line           # End, application cursor mode
+  bindkey "^[[4~" end-of-line           # End, older xterm encoding
+  bindkey "^[[8~" end-of-line           # End, rxvt encoding
+
+  # The emacs keymap already has `^[b`/`^[f` (Zed's own alt-arrow encoding); these cover the CSI modified-arrow form (iTerm2, Terminal.app, kitty, alacritty, wezterm, xterm) and the ESC-prefixed-arrow form (some option-as-meta terminals), for both Alt and Ctrl.
+  bindkey "^[[1;3D" backward-word   # Alt+Left
+  bindkey "^[[1;3C" forward-word    # Alt+Right
+  bindkey "^[^[[D"  backward-word   # Alt+Left, ESC-prefixed-arrow encoding
+  bindkey "^[^[[C"  forward-word    # Alt+Right, ESC-prefixed-arrow encoding
+  bindkey "^[[1;5D" backward-word   # Ctrl+Left
+  bindkey "^[[1;5C" forward-word    # Ctrl+Right
+
+fi
+
+if [ -n "${BASH_VERSION-}" ]; then   # reached on hosts with no zsh, or under NO_ZSH=1
+
+  shopt -s histappend   # append, don't overwrite -- without this the last shell to exit wins and clobbers every other session
+  shopt -s cmdhist      # multi-line command -> one history entry
+  shopt -s lithist      # ...preserving real newlines instead of semicolons
+
+  # readline's own \eb/\ef (Zed's alt-arrow encoding) already do backward-word/forward-word; these add the CSI modified-arrow and ESC-prefixed-arrow forms other terminals send, for both Alt and Ctrl. Only where a line is edited: for `bash -ic <command>` bind writes a terminal escape into the command's output, and without a terminal a warning.
+  if [ -z "${BASH_EXECUTION_STRING-}" ] && [ -t 0 ]; then
+    bind '"\e[1;3D": backward-word'   # Alt+Left
+    bind '"\e[1;3C": forward-word'    # Alt+Right
+    bind '"\e\e[D": backward-word'    # Alt+Left, ESC-prefixed-arrow encoding
+    bind '"\e\e[C": forward-word'     # Alt+Right, ESC-prefixed-arrow encoding
+    bind '"\e[1;5D": backward-word'   # Ctrl+Left
+    bind '"\e[1;5C": forward-word'    # Ctrl+Right
+  fi
+
+  if [ "${BASH_VERSINFO[0]}" -gt 4 ] 2>/dev/null || \
+     { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 3 ]; } 2>/dev/null
+  then   # bash 4.3+ understands HISTSIZE=-1; macOS's system bash 3.2 does not
+    HISTSIZE=-1
+    HISTFILESIZE=-1
+  else
+    HISTSIZE=1000000
+    HISTFILESIZE=1000000
+  fi
+
+  HISTCONTROL=ignorespace          # not ignoredups: that discards entries
+  HISTTIMEFORMAT='%F %T '          # also makes bash write timestamps to file
+
+  case "${PROMPT_COMMAND-}" in   # appended to any existing PROMPT_COMMAND rather than replacing it
+    *history\ -a*) : ;;
+    "")            PROMPT_COMMAND='history -a' ;;
+    *)             PROMPT_COMMAND="${PROMPT_COMMAND%;}; history -a" ;;
+  esac
+
+fi
+
+_wk_hb_dir="${HISTBACKUP_DIR:-$HOME/.history-backups}"   # append-only protects against clobbering, not against truncation or corruption
+if [ -s "$HISTFILE" ]; then
+  _wk_hb_file="$_wk_hb_dir/$(basename "$HISTFILE").$(date +%Y%m%d)"
+  if [ ! -f "$_wk_hb_file" ]; then
+    if mkdir -p "$_wk_hb_dir" 2>/dev/null; then
+      cp -p "$HISTFILE" "$_wk_hb_file" 2>/dev/null || :
+      ls -1t "$_wk_hb_dir"/ 2>/dev/null | tail -n +31 | while IFS= read -r _wk_f; do   # -t is supported by both BSD and GNU ls
+        rm -f "$_wk_hb_dir/$_wk_f"
+      done
+    fi
+  fi
+  unset _wk_hb_file
+fi
+unset _wk_hb_dir _wk_f
+
+# The prompt runs before every command, so nothing forks unless it must and nothing may block -- no ssh, no podman, no `wk status`. What this shell is in comes from its environment alone: a workspace's container has WK_WORKSPACE, and is named by it.
+_wk_ps_role=host
+_wk_ps_name=$( { hostname -s 2>/dev/null || echo '?'; } | tr '[:upper:]' '[:lower:]' )
+if [ -n "${WK_WORKSPACE-}" ]; then
+  _wk_ps_role=ws
+  _wk_ps_name="$WK_WORKSPACE"
+fi
+
+if [ -n "${ZSH_VERSION-}" ]; then
+  setopt PROMPT_SUBST
+  zmodload zsh/stat 2>/dev/null || true   # zstat, so the index size below costs no process
+
+  _wk_ps_cwd() {   # fish-style: every component but the last cut to its first letter, once the whole thing crowds the line
+    local p=${PWD/#$HOME/'~'}
+    if (( ${#p} <= 38 )); then print -rn -- "$p"; return; fi
+    local -a seg=("${(@s:/:)p}")
+    local i n=$#seg out=""
+    for (( i = 1; i <= n; i++ )); do
+      if (( i == n )) || (( ${#seg[i]} <= 1 )); then out+="${seg[i]}"
+      else out+="${seg[i][1]}"; fi
+      (( i < n )) && out+="/"
+    done
+    print -rn -- "$out"
+  }
+
+  _wk_ps_git() {   # .git/HEAD rather than `git rev-parse`, two processes and a lock, following `gitdir:` for a worktree or submodule; `*` means git was asked and said yes, `?` that the index was too big -- a WebKit checkout's is ~50 MB
+    local d=$PWD g="" head br dirty="" l
+    while [[ -n $d ]]; do
+      [[ -e $d/.git ]] && { g=$d/.git; break; }
+      d=${d%/*}
+    done
+    [[ -n $g ]] || return 0
+    if [[ -f $g ]]; then
+      read -r l < $g
+      g=${l#gitdir: }
+      [[ $g == /* ]] || g=$d/$g
+    fi
+    [[ -r $g/HEAD ]] || return 0
+    read -r head < $g/HEAD
+    case $head in
+      ref:*) br=${head##*/} ;;
+      *)     br="detached ${head[1,8]}" ;;
+    esac
+    if [[ -r $g/index ]]; then
+      local -a st
+      if zstat -A st +size $g/index 2>/dev/null && (( st[1] < 20971520 )); then
+        command git diff --quiet --ignore-submodules HEAD -- 2>/dev/null || dirty='*'
+      else
+        dirty='?'
+      fi
+    fi
+    print -rn -- " %F{magenta}${br}${dirty}%f"
+  }
+
+  case $_wk_ps_role in   # host green, workspace blue
+    ws) _wk_ps_hue=blue ;;
+    *)  _wk_ps_hue=green ;;
+  esac
+
+  PROMPT='%F{cyan}${_wk_ps_name}%f:%F{${_wk_ps_hue}}${_wk_ps_role}%f $(_wk_ps_cwd)$(_wk_ps_git)%(?.. %F{red}exit %?%f) %(!.#.❯) '   # %(?..) is zsh's own last-exit-code test
+fi
+
+if [ -n "${BASH_VERSION-}" ]; then
+  _wk_ps_bash_git() {   # for machines and images with no zsh; bash needs a subshell per prompt, so only the branch is worth the fork
+    local d=$PWD g="" head
+    while [ -n "$d" ]; do
+      [ -e "$d/.git" ] && { g="$d/.git"; break; }
+      d=${d%/*}
+    done
+    [ -n "$g" ] || return 0
+    [ -f "$g" ] && g=$(sed -n 's/^gitdir: //p' "$g")
+    [ -r "$g/HEAD" ] || return 0
+    head=$(cat "$g/HEAD")
+    case $head in
+      ref:*) printf ' %s' "${head##*/}" ;;
+      *)     printf ' detached %s' "$(printf '%s' "$head" | cut -c1-8)" ;;
+    esac
+  }
+  PS1='\[\033[36m\]'"$_wk_ps_name"'\[\033[0m\]:'"$_wk_ps_role"' \w$(_wk_ps_bash_git) \$ '
+fi
+
+if [ -z "${EDITOR:-}" ]; then   # a machine that already exports one keeps it: on a shared machine this rc is in somebody's existing login environment
+  if command -v hx >/dev/null 2>&1; then
+    EDITOR=hx
+  elif command -v vim >/dev/null 2>&1; then
+    EDITOR=vim
+  else
+    EDITOR=vi
+  fi
+fi
+export EDITOR
+: "${VISUAL:=$EDITOR}"
+export VISUAL
+
+if command -v lazygit >/dev/null 2>&1; then alias lg=lazygit; fi   # helix's `:sh`/`:!` capture output rather than attaching a terminal, so lazygit gets an alias of its own
+
+alias clear="clear && printf '\033[3J'"   # scroll-back-clearing clear
+
+fi  # _WK_INTERACTIVE
+unset _WK_INTERACTIVE

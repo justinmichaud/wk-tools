@@ -1,8 +1,9 @@
 ---
-# The controller's own: `wk` in its bin; the pinned websocat an install carries the image to a BMC with; the agents
-# role's pinned Claude Code, which `wk key login` runs to log in to Claude again (only that: alce has 1 GB); and two
-# systemd user units: the injector, the forward proxy that holds the one claude.ai login (lib/wk/creds/injector.py),
-# which makes its own CA at its first start, and the API, `wk serve` (lib/wk/api).
+# The controller's own: `wk` in its bin, which the shell's startup files (links into the checkout, as on every machine)
+# put on PATH; the pinned websocat an install carries the image to a BMC with; the agents role's pinned Claude Code,
+# which `wk key login` runs to log in to Claude again (only that: alce has 1 GB); and two systemd user units: the
+# injector, the forward proxy that holds the one claude.ai login (lib/wk/creds/injector.py), which makes its own CA at
+# its first start, and the API, `wk serve` (lib/wk/api).
 
 - name: Make the controller's bin
   ansible.builtin.file:
@@ -46,6 +47,12 @@
     dest: "{{ wk_websocat }}"
     checksum: "sha256:{{ wk_websocat_assets[wk_websocat_platform].sha256 }}"
     mode: "0755"
+
+# The checkout that provisions is the one the controller's shells start from, and its bin is on their PATH.
+- name: Link the shell's startup files into the checkout
+  ansible.builtin.import_role:
+    name: wk
+    tasks_from: shell
 
 - name: Know the tailnet's machines by the host keys it publishes
   ansible.builtin.import_role:

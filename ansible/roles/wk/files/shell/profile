@@ -1,0 +1,40 @@
+# Every login shell's profile, on every machine: ~/.profile, ~/.bash_profile and ~/.zprofile are links to this file in
+# the checkout (DESIGN.md, Provisioning), so a setup's new commit is the next login's profile. POSIX sh: dash reads it
+# as ~/.profile. wk runs every remote command in a login shell and Ansible reads a login shell's PATH, so nothing here
+# prints, fails, or needs a terminal.
+
+# An entry already on PATH is moved to the front: a Mac's /etc/zprofile puts the system's directories first again in
+# every nested login shell. A directory that is not there is left out.
+_wk_path_add() {
+    [ -d "$1" ] || return 0
+    _wk_pa_kept=""
+    _wk_pa_rest="${PATH-}"
+    while [ -n "$_wk_pa_rest" ]; do
+        _wk_pa_head=${_wk_pa_rest%%:*}
+        case "$_wk_pa_rest" in
+            *:*) _wk_pa_rest=${_wk_pa_rest#*:} ;;
+            *)   _wk_pa_rest="" ;;
+        esac
+        if [ "$_wk_pa_head" != "$1" ]; then
+            _wk_pa_kept="${_wk_pa_kept:+$_wk_pa_kept:}$_wk_pa_head"
+        fi
+    done
+    PATH="$1${_wk_pa_kept:+:$_wk_pa_kept}"
+    unset _wk_pa_kept _wk_pa_rest _wk_pa_head
+}
+
+# Last is first: Homebrew on a Mac (git, node and python3 there), ~/.local/bin (a workstation's Zed), and wk's bin
+# ahead of both (a workstation's `claude` is wk's launcher, not one in ~/.local/bin).
+_wk_path_add /opt/homebrew/sbin
+_wk_path_add /opt/homebrew/bin
+_wk_path_add "${HOME-}/.local/bin"
+_wk_path_add "${WK_HOME:-${HOME-}/wk}/bin"
+export PATH
+unset -f _wk_path_add
+
+# bash reads its profile alone at login; zsh reads its rc by itself.
+if [ -n "${BASH_VERSION-}" ] && [ -r "${HOME-}/.bashrc" ]; then
+    case $- in
+        *i*) . "${HOME-}/.bashrc" ;;
+    esac
+fi

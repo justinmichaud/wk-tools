@@ -1,0 +1,20 @@
+---
+# The shell's startup files, on every machine, the controller included: links into this machine's checkout, so a
+# setup's new commit is every shell's next start, and nothing is ever appended to a dotfile (DESIGN.md, Provisioning).
+# `profile` puts <wk_home>/bin on a login shell's PATH; `rc` is an interactive shell's, and sources env.sh where there
+# is one. dash reads ~/.profile alone, bash ~/.bash_profile, zsh ~/.zprofile. A file already there is replaced.
+
+- name: Link the shell's startup files into the checkout
+  ansible.builtin.file:
+    src: "{{ wk_root if 'controller' in group_names else wk_home ~ '/tools' }}/ansible/roles/wk/files/shell/{{ item.file }}"
+    dest: "{{ ansible_facts['env']['HOME'] }}/{{ item.name }}"
+    state: link
+    force: true
+  loop:
+    - {name: .profile, file: profile}
+    - {name: .bash_profile, file: profile}
+    - {name: .zprofile, file: profile}
+    - {name: .bashrc, file: rc}
+    - {name: .zshrc, file: rc}
+  loop_control:
+    label: "{{ item.name }}"

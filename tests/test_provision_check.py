@@ -156,28 +156,35 @@ class TestThePlaybook(unittest.TestCase):
         self.assertIn("('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr", desk)
 
     def test_the_workstations_claude_step_run_for_real_answers_only_from_wks_launcher_with_no_login_at_rest(self):
-        """The step's own line, in a login shell whose HOME is the test's, with a `claude` of the test's."""
+        """The step's own line, in a login shell whose HOME is the test's and whose ~/.profile is the link the wk role
+        makes, with a `claude` of the test's in wk's bin and another in ~/.local/bin."""
         script = re.search(r"\n +- '(test .*)'\n", self.step("claude on the workstation answers")).group(1)
+        profile = os.path.join(ROOT, "ansible", "roles", "wk", "files", "shell", "profile")
         with tempfile.TemporaryDirectory() as home:
-            for directory in ("wk/bin", "other"):
+            for directory in ("wk/bin", ".local/bin"):
                 os.makedirs(os.path.join(home, directory))
                 with open(os.path.join(home, directory, "claude"), "w") as f:
                     f.write('#!/bin/sh\necho "$0 $*"\n')
                 os.chmod(os.path.join(home, directory, "claude"), 0o755)
 
-            def typed(first):
-                with open(home + "/.profile", "w") as f:
-                    f.write('export PATH=%s/%s:%s/wk/bin:"$PATH"\n' % (home, first, home))
+            def typed(link):
+                if os.path.lexists(home + "/.profile"):
+                    os.remove(home + "/.profile")
+                if link:
+                    os.symlink(profile, home + "/.profile")
+                else:
+                    with open(home + "/.profile", "w") as f:
+                        f.write('export PATH=%s/.local/bin:%s/wk/bin:"$PATH"\n' % (home, home))
                 r = subprocess.run(["sh", "-lc", script, "claude", "-p", "Reply with exactly: OK"], capture_output=True, text=True,
                                    env={"HOME": home, "PATH": "/usr/bin:/bin"})
                 return r.returncode, r.stdout
 
-            self.assertEqual(typed("wk/bin"), (0, "%s/wk/bin/claude -p Reply with exactly: OK\n" % home))
-            self.assertEqual(typed("other"), (1, ""))
+            self.assertEqual(typed(True), (0, "%s/wk/bin/claude -p Reply with exactly: OK\n" % home))
+            self.assertEqual(typed(False), (1, ""))
             os.makedirs(home + "/.claude")
             with open(home + "/.claude/.credentials.json", "w") as f:
                 f.write("a login\n")
-            self.assertEqual(typed("wk/bin"), (1, ""))
+            self.assertEqual(typed(True), (1, ""))
 
     def test_a_build_killed_while_it_compiles_ends_whole_and_follow_and_wait_say_killed(self):
         text = playbook()
