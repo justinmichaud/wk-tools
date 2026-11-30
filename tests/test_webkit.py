@@ -61,13 +61,15 @@ class TestBuild(unittest.TestCase):
     def test_xcode_is_told_its_jobs(self):
         self.assertEqual(self.build("mac-release", "mac", 6), ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "6"])
 
-    def test_a_macs_jsc_is_upstreams_cmake_build_with_wks_file_included_and_homebrews_tools_after_the_systems(self):
+    def test_a_macs_jsc_is_upstreams_cmake_build_with_wks_file_included_and_its_release_keeps_symbols_as_upstreams_preset_does(self):
         included = os.path.join(os.path.dirname(os.path.abspath(webkit.__file__)), "webkit-fast-build.cmake")
-        for name, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
+        symbols = (' -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"'
+                   ' -DCMAKE_OBJC_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_OBJCXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"')
+        for name, flag, built, more in (("jsc-debug", "--debug", "Debug", ""), ("jsc-release", "--release", "Release", symbols)):
             self.assertEqual(self.build(name, "mac", 6),
                              ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/" + built,
                               "CCACHE_DIR=/w/x/build/ccache", "Tools/Scripts/build-jsc", "--cmake", flag,
-                              "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included, "--makeargs=-j6"])
+                              "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included + more, "--makeargs=-j6"])
         self.assertTrue(os.path.isfile(included))
 
     def test_the_included_file_is_in_no_linux_build(self):
@@ -101,13 +103,13 @@ class TestRun(unittest.TestCase):
 
 
 class TestTest(unittest.TestCase):
-    def test_jsc_tests_take_no_path_so_the_tests_named_become_one_filter(self):
+    def test_jsc_tests_take_no_path_so_the_tests_named_become_one_filter_and_only_then_are_the_test_programs_skipped(self):
         head = ["env", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build",
                 "--no-fail-fast", "--child-processes=4"]
         preset = webkit.resolve("jsc-release", "linux")
         self.assertEqual(webkit.test_argv(preset, OUT, 4, []), head)
         self.assertEqual(webkit.test_argv(preset, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
-                         head + ["--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
+                         head + ["--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
         self.assertEqual(webkit.test_argv(preset, OUT, 4, ["--memory-limited"]), head + ["--memory-limited"])
 
     def test_layout_tests_render_in_software_on_a_cmake_port_and_take_their_words_as_they_are(self):
@@ -127,7 +129,10 @@ class TestTest(unittest.TestCase):
     def test_a_macs_jsc_tests_are_given_the_cmake_builds_directory_and_no_build_system(self):
         self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), OUT, 10, ["JSTests/stress/a.js"]),
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/Debug", "Tools/Scripts/run-javascriptcore-tests", "--debug", "--no-build",
-                          "--no-fail-fast", "--child-processes=10", "--filter", r"^(stress/a\.js)(\..*)?$"])
+                          "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
+        self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), OUT, 10, []),
+                         ["env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/Debug", "Tools/Scripts/run-javascriptcore-tests", "--debug", "--no-build",
+                          "--no-fail-fast", "--child-processes=10"])
 
     def test_the_words_that_name_tests_are_those_that_are_not_options(self):
         self.assertEqual(webkit.paths(["fast/dom", "--verbose", "a.html?q=1"]), ["fast/dom", "a.html?q=1"])

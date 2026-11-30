@@ -56,6 +56,13 @@ class TestBuild(unittest.TestCase):
                          ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "WEBKIT_OUTPUTDIR=" + OUT + "/cmake-mac/Debug",
                           "CCACHE_DIR=" + OUT + "/ccache", "Tools/Scripts/build-jsc", "--cmake", "--debug",
                           "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD, "--makeargs=-j10"])
+        w.pueue["mac"].finish(0)
+        w.wk("build", "x", "jsc-release", "--detach")
+        self.assertEqual(added(w, "mac")[1][6:],
+                         ["CCACHE_DIR=" + OUT + "/ccache", "Tools/Scripts/build-jsc", "--cmake", "--release",
+                          "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
+                          + ' -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"'
+                            ' -DCMAKE_OBJC_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_OBJCXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"', "--makeargs=-j10"])
         self.assertEqual(webkit.FAST_BUILD, os.path.join(os.path.dirname(os.path.abspath(wk.__file__)), "webkit", "webkit-fast-build.cmake"))
 
     def test_with_no_preset_it_repeats_the_workspaces_last_build(self):
