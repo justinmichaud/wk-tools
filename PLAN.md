@@ -318,9 +318,20 @@ injected CMake file is `lib/wk/webkit/webkit-fast-build.cmake`. Every number goe
 the commit of WebKit, and whether the cache was cold or warm; a change that is not measured faster is not made.
 Each change is a line in DESIGN.md's table of departures, with its measurement as the reason.
 
-- [ ] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
+- [x] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
       48-52 s cold, 14-16 s warm ccache): `wk build`, `wk run` and `wk test` of `jsc-debug` and `jsc-release` on a
       Mac, proven on tolken with a stress test.
+- [ ] **B1a. A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
+      (on tolken they are CMake.app's link in `/usr/local/bin` and Homebrew's). In the `xcode` role or a task file
+      beside it: assert each is on the login's `PATH` and name `brew install cmake ninja ccache` when one is not, as
+      the wk role asserts python3 and git; add them to the Mac's join line (`lib/wk/provision/join.py`), which
+      already installs Homebrew; a `wk doctor` row for each on a Mac. Needs N5 to prove from a fresh Mac.
+- [ ] **B1b. For the person to decide:** a Mac's `jsc-release` is now upstream's `--release` with no `-g` (the old
+      Xcode Release had debug info, and Linux's release keeps `-O3 -g`). Say whether it should carry `-g`; measure
+      its cost before adding it.
+- [ ] **B1c.** Spotlight indexed `<ws>/build` on tolken during builds (`mds_stores`, ten `mdworker_shared`). Measure
+      a build with the workspace's build directory excluded from Spotlight the way macOS documents (a `.noindex`
+      suffix or `.metadata_never_index`), and keep it only if it is faster.
 - [ ] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
       (configure, the LLInt chain, the longest compiles, the link, ccache's hit rate); then the same build typed
       directly on ante. Find out from the open tree and the SDK what sccache and remote caches EWS or the SDK offer.

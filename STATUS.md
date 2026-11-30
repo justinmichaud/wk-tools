@@ -999,3 +999,26 @@ differ (the overlay flag and the SDK).
   It has zsh, so a typed bash there becomes zsh, as the previous tree's rc had it.
 - moose, ante and tolken wait for the build measurements running on them.
 
+## A Mac's jsc presets by CMake, in wk, 2026-11-30
+
+c5ac8ef3, measured with the worktree's `./wk` on tolken (M4, 10 cores, 32 GB, Xcode 27.2, cmake 4.1.0, ninja 1.13.2,
+ccache 4.14.3; WebKit 8457cc509074; 10 jobs; wall time of `wk build`; target `jsc-all`, 741 steps, where the
+person's guide built `jsc` alone). The Mac was in use and Spotlight ran through most of it.
+
+- The entry is upstream's own: `Tools/Scripts/build-jsc --cmake --debug|--release --cmakeargs=-DCMAKE_PROJECT_TOP_
+  LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake --makeargs=-j<n>`, with `WEBKIT_OUTPUTDIR=
+  <ws>/build/cmake-mac/<Debug|Release>` and `CCACHE_DIR=<ws>/build/ccache`. No direct `cmake` call.
+- `jsc-debug` cold: 83.6 s on its first run (load about 8), 155 to 163 s repeated under Spotlight's load; a clean
+  rebuild on a warm ccache 29.0 s (44.8 s under load), 503 of 503 hits. Stock CMake without the file, under load:
+  173.5 s, and 0 of 503 calls cacheable (the guide's finding, reproduced). The Xcode `build-jsc --debug` wk used
+  before, under load: 467 s.
+- `jsc-release` (upstream's `--release`: `-O3 -DNDEBUG`, no `-g`): cold 242.7 s, warm 42.7 s, 503 of 503 hits.
+- Configure 8 to 11 s, printing `wk-fast-build: JavaScriptCore compiles no longer wait for LLIntAssembly.h`.
+- `wk run <ws> -- -e 'print(1+1)'` prints 2 for both; `wk test <ws> -- JSTests/stress/array-push-contiguous.js` exits
+  0 for both (708.6 s debug, 76.4 s release: upstream runs testmasm, testair, testb3, testdfg and testapi first).
+- Memory at 10 jobs: 9.2 GB summed for debug, 10.7 GB for release, the largest clang 2.9 GB: the JSC-only figure of
+  1536 MB a job is kept.
+- Not reproduced: the guide's 48 to 52 s and 14 to 16 s (a smaller target, a quieter machine); the file's gain over
+  stock was within this run's noise (155 to 163 s against 174 s); and a workspace's build directory is indexed by
+  Spotlight, unlike the guide's `.noindex` one.
+
