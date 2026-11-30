@@ -1,11 +1,19 @@
 """machines/<name>.conf: one machine, as `key=value` lines of one literal word each.
 
-    kind=linux            workstation | controller | linux | mac      (required)
+    kind=linux            workstation | controller | linux | mac | remote      (required)
     user=me               the login ssh uses there, when it is not this one's      (optional)
     gateway=host:port     a shared machine off the tailnet, reached by ssh through this gateway  (optional)
 
 The file is named for the machine's tailnet name, which is also its hostname. Any other lowercase key is a literal
-a lane reads with `conf.get("key")`."""
+a lane reads with `conf.get("key")`.
+
+A remote machine is one somebody else runs: wk only names it, in a workstation's ssh config, and never provisions,
+installs, checks or runs a command on it. Its file is named for the `Host` a person types, and its keys are ssh's:
+
+    kind=remote
+    user=me               ssh's User      (required)
+    host=name             ssh's HostName, when it is not the file's name      (optional)
+    gateway=host          ssh's ProxyJump      (optional)"""
 
 import dataclasses
 import os
@@ -13,8 +21,9 @@ import re
 
 from wk.core.errors import Refused
 
-KINDS = ("workstation", "controller", "linux", "mac")
-THE = {"workstation": "a workstation", "controller": "the controller", "linux": "a Linux server", "mac": "a Mac server"}
+KINDS = ("workstation", "controller", "linux", "mac", "remote")
+THE = {"workstation": "a workstation", "controller": "the controller", "linux": "a Linux server", "mac": "a Mac server",
+       "remote": "a remote machine"}
 DRIVERS = {"linux": "container", "mac": "plain"}
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 LINE = re.compile(r"([a-z][a-z0-9_]*)=(.*)")
@@ -40,8 +49,9 @@ class Conf:
 
     @property
     def gateway(self):
-        """The ssh gateway a shared machine off the tailnet is reached through, or None: one on the tailnet."""
-        return self.values.get("gateway")
+        """The ssh gateway a shared machine off the tailnet is reached through, or None: one on the tailnet, or no
+        server (a remote machine's gateway= is a literal of its own)."""
+        return self.values.get("gateway") if self.holds_workspaces else None
 
     @property
     def driver(self):
@@ -67,6 +77,8 @@ def parse(name, text, path="<conf>"):
     kind = values.pop("kind", None)
     if kind not in KINDS:
         raise ConfError("%s: kind=%s is not a kind: set kind= to one of %s" % (path, kind, ", ".join(KINDS)))
+    if kind == "remote" and "user" not in values:
+        raise ConfError("%s: kind=remote needs user=, the login ssh uses there" % path)
     return Conf(name, kind, values)
 
 

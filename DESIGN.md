@@ -129,6 +129,7 @@ two is a bug.
 | build preset | One way to build WebKit (`jsc-release`, `mac-release`, ...). |
 | agent session | Claude Code or pi running in a workspace. |
 | shared machine | Somebody else's Linux box off the tailnet, reached through an ssh gateway (`buildbox4`). |
+| remote machine | A machine somebody else runs that the person reaches by ssh (`devbox-arm64-2`). wk only names it, as a `Host` in a workstation's ssh config: it holds no workspace, is no Ansible host, and wk never provisions, installs, checks or runs a command on it. |
 
 ## Shape
 
@@ -501,7 +502,10 @@ All of it runs on the controller, typed by the person.
   under it protects itself, reserving the VM's memory with no overcommit. The
   API closes an asker silent for 30 s.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
-  each conf literal as `wk_<key>`, this checkout's commit.
+  each conf literal as `wk_<key>`, this checkout's commit. A remote machine
+  is no host and in no group: every host's `wk_remotes` names each with its
+  conf's `user`, `host` and `gateway`, as `wk_users` and `wk_gateways` name
+  the fleet's logins and the shared machines' gateways.
 - Roles: `wk` (with the ssh config that asks the tailnet for host keys, on
   every machine on the tailnet, the controller included), `pueue`, `mirror`,
   `sdk` (Linux), `agents`, `credentials`
@@ -513,7 +517,9 @@ All of it runs on the controller, typed by the person.
   its tunnel unit, and the controller's and each workstation's key authorised
   on the machine and its gateway),
   `workstation` (Zed by its own per-user installer, the person's Zed settings
-  and keymap, an ssh `Host` per machine with its conf's `user`, its own key
+  and keymap, an ssh `Host` per machine with its conf's `user`, an ssh `Host`
+  per remote machine with its conf's `user`, `host` (`HostName`) and
+  `gateway` (`ProxyJump`), its own key
   and the shared machines' ssh config, their git settings, and no sleep:
   logind refuses every suspend, the one mechanism, since asleep it leaves the
   tailnet and ante's S3 did not come back from an idle suspend).
@@ -558,9 +564,17 @@ All of it runs on the controller, typed by the person.
   removes every image but the pinned one that no container uses. The install
   forgets its bridge's job. A server holds no credential of a person's.
 - A machine is one `machines/<name>.conf`: `kind` (`workstation`,
-  `controller`, `linux`, `mac`) and literal values. Code never names a
-  machine. The file's name is the machine's lowercase short hostname, which
-  is also its tailnet name.
+  `controller`, `linux`, `mac`, `remote`) and literal values. Code never
+  names a machine. The file's name is the machine's lowercase short hostname,
+  which is also its tailnet name.
+- A remote machine's conf is `kind=remote`, `user=` (ssh's `User`), and
+  where they apply `host=` (ssh's `HostName`, when it is not the file's name)
+  and `gateway=` (ssh's `ProxyJump`). The file's name is the `Host` a person
+  types, and no template names one. `wk machine ls` lists it;
+  `wk machine setup`, `install`, `check` and `save` of one are refused saying
+  what it is, no command of wk's runs on one, and the API answers one
+  nothing. A gateway is a `Host` some other block writes: Igalia's is the
+  shared machines' block's, from `buildbox4`'s `gateway=`.
 
 The controller itself is set up by hand once, from Ubuntu: `sudo apt install
 ansible git xorriso qemu-utils`, `sudo tailscale set --accept-routes` (the

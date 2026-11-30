@@ -52,9 +52,12 @@ def host(conf):
 def inventory(inv):
     """What Ansible's script inventory plugin reads: a group per kind and each machine's variables. The controller's
     literals are every host's defaults; every machine's user= is every host's `wk_users`, and every shared machine's
-    gateway= its `wk_gateways`, which the controller's and a workstation's ssh configs name."""
+    gateway= its `wk_gateways`, which the controller's and a workstation's ssh configs name. A remote machine is no
+    host of Ansible's: it is in no group and has no variables, and `wk_remotes` holds what its conf says of ssh, for a
+    workstation's ssh config."""
     fleet = inv.fleet
-    hosts, controller = fleet.machines(), fleet.controller
+    hosts, controller = [c for c in fleet.machines() if c.kind != "remote"], fleet.controller
+    remotes = [c for c in fleet.machines() if c.kind == "remote"]
     groups = {kind: {"hosts": [c.name for c in hosts if c.kind == kind]} for kind in ("workstation", "controller", "linux", "mac")}
     shared = dict(literals(controller), wk_root=inv.root, wk_commit=head(inv), wk_project=PROJECT, wk_controller=controller.name,
                   wk_controller_home=inv.wk_home, wk_store=store.directory(inv.wk_home), wk_websocat=websocat(inv.wk_home),
@@ -62,6 +65,7 @@ def inventory(inv):
                   ansible_python_interpreter=PYTHON,
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
                   wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
+                  wk_remotes={c.name: {key: c.get(key) for key in ("user", "host", "gateway") if c.get(key)} for c in remotes},
                   wk_https_push=[list(pair) for pair in human.HTTPS_PUSH])
     return dict(groups, all={"vars": shared}, _meta={"hostvars": {c.name: host(c) for c in hosts}})
 

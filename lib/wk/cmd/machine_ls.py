@@ -1,4 +1,4 @@
-"""List the machines: one line per machines/<name>.conf, with its kind."""
+"""List the machines: one line per machines/<name>.conf, with its kind. A remote machine is listed too."""
 
 from wk.core.decl import CONTROLLER, Command
 
