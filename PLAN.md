@@ -101,7 +101,7 @@ Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisi
 
 ## Where things stand
 
-- The code is unit-tested (763 tests) and about 99% of `lib/wk` executes under the suite.
+- The code is unit-tested (823 tests after C6 removed the 26 that only pinned text) and about 99% of `lib/wk` executes under the suite.
 - **alce (the controller) has been down since 2026-11-29 23:26 UTC**, so nothing written since then has run on a
   real machine: `wk key login`, the tailnet's host keys, the unbounded controller, and the deletion round.
 - `rewrite` is ahead of `origin/rewrite` and unpushed. A server fetches wk's commit from GitHub, so **no setup can
@@ -179,7 +179,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       the answer in one helper in `tests/credsworld.py` built from `injector.BANNER`, and use it in the three
       places.
       Done when: grep finds no other literal `wk injector\n` in `tests/`.
-- [ ] **C6. Tests that only pin text are removed.**
+- [x] **C6. Tests that only pin text are removed.**
       Where and what to delete (they assert a file contains a string and run nothing):
       `tests/test_provision_check.py` the tests from `test_the_steps_are_these_in_this_order` to the end of the
       class that only call `playbook()` and `assertIn`/`count`; `tests/test_provision_setup.py`
@@ -249,7 +249,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       `wk ls` read it; then delete `Ssh`, `Fleet.connect`, `inv.machine(name)` for other machines, the `conf`
       parameter of every `hooks.py` function that only ever receives this machine, and `Unreachable`. This is
       the largest item here: do it last, in its own branch, and stop at the first surprise.
-- [ ] **C13. `wk new` in flight is found by a lock, not by `pgrep`.**
+- [x] **C13. `wk new` in flight is found by a lock, not by `pgrep`.**
       Where: `lib/wk/workspace/lifecycle.py` `state()` (it greps the process table for `wk new <name>`).
       Do: `wk new` holds `flock` on `<ws>/.making` for as long as it runs (`flock -n <file> wk ...` re-exec, or
       Python's `fcntl.flock` on a file it keeps open in `cmd/new.py`); `state()` says `creating` when a
@@ -258,7 +258,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       that does it and cover it in `tests/test_fakes.py` and `tests/test_machine.py`.
       Done when: two `wk new x` at once: one makes it, the other says one is making it; killed, the next
       `wk new x` remakes it (the lock died with the process).
-- [ ] **C14. DESIGN.md says only what is true.** One commit, after the items above.
+- [x] **C14. DESIGN.md says only what is true.** One commit, after the items above.
       "Every mutating command is crash-only" (true after C1); "In unit tests every real machine tool is
       unreachable" (git, openssl, sh and ansible run for real: say which are real and why); the installed
       packages list under "Installing a Linux server" (make it equal `wk_install_packages` in

@@ -1280,3 +1280,22 @@ f56b6491 and 44be8ecf (the mirror never follows a remote's HEAD), set up on alce
   say `followRemoteHEAD = never`.
 - Not yet: `wk machine check` with `wk new`'s new steps; a mirror's first fetch on a new server from the seed
   rather than GitHub (not asked for; a workstation's checkout alone is seeded).
+
+## C13, C6 and C14, 2026-11-30
+
+Code alone, by an agent in a worktree; `./wk selftest` on ante: 823 tests, OK. Not yet run on a real server.
+
+- C13 (aeb19430 there): a `wk new` in flight is found by a lock. `Machine.lock(path)` takes `flock` on
+  `<ws>/.making` for as long as `lifecycle.make` runs and `locked(path)` reads it; `pgrep`, its barrier and the
+  tests' `pgrep` scripts are gone. A real-process test: a second process holds the lock, this one is refused, and
+  after SIGKILL of the holder the lock is free. Two things follow: a `wk new` that fails after taking the lock
+  leaves `ws/<name>/.making`, so the name lists as `broken` until `wk new` again or `wk gc`; and a ready workspace
+  keeps an empty `.making`. `wk rm --force` of a workspace being made still removes it under the running `wk new`,
+  as before.
+- C6: the 26 tests that only read a file for a string are removed. With them went the only automated statement of:
+  the controller's units carrying no `Slice=`, Xcode's refused-root rescue failing last, the phrases of an agent's
+  CLAUDE.md, the controller role importing the agents role's Claude tasks, and the injector unit's arguments.
+- C14: DESIGN.md's ten sentences that were not true are changed (forwarding as `dispatch.there` does it, the
+  installed packages equal to `wk_install_packages`, which tools the tests run for real).
+- Found and left: `unzip` in `wk_install_packages` is used by nothing; DESIGN.md's `wk machine check` paragraph
+  omits steps the playbook has.
