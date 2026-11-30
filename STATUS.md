@@ -1260,3 +1260,23 @@ Measured at about 21:30 to 21:50 local, after the person doubted the tailnet's r
   record here of "GitHub at 1 to 2 MB/s on ante" was that proxy, in the agent's own shell; a person's shell has none.
 - For the plan: an agent session's large downloads (a `git fetch`, a toolchain) through alce's 17 Mb/s upload; and
   moose's link is WiFi.
+
+## wk new with four remotes, fetched and quick; status by name; the bare wk status, 2026-11-30
+
+f56b6491 and 44be8ecf (the mirror never follows a remote's HEAD), set up on alce, moose and buildbox4.
+
+- Setups, which now run `wk sync` each time: moose 487 s and buildbox4 476 s, both exit 0 with `changed=1` (wk's
+  checkout); the time is the first fetch of wpe, fork and forkwpe into each mirror. moose's mirror then: `main`, and
+  247, 136 and 229 branches under `refs/remotes/wpe`, `fork` and `forkwpe`; 14 GB (13 GB before).
+- `wk new four --on moose`, typed on ante: 12.4 s, the mirror's fetch from GitHub included. `wk new four --on
+  buildbox4`: 17.5 s. In each checkout: `origin`, `wpe`, `fork` and `forkwpe` at their GitHub URLs; 248, 137 and
+  230 refs under the last three (the mirror's, and the `HEAD` git-webkit's own setup adds at the first `wk enter`);
+  `origin/main` the commit GitHub's main had that minute; and `git fetch --all --prune` straight after took 2.5 s
+  and 2.8 s with nothing to download. The checkout is a repository of its own (hard links, no `alternates`).
+- `wk status` typed bare on alce and on ante: each server that holds a workspace in turn, `no tasks on buildbox4`
+  and `on-moose:build:jsc-debug       killed   2h20m ago`, exit 1: the name first, then the state.
+- alce's tests at 44be8ecf: 845, OK, the live Ansible ones among them. At f56b6491 one failed there and not on
+  ante: git 2.48 and newer add `refs/remotes/<name>/HEAD` at a fetch, which 2.47 does not; the mirror's remotes now
+  say `followRemoteHEAD = never`.
+- Not yet: `wk machine check` with `wk new`'s new steps; a mirror's first fetch on a new server from the seed
+  rather than GitHub (not asked for; a workstation's checkout alone is seeded).
