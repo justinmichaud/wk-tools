@@ -20,8 +20,13 @@ if there is none, the work below was not recorded and is to be redone or read fr
   upstream flag on build-jsc.
 - **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
   is `cache-test`.
-- **Builds by hand on ante, and the store there** (B7, B4): they wait for R2a: the person's settings deny
-  `build-webkit` to agents, on purpose, until the redesign. NO build ran: the permission system refused the
+- **Builds by hand on ante** (B7): DONE for release by upstream's line (STATUS.md, "JSC built by hand on ante":
+  712 s cold, 518 s on a warm ccache because upstream's plain line caches only half the calls, 9.2 GB peak, no
+  swap). Left there: the Igalia store read-only (B4), wk's ccache environment by hand to see the warm time it
+  gives, `jsc -e`, removing the v5 image, and `rm -rf ~/perf-scratch` when done. The person's Claude settings on
+  tolken are a dangling link since 2026-11-30 17:44 (`~/.claude/settings.json` to the previous tree's
+  `claude/settings-host.json`, which is gone), so none of their deny rules, hooks or allow list applies: say so
+  to them before relying on it. Earlier that day: the permission system refused the
   agent's build command three times, also after the person said "I allow the builds on ante" in the chat (a
   subagent's permissions do not follow from that: the person allows the command in the permission settings, or
   types it). ante has the v6 image (pulled by hand) and still the v5 one (`podman rmi

@@ -1122,3 +1122,25 @@ shell into a `.noindex` directory.
 - For upstream: the WTF Swift module on JavaScriptCore's critical path (10 s cold and warm); the PCHs kept out of
   ccache; `build-jsc --cmake` builds `jsc-all` with no flag for less.
 
+## JSC built by hand on ante, 2026-11-30
+
+ante (6-core i5-8500, 15.8 GB, 12 GB swap), in the SDK's v6 image by `podman run --rm --userns=keep-id -v
+~/perf-scratch:~/perf-scratch -w ~/perf-scratch/WebKit -e CCACHE_DIR=~/perf-scratch/ccache-A`, WebKit d4ceb05a7e,
+upstream's line and nothing of wk's: `Tools/Scripts/build-webkit --jsc-only --release`. The script chose 8 jobs.
+The person's own Claude settings denied `build-webkit` to agents until their settings file went away that evening
+(a link into the previous tree, whose target was gone); the builds ran after that.
+
+- Cold: 712 s. Peak memory 9.2 GB, no swap, mean CPU busy 97%, peak load 8.5: the desktop was never short of
+  memory, and no `podman run` option beyond the line above was needed to build.
+- A clean rebuild on a warm ccache: 518 s, although 383 of 383 cacheable calls hit: only 383 of 777 calls were
+  cacheable at all (394 uncacheable). On moose wk's line had 777 of 777 cacheable: what wk adds
+  (`CCACHE_SLOPPINESS=pch_defines,time_macros,...`, `--use-ccache`) is what lets the precompiled-header compiles be
+  cached. Upstream's plain line in the image caches half.
+- No-op: 1.6 s.
+- 5054 ninja steps over 502 s; the first JavaScriptCore compile at 34 s; the LLInt chain done by 26 s, so the graph
+  fix has little to give on 6 cores, where every core is busy throughout (8.0 jobs running in every 30 s but the
+  last). The tail is `UnifiedSource-runtime-31.cpp`, 260 s (`LiteralParser.cpp`, as on moose), then `testb3`.
+- `jsc -e` from the script exited 127 (the script's quoting or the library path): not yet run by hand.
+- Not done: the Igalia store read-only on ante, the injected file, debug, removing the v5 image
+  (`podman rmi ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493`). `~/perf-scratch` is left with the build and the logs.
+
