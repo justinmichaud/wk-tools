@@ -20,7 +20,7 @@ copy-clipboard='<Shift><Control>c'
 paste-clipboard='<Shift><Control>v'
 
 [org/gnome/control-center]
-last-panel='applications'
+last-panel='background'
 window-state=(980, 640, false)
 
 [org/gnome/deja-dup]
@@ -33,6 +33,11 @@ folder-children=['Utilities', 'YaST', 'Pardus']
 [org/gnome/desktop/app-folders/folders/Pardus]
 categories=['X-Pardus-Apps']
 name='X-Pardus-Apps.directory'
+translate=true
+
+[org/gnome/desktop/app-folders/folders/System]
+apps=['nm-connection-editor.desktop', 'org.gnome.baobab.desktop', 'org.gnome.DiskUtility.desktop', 'im-config.desktop', 'org.gnome.Logs.desktop', 'org.freedesktop.MalcontentControl.desktop', 'org.gnome.tweaks.desktop', 'org.gnome.SystemMonitor.desktop']
+name='X-GNOME-Shell-System.directory'
 translate=true
 
 [org/gnome/desktop/app-folders/folders/Utilities]
@@ -49,9 +54,9 @@ translate=true
 [org/gnome/desktop/background]
 color-shading-type='solid'
 picture-options='zoom'
-picture-uri='file:///usr/share/backgrounds/System76-Fractal_Salad-by_Kate_Hazen_of_System76.png'
-picture-uri-dark='file:///usr/share/backgrounds/System76-Fractal_Salad-by_Kate_Hazen_of_System76.png'
-primary-color='#000000'
+picture-uri='file:///usr/share/desktop-base/futureprototype-theme/wallpaper-withlogo/gnome-background.xml'
+picture-uri-dark='file:///usr/share/desktop-base/futureprototype-theme/wallpaper-withlogo/gnome-background.xml'
+primary-color='#ffffff'
 secondary-color='#000000'
 
 [org/gnome/desktop/calendar]
@@ -81,11 +86,17 @@ show-in-lock-screen=false
 [org/gnome/desktop/notifications/application/code]
 application-id='code.desktop'
 
+[org/gnome/desktop/notifications/application/firefox-esr]
+application-id='firefox-esr.desktop'
+
 [org/gnome/desktop/notifications/application/firefox-firefox]
 application-id='firefox_firefox.desktop'
 
 [org/gnome/desktop/notifications/application/gnome-initial-setup]
 application-id='gnome-initial-setup.desktop'
+
+[org/gnome/desktop/notifications/application/gnome-power-panel]
+application-id='gnome-power-panel.desktop'
 
 [org/gnome/desktop/notifications/application/io-snapcraft-sessionagent]
 application-id='io.snapcraft.SessionAgent.desktop'
@@ -95,6 +106,9 @@ application-id='org.gnome.DejaDup.desktop'
 
 [org/gnome/desktop/notifications/application/org-gnome-settings]
 application-id='org.gnome.Settings.desktop'
+
+[org/gnome/desktop/notifications/application/org-gnome-software]
+application-id='org.gnome.Software.desktop'
 
 [org/gnome/desktop/peripherals/mouse]
 natural-scroll=true
@@ -109,8 +123,8 @@ remember-recent-files=false
 [org/gnome/desktop/screensaver]
 color-shading-type='solid'
 picture-options='zoom'
-picture-uri='file:///usr/share/backgrounds/System76-Fractal_Salad-by_Kate_Hazen_of_System76.png'
-primary-color='#000000'
+picture-uri='file:///usr/share/desktop-base/futureprototype-theme/wallpaper-withlogo/gnome-background.xml'
+primary-color='#ffffff'
 secondary-color='#000000'
 
 [org/gnome/desktop/session]
@@ -190,13 +204,9 @@ initial-size=(890, 550)
 initial-size-file-chooser=(890, 550)
 maximized=true
 
-[org/gnome/portal/filechooser/code]
+[org/gnome/portal/filechooser/firefox-esr]
 
-[org/gnome/portal/filechooser/codium]
-
-[org/gnome/portal/filechooser/com.vscodium.codium]
-
-[org/gnome/portal/filechooser/org.gnome.Sysprof]
+[org/gnome/portal/filechooser/org.chromium.Chromium]
 
 [org/gnome/settings-daemon/plugins/color]
 night-light-schedule-automatic=false
@@ -215,9 +225,10 @@ sleep-inactive-ac-timeout=3600
 sleep-inactive-ac-type='nothing'
 
 [org/gnome/shell]
+app-picker-layout=[{'org.gnome.Contacts.desktop': <{'position': <0>}>, 'org.gnome.Calculator.desktop': <{'position': <1>}>, 'org.gnome.Weather.desktop': <{'position': <2>}>, 'org.gnome.clocks.desktop': <{'position': <3>}>, 'org.gnome.Maps.desktop': <{'position': <4>}>, 'org.gnome.Music.desktop': <{'position': <5>}>, 'simple-scan.desktop': <{'position': <6>}>, 'org.gnome.Settings.desktop': <{'position': <7>}>, 'org.gnome.Calendar.desktop': <{'position': <8>}>, 'org.gnome.Totem.desktop': <{'position': <9>}>, 'org.gnome.Snapshot.desktop': <{'position': <10>}>, 'org.gnome.Characters.desktop': <{'position': <11>}>, 'Utilities': <{'position': <12>}>, 'chromium.desktop': <{'position': <13>}>, 'org.gnome.Evolution.desktop': <{'position': <14>}>, 'org.gnome.Tour.desktop': <{'position': <15>}>, 'yelp.desktop': <{'position': <16>}>, 'libreoffice-startcenter.desktop': <{'position': <17>}>, 'libreoffice-calc.desktop': <{'position': <18>}>, 'libreoffice-draw.desktop': <{'position': <19>}>, 'libreoffice-impress.desktop': <{'position': <20>}>, 'libreoffice-writer.desktop': <{'position': <21>}>, 'system-config-printer.desktop': <{'position': <22>}>}, {'org.gnome.Shotwell.desktop': <{'position': <0>}>, 'org.gnome.Software.desktop': <{'position': <1>}>, 'org.gnome.SoundRecorder.desktop': <{'position': <2>}>, 'org.gnome.TextEditor.desktop': <{'position': <3>}>, 'com.igalia.wig.desktop': <{'position': <4>}>, 'dev.zed.Zed.desktop': <{'position': <5>}>, 'com.nextcloud.desktopclient.nextcloud.desktop': <{'position': <6>}>, 'firefox-esr.desktop': <{'position': <7>}>, 'org.gnome.font-viewer.desktop': <{'position': <8>}>, 'im-config.desktop': <{'position': <9>}>, 'org.freedesktop.MalcontentControl.desktop': <{'position': <10>}>, 'org.gnome.SystemMonitor.desktop': <{'position': <11>}>}]
 disabled-extensions=['tiling-assistant@ubuntu.com']
 enabled-extensions=['background-logo@fedorahosted.org', 'drop-down-terminal@gs-extensions.zzrough.org', 'ding@rastersoft.com', 'ubuntu-dock@ubuntu.com']
-favorite-apps=['firefox_firefox.desktop', 'code.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop']
+favorite-apps=['firefox-esr.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'dev.zed.Zed.desktop']
 remember-mount-password=false
 
 [org/gnome/shell/app-switcher]
@@ -244,7 +255,7 @@ toggle-overview=['<Alt>space']
 locations=@av []
 
 [org/gnome/software]
-check-timestamp=int64 1782739730
+check-timestamp=int64 1796056097
 first-run=false
 flatpak-purge-timestamp=int64 1752714277
 install-timestamp=int64 1751058460
