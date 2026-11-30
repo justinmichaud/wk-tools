@@ -1168,3 +1168,24 @@ storage since it is read-only`; remote writes 0 in every run). From Igalia's net
   `<ws>/build`, debug info in release, `CCACHE_NOHASHDIR` and `--no-fatal-warnings`. moose (aarch64): unknown
   whether ARM64 bots write there.
 
+## A Mac's jsc presets build jsc alone, and the guide's 50 s accounted for, 2026-11-30
+
+68584d44, on tolken, direct (wk's argv in a shell), `.noindex` directories, 60 s of rest before a cold run.
+
+- The guide's 48 to 52 s and 14 to 16 s are `cmake --build` alone; wk's 74 to 79 s and 29 to 30 s included the 10.6 s
+  configure. The guide's recipe today (WebKit 8457cc509074): configure 10.6 to 11.7 s, cold build 54 to 56 s, warm 17 s;
+  at the guide's commit 5b65d918e3c7: 49 to 50 s and 13.6 s: it reproduces exactly.
+- The rest of the gap: the target, `jsc-all` (741 steps) against `jsc` (648): 12 to 13 s cold, 1 s warm. Nothing
+  from the preset against `build-jsc --cmake` (the caches differ only in `CMAKE_EXPORT_COMPILE_COMMANDS`), the
+  configure (10.6 s both), the ninja wrapper, or 12 jobs against 10. Since the guide, upstream b739a1b3afa7 gave WTF
+  a Swift module (10 s, gating JavaScriptCore: its first compile at 18 to 19 s against 12.9 s): 5.5 s cold, 3.5 s warm.
+- wk on a Mac now runs, for a jsc preset: `cmake -B <ws>/build/cmake-mac/<cfg> --preset mac-dev-debug|mac-dev-release
+  -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<the injected file>` when the directory has no `build.ninja`, then `cmake --build
+  <dir> --target jsc -j<n>`: `build-jsc --cmake` builds `jsc-all` and has no flag for less. Release's `-g` is
+  upstream's `mac-dev-release` preset's own. `wk test` with tests named needs `jsc` alone; with none named it lets
+  run-javascriptcore-tests build what it lacks (`--cmake --makeargs=-j<n>`, no `--no-build`).
+- Direct, configure and build, 10 jobs: `jsc-debug` cold 66 s (was 77 s), warm 27 s, 431 of 431 hits; `jsc-release`
+  cold 172 s (was 212 s), warm 27 s; a build with nothing to do 0.3 s. Through `./wk` under tolken's old pueued
+  (priority 20): debug 145 s, release 352 s; `wk run` prints 42; a named test exits 0 in 15 s; an unnamed `wk test`
+  built the 94 further steps and ran testmasm.
+

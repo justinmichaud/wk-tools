@@ -51,6 +51,12 @@ rc-test --yes`, once they have. The shell's startup files are links on alce, moo
 tolken (H3). Next, in order: finish what the four agents left (above), the Mac's reinstall and Track M, Track R,
 then what is unticked in Tracks L, S, F and E.
 
+Later on 2026-11-30: the Mac's jsc presets build `jsc` alone by CMake's own preset (68584d44, STATUS.md's last
+sections); the person typed `wk machine save ante` and its GNOME settings are committed (a25a227b), so a setup of
+ante no longer undoes their desktop; the `rc-test` session on moose was seen to work and is removed; moose's setup
+for the v6 image was started from alce (`~/wk-op-logs/pass14.out` there says how it ended: check it, and run it
+again if it did not finish with `changed=0`). README.md says where each command works and how to build by hand.
+
 ## Rules for whoever works on this
 
 The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
@@ -328,7 +334,8 @@ Asked for by the person on 2026-11-30 and done that day; STATUS.md has each reco
       settings (`dconf load`, as the person, over their session's bus; `wk machine save` fetches them back).
 - [x] **W4.** `claude` on ante through the injector: the pinned Claude Code, the CA, the placeholder and a launcher
       at `~/wk/bin/claude`; `claude -p` answers; nothing at rest.
-- [ ] **W5. For the person:** the saved GNOME settings came from an Ubuntu machine and name a wallpaper, a theme,
+- [ ] **W5. (Settings saved and committed 2026-11-30, a25a227b; left: Nextcloud's sign-in, a real Zed window, an
+      interactive `claude`.) For the person:** the saved GNOME settings came from an Ubuntu machine and name a wallpaper, a theme,
       extensions and favourites ante's Debian lacks (STATUS.md lists them). Set the desktop right on ante, then on
       alce `wk machine save ante`, commit and push: ante's become the saved settings. Sign in to Nextcloud in its
       client. Open `wk zed <ws>` once in the desktop session, and an interactive `claude` once.
