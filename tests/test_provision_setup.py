@@ -321,64 +321,6 @@ class TestAWorkstationNeverSleeps(unittest.TestCase):
             self.assertIn(line, tasks)
 
 
-class TestTheClaudeCodeInstallersScope(unittest.TestCase):
-    """agents/tasks/claude.yml by a real Ansible, Claude Code already there: on the controller with a user manager the
-    installer would run in a scope of its own with the play's bounds; on a server, or without one, as it is."""
-
-    def setUp(self):
-        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
-        if not self.ansible:
-            self.skipTest("live: ansible-playbook is not installed on this machine")
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = tmp.name
-        os.makedirs(self.tmp + "/run")
-        os.makedirs(self.tmp + "/wk/cache/agents/claude/2.1.308/.local/share/claude/versions")
-        open(self.tmp + "/wk/cache/agents/claude/2.1.308/.local/share/claude/versions/2.1.308", "w").close()
-        with open(self.tmp + "/hosts", "w") as f:
-            f.write("[controller]\nvault ansible_connection=local\n[linux]\nlin ansible_connection=local\n")
-        with open(self.tmp + "/play.yml", "w") as f:
-            f.write("- hosts: all\n  gather_facts: false\n  tasks:\n"
-                    "    - ansible.builtin.import_role: {name: agents, tasks_from: claude}\n"
-                    "    - ansible.builtin.copy: {content: \"{{ wk_claude_scope | to_json }}\", dest: \"%s/scope-{{ inventory_hostname }}\"}\n"
-                    % self.tmp)
-
-    def scopes(self):
-        with open(self.tmp + "/vars.json", "w") as f:
-            json.dump({"wk_home": self.tmp + "/wk", "wk_user_bus": {"XDG_RUNTIME_DIR": self.tmp + "/run"},
-                       "wk_systemd_run": self.tmp + "/systemd-run"}, f)
-        r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e",
-                            "@" + self.tmp + "/vars.json", "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
-                           env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
-                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
-        self.assertEqual(r.returncode, 0, r.stdout.decode())
-        found = {}
-        for host in ("vault", "lin"):
-            with open("%s/scope-%s" % (self.tmp, host)) as f:
-                found[host] = json.load(f)
-        return found
-
-    def test_live_on_the_controller_with_a_user_manager_the_installer_has_a_scope_of_its_own_with_the_plays_bounds(self):
-        self.assertEqual(self.scopes(), {"vault": [], "lin": []})
-        open(self.tmp + "/run/bus", "w").close()
-        open(self.tmp + "/systemd-run", "w").close()
-        scope = [self.tmp + "/systemd-run", "--user", "--scope", "--quiet", "--collect", "--property=MemoryHigh=40%",
-                 "--property=MemoryMax=50%", "--property=MemorySwapMax=0", "--property=TasksMax=512", "--"]
-        self.assertEqual(self.scopes(), {"vault": scope, "lin": []})
-        # The same line as wk's own bounded play, and the same systemd-run by default.
-        self.assertEqual(scope[1:], ansible.bounded(make_bounded(self.tmp), [])[1:])
-        with open(os.path.join(ROOT, "ansible", "roles", "agents", "defaults", "main.yml")) as f:
-            self.assertIn("wk_systemd_run: %s\n" % ansible.SYSTEMD_RUN, f.read())
-
-
-def make_bounded(tmp):
-    """An Inv whose controller has a user manager, for wk's own bounded play line."""
-    w = World(here="vault", confs={"vault": "kind=controller"})
-    w.machines["vault"].files[tmp + "/run/bus"], w.machines["vault"].files[ansible.SYSTEMD_RUN] = "", ""
-    return w.inv("vault", env={"XDG_RUNTIME_DIR": tmp + "/run"})
-
-
 class TestTheInjectorsLoginDelivery(unittest.TestCase):
     """The controller role's login.yml, run alone by a real Ansible against a scratch store and injector directory: a
     new `wk key set claude-login` replaces the injector's login, and a setup without one leaves its refresh alone."""

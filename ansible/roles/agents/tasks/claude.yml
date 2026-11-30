@@ -7,16 +7,6 @@
     path: "{{ wk_claude_dir }}/{{ wk_claude_under }}"
   register: wk_claude
 
-# On the controller every playbook runs in a scope bounded at wk_controller_play; the installer (some 260 MB at its peak)
-# beside the playbook's own processes (some 150 MB) came within 10% of that bound, measured (STATUS.md, wk key login).
-# So there it runs in a scope of its own with the same bounds, where the login has a user manager, as wk's own play does.
-- name: Look for the controller's user manager
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  loop: ["{{ wk_user_bus.XDG_RUNTIME_DIR }}/bus", "{{ wk_systemd_run }}"]
-  register: wk_claude_manager
-  when: "'controller' in group_names"
-
 # The official installer installs into HOME, so it runs with a staging HOME that is then moved into place whole.
 - name: Install Claude Code {{ wk_claude_version }}
   when: not wk_claude.stat.exists and not ansible_check_mode
@@ -40,9 +30,10 @@
 
     - name: Run the installer for the pinned version
       ansible.builtin.command:
-        argv: "{{ wk_claude_scope + ['bash', wk_claude_stage ~ '/install.sh', wk_claude_version] }}"
+        argv: [bash, "{{ wk_claude_stage }}/install.sh", "{{ wk_claude_version }}"]
         creates: "{{ wk_claude_stage }}/{{ wk_claude_under }}"
-      environment: "{{ {'HOME': wk_claude_stage} | combine(wk_user_bus if wk_claude_scope else {}) }}"
+      environment:
+        HOME: "{{ wk_claude_stage }}"
 
     - name: Look for what the installer left
       ansible.builtin.stat:

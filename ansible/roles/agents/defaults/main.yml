@@ -3,14 +3,6 @@ wk_agents: "{{ wk_home }}/cache/agents"
 wk_claude_dir: "{{ wk_agents }}/claude/{{ wk_claude_version }}"
 wk_claude_stage: "{{ wk_agents }}/claude/.stage"
 wk_claude_under: ".local/share/claude/versions/{{ wk_claude_version }}"
-wk_systemd_run: /usr/bin/systemd-run
-# The installer's own scope on the controller (tasks/claude.yml), or nothing.
-wk_claude_scope: >-
-  {{ [wk_systemd_run, '--user', '--scope', '--quiet', '--collect']
-     + (wk_controller_play.items() | map('join', '=') | map('regex_replace', '^', '--property=') | sort | list) + ['--']
-     if 'controller' in group_names
-        and (wk_claude_manager.results | default([]) | map(attribute='stat.exists', default=false) | list) == [true, true]
-     else [] }}
 wk_pi_dir: "{{ wk_agents }}/pi"
 wk_node_usable: >-
   {{ wk_node_found.rc == 0 and (wk_node_found.stdout | trim | regex_replace('^v', '')) is version(wk_node, '>=') }}
