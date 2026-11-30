@@ -29,7 +29,12 @@ def server_playbooks():
     """Every task file, template and playbook that runs against a server: all but the controller's role and the install."""
     paths = glob.glob(os.path.join(ROOT, "ansible", "roles", "*", "**", "*"), recursive=True) + \
         [os.path.join(ROOT, "ansible", name) for name in ("site.yml", "check.yml")]
-    return {p: open(p).read() for p in paths if os.path.isfile(p) and "/roles/controller/" not in p}
+    found = {}
+    for p in paths:
+        if os.path.isfile(p) and "/roles/controller/" not in p:
+            with open(p) as f:
+                found[p] = f.read()
+    return found
 
 
 class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):

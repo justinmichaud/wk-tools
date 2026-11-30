@@ -33,25 +33,34 @@ def pump(src, dst):
 def serve(client, path):
     upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
-        upstream.connect(path)
-    except OSError as e:
-        sys.stderr.write("relay: %s: %s (the controller's tunnel is down)\n" % (path, e))
+        try:
+            upstream.connect(path)
+        except OSError as e:
+            sys.stderr.write("relay: %s: %s (the controller's tunnel is down)\n" % (path, e))
+            return
+        threading.Thread(target=pump, args=(upstream, client), daemon=True).start()
+        pump(client, upstream)
+    finally:
         client.close()
         upstream.close()
-        return
-    threading.Thread(target=pump, args=(upstream, client), daemon=True).start()
-    pump(client, upstream)
 
 
-def main(argv):
-    port, path = int(argv[1]), argv[2]
+def listen(port):
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", port))
     listener.listen(64)
+    return listener
+
+
+def accept(listener, path):
     while True:
         client, _ = listener.accept()
         threading.Thread(target=serve, args=(client, path), daemon=True).start()
+
+
+def main(argv):
+    accept(listen(int(argv[1])), argv[2])
 
 
 if __name__ == "__main__":

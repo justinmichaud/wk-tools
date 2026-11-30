@@ -2,7 +2,10 @@
 memory alone, nothing is written, an agent reaches the injector through its container's relay, and the API knows the
 machine by its tunnel's socket (DESIGN.md, Shared machines)."""
 
+import contextlib
+import io
 import os
+import re
 import shlex
 import socket
 import tempfile
@@ -203,10 +206,19 @@ class TestDoctor(unittest.TestCase):
 
 
 class TestTheRelay(unittest.TestCase):
+    def relay(self, path):
+        """A relay to the socket at `path`, on a port of its own: a client connected to it."""
+        listener = relay.listen(0)
+        threading.Thread(target=relay.accept, args=(listener, path), daemon=True).start()
+        client = socket.create_connection(listener.getsockname(), timeout=5)
+        self.addCleanup(client.close)
+        return client
+
     def test_it_carries_bytes_both_ways_between_its_port_and_the_socket(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "injector.sock")
             upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.addCleanup(upstream.close)
             upstream.bind(path)
             upstream.listen(1)
 
@@ -215,21 +227,15 @@ class TestTheRelay(unittest.TestCase):
                 conn.sendall(b"injector: " + conn.recv(100))
                 conn.close()
             threading.Thread(target=echo, daemon=True).start()
-            probe = socket.socket()
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-            probe.close()
-            threading.Thread(target=relay.main, args=(["relay", str(port), path],), daemon=True).start()
-            for _ in range(50):
-                try:
-                    client = socket.create_connection(("127.0.0.1", port), timeout=5)
-                    break
-                except OSError:
-                    threading.Event().wait(0.05)
+            client = self.relay(path)
             client.sendall(b"CONNECT")
-            self.assertEqual(client.recv(100), b"injector: CONNECT")
-            client.close()
-            upstream.close()
+            self.assertEqual((client.recv(100), client.recv(100)), (b"injector: CONNECT", b""))
+
+    def test_with_no_socket_behind_it_a_connection_is_closed_and_the_tunnel_is_named(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()) as err:
+            path = os.path.join(d, "injector.sock")
+            self.assertEqual(self.relay(path).recv(100), b"")
+        self.assertRegex(err.getvalue(), r"^relay: %s: .*No such file or directory \(the controller's tunnel is down\)\n$" % re.escape(path))
 
 
 class TestHTTPOverAUnixSocket(unittest.TestCase):
@@ -243,7 +249,8 @@ class TestHTTPOverAUnixSocket(unittest.TestCase):
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
                 self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")
-                status, body = net.request("POST", net.unix_url(path, "/logins"))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    status, body = net.request("POST", net.unix_url(path, "/logins"))
                 self.assertEqual((status, body), (200, b'{"method": "POST", "path": "/logins"}\n'))
             finally:
                 srv.shutdown()

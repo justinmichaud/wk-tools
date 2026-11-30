@@ -123,18 +123,26 @@ class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         return conn, ("unix", 0)
 
 
-def serve(inv):
-    r = inv.here.run(["tailscale", "ip", "-4"], timeout=WHOIS_TIMEOUT)
-    if not r.ok or not r.out.split():
-        die("this machine has no tailnet address to serve on: `tailscale ip -4` said %s\n    check `tailscale status`"
-            % (r.err or r.out).strip(), NEEDS_PERSON)
-    address = (r.out.split()[0], client.port(inv.fleet.controller))
+def alone(inv):
+    """The servers that each answer one shared machine on its own socket, every one serving in a thread."""
+    servers = []
     for conf in sorted(inv.fleet.load().values(), key=lambda c: c.name):
         if conf.gateway:
             path = socket_path(inv, conf.name)
             shared = UnixServer(path, lambda method, p, at, who=conf: answer(inv, method, p, at, who))
             threading.Thread(target=shared.serve_forever, daemon=True).start()
             info("serving %s alone on %s" % (conf.name, path))
+            servers.append(shared)
+    return servers
+
+
+def serve(inv):
+    r = inv.here.run(["tailscale", "ip", "-4"], timeout=WHOIS_TIMEOUT)
+    if not r.ok or not r.out.split():
+        die("this machine has no tailnet address to serve on: `tailscale ip -4` said %s\n    check `tailscale status`"
+            % (r.err or r.out).strip(), NEEDS_PERSON)
+    address = (r.out.split()[0], client.port(inv.fleet.controller))
+    alone(inv)
     with Server(address, lambda method, path, at: answer(inv, method, path, at)) as server:
         info("serving the controller's API on %s:%d" % address)
         server.serve_forever()

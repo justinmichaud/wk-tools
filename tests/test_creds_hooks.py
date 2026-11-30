@@ -2,7 +2,7 @@
 
 import unittest
 
-from tests.credsworld import Http, login
+from tests.credsworld import Http, injector_says, login
 from tests.world import CONFS, World
 from tests.ws import inv
 from wk import creds
@@ -14,7 +14,7 @@ HOME = "/home/u/wk"
 INJECTOR = ("GET", "http://vault:3128/")
 FIX = "wk machine setup vault --stage controller"
 STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
-HELD = (200, b"wk injector\nlogin held\n")
+HELD = injector_says()
 RELOGIN = "log in to Claude again: `wk key login`, typed on vault"
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
              HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-r--r--"}
@@ -61,20 +61,20 @@ class TestDoctor(unittest.TestCase):
                              DoctorRow("secrets", MISSING, "%s/secrets is absent or not mode 0700" % HOME, STORE_FIX))
 
     def test_an_injector_without_a_login_or_something_else_at_its_port_is_missing(self):
-        for body, detail, fix in ((b"wk injector: a forward proxy\nthis machine holds no claude.ai login: `wk key login`, typed on vault\n",
-                                   "this machine holds no claude.ai login: `wk key login`, typed on vault", RELOGIN),
-                                  (b"wk injector\ncould not refresh the claude.ai login at x (down); it is tried again\n",
-                                   "could not refresh the claude.ai login at x (down); it is tried again", FIX),
-                                  (b"<html>nginx</html>", "something else answers there", FIX), (b"", "something else answers there", FIX)):
-            self.assertEqual(self.rows("vault", {}, {INJECTOR: (200, body)})[1], DoctorRow("injector", MISSING, detail, fix))
+        none, failed = ("this machine holds no claude.ai login: `wk key login`, typed on vault",
+                        "could not refresh the claude.ai login at x (down); it is tried again")
+        for answer, detail, fix in ((injector_says(none), none, RELOGIN), (injector_says(failed), failed, FIX),
+                                    ((200, b"<html>nginx</html>"), "something else answers there", FIX),
+                                    ((200, b""), "something else answers there", FIX)):
+            self.assertEqual(self.rows("vault", {}, {INJECTOR: answer})[1], DoctorRow("injector", MISSING, detail, fix))
 
     def test_the_days_left_to_the_logins_refresh_token_are_shown_and_a_few_days_before_it_ends_it_is_missing(self):
-        held = b"wk injector: a forward proxy\nlogin held; its refresh token ends in 20 day(s), on 2026-12-20\n"
-        self.assertEqual(self.rows("vault", {}, {INJECTOR: (200, held)})[1],
+        held = injector_says("login held; its refresh token ends in 20 day(s), on 2026-12-20")
+        self.assertEqual(self.rows("vault", {}, {INJECTOR: held})[1],
                          DoctorRow("injector", OK, "it holds the claude.ai login; its refresh token ends in 20 day(s), on 2026-12-20", FIX))
         due = ("the claude.ai login here ends within 2 day(s), on 2026-12-02, with its refresh token; before then, log in to Claude "
                "again: `wk key login`, typed on vault")
-        self.assertEqual(self.rows("vault", {}, {INJECTOR: (200, b"wk injector\n" + due.encode() + b"\n")})[1],
+        self.assertEqual(self.rows("vault", {}, {INJECTOR: injector_says(due)})[1],
                          DoctorRow("injector", MISSING, due, RELOGIN))
 
     def test_an_injector_that_does_not_answer_is_unknown_never_missing(self):

@@ -14,9 +14,9 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from tests.credsworld import login
+from tests.credsworld import injector_says, login
 from wk.core.fakes import FakeClock
-from wk.creds import injector, net, rules
+from wk.creds import hooks, injector, net, rules
 from wk.creds.injector import Holder, LoginError
 
 LOG = injector.log
@@ -542,6 +542,10 @@ class TestInjectorEndToEnd(Loopback):
         got = self.everything(sock)
         self.assertTrue(got.startswith(b"HTTP/1.1 400 Bad Request\r\n"), got)
         self.assertEqual(got.split(b"\r\n\r\n")[1], b"wk injector: a forward proxy, CONNECT only\r\nlogin held\r\n")
+
+    def test_what_a_plain_request_is_answered_is_what_the_fakes_answer_and_the_doctor_reads_as_the_login_held(self):
+        answer = net.request("GET", "http://%s:%d/" % self.server.server_address)
+        self.assertEqual((answer, hooks.holds(*answer)), (injector_says(), (True, "it holds the claude.ai login")))
 
     def test_a_client_that_leaves_at_any_point_ends_its_connection_alone(self):
         socket.create_connection(self.server.server_address, 5).close()
