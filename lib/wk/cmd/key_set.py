@@ -31,4 +31,7 @@ def main(args, inv):
     if verdict == rules.UNKNOWN:
         warn("%s is stored unverified: %s" % (rule.name, detail))
     store.put(rule.name, value)
-    info("stored %s%s; `wk machine setup <server>` delivers it" % (rule.name, ": " + detail if verdict == rules.OK else ""))
+    # The claude.ai login goes to the injector, here, and to no server.
+    delivers = ("`wk machine setup %s --stage controller` gives it to the injector" % inv.fleet.here.name if rule.name == "claude-login"
+                else "`wk machine setup <server>` delivers it")
+    info("stored %s%s; %s" % (rule.name, ": " + detail if verdict == rules.OK else "", delivers))

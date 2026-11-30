@@ -361,6 +361,18 @@ left at rest, nothing another user of the machine can reach.
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
   host is tunnelled untouched. Nobody logs in to Claude on a server.
+- **Logging in to Claude again.** When the injector's login is refused (it
+  expired, was revoked, or something else spent it), the injector says so, and
+  `wk doctor` on the controller with it. The person makes a login for this
+  purpose alone with a server's pinned Claude Code (`claude auth login`, which
+  prints a URL and takes the code back), in a scratch directory there that they
+  remove once it is stored: `wk key set claude-login`, then `wk machine setup
+  <controller> --stage controller`. The login is delivered only when it is new
+  to the injector (its digest is not the one delivered last) or the injector
+  holds none, so a later setup leaves the injector's refreshed login alone. The
+  injector reads its file at each request: no restart, and the refusal of the
+  old login holds back nothing of the new. Servers keep their placeholder, so
+  running agents work again with nothing done on any server.
 
 ## Agent sessions
 

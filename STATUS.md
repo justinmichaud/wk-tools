@@ -68,6 +68,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
+| Logging in to Claude again: `wk key set claude-login` says the controller's setup gives it to the injector; the role's `login.yml` delivers a login new to the injector (its digest is not the marker's, or the injector holds none) and leaves a refreshed one alone; the injector takes the file with no restart, the refusal of the old login holds back no new one, and a login delivered during a refresh is kept | yes | yes; `login.yml` by a real Ansible against a scratch store and injector (a refreshed login kept, a new one delivered, a lost one given again, a second run `changed=0`); on this Mac (2026-11-30, below) the real injector process with a fake token endpoint went from the refusal to `login held` by that delivery | no: alce is down; the steps are under Not yet verified live |
 | `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken, and moose and buildbox4 in `wk machine check`; with one: moose, under the previous design (below) |
 | `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken, moose, buildbox4 (through the relay); Remote Control: moose, under the previous design (below) |
 | `wk ai pi` | yes | yes | its refusal alone: no server has pi |
@@ -257,7 +258,7 @@ What the live runs corrected: the unit directory is made before a unit is writte
 
 - alce stopped answering at 23:30 UTC on 2026-11-29, four minutes into `wk machine setup buildbox4`, and had not come
   back by 01:50 UTC: a person powers it on again. Then buildbox4's tunnel should come back by itself (below).
-- The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days, and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it: `wk key set claude-login`, `wk machine setup alce --stage controller`.
+- The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days, and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it, as DESIGN.md's Credentials says (Logging in to Claude again), with the steps under Not yet verified live.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
 - tolken is still `tag:workstation`, which the tailnet's policy lets reach alce (ssh and the API) while this session
@@ -287,7 +288,22 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: `wk key set` typed on alce.
 - TODO: a task's empty environment under podman on a Linux server (`XDG_RUNTIME_DIR` kept).
 - TODO: pi's `models.json`, `gh` (the SDK image has none), a pull request, a Bugzilla login with `bugzilla-password`.
-- TODO: the injector's delivered-digest marker leaving a refreshed login alone at the next setup; the hosts Remote Control uses beside the injector's three.
+- TODO: the hosts Remote Control uses beside the injector's three.
+- TODO: logging in to Claude again, on alce, typed by the person there (Claude Code is on no controller: a server's
+  pinned one makes the login, in a scratch directory it leaves at once):
+  1. `ssh -t moose 'env CLAUDE_CONFIG_DIR=$HOME/wk-relogin CLAUDE_SECURESTORAGE_CONFIG_DIR=$HOME/wk-relogin
+     ~/wk/cache/agents/claude/2.1.308/.local/share/claude/versions/2.1.308 auth login'`: open the URL it prints, sign
+     in with the account kept for this purpose, paste the code back. (Should 2.1.308 have no `auth login`, the same
+     line without `auth login` starts Claude, and `/login` there does the same.)
+  2. `ssh moose cat wk-relogin/.credentials.json | wk key set claude-login; ssh moose rm -rf wk-relogin`: expect
+     `stored claude-login: Anthropic accepts it; ...; wk machine setup alce --stage controller gives it to the injector`.
+  3. `wk machine setup alce --stage controller`: expect `Deliver the login` changed.
+  4. `wk doctor` on alce: expect the injector row ok, `it holds the claude.ai login`.
+  5. On moose, in a workspace and in a session already running before step 1, if one is:
+     `wk ai claude <ws> -- -p "Reply with exactly: OK"` prints `OK`; `journalctl --user -u wk-injector` on alce shows
+     `refreshed the claude.ai login` once the delivered access token is due.
+  6. `wk machine setup alce --stage controller` again: expect `Deliver the login` skipped and `changed=0`; step 5
+     still answers `OK` (the refreshed login was left alone).
 - TODO: a reboot of each machine: the injector on alce, pueued under its unit on moose.
 - TODO: `wk machine setup --dry-run`: what Ansible's check mode reports on a bare and on a provisioned server.
 - TODO: pueued's launchd agent with no one at tolken's console, and after a reboot.
@@ -459,3 +475,21 @@ A machine on the tailnet and `wk ai pi` ask nothing. `./wk selftest`: 714 tests,
   neither socket file, and both then refused at once (`ECONNREFUSED`, 0.000 s). A new tunnel's forward to an existing
   path fails, and `ExitOnForwardFailure=yes` would end it every 15 s for ever: the unit's `ExecStartPre` removing both
   is what lets it come back. The stale files were left for it.
+
+## Logging in to Claude again, on a Mac, 2026-11-30
+
+No server and no real login: the injector's own program (`python3 -I injector.py <dir> <port>`, its `main` unchanged,
+`tailscale ip -4` a script answering 127.0.0.1, `TOKEN_URL` a fake endpoint on loopback, and Claude's hosts upstream
+refused so that nothing left the machine), each login delivered by the controller role's `login.yml` under the real
+`ansible-playbook` (core 2.22), as `wk machine setup <controller> --stage controller` runs it.
+
+- The stored login, whose refresh token the endpoint refuses (`invalid_grant`), delivered: `changed=3`. An agent's
+  request through the injector is answered 401 with the endpoint's refusal and its remedy (`log in to Claude again,
+  wk key set claude-login, then wk machine setup this machine`), and `wk doctor`'s reading of the injector is missing,
+  with the same words.
+- A new login stored and delivered: `Deliver the login` changed, the injector unrestarted. `wk doctor`'s reading: ok,
+  `it holds the claude.ai login`. The next request, within the old login's 60 s backoff, asks the endpoint with the new
+  refresh token at once, and the file holds the refreshed one.
+- A setup with no new login: `Deliver the login` skipped, `changed=0`, the refreshed login kept.
+- What this does not prove: Claude Code itself, the real token endpoint, systemd, and `wk key set` (its probe asks
+  Anthropic; the store's file was written as it writes it).

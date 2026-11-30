@@ -64,38 +64,9 @@
     name: credentials
     tasks_from: names
 
-- name: Say why the injector holds no login
-  ansible.builtin.debug:
-    msg: "the controller holds no claude-login, so the injector holds no login: wk key set claude-login, then this again"
-  when: "'claude-login' not in wk_store_names"
-
-# The injector rewrites the login at each refresh, and the stored copy is spent by the first: the login is delivered
-# only when the stored one differs from the one delivered last, whose digest the marker keeps.
+# When the injector's login is replaced, and when a refreshed one is left alone: login.yml.
 - name: Deliver the stored claude.ai login
-  when: "'claude-login' in wk_store_names"
-  no_log: true
-  diff: false
-  block:
-    - name: Compare it with the login delivered last
-      ansible.builtin.copy:
-        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | hash('sha256') }}"
-        dest: "{{ wk_injector_dir }}/login/delivered"
-        mode: "0600"
-      check_mode: true
-      register: wk_login_marker
-
-    - name: Deliver the login
-      ansible.builtin.copy:
-        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | from_json | to_json }}\n"
-        dest: "{{ wk_injector_dir }}/login/.credentials.json"
-        mode: "0600"
-      when: wk_login_marker is changed
-
-    - name: Record the login delivered
-      ansible.builtin.copy:
-        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | hash('sha256') }}"
-        dest: "{{ wk_injector_dir }}/login/delivered"
-        mode: "0600"
+  ansible.builtin.import_tasks: login.yml
 
 - name: Write the units
   ansible.builtin.template:
