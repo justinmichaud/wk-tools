@@ -281,7 +281,7 @@ class TestThePlaybook(unittest.TestCase):
                 self.assertIn(machine.get("arch"), VARS["wk_ubuntu"][machine.get("os")], machine.name)
 
 
-VARIABLES = dict(VARS, wk_install_name="lin", wk_install_user="jm", wk_install_codename="noble",
+VARIABLES = dict(VARS, wk_user="jm", wk_install_codename="noble",
                  wk_install_tailscale_key="-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQIN\n-----END PGP PUBLIC KEY BLOCK-----\n",
                  wk_install_secret={"ssid": 'Café "5G": #1', "psk": "pass: 'word' \\ {x}", "auth_key": "tskey-auth-k1"})
 RENDER = "content={{ lookup('ansible.builtin.template', src) | from_yaml | to_json }} dest={{ dest }}"
@@ -307,7 +307,7 @@ class TestLive(unittest.TestCase):
         """The autoinstall file as Ansible renders it and as Ansible's own YAML reads it back."""
         with open(self.tmp + "/vars.json", "w") as f:
             json.dump(dict(VARIABLES, src=ROOT + "/ansible/install/autoinstall.yaml.j2", dest=self.tmp + "/out.json", **more), f)
-        self.run_ansible([self.ansible, "localhost", "-i", "localhost,", "-c", "local", "-m", "ansible.builtin.copy", "-a", RENDER,
+        self.run_ansible([self.ansible, "lin", "-i", "lin,", "-c", "local", "-m", "ansible.builtin.copy", "-a", RENDER,
                           "-e", "@" + self.tmp + "/vars.json", "-e", "ansible_python_interpreter={{ ansible_playbook_python }}"])
         with open(self.tmp + "/out.json") as f:
             return json.load(f)["autoinstall"]

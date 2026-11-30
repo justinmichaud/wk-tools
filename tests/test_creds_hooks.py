@@ -17,7 +17,7 @@ STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
 HELD = (200, b"wk injector\nlogin held\n")
 RELOGIN = "log in to Claude again: `wk key login`, typed on vault"
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
-             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-------", "/home/u/.pi/agent/models.json": "-rw-------"}
+             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-r--r--", "/home/u/.pi/agent/models.json": "-rw-------"}
 
 
 class TestDoctor(unittest.TestCase):

@@ -11,8 +11,6 @@
   hosts: all
   gather_facts: false
   vars:
-    wk_install_name: "{{ inventory_hostname }}"
-    wk_install_user: "{{ wk_user | default(lookup('ansible.builtin.env', 'USER')) }}"
     wk_install_image: "{{ wk_ubuntu[wk_os][wk_arch] }}"
     wk_install_codename: "{{ wk_ubuntu[wk_os].codename }}"
     # Ubuntu's image is a pinned download in the controller's cache, which `wk gc` keeps; what one install makes beside it

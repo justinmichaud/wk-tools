@@ -2,7 +2,7 @@
 # Provisioning, whole, run on the controller. `wk machine setup <machine>` runs it against the inventory
 # `wk machine inventory` prints:
 #   ansible-playbook -i ansible/inventory.py --limit <machine> [--tags <role>] ansible/site.yml
-# Nothing here needs root. The credentials are files on the controller, read by the `file` lookup.
+# The credentials are files on the controller, read by the `file` lookup.
 
 # A play per kind of machine, in the order a machine's roles run. What the first play reads (the facts, the login
 # shell's PATH) a later play reads too.
