@@ -25,7 +25,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
 | Nothing accumulates: pins are paths in `cache/` and `wk gc` reclaims what lies beside one; setup ends with `wk gc --yes`; `wk rm` takes its ended tasks and Claude Code's state of its checkout; the `sdk` role removes unused images but the pinned one; the install forgets its bridge's job | yes | yes | yes: moose, `wk machine check`'s last step after `wk rm`; alce's setup reclaimed the old 246 MB OpenBao download and kept the Ubuntu image |
 | wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it, the container proved under `wk.slice` with that ceiling |
-| Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | yes: buildbox4, 2026-11-29: after a person authorized the controller's key, setup `ok=68 changed=22`; the tunnel's sockets 0600 in a 0700 `run/`, `wk.slice` 98304 MB and 64 cores with no swap, ante's key authorized there and on the gateway; `wk machine check buildbox4 --from ante` passes every step (the workspace bounded by the share, build, jsc, an agent's answer through the relay, its push refused, a person's push with the logins in memory, git-webkit set up, git pull, a stress test, wk ls, wk zed, nothing left) |
+| Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | yes: buildbox4, 2026-11-29: after a person authorized the controller's key, setup `ok=68 changed=22`; the tunnel's sockets 0600 in a 0700 `run/`, `wk.slice` 98304 MB and 64 cores with no swap, ante's key authorized there and on the gateway; `wk machine check buildbox4 --from ante` passes every step (the workspace bounded by the share, build, jsc, an agent's answer through the relay, its push refused, a person's push with the logins in memory, git-webkit set up, git pull, a stress test, wk ls, wk zed, nothing left); a tunnel that is down (2026-11-30, below): a dead controller left both sockets hanging, a dead session left them refusing, and sshd removes neither, which the unit's `ExecStartPre` does; the restarts of the unit and of `wk-api`, a dropped connection, and the re-proof under today's changes: not yet, alce is down |
 | `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | yes: ante, `git push --dry-run git@github.com:<fork>` answered `* [new branch]` over HTTPS, no token in the shell after; the controller gives no Bugzilla password yet |
 | A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
@@ -68,6 +68,7 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The playbook: `credentials` (`env.sh`, the leftovers of the push keys removed) | yes | its syntax | yes: moose, buildbox4, tolken, a second run `changed=0` |
 | The playbook on a Mac (launchd; the agent booted out and in again when its plist changes) | yes | its syntax | yes: tolken; a changed plist: no |
 | `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken; 2026-11-29 every step but the workstation's (`ok=14 failed=0`), the Linux-only share step skipped |
+| A shared machine's tunnel down: `wk ai claude` refused (`--force` crosses it), the API's unanswered requests naming `systemctl --user status wk-tunnel-<machine>` on the controller, `wk doctor`'s `injector` row through the tunnel and the controller's `tunnel` row per unit | yes | yes | no: alce went down first (below) |
 | `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | yes: moose (`wk doctor <ws>` now has rows; `wk gc` with a half-made workspace, which now releases its name), alce (exit 0 once the injector row asks the tailnet address); on ante both are refused, as declared |
 | `wk machine install` on the controller: the refusals, the question, the `ansible-playbook` line, `--rehearse`, `--dry-run` | yes | yes | no |
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
@@ -242,6 +243,8 @@ What the live runs corrected: the unit directory is made before a unit is writte
 
 ## Needs a person
 
+- alce stopped answering at 23:30 UTC on 2026-11-29, four minutes into `wk machine setup buildbox4`, and had not come
+  back by 01:50 UTC: a person powers it on again. Then buildbox4's tunnel should come back by itself (below).
 - The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days, and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it: `wk key set claude-login`, `wk machine setup alce --stage controller`.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
@@ -415,3 +418,27 @@ Typed on moose (through alce), ante and alce, from 2eb8d811 to the commit that a
   server and `wk build` on the workstation are refused naming where they run, and a build killed while it compiles ends
   whole with `--follow` and `--wait` exiting 1.
 - Afterwards `wk rm lp --yes` 18 s, alce holds no name, and `wk gc` on moose finds nothing to reclaim.
+
+## A shared machine's tunnel down, 2026-11-30
+
+6d1eae34: on a shared machine `wk ai claude` asks the injector through the tunnel's socket (10 s) and refuses while
+nothing answers, naming `systemctl --user status wk-tunnel-<machine>` on the controller (`--force` crosses it); the
+API's unanswered requests there (`wk enter`'s logins, `wk new`'s reservation, `wk ls`) name it too; `wk doctor` there
+asks the injector through the tunnel, and on the controller reports each tunnel's unit (`systemctl --user is-active`).
+A machine on the tailnet and `wk ai pi` ask nothing. `./wk selftest`: 714 tests, OK.
+
+- alce's units, read before anything ran: `wk-tunnel-buildbox4`, `wk-api` and `wk-injector` `enabled` with
+  `WantedBy=default.target`, `Linger=yes`: they start with alce's user manager at boot, without a login. The tunnel's
+  `Restart=always` with `RestartSec=15` never meets systemd's default start limit (5 starts in 10 s). Its forwards
+  connect to the API's socket and the injector's address per forwarded connection, so neither must run before it.
+- `wk machine setup alce` at 6d1eae34: exit 0, `ok=23 changed=2`, which restarted `wk-api` (its unit names the commit).
+- `wk machine setup buildbox4`, first run: alce stopped answering four minutes in (the tailnet last saw it at 23:30
+  UTC; no ping, no ssh, `tailscale ping` no reply) and stayed so for at least two hours. The run's outcome is in
+  `/tmp/setup-bb4-1.log` on alce. Whether the setup's memory on alce's 1 GB was the cause is unknown until it is back.
+- A dead controller as buildbox4 sees it: the tunnel's `sshd-session` lived on (sshd there keeps no client alive, and
+  the gateway's own TCP to alce had not timed out), both sockets listening, and a request to `api.sock` hung until the
+  client's timeout (8 s). Every wk request there has one: `wk ai`'s 10 s, the logins' 30 s, a reading's 20 s.
+- That session (uid 5035, the only one not `@notty`, started at the tunnel's start) ended with TERM: sshd removed
+  neither socket file, and both then refused at once (`ECONNREFUSED`, 0.000 s). A new tunnel's forward to an existing
+  path fails, and `ExitOnForwardFailure=yes` would end it every 15 s for ever: the unit's `ExecStartPre` removing both
+  is what lets it come back. The stale files were left for it.
