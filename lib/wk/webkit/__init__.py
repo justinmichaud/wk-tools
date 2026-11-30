@@ -111,7 +111,10 @@ def run_argv(preset, out, args):
         return ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out), "Tools/Scripts/run-minibrowser"] + list(preset.flags) + list(args)
     if preset.system == XCODE:
         return ["env", "DYLD_FRAMEWORK_PATH=" + built, built + "/jsc", "--validateOptions=1"] + list(args)
-    return ["env", "LD_LIBRARY_PATH=%s/lib" % built, built + "/bin/jsc", "--validateOptions=1"] + list(args)
+    # Not run-jsc, which adds --useDollarVM=1 and hands jsc its arguments as one shell string. The products' lib/ goes
+    # before the SDK image's own LD_LIBRARY_PATH, which the build linked against, rather than replacing it.
+    return (["sh", "-c", 'export LD_LIBRARY_PATH="$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" && exec "$0/bin/jsc" "$@"', built,
+             "--validateOptions=1"] + list(args))
 
 
 def paths(args):

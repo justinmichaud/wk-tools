@@ -6,6 +6,7 @@ from wk.core.machine import Result
 
 SRC, OUT = "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 EXEC = "[lin] fake-exec x %s " % SRC
+JSC = EXEC + "sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && exec \"$0/bin/jsc\" \"$@\"' %s/JSCOnly/Release --validateOptions=1" % OUT
 
 
 def built(preset="jsc-release", on="lin"):
@@ -19,10 +20,9 @@ def built(preset="jsc-release", on="lin"):
 class TestRun(unittest.TestCase):
     def test_it_runs_the_last_built_jsc_in_the_workspace_and_returns_its_status(self):
         w = built()
-        w.machines["lin"].on(["fake-exec", "x", SRC, "env"], Result(3))
+        w.machines["lin"].on(["fake-exec", "x", SRC, "sh"], Result(3))
         r = w.wk("run", "x", "--", "-e", "print(1)")
-        self.assertEqual((r.code, r.effects), (3, [EXEC + "env LD_LIBRARY_PATH=%s/JSCOnly/Release/lib %s/JSCOnly/Release/bin/jsc --validateOptions=1 -e 'print(1)'"
-                                                   % (OUT, OUT)]))
+        self.assertEqual((r.code, r.effects), (3, [JSC + " -e 'print(1)'"]))
 
     def test_preset_chooses_another_build_and_a_full_port_runs_its_browser(self):
         r = built().wk("run", "x", "--preset", "gtk-debug")
@@ -36,8 +36,7 @@ class TestRun(unittest.TestCase):
 
     def test_a_dry_run_prints_the_command_and_runs_nothing(self):
         r = built().wk("run", "x", "--dry-run")
-        self.assertEqual((r.code, r.effects, r.plan), (0, [], [EXEC + "env LD_LIBRARY_PATH=%s/JSCOnly/Release/lib %s/JSCOnly/Release/bin/jsc --validateOptions=1"
-                                                               % (OUT, OUT)]))
+        self.assertEqual((r.code, r.effects, r.plan), (0, [], [JSC]))
 
 
 class TestTest(unittest.TestCase):

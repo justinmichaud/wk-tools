@@ -66,9 +66,22 @@ class TestBuild(unittest.TestCase):
 class TestRun(unittest.TestCase):
     def test_a_jsc_preset_runs_the_built_jsc_against_its_own_libraries_validating_options(self):
         self.assertEqual(webkit.run_argv(webkit.resolve("jsc-debug", "linux"), OUT, ["-e", "1"]),
-                         ["env", "LD_LIBRARY_PATH=/w/x/build/JSCOnly/Debug/lib", "/w/x/build/JSCOnly/Debug/bin/jsc", "--validateOptions=1", "-e", "1"])
+                         ["sh", "-c", 'export LD_LIBRARY_PATH="$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" && exec "$0/bin/jsc" "$@"',
+                          "/w/x/build/JSCOnly/Debug", "--validateOptions=1", "-e", "1"])
         self.assertEqual(webkit.run_argv(webkit.resolve("jsc-release", "mac"), OUT, []),
                          ["env", "DYLD_FRAMEWORK_PATH=/w/x/build/Release/Release", "/w/x/build/Release/Release/jsc", "--validateOptions=1"])
+
+    def test_the_built_lib_goes_before_the_images_own_and_jsc_gets_its_arguments_and_gives_its_status(self):
+        with tempfile.TemporaryDirectory() as out:
+            built = out + "/JSCOnly/Release"
+            os.makedirs(built + "/bin")
+            with open(built + "/bin/jsc", "w") as f:
+                f.write('#!/bin/sh\nprintf "%s\\n" "$LD_LIBRARY_PATH" "$@"\nexit 3\n')
+            os.chmod(built + "/bin/jsc", 0o755)
+            argv = webkit.run_argv(webkit.resolve("jsc-release", "linux"), out, ["-e", "print('a b')", "x.js"])
+            for image, path in (({"LD_LIBRARY_PATH": "/jhbuild/install/lib"}, built + "/lib:/jhbuild/install/lib"), ({}, built + "/lib")):
+                r = subprocess.run(argv, env=dict(image, PATH=os.environ["PATH"]), stdout=subprocess.PIPE, universal_newlines=True)
+                self.assertEqual((r.returncode, r.stdout), (3, "%s\n--validateOptions=1\n-e\nprint('a b')\nx.js\n" % path))
 
     def test_a_full_port_runs_its_browser_launcher(self):
         self.assertEqual(webkit.run_argv(webkit.resolve("gtk-release", "linux"), OUT, ["https://example.org"]),
