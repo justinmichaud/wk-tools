@@ -9,7 +9,7 @@ import unittest
 
 from tests import REAL_PATH
 from tests.world import CONFS, World
-from tests.ws import HOME, MAKE, MIRROR, RESERVE, inv, server
+from tests.ws import HOME, MAKE, RESERVE, inv, server
 from wk.core import seams
 from wk.core.errors import Refused
 from wk.core.machine import Local, Result
@@ -22,8 +22,8 @@ X = seams.Workspace("x", "lin", HOME + "/ws/x", "container", seams.READY)
 EXISTS = "[lin] podman container exists wk-x"
 STATUS = "[lin] podman container inspect --format '{{.State.Status}}' wk-x"
 RUN = ("[lin] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=98304m --memory-swap=98304m --cpus=64 --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro "
-       "--env HOME=/home/u --env WK_WORKSPACE=x --workdir {ws}/src %s sleep infinity" % IMAGE).format(ws=X.path, m=MIRROR, h=HOME)
+       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=98304m --memory-swap=98304m --cpus=64 --volume /home/u:/home/u --volume {h}:{h} "
+       "--env HOME=/home/u --env WK_WORKSPACE=x --workdir {ws}/src %s sleep infinity" % IMAGE).format(ws=X.path, h=HOME)
 ENV_SH = HOME + "/secrets/env.sh"
 LIMITS = HOME + "/limits"
 
@@ -67,7 +67,7 @@ class TestContainer(unittest.TestCase):
     def lines(self):
         return [line for line, _ in self.w.journal.entries]
 
-    def test_create_runs_an_idle_container_with_the_logins_home_the_wk_home_and_the_mirror_mounted_under_the_hosts_name(self):
+    def test_create_runs_an_idle_container_with_the_logins_home_and_the_wk_home_mounted_under_the_hosts_name(self):
         podman(self.m, None)
         self.d.create(X)
         self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, RUN], [RUN]))

@@ -38,6 +38,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
+| A checkout independent of the mirror: `wk new` clones without `--shared` (hard links, no `alternates`), the container mounts no mirror read-only; workspaces made with `--shared` are not migrated | yes | yes, and against a real local git: no `alternates`, an object file hard-linked, `git fsck` clean after the mirror is repacked and removed | no: on this Mac alone (2026-11-30, below); `wk new`'s time and an old `--shared` workspace beside a new one not yet seen on a server |
 | `wk machine check <server> --from <workstation>`: every step typed on the workstation through ssh; an agent's answer, git-webkit's setup, `git pull`, `wk ls`, `wk zed`, the workstation's no-sleep; `--dry-run` changing nothing, the refusals on the wrong kind of machine, `wk build --kill` | yes | yes | yes: moose and buildbox4 from ante, 2026-11-29, every step (`ok=18`); moose again with the new steps (`ok=22`, below); not tolken: ante cannot ssh into it (below) |
 | `wk machine save <workstation>`: `ansible/save.yml` fetches the Zed settings and keymap into the role; the controller's checkout pushes with `github-token` through a credential helper of its own | yes | yes | yes: a change on ante saved, shown and set back; `git push --dry-run` from alce authenticated |
 | The controller's API, `wk serve`: the systemd user unit `wk-api` on the tailnet address, the asker from `tailscale whois`, a name a file made with `O_EXCL`, 403 for a node with no conf | yes | yes, and its HTTP on a loopback socket | yes: alce, asked from tolken and alce |
@@ -297,6 +298,7 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: `gtk-debug`, `mac-debug`; a layout test on a Mac.
 - TODO: `wk` typed inside the container, and the pueue client reaching the daemon's socket from there.
 - TODO: `wk new` over a half-made workspace, on a real server.
+- TODO: `wk new` without `--shared` on a server: its time, its packs' link counts, a `--shared` workspace made before it still whole.
 - TODO: install: `PowerForceRestart` for a server that does not answer, and a server whose chassis is off.
 
 ## ante's idle suspend, 2026-11-29
@@ -461,3 +463,17 @@ A machine on the tailnet and `wk ai pi` ask nothing. `./wk selftest`: 714 tests,
   neither socket file, and both then refused at once (`ECONNREFUSED`, 0.000 s). A new tunnel's forward to an existing
   path fails, and `ExitOnForwardFailure=yes` would end it every 15 s for ever: the unit's `ExecStartPre` removing both
   is what lets it come back. The stale files were left for it.
+
+## Checkouts independent of the mirror, 2026-11-30
+
+On a Mac (git 2.54.0, Apple Git-157), in a scratch directory, a three-commit repository cloned `--bare` as the mirror
+and repacked. Nothing here ran on a server.
+
+- `git clone --local --no-tags -c checkout.workers=0 mirror.git src`: no `objects/info/alternates`; the four pack files
+  (`.pack`, `.idx`, `.rev`, `.bitmap`) have link count 2 and the mirror's inodes. A fourth commit fetched into the
+  mirror, then `repack -ad` and `gc --prune=now` there: the clone's packs dropped to link count 1, `git fsck --full`
+  clean. `rm -rf mirror.git`: `git fsck --full` clean, `git log` all three commits.
+- The same into an APFS disk image (another filesystem): `--local` failed, `fatal: failed to create link
+  '.../pack-....pack': Cross-device link`, exit 128. With no `--local` (a path implies it) the clone copied: exit 0,
+  link count 1, a new inode, no `alternates`, `fsck` clean after the mirror was removed. On one filesystem the clone
+  with no flag hard-linked as `--local` did (link count 2). So `wk new` passes no `--local`.

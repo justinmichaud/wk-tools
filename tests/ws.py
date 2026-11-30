@@ -9,7 +9,7 @@ HOME = "/home/u/wk"
 MIRROR = HOME + "/git/WebKit.git"
 UPSTREAM = "https://github.com/WebKit/WebKit.git"
 SRC = HOME + "/ws/x/src"
-CLONE = "[lin] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s" % (MIRROR, SRC)
+CLONE = "[lin] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s" % (MIRROR, SRC)
 MAKE = [CLONE,
         "[lin] git -C %s remote set-url origin %s" % (SRC, UPSTREAM),
         "[lin] git -C %s config --replace-all remote.origin.fetch +refs/heads/main:refs/remotes/origin/main" % SRC,
