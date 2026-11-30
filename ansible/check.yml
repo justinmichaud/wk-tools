@@ -189,6 +189,27 @@
               - 'git pull -q && test "$(git rev-parse HEAD)" = "$(git ls-remote "$0" refs/heads/main | cut -f1)"'
               - "{{ wk_project.upstream }}"
 
+        # `wk new` left every remote wired and fetched (DESIGN.md, Workspaces): each has its URL and at least one
+        # branch, with nothing fetched here.
+        - name: The checkout has origin, wpe, fork and forkwpe, each fetched
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args:
+              - wk
+              - enter
+              - "{{ wk_check_ws }}"
+              - --
+              - sh
+              - -c
+              - 'for r in "$@"; do git remote get-url "$r" > /dev/null && test -n "$(git for-each-ref --count=1 "refs/remotes/$r")" || exit; done'
+              - sh
+              - origin
+              - wpe
+              - fork
+              - forkwpe
+          changed_when: false
+
         # No machine but the controller holds a credential at rest (DESIGN.md, Trust): after a person's sessions the
         # server's secrets/ is env.sh alone, which holds no secret; after an
         # agent's, the placeholder is still the placeholder and no claude.ai login rests in a file.

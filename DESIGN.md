@@ -696,19 +696,25 @@ All of it runs on the controller, typed by the person.
   fresh install put every package there, and what is absent is named. A
   workstation, which a person installed, gets its few packages from apt.
 - `wk machine check <server> [--from <workstation>]` runs `ansible/check.yml`:
-  on the server, a workspace `check-<time>` is made, built with each of the
+  on the server, a workspace `check-<time>` is made, a dry run of `wk rm` and
+  `wk new` changes nothing, a workstation's command is refused, the
+  workspace's container is bounded by wk's share, a build killed while it
+  compiles ends whole, the workspace is built with each of the
   server's check presets (`jsc-release` everywhere, `mac-release` on a Mac),
   `jsc` runs a line, Claude answers a prompt through the injector, an agent's
   shell is refused a push and a person's dry-run push goes through over HTTPS
   with the session's token, git-webkit has set the checkout up, the server
-  holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main, one
+  holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main,
+  the checkout has its four remotes each fetched, one
   JSC stress test passes, the upstream tools typed by hand work (A way
   through: `run-javascriptcore-tests` told where wk's build is, `git-webkit
   --help`, the pinned `pueue status` under wk's config, and on Linux `podman
   exec` in the workspace's container), and the workspace is removed. `--from` types every
   step on the workstation through ssh, as the person there does, and adds its
-  own: `wk ls` names the workspace, `wk zed` would open it, and the
-  workstation's `claude` answers a prompt through the injector. It is the
+  own: `wk ls` names the workspace, a workspace's command typed there runs
+  on the server, `wk zed` would open it, the workstation's `claude` answers a
+  prompt through the injector, it never suspends, and it has nothing to
+  reclaim. It is the
   end-to-end proof that a fresh server, with today's WebKit and today's
   distribution, works. Its exit code is the playbook's.
 - Renewing a server is three commands typed together:
