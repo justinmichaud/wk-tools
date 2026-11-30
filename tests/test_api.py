@@ -3,7 +3,10 @@
 import contextlib
 import io
 import json
+import os
+import shutil
 import socket
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -155,6 +158,39 @@ class TestServe(unittest.TestCase):
             r = w.wk("serve")
         self.assertEqual((r.code, served), (0, ["127.0.0.1"]))
         self.assertIn("==> serving the controller's API on 127.0.0.1:", r.err)
+
+    def test_a_shared_machine_is_answered_on_a_socket_of_its_own_which_is_the_asker(self):
+        w = World(here="vault", confs=dict(CONFS, vault="kind=controller\napi_port=0", lin="kind=linux\ngateway=gate.example:6789"))
+        vault = w.machines["vault"]
+        vault.on(("tailscale", "ip", "-4"), "127.0.0.1\n")
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home)
+        path = home + "/run/api-lin.sock"
+        serving, done, made, log = threading.Event(), threading.Event(), [], io.StringIO()
+
+        def alone(inv, real=server.alone):
+            made.extend(real(inv))
+            return made
+
+        def forever(s):
+            serving.set()
+            done.wait(10)
+        with contextlib.redirect_stderr(log), mock.patch.object(server, "alone", alone), mock.patch.object(server.Server, "serve_forever", forever):
+            thread = threading.Thread(target=server.serve, args=(w.inv("vault", {"WK_HOME": home}),), daemon=True)
+            thread.start()
+            try:
+                self.assertTrue(serving.wait(10), "wk serve never served")
+                self.assertEqual([oct(os.stat(p).st_mode & 0o777) for p in (path, home + "/run")], ["0o600", "0o700"])
+                status, body = net.request("PUT", net.unix_url(path, "/ws/x"))
+            finally:
+                done.set()
+                thread.join(10)
+                for s in made:
+                    s.shutdown()
+                    s.server_close()
+        self.assertEqual((status, json.loads(body), vault.files), (200, {"name": "x", "server": "lin"}, {home + "/ws/x": "lin"}))
+        self.assertEqual([c.argv for c in vault.calls], [("tailscale", "ip", "-4")])
+        self.assertIn("==> serving lin alone on %s\n" % path, log.getvalue())
 
     def test_the_port_is_wk_api_port_unless_the_conf_names_one(self):
         w = World()
