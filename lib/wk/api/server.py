@@ -39,6 +39,8 @@ def caller(inv, address):
     confs = inv.fleet.load()
     if node not in confs:
         return None, "%s has no conf on the controller" % node
+    if confs[node].kind == "remote":
+        return None, "%s is %s, which wk only names: it asks the controller nothing" % (node, THE[confs[node].kind])
     return confs[node], None
 
 

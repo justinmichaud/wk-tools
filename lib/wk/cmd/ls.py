@@ -4,11 +4,10 @@ On a server, its own: name, server, driver and state. Elsewhere, every workspace
 server holding it."""
 
 from wk.api import client
-from wk.core.conf import KINDS
-from wk.core.decl import Command
+from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command
 from wk.workspace import lifecycle
 
-COMMAND = Command(on=KINDS, readonly=True)
+COMMAND = Command(on=WORKSTATION + CONTROLLER + SERVERS, readonly=True)
 
 
 def main(args, inv):

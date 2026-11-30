@@ -25,7 +25,8 @@ from wk.provision import ansible, join
 
 COMMAND = Command(on=CONTROLLER, takes=("server",), destructive=True,
                   opts=(Opt("--rehearse", "attach the image, see it from the server and detach it: nothing boots and no disk is erased"),))
-NOT_INSTALLED = {"workstation": "a workstation", "controller": "the controller, which runs the install"}
+NOT_INSTALLED = {"workstation": "a workstation", "controller": "the controller, which runs the install",
+                 "remote": "a remote machine, which somebody else runs"}
 
 
 def held(inv, name):

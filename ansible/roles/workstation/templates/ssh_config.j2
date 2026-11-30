@@ -1,5 +1,7 @@
 # Written by wk's workstation role. The fleet's machines are reached by Tailscale SSH under each conf's user=, and
-# known by the host keys the tailnet publishes for them (the wk role's block, `wk tailnet host keys`).
+# known by the host keys the tailnet publishes for them (the wk role's block, `wk tailnet host keys`). A remote
+# machine, somebody else's, is reached as its conf says (kind=remote: user=, host=, gateway=), with the workstation's
+# key; a gateway's own Host is the shared machines' block's.
 {% for name, user in wk_users | dictsort %}
 
 Host {{ name }}
@@ -7,15 +9,14 @@ Host {{ name }}
   ServerAliveInterval 30
   ServerAliveCountMax 6
 {% endfor %}
+{% for name, remote in wk_remotes | dictsort %}
 
-# Igalia's other build machines, behind its gateway (whose Host the shared machines' block names), with the
-# workstation's key.
-Host devbox-arm64-2
-  HostName bbox-12-arm64
-  User jmichaud
-  ProxyJump igalia.com
-
-Host devbox-armhf-2
-  HostName bbox-12-armhf
-  User jmichaud
-  ProxyJump igalia.com
+Host {{ name }}
+{% if remote.host is defined %}
+  HostName {{ remote.host }}
+{% endif %}
+  User {{ remote.user }}
+{% if remote.gateway is defined %}
+  ProxyJump {{ remote.gateway }}
+{% endif %}
+{% endfor %}

@@ -65,7 +65,7 @@ class TestInventory(unittest.TestCase):
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
-            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]})
+            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]})
 
     def test_the_controllers_wk_home_is_where_wk_runs_from(self):
         inventory = json.loads(make().wk("machine", "inventory", env={"WK_HOME": "/srv/wk"}).out)["all"]["vars"]
