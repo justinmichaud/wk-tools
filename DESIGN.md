@@ -22,7 +22,8 @@ two is a bug.
   checkout of `wk` that provisions. Everything that installs, provisions or
   checks a server is typed there by a person; nothing runs on a schedule.
 - The **workstation** (`ante`) runs Zed. `wk` on it answers `wk ls` and opens a
-  workspace in Zed (`wk zed <ws>`), both by asking the controller. It is the
+  workspace in Zed (`wk zed <ws>`), both by asking the controller. The
+  person's own `claude` there goes through the injector (Credentials). It is the
   one machine with personal data: the controller alone may ssh into it, to set
   it up. The person installs its Debian and gives the conf's user sudo
   without a password; `wk machine setup` does the rest.
@@ -61,6 +62,8 @@ two is a bug.
 - What keeps that safe is what a server holds: no credential of the person's
   at rest. The interesting credentials (the claude.ai login, the tailnet's
   keys, the BMCs' logins) never leave the controller.
+- Any process on the workstation can use the claude.ai login through the
+  injector, as any on a server can; none can read it.
 - Agents neither push nor change anything on GitHub. No machine but the
   controller holds a credential at rest. A person's session asks the
   controller for the GitHub and Bugzilla logins (`wk enter` on a server,
@@ -122,7 +125,7 @@ two is a bug.
 
 | Term | Meaning |
 | --- | --- |
-| workstation | Where the person sits: Zed and ssh. Holds no workspace and no credential. |
+| workstation | Where the person sits: Zed, ssh and their own `claude`. Holds no workspace and no credential (the placeholder login is none). |
 | controller | The one machine that holds the credentials and the injector, and provisions, installs and checks servers. |
 | server | A machine that holds workspaces: `linux` or `mac`. Cattle. |
 | workspace | A named, disposable checkout for one task, on one server. |
@@ -235,8 +238,9 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins |
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
-| `claude-login/` | server | the placeholder claude.ai login |
-| `injector-ca.pem` | server | the injector's CA, which an agent session trusts |
+| `claude-login/` | server, workstation | the placeholder claude.ai login |
+| `injector-ca.pem` | server, workstation | the injector's CA, which an agent session and the person's `claude` trust |
+| `bin/claude` | workstation | the launcher of the person's `claude`: the pinned Claude Code under the injector's environment |
 
 Every mutating command is crash-only: killed at any point and re-run, it
 converges. A half-made workspace is wiped, never repaired.
@@ -349,6 +353,7 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | `git-webkit setup --defaults` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
 | The checkout: cloned from the mirror with `--no-tags`, `origin` fetching `main` alone, commit-graph writing off | the measured fixes: tag negotiation, lock collisions (Workspaces) |
 | The container: wk's own `podman run` of the SDK image, not `wkdev-create`/`wkdev-enter` | `wkdev-create` takes no podman arguments, so a container could not be put under `wk.slice` with its ceiling; its `--network host` would open a shared machine's relay, and so the claude.ai login, to every user there; and its home is not the login's, where Claude's and git's settings are. The container runs with `--pids-limit=-1` and `seccomp=unconfined`: podman caps a container at 2048 processes, and its seccomp list refuses the `personality` call lldb and gdb launch with. The image itself is used unchanged: wk needs no change to the SDK |
+| A workstation's `claude` is a launcher in the wk home's `bin`, not Claude Code's own link in `~/.local/bin`: it execs the pinned binary under `env`, with the login variables unset and the variables `wk ai claude` sets (the injector as proxy, its CA, the placeholder login's directory, `DISABLE_AUTOUPDATER=1`) | the claude.ai login never rests on the workstation and nobody signs in there; the variables are that one process's, since a proxy exported in the login shell would send all of the workstation's HTTPS through the controller, and `~/.claude/settings.json` is the person's own file, whose `env` block was not shown to give Claude Code its proxy, CA and login directory at start-up; the pin is the fleet's, so it does not update itself |
 | A push to GitHub over HTTPS through a credential helper, and the logins as `git-webkit`'s `<HOST>_USERNAME`/`_TOKEN` variables | no credential at rest on a server (Credentials); `webkitcorepy`'s credentials read those variables before its keyring |
 
 ## Shared machines
@@ -435,6 +440,12 @@ left at rest, nothing another user of the machine can reach.
   host is tunnelled untouched. Nobody logs in to Claude on a server while
   the injector serves; when it cannot, `claude` typed by hand is the way
   through (Agent sessions).
+- **The person's `claude` on the workstation** goes through the injector
+  too: the workstation is given the same pinned Claude Code, the injector's
+  CA and the placeholder login, and `claude` on its `PATH` is a launcher that
+  starts the pinned binary with the environment `wk ai claude` gives an agent,
+  for that process alone (the login shell exports no proxy). No claude.ai
+  login rests there and nobody signs in in a browser.
 - **Logging in to Claude again** is a routine, every few weeks, and one
   command typed on the controller: `wk key login`. Claude Code's own `auth
   login --claudeai` runs there, the agents role's pinned one (the controller
@@ -484,6 +495,13 @@ left at rest, nothing another user of the machine can reach.
   file, and `wk machine setup <server> --stage credentials` removes it. The
   person's own keychain item on a Mac is never touched: a Mac server may be
   the person's own Mac too.
+- On the workstation `claude` is the person's own, not an agent session of
+  wk's: typed at the command line, in any directory, with Claude Code's
+  normal permission prompts. It is given no login variable, and none of an
+  agent's instructions, settings, `WK_AGENT` mark or Remote Control. When the
+  injector cannot serve, the way through is the pinned binary typed by its
+  path and `/login`; `wk machine setup <workstation>` removes the login that
+  leaves at rest.
 - An agent's instructions say to build, run and test through `wk`, which is
   what sizes the jobs. The kernel enforces wk's share whatever an agent runs
   in its container.
@@ -533,7 +551,11 @@ All of it runs on the controller, typed by the person.
   and keymap, their GNOME settings, merged into their own dconf as them over
   their session's bus and left for the next setup when nobody is logged in,
   Nextcloud's client from apt, whose account is theirs to sign in to, the
-  pinned samply in `bin`, an ssh `Host` per machine with its conf's `user`, an ssh `Host`
+  pinned samply in `bin`, the person's `claude` through the injector (the
+  agents role's pinned Claude Code and the credentials role's CA and
+  placeholder login, by those roles' own task files, a launcher in `bin`, and
+  no claude.ai login at rest; none of the agents' instructions or settings),
+  an ssh `Host` per machine with its conf's `user`, an ssh `Host`
   per remote machine with its conf's `user`, `host` (`HostName`) and
   `gateway` (`ProxyJump`), its own key
   and the shared machines' ssh config, their git settings, and no sleep:
@@ -563,7 +585,8 @@ All of it runs on the controller, typed by the person.
   holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main, one
   JSC stress test passes, and the workspace is removed. `--from` types every
   step on the workstation through ssh, as the person there does, and adds its
-  own: `wk ls` names the workspace and `wk zed` would open it. It is the
+  own: `wk ls` names the workspace, `wk zed` would open it, and the
+  workstation's `claude` answers a prompt through the injector. It is the
   end-to-end proof that a fresh server, with today's WebKit and today's
   distribution, works. Its exit code is the playbook's.
 - Renewing a server is three commands typed together:
@@ -576,7 +599,7 @@ All of it runs on the controller, typed by the person.
   every entry beside one, at any depth (an earlier Claude Code, node,
   websocat, Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
   controller and every server; a workstation, where `wk gc` does not run,
-  keeps an earlier samply until a person removes it. `wk rm` removes the workspace's ended tasks
+  keeps an earlier samply or Claude Code until a person removes it. `wk rm` removes the workspace's ended tasks
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
   the same of a workspace that is gone. The `sdk` role
   removes every image but the pinned one that no container uses. The install

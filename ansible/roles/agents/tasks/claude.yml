@@ -1,6 +1,7 @@
 ---
 # Claude Code, pinned and fetched once under cache/, so `wk gc` keeps it and reclaims an earlier pin's. The agents role
-# installs it on a server; the controller role installs the same, for `wk key login` alone: no agent runs there.
+# installs it on a server; the controller role installs the same, for `wk key login` alone: no agent runs there; the
+# workstation role installs the same, for the person's own `claude`.
 
 - name: Look for the pinned Claude Code
   ansible.builtin.stat:

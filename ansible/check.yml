@@ -230,6 +230,21 @@
           failed_when: wk_check_zed.rc != 0 or ('@' ~ inventory_hostname ~ '/') not in wk_check_zed.stderr
             or ('/ws/' ~ wk_check_ws ~ '/src') not in wk_check_zed.stderr
 
+        # The person's own `claude` there is wk's launcher: the pinned Claude Code with the placeholder login, and no
+        # claude.ai login at rest, so an answer came through the injector.
+        - name: claude on the workstation answers through the injector
+          ansible.builtin.command:
+            argv:
+              - sh
+              - -lc
+              - 'test "$(command -v claude)" = "${WK_HOME:-$HOME/wk}/bin/claude" && test ! -e ~/.claude/.credentials.json && exec claude "$@"'
+              - claude
+              - -p
+              - "Reply with exactly: OK"
+          when: wk_check_from | length > 0
+          register: wk_check_desk
+          failed_when: wk_check_desk.rc != 0 or (wk_check_desk.stdout | regex_replace('\x1b\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'
+
         # Asleep, the workstation leaves the tailnet: logind refuses every suspend (CanSuspend "no").
         - name: The workstation never suspends by itself
           ansible.builtin.command:

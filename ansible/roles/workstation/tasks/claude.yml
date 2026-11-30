@@ -1,0 +1,29 @@
+---
+# The person's `claude`, through the injector as an agent's is on a server (DESIGN.md, Credentials): the pinned Claude
+# Code, the injector's CA and the placeholder login, each by the task file that gives a server its own, and a launcher
+# in bin. No claude.ai login rests here and nobody signs in. The agents' CLAUDE.md and settings.json are not given:
+# this Claude is the person's, on their own machine, with Claude Code's own permission prompts. `wk gc` does not run on
+# a workstation, so an earlier pin's directory stays.
+
+# The CA is delivered into the wk home, which the wk role, running after this one, makes too.
+- name: Make bin
+  ansible.builtin.file:
+    path: "{{ wk_home }}/bin"
+    state: directory
+    mode: "0755"
+
+- name: Install the pinned Claude Code
+  ansible.builtin.import_role:
+    name: agents
+    tasks_from: claude
+
+- name: Deliver the injector's CA and the placeholder login, and remove a claude.ai login at rest
+  ansible.builtin.import_role:
+    name: credentials
+    tasks_from: claude
+
+- name: Write the launcher
+  ansible.builtin.template:
+    src: claude.j2
+    dest: "{{ wk_home }}/bin/claude"
+    mode: "0755"

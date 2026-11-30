@@ -1,7 +1,7 @@
 ---
 # Where the person sits: Zed and GNOME with their settings, ssh to every machine, Nextcloud's client (whose account is
-# theirs to sign in to), samply, and wk (the wk role, which runs after this one and needs git). It holds no workspace
-# and no credential. The person installs Debian and gives the conf's user sudo
+# theirs to sign in to), samply, their `claude` through the injector (claude.yml), and wk (the wk role, which runs
+# after this one and needs git). It holds no workspace and no credential. The person installs Debian and gives the conf's user sudo
 # without a password, as an installed server's has; the packages wk needs come from apt. Zed comes from its own
 # per-user installer and updates itself after.
 
@@ -96,6 +96,9 @@
 
 - name: Install the pinned samply
   ansible.builtin.import_tasks: samply.yml
+
+- name: Give the person's claude the injector
+  ansible.builtin.import_tasks: claude.yml
 
 - name: Load the person's GNOME settings
   ansible.builtin.import_tasks: gnome.yml
