@@ -1313,3 +1313,16 @@ Code alone, by an agent in a worktree; `./wk selftest` on ante: 823 tests, OK. N
   in 602 s on an empty ccache, and `WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(6*7)'` prints 42.
 - A second setup, at a21d3de7 and later: `ok=45 changed=0` in 189 s; the checkout and its build untouched,
   `origin/main` moved on by the setup's fetch. alce's tests there: 823, OK, the live ones among them.
+
+## A Claude session's shell commands leave the proxy, 2026-11-30
+
+b-series commit "A Claude session's shell commands reach the network themselves", set up on ante alone so far.
+
+- Claude Code 2.1.308 sources the file `CLAUDE_ENV_FILE` names before each shell command: started with one holding
+  `unset HTTPS_PROXY https_proxy` and an exported marker, its Bash tool printed `proxy=[none] read=[yes]`.
+- `wk machine setup ante`: `changed=2` (the file `~/wk/claude-env.sh`, the launcher, which now names it). A new
+  session by the launcher, asked to run one command: `proxy=[none]`, and 90 MB from a CDN at 11.1 MB/s, ante's
+  link; through the proxy the same shell had 1.3 MB/s. Claude Code itself still answers through the injector.
+- alce's tests: OK, the live ones among them (the launcher's environment, and the file sourced in a real shell).
+- Not yet: moose, buildbox4 and tolken, which get the file and `wk ai claude`'s new start line at their next setup
+  (held back while agents measure builds on moose and buildbox4); a session on buildbox4, whose proxy is the relay.
