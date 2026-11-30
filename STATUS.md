@@ -745,3 +745,23 @@ PLAN.md, Track G, done by ssh from tolken. Only the host was changed.
   else does; no machine uses an exit node; MagicDNS resolves every visible name. One departure: tolken's `RunSSH` is
   false, as its GUI Tailscale app serves no ssh, which its reinstall mends (PLAN.md, N5). Nothing was changed.
 
+## alce and moose set up from the day's tree, 2026-11-30
+
+Typed on alce (as `jmichaud`, from tolken) between 10:52 and 11:06 UTC, at 75da9fb0, after the deletion round and
+PLAN.md's C1 to C5, C7 to C11 and C15. alce answered throughout.
+
+- alce: `git pull --ff-only` from 6d1eae34 (52 commits); the stale `wk-controller.slice` removed by hand. `wk doctor`
+  before the setup: three rows missing (the API of the old commit refusing `kind=remote`, no `KnownHostsCommand`, no
+  Claude Code for `wk key login`). `wk machine setup alce`: `ok=30 changed=9 failed=0` in about 30 s (the tailnet's
+  host keys, Claude Code's install, the injector, the units, the commit the API serves). Again: `ok=23 changed=0`.
+  `wk doctor` after: every row ok; the injector `holds the claude.ai login; its refresh token ends in 18 day(s), on
+  2026-12-19`.
+- moose: `wk machine setup moose`: `ok=53 changed=12 failed=0` in about 5 min (wk's checkout, the tailnet's host keys,
+  wk's slice, pueued, the pinned node's five tasks, pi, an agent's instructions, `env.sh`). Again: `ok=47 changed=0`.
+  `~/wk/cache/node-22.23.5/bin/node --version`: `v22.23.5`. `wk doctor` on moose: all 21 rows ok, `host keys` from the
+  tailnet, `node` and `pi` among them. moose holds no workspace, so pi was not started in one.
+- buildbox4: `command -v xz` prints `/usr/bin/xz`; `wk-tunnel-buildbox4` on alce is `active (running)` since 10:18:04
+  UTC, back by itself with the host. No setup was run there.
+- First run on real machines of: site.yml as a play per kind, the units' ordinary restart, the tailnet's host keys,
+  pi's pinned node, and the tree without what the deletion round removed.
+

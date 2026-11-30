@@ -57,10 +57,11 @@ These block the tracks named. Nothing in this file works around them.
       every commit (never a force-push).
 - [x] **N2. alce is back** (2026-11-30 10:17 UTC). It has 2 GB, not 1 GB, and memory was not the cause: the host's
       network card hung (STATUS.md, "The host's network card hung"). Track G fixes the host.
-- [ ] **N3. On alce, once:** `cd ~/wk/tools && git pull --ff-only`,
+- [x] **N3. On alce, once:** `cd ~/wk/tools && git pull --ff-only`,
       `rm -f ~/.config/systemd/user/wk-controller.slice && systemctl --user daemon-reload`, then
       `wk machine setup alce`. Blocks L, M, S, E.
-- [ ] **N4. `wk key login` on alce** (a browser sign-in with the account kept for the injector). Blocks every
+- [ ] **N4. (Not blocking until about 2026-12-16.)** The injector still holds a login whose refresh token ends on
+      2026-12-19 (`wk doctor` on alce, 2026-11-30), so Claude works now. **`wk key login` on alce** (a browser sign-in with the account kept for the injector). Blocks every
       step that starts Claude.
 - [ ] **N5. tolken: erase and reinstall macOS**, then type the line `wk machine install tolken` prints on alce
       (it installs the open-source `tailscaled` with `--ssh`). Remove the GitHub login from its login keychain if it
@@ -273,11 +274,13 @@ The host has no out-of-band access: **never restart its networking, never `ifdow
 Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste the last lines it printed into
 STATUS.md, tick it. If a step fails, stop the track, record what it printed, and do not "fix" it by adding a retry.
 
-- [ ] **L1.** `wk doctor` on alce: every row `ok`. Then `wk machine setup moose`: exit 0. Again: `changed=0`.
-- [ ] **L1a. pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
+- [x] **L1.** `wk doctor` on alce: every row `ok`. Then `wk machine setup moose`: exit 0. Again: `changed=0`.
+- [ ] **L1a. (Half done 2026-11-30: node 22.23.5 runs on moose; the pi half needs a workspace, so do it inside L3
+      or L8.) pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
       --version` on moose prints the pinned version, and in a workspace `wk ai pi <ws> -- --version` prints pi's
       (inside the container).
-- [ ] **L2.** `wk doctor` on moose: every row `ok`, including `host keys` and `claude login`. From ante,
+- [ ] **L2. (Half done 2026-11-30: `wk doctor` on moose is all ok, 21 rows; the ssh from ante is proven by L3's
+      `--from ante`.)** `wk doctor` on moose: every row `ok`, including `host keys` and `claude login`. From ante,
       `ssh moose true` works with no `known_hosts` edit.
 - [ ] **L3.** `wk machine check moose --from ante`: exit 0. This is the end-to-end proof; it must stay automated
       and must keep covering: an agent answering, a person's push (dry run), git-webkit's setup, `git pull`,
@@ -332,7 +335,7 @@ Needs N1 to N6.
 
 Needs N1 to N4.
 
-- [ ] **S0. buildbox4 can unpack node** (C9 fetches nodejs.org's `.tar.xz`, and wk did not install this
+- [x] **S0. buildbox4 can unpack node** (C9 fetches nodejs.org's `.tar.xz`, and wk did not install this
       machine): `ssh buildbox4 'command -v xz'` prints a path. If it does not, record it and ask the person; do not
       install a package there.
 - [ ] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
