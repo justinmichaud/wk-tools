@@ -17,7 +17,7 @@ from tests import ROOT
 from tests.world import World
 from wk.agent import session
 from wk.api import server
-from wk.creds import hooks, human
+from wk.creds import agent, hooks, human, injector
 
 # Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
 # Ansible's to become root with on a Mac, never written there.
@@ -53,6 +53,27 @@ class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):
             text = f.read()
         self.assertIn("loop: [%s]" % ", ".join(hooks.LEFT), text)
         self.assertIn("rotate-key", hooks.LEFT)
+
+
+class TestNoClaudeLoginRestsOnAServer(unittest.TestCase):
+    """`wk ai claude --own-login` is the way through when the injector cannot serve, and leaves a claude.ai login at rest:
+    the next setup removes it, the person's own keychain item excepted, and the check proves none is left."""
+
+    def read(self, *path):
+        with open(os.path.join(ROOT, "ansible", *path)) as f:
+            return f.read()
+
+    def test_setup_removes_the_own_logins_directory_claudes_default_file_and_wks_two_keychain_items(self):
+        text = self.read("roles", "credentials", "tasks", "claude.yml")
+        self.assertIn('loop: ["{{ wk_home }}/%s", "{{ ansible_facts[\'env\'][\'HOME\'] }}/.claude/.credentials.json"]' % agent.OWN_LOGIN_DIR, text)
+        self.assertIn("\"Claude Code-credentials-{{ ((wk_home ~ '/' ~ item) | hash('sha256'))[:8] }}\"", text)
+        self.assertIn("loop: [%s, %s]" % (agent.OWN_LOGIN_DIR, agent.LOGIN_DIR), text)
+        self.assertNotRegex(text, r"-s ['\"]?Claude Code-credentials['\"]?[ ;]")
+
+    def test_the_check_proves_the_placeholder_is_one_and_no_login_rests_in_a_file(self):
+        text = self.read("check.yml")
+        for words in ("grep -qF %s" % injector.PLACEHOLDER, 'test ! -e "${WK_HOME:-$HOME/wk}/%s"' % agent.OWN_LOGIN_DIR, "test ! -e ~/.claude/.credentials.json"):
+            self.assertIn(words, text)
 
 
 class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):

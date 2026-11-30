@@ -172,7 +172,8 @@
               - "{{ wk_project.upstream }}"
 
         # No machine but the controller holds a credential at rest (DESIGN.md, Trust): after a person's sessions the
-        # server's secrets/ is env.sh alone, which holds no secret, and nothing an older wk wrote is left.
+        # server's secrets/ is env.sh alone, which holds no secret, and nothing an older wk wrote is left; after an
+        # agent's, the placeholder is still the placeholder and no claude.ai login rests in a file.
         - name: The server holds no credential of a person's
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
@@ -180,6 +181,8 @@
             wk_script: >-
               test "$(ls -A "${WK_HOME:-$HOME/wk}/secrets")" = env.sh
               && ! grep -qsF "Include ${WK_HOME:-$HOME/wk}/secrets/ssh_config" ~/.ssh/config
+              && grep -qF wk-injects-this "${WK_HOME:-$HOME/wk}/claude-login/.credentials.json"
+              && test ! -e "${WK_HOME:-$HOME/wk}/claude-own-login" && test ! -e ~/.claude/.credentials.json
             wk_args: []
           changed_when: false
 

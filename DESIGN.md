@@ -210,6 +210,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
 | `claude-login/` | server | the placeholder claude.ai login |
+| `claude-own-login/` | server | `wk ai claude --own-login`'s claude.ai login, while that way through is used; a setup removes it |
 | `injector-ca.pem` | server | the injector's CA, which an agent session trusts |
 
 Every mutating command is crash-only: killed at any point and re-run, it
@@ -360,7 +361,9 @@ left at rest, nothing another user of the machine can reach.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
-  host is tunnelled untouched. Nobody logs in to Claude on a server.
+  host is tunnelled untouched. Nobody logs in to Claude on a server, but
+  through `wk ai claude --own-login` when the injector cannot serve (Agent
+  sessions).
 - **Logging in to Claude again.** When the injector's login is refused (it
   expired, was revoked, or something else spent it), the injector says so, and
   `wk doctor` on the controller with it. The person makes a login for this
@@ -385,6 +388,28 @@ left at rest, nothing another user of the machine can reach.
   first asks the injector through the tunnel, and refuses to start when it
   does not answer (Shared machines). The words after `--` are the agent's; given any, it runs
   without a terminal too (`-- -p <prompt>`).
+- **A login of Claude's own** is the way through when the injector's path is
+  broken (Claude changed its OAuth, the injector or a tunnel is down):
+  `wk ai claude <ws> --own-login --force` starts Claude without the
+  injector's proxy, CA and placeholder, its login kept in
+  `<wk home>/claude-own-login/`. The person types `/login` in the session,
+  then `/remote-control` if Claude says Remote Control waits for a login. The
+  session is marked `WK_AGENT` with every login variable unset, as always.
+  That login rests on the server, which no server holds, so `--own-login` is
+  a barrier that `--force` crosses: the command says so at start and at exit,
+  naming where the login rests and how to remove it (`rm -rf`, and on a Mac
+  `security delete-generic-password` for the login keychain's item Claude
+  names for that directory, `Claude Code-credentials-` and the first 8 hex
+  digits of its path's SHA-256), and on a shared machine that its
+  administrators can read it. `wk doctor` names any claude.ai login at rest
+  (that directory, Claude's own `~/.claude/.credentials.json`, a real login
+  written over the placeholder, and on a Mac the keychain items of wk's two
+  directories), and `wk machine setup <server> --stage credentials` removes
+  each. The person's own keychain item, which has no suffix, is never touched:
+  a Mac server may be the person's own Mac too. The option names what is
+  asked for, and `--force` remains the one override: `--force` alone never
+  gives a login at rest, so a session forced past another barrier (a tunnel
+  that is down) still goes through the injector.
 - An agent's instructions say to build, run and test through `wk`, which is
   what sizes the jobs. The kernel enforces wk's share whatever an agent runs
   in its container.
@@ -402,7 +427,8 @@ All of it runs on the controller, typed by the person.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`
-  (servers: `env.sh`, the injector's CA, the placeholder login, pi's models),
+  (servers: `env.sh`, the injector's CA, the placeholder login, pi's models,
+  and no claude.ai login at rest),
   `xcode` (Mac), `controller` (websocat, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
@@ -433,7 +459,7 @@ All of it runs on the controller, typed by the person.
   `jsc` runs a line, Claude answers a prompt through the injector, an agent's
   shell is refused a push and a person's dry-run push goes through over HTTPS
   with the session's token, git-webkit has set the checkout up, the server
-  holds nothing but `env.sh` under `secrets/`, `git pull` is GitHub's main, one
+  holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main, one
   JSC stress test passes, and the workspace is removed. `--from` types every
   step on the workstation through ssh, as the person there does, and adds its
   own: `wk ls` names the workspace and `wk zed` would open it. It is the

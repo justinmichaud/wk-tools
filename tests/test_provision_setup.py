@@ -15,7 +15,7 @@ from tests.provision import SHA, checkout, controller
 from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
-from wk.creds import human, injector
+from wk.creds import agent, human, injector
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -344,6 +344,24 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
         self.refresh("access-2b", "refresh-2b")
         self.assertIn("changed=0", self.setup_())
         self.assertEqual(self.held(), ("access-2b", "refresh-2b"))
+
+    def test_live_the_credentials_role_names_the_keychain_items_as_wk_doctor_and_claude_do(self):
+        with open(os.path.join(ROOT, "ansible", "roles", "credentials", "tasks", "claude.yml")) as f:
+            expression = re.search(r'- "(Claude Code-credentials-\{\{.*\}\})"', f.read()).group(1)
+        with open(self.tmp + "/play.yml", "w") as f:
+            json.dump([{"hosts": "localhost", "connection": "local", "gather_facts": False, "tasks": [
+                {"ansible.builtin.copy": {"content": "%s\n" % expression, "dest": self.tmp + "/item-{{ item }}"},
+                 "loop": [agent.OWN_LOGIN_DIR, agent.LOGIN_DIR]}]}], f)
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump({"wk_home": "/home/u/wk"}, f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + self.tmp + "/vars.json", "-e",
+                            "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        for name in (agent.OWN_LOGIN_DIR, agent.LOGIN_DIR):
+            with open(self.tmp + "/item-" + name) as f:
+                self.assertEqual(f.read(), agent.keychain_item("/home/u/wk/" + name) + "\n")
 
     def test_live_an_injector_that_lost_its_login_is_given_the_stored_one_again(self):
         self.key_set("access-1", "refresh-1")

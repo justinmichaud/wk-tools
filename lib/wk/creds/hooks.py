@@ -23,6 +23,45 @@ def delivered(inv, conf, m, wk):
                      "wk machine setup %s --stage credentials, typed on %s" % (conf.name, inv.fleet.controller.name))
 
 
+def is_login(text):
+    try:
+        injector.parse(text)
+    except ValueError:
+        return False
+    return True
+
+
+# `security`'s exit code for an item that is not there.
+NO_SUCH_ITEM = 44
+
+
+def at_rest(inv, conf, m, wk):
+    """One row for a claude.ai login at rest on a server, which none should hold: `wk ai claude --own-login`'s, one that
+    Claude's /login wrote in its own default place or over the placeholder, and on a Mac the login keychain's items for
+    wk's two directories (not the person's own, which has no suffix). The credentials role removes each."""
+    found, unread = [], []
+    for path in ("%s/%s/.credentials.json" % (wk, agent.OWN_LOGIN_DIR), m.home + "/.claude/.credentials.json"):
+        if m.exists(path):
+            found.append(path)
+    placeholder = "%s/%s/.credentials.json" % (wk, agent.LOGIN_DIR)
+    if is_login(m.read(placeholder) or ""):
+        found.append(placeholder + ", in place of the placeholder")
+    if conf.kind == "mac":
+        for directory in ("%s/%s" % (wk, agent.OWN_LOGIN_DIR), "%s/%s" % (wk, agent.LOGIN_DIR)):
+            item = agent.keychain_item(directory)
+            r = m.run(["security", "find-generic-password", "-s", item])
+            if r.ok:
+                found.append("the login keychain's item `%s`" % item)
+            elif r.rc != NO_SUCH_ITEM:
+                unread.append("`security find-generic-password -s '%s'` exited %d" % (item, r.rc))
+    remedy = "wk machine setup %s --stage credentials, typed on %s" % (conf.name, inv.fleet.controller.name)
+    if found:
+        return DoctorRow("claude login", MISSING, "a claude.ai login at rest, which no server holds: " + "; ".join(found), remedy)
+    if unread:
+        return DoctorRow("claude login", UNKNOWN, "; ".join(unread), remedy)
+    return DoctorRow("claude login", OK, "", remedy)
+
+
 def holds(status, body):
     """The injector answers a plain request with its banner and whether it holds a login."""
     said = body.decode(errors="replace").splitlines()
@@ -61,9 +100,9 @@ def doctor(inv, conf, ws):
         good, detail, answered = through_tunnel(inv, inv.wk_home_on(m))
         remedy = "wk machine setup %s --stage controller" % inv.fleet.controller.name if answered else client.tunnel(inv)
         row = DoctorRow("injector", OK if good else MISSING if answered else UNKNOWN, detail, remedy)
-        return [delivered(inv, conf, m, inv.wk_home_on(m)), row]
+        return [delivered(inv, conf, m, inv.wk_home_on(m)), row, at_rest(inv, conf, m, inv.wk_home_on(m))]
     if conf.holds_workspaces:
-        return [delivered(inv, conf, m, inv.wk_home_on(m))]
+        return [delivered(inv, conf, m, inv.wk_home_on(m)), at_rest(inv, conf, m, inv.wk_home_on(m))]
     store = inv.wk_home_on(m) + "/secrets"
     lacking = hooks.lacking(m, {store: "d700"})
     return [DoctorRow("secrets", MISSING if lacking else OK, lacking and "%s is absent or not mode 0700" % store or "",

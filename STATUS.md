@@ -69,6 +69,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
 | Logging in to Claude again: `wk key set claude-login` says the controller's setup gives it to the injector; the role's `login.yml` delivers a login new to the injector (its digest is not the marker's, or the injector holds none) and leaves a refreshed one alone; the injector takes the file with no restart, the refusal of the old login holds back no new one, and a login delivered during a refresh is kept | yes | yes; `login.yml` by a real Ansible against a scratch store and injector (a refreshed login kept, a new one delivered, a lost one given again, a second run `changed=0`); on this Mac (2026-11-30, below) the real injector process with a fake token endpoint went from the refusal to `login held` by that delivery | no: alce is down; the steps are under Not yet verified live |
+| A login of Claude's own, the way through when the injector cannot serve: `wk ai claude <ws> --own-login` a barrier saying where the login would rest, how to remove it and the way through without it; `--force` starts Claude without the injector's variables (unset, a person's shell's too), `WK_AGENT` set and the logins unset, `CLAUDE_SECURESTORAGE_CONFIG_DIR` at `claude-own-login/`, said again at exit, on a shared machine that its administrators can read it and with no tunnel asked; `wk doctor`'s `claude login` row (that directory, `~/.claude/.credentials.json`, a login over the placeholder, a Mac's two keychain items); the credentials role removes each and never prints the placeholder's diff; the check proves none is left | yes | yes; the keychain tasks run by the real Ansible on this Mac against two items made for them (removed, then `changed=0`), and the item's name read back by Claude Code 2.1.332 (`claude auth status` logged in through it, and not without it) | no |
 | `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken, and moose and buildbox4 in `wk machine check`; with one: moose, under the previous design (below) |
 | `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken, moose, buildbox4 (through the relay); Remote Control: moose, under the previous design (below) |
 | `wk ai pi` | yes | yes | its refusal alone: no server has pi |
@@ -289,6 +290,11 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: a task's empty environment under podman on a Linux server (`XDG_RUNTIME_DIR` kept).
 - TODO: pi's `models.json`, `gh` (the SDK image has none), a pull request, a Bugzilla login with `bugzilla-password`.
 - TODO: the hosts Remote Control uses beside the injector's three.
+- TODO: a login of Claude's own, on moose and on tolken (the pinned 2.1.308): `wk ai claude <ws> --own-login` refused,
+  then with `--force`: `/login` in the session writes `~/wk/claude-own-login/.credentials.json` on moose (on tolken the
+  item `wk doctor` names, or that file when sshd's session cannot open the keychain); Remote Control's state after
+  `/login`, and whether `/remote-control` is needed; `wk doctor`'s `claude login` row missing; `wk machine setup <server>
+  --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
 - TODO: logging in to Claude again, on alce, typed by the person there (Claude Code is on no controller: a server's
   pinned one makes the login, in a scratch directory it leaves at once):
   1. `ssh -t moose 'env CLAUDE_CONFIG_DIR=$HOME/wk-relogin CLAUDE_SECURESTORAGE_CONFIG_DIR=$HOME/wk-relogin
@@ -493,3 +499,8 @@ refused so that nothing left the machine), each login delivered by the controlle
 - A setup with no new login: `Deliver the login` skipped, `changed=0`, the refreshed login kept.
 - What this does not prove: Claude Code itself, the real token endpoint, systemd, and `wk key set` (its probe asks
   Anthropic; the store's file was written as it writes it).
+- A login of Claude's own on a Mac: Claude Code 2.1.332 with `CLAUDE_SECURESTORAGE_CONFIG_DIR=<dir>` reads the login
+  keychain's item `Claude Code-credentials-` and the first 8 hex digits of `<dir>`'s SHA-256 (`claude auth status`:
+  `loggedIn` true with an item of a fake login under that name, false without). The credentials role's keychain tasks,
+  run by the real Ansible on this Mac with `wk_home` a scratch path, removed an item made for each of wk's two
+  directories (`changed`), and a second run was `changed=0`.
