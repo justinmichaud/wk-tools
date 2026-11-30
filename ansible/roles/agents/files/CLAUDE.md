@@ -28,8 +28,8 @@ queue behind another.
 
 ## Git
 
-Commit freely in this checkout when the task calls for it. `git push`, `git-webkit` and `gh` work as they do in the
-person's own shell.
+Commit freely in this checkout when the task calls for it. You hold no GitHub or Bugzilla login: `git push`,
+`git-webkit pr` and `gh` are refused in your session, and are the person's to run. Say when a branch is ready to push.
 
 `origin` is WebKit/WebKit on GitHub (the checkout was cloned from the server's mirror); `fork` is the person's fork.
 Never rewrite a branch somebody else can see.

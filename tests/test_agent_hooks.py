@@ -76,7 +76,7 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
     def test_the_agents_instructions_name_the_wk_commands(self):
         text = self.read("files", "CLAUDE.md")
         for said in ("wk build $WK_WORKSPACE <preset>", "wk run $WK_WORKSPACE -- <args>", "wk test $WK_WORKSPACE -- <tests>",
-                     "wk status $WK_WORKSPACE", "Commit freely", "`git push`, `git-webkit` and `gh` work", "The network is not restricted."):
+                     "wk status $WK_WORKSPACE", "Commit freely", "You hold no GitHub or Bugzilla login", "The network is not restricted."):
             self.assertIn(said, text)
 
 

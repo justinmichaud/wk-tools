@@ -8,7 +8,10 @@ The table is today's; each section after it is a dated record of what was
 measured then, kept as it was measured. The push keys, their rotation
 (`wk key rotate`, `POST /rotate`, `POST /credentials`, `/revoke`) and the ssh
 aliases those records mention were removed on 2026-11-29 (ef42006d, One
-credential model everywhere).
+credential model everywhere). `wk ai claude --own-login`, the connection bounds, a conf's `cmake=` and
+`sdk_image=`, the `WK_MAX_JOBS` and `WK_MB_PER_JOB` overrides, the dconf, greeter and udev halves of a workstation's
+no-sleep, and the removal of what an older wk wrote were removed on 2026-11-30 (the deletion round, below). What is
+left to do is in `PLAN.md`.
 
 ## Pass 1
 
@@ -35,7 +38,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | wk's share: every workspace under `wk.slice` (a `MemoryMax` with no swap, the conf's `memory`/`cores` or all but 8 GB), each container made under it with the same ceiling, refused without the slice's `limits` | yes | yes | yes: moose, 119911 MB and 80 cores; `wk machine check moose` from alce passes every step under it, the container proved under `wk.slice` with that ceiling |
 | Shared machines (`gateway=`): the controller's key and ssh config, the `wk-tunnel-<machine>` unit, the API on a socket per machine (the socket is the asker), the relay as a container's first process, the logins in a session's memory (`POST /logins`, `podman exec --env NAME`), the HTTPS push helper in `env.sh`, each workstation's key authorized | yes | yes; the relay and HTTP over a Unix socket for real; `env.sh` rendered by Ansible on alce | yes: buildbox4, 2026-11-29: after a person authorized the controller's key, setup `ok=68 changed=22`; the tunnel's sockets 0600 in a 0700 `run/`, `wk.slice` 98304 MB and 64 cores with no swap, ante's key authorized there and on the gateway; `wk machine check buildbox4 --from ante` passes every step (the workspace bounded by the share, build, jsc, an agent's answer through the relay, its push refused, a person's push with the logins in memory, git-webkit set up, git pull, a stress test, wk ls, wk zed, nothing left); a tunnel that is down (2026-11-30, below): a dead controller left both sockets hanging, a dead session left them refusing, and sshd removes neither, which the unit's `ExecStartPre` does; the restarts of the unit and of `wk-api`, a dropped connection, and the re-proof under today's changes: not yet, alce is down |
 | `wk logins -- <command>` on a workstation: the logins in the command's environment, git pushing over HTTPS with the token | yes | yes | yes: ante, `git push --dry-run git@github.com:<fork>` answered `* [new branch]` over HTTPS, no token in the shell after; the controller gives no Bugzilla password yet |
-| A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), the dconf defaults and the greeter's say `'nothing'`, the power key asks (`interactive`), all locked; `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
+| A workstation never sleeps: logind refuses every sleep (`AllowSuspend=no` and the rest), `--from` proves it | yes | yes | ante: `systemctl suspend` refused ("disabled by config"), `CanSuspend` "no", a second setup `changed=0` |
 | `wk gc` reclaims Claude Code's sessions and answers, and the ended tasks and their logs, of a workspace that is gone (left by an older or a killed wk) | yes | yes | yes: moose, a check workspace's transcripts and two `~/.claude.json` entries reclaimed by setup's gc; tolken, eight tasks of three gone workspaces reclaimed by setup's gc |
 | `wk new`'s parallel checkout (`checkout.workers=0`), `git pull` from GitHub's main with the mirror's objects, the person's identity on servers, `git-webkit setup --defaults` at a person's first `wk enter` | yes | yes | yes: moose, `wk new` 34 s to 11 s; `wk machine check` proves git-webkit set up and `git pull` equal to GitHub's main |
 | A checkout independent of the mirror: `wk new` clones without `--shared` (hard links, no `alternates`), the container mounts no mirror read-only; workspaces made with `--shared` are not migrated | yes | yes, and against a real local git: no `alternates`, an object file hard-linked, `git fsck` clean after the mirror is repacked and removed | no: on this Mac alone (2026-11-30, below); `wk new`'s time and an old `--shared` workspace beside a new one not yet seen on a server |
@@ -74,7 +77,6 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | `wk key login` (2026-11-30): Claude Code's `auth login --claudeai` on the controller in a 0700 scratch directory removed whatever happens (a failed login, Ctrl-C, no file, a refused login); the login stored by `wk key set`'s own code, `ansible/login.yml` delivering it alone, one request through the injector proving it; no terminal is 4; `--dry-run` says each step; the controller role installs the agents role's pinned Claude Code (`agents/tasks/claude.yml`), and `wk doctor` there has its row | yes | yes; `ansible/login.yml` by a real Ansible against a scratch store and injector (delivered, then `changed=0` with the refreshed login kept); the proof's request through the real injector on loopback, with its CA alone trusted (the real token put on it, and refused without that CA); 2.1.308's `auth login --help` (below) | no: alce is down; the steps are under Not yet verified live |
 | When to log in again (2026-11-30): the injector keeps `refreshTokenExpiresAt` and takes a refresh's `refresh_token_expires_in`, as Claude Code does; its state and `wk doctor`'s row say the days left, and missing three days before, naming `wk key login` typed on the controller; every message that asks for a new login names it, and the injector's 401 and the tunnel's refusal name `wk ai claude <ws> --own-login --force` and its cost | yes | yes | no |
 | Logging in to Claude again: `wk key set claude-login` says the controller's setup gives it to the injector; the role's `login.yml` delivers a login new to the injector (its digest is not the marker's, or the injector holds none) and leaves a refreshed one alone; the injector takes the file with no restart, the refusal of the old login holds back no new one, and a login delivered during a refresh is kept | yes | yes; `login.yml` by a real Ansible against a scratch store and injector (a refreshed login kept, a new one delivered, a lost one given again, a second run `changed=0`); on this Mac (2026-11-30, below) the real injector process with a fake token endpoint went from the refusal to `login held` by that delivery | no: alce is down; the steps are under Not yet verified live |
-| A login of Claude's own, the way through when the injector cannot serve: `wk ai claude <ws> --own-login` a barrier saying where the login would rest, how to remove it and the way through without it; `--force` starts Claude without the injector's variables (unset, a person's shell's too), `WK_AGENT` set and the logins unset, `CLAUDE_SECURESTORAGE_CONFIG_DIR` at `claude-own-login/`, said again at exit, on a shared machine that its administrators can read it and with no tunnel asked; `wk doctor`'s `claude login` row (that directory, `~/.claude/.credentials.json`, a login over the placeholder, a Mac's two keychain items); the credentials role removes each and never prints the placeholder's diff; the check proves none is left | yes | yes; the keychain tasks run by the real Ansible on this Mac against two items made for them (removed, then `changed=0`), and the item's name read back by Claude Code 2.1.332 (`claude auth status` logged in through it, and not without it) | no |
 | `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken, and moose and buildbox4 in `wk machine check`; with one: moose, under the previous design (below) |
 | `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken, moose, buildbox4 (through the relay); Remote Control: moose, under the previous design (below) |
 | `wk ai pi` | yes | yes | its refusal alone: no server has pi |
@@ -303,11 +305,6 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: a task's empty environment under podman on a Linux server (`XDG_RUNTIME_DIR` kept).
 - TODO: pi's `models.json`, `gh` (the SDK image has none), a pull request, a Bugzilla login with `bugzilla-password`.
 - TODO: the hosts Remote Control uses beside the injector's three.
-- TODO: a login of Claude's own, on moose and on tolken (the pinned 2.1.308): `wk ai claude <ws> --own-login` refused,
-  then with `--force`: `/login` in the session writes `~/wk/claude-own-login/.credentials.json` on moose (on tolken the
-  item `wk doctor` names, or that file when sshd's session cannot open the keychain); Remote Control's state after
-  `/login`, and whether `/remote-control` is needed; `wk doctor`'s `claude login` row missing; `wk machine setup <server>
-  --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
 - TODO: logging in to Claude again with `wk key login`, typed by the person on alce once it is back:
   1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Run the installer for
      the pinned version` changed, `Remove the slice an older wk bounded the controller's units with` changed, the
@@ -608,7 +605,7 @@ What changed, with nothing the person types changed (DESIGN.md, Provisioning):
   with no swap) left Claude Code's installer no room beside the playbook, and was not worth its workaround; it is
   removed, and the controller and gateway roles remove the `wk-controller.slice` it left. alce is instead to be given
   more memory, which the box under it reserves with no overcommit, protecting itself (Needs a person).
-- The injector holds at most 256 connections and the API 64; the next waits for one to end (30 s) and is then closed;
+- (Removed in the deletion round.) The injector holds at most 256 connections and the API 64; the next waits for one to end (30 s) and is then closed;
   the API closes an asker silent for 30 s.
 - The tunnel's `Restart=always`, `RestartSec=15` stays: it is under systemd's start limit, so it never gives up.
 - Not done, as they need root or change the machine: a cap on journald (its default is 10% of the disk, at most 4 GB),
@@ -681,3 +678,28 @@ On this Mac (tolken) alone; alce is down, and nothing was changed on another mac
   `~/.local/share/wk/known_hosts.py`, for every host but buildbox4 and igalia.com. Plain `ssh moose true` exits 0;
   `~/.ssh/known_hosts` is unchanged, its line 7 left, unused. tolken's next `wk machine setup` writes the role's block
   too, naming `~/wk/tools`; the hand-written file can then go.
+
+## The deletion round, 2026-11-30
+
+An audit of the whole tree against its goals (simple, upstream's wherever possible, stable, the least kept here, no
+hacks, few branches, well tested) removed 780 lines; `wk selftest` passes, 763 tests. Nothing below was run on a real
+machine: alce is still down.
+
+- `wk ai claude --own-login`, its barrier, its doctor rows, the keychain's item names and their removal. The way
+  through when the injector cannot serve is `claude` typed by hand (DESIGN.md, A way through): wk adds no command for
+  an outage.
+- What only an older wk needed: the removal of the push keys' files and ssh's `Include`, of `wk-controller.slice`, and
+  `wk doctor`'s "left by an older wk". By hand, once, where an older wk ran:
+  `rm -rf ~/wk/secrets/{deploy,credentials.sh,ssh_config,known_hosts,rotate-key}` on a server, and
+  `rm ~/.config/systemd/user/wk-controller.slice && systemctl --user daemon-reload` on alce.
+- The connection bounds of the injector and the API (the alce record above rules a flood out); the API's 30 s idle
+  close stays.
+- `wk gc`'s per-lane flags (no lane had one), `Machine.spawn` and `copy` (no caller), `WK_MAX_JOBS` and
+  `WK_MB_PER_JOB`, a conf's `cmake=` and `sdk_image=` (no conf set one), `bubblewrap` from the installed packages.
+- A workstation's no-sleep is logind's refusal alone; the dconf, greeter and udev files an earlier setup wrote on ante
+  stay there, harmless.
+- The pueue role no longer makes the build group, which `wk build` makes; `wk doctor` has no `build group` row.
+- An agent's `CLAUDE.md` said `git push`, `git-webkit` and `gh` work in its session; they are refused there, and it
+  now says so.
+- DESIGN.md's table of departures from upstream gained the lines the code had and the table lacked.
+

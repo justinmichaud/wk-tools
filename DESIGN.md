@@ -88,6 +88,14 @@ two is a bug.
 - A refusal the command line itself caused (an unknown name, a bad argument)
   is not a barrier: there is nothing to cross.
 - `--force` is the only override. No command has another.
+- When wk itself is broken, the way through is the upstream tool typed by
+  hand, never a wk command or option made for the outage: `claude` when the
+  injector cannot serve, `Tools/Scripts/build-webkit` in `wk enter` when a
+  build cannot be queued, `ansible-playbook` with the line `wk machine setup`
+  prints, `git` and `git-webkit` always. wk stays thin enough for each of
+  these to work in a workspace, which the check proves (PLAN.md), so the
+  person never waits on wk to get work done. A feature that makes the upstream
+  tool stop working when typed by hand is a bug.
 
 **Off the shelf**
 
@@ -184,7 +192,7 @@ fake in a unit test.
 
 | Seam | Interface | Implementations |
 | --- | --- | --- |
-| `Machine` | run, act, read, write, create, remove, exists, listdir, copy, spawn | `Local`, `Ssh`, `Fake` |
+| `Machine` | run, act, read, write, create, remove, exists, listdir | `Local`, `Ssh`, `Fake` |
 | `Clock` | now, sleep, wait_until | real, fake |
 | `Driver` | create, destroy, state, exec argv, enter argv | `Container`, `Plain`, fake |
 | `Tasks` | add, status, log, forget, kill, wait, follow, quiet | pueue, fake |
@@ -224,7 +232,6 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
 | `claude-login/` | server | the placeholder claude.ai login |
-| `claude-own-login/` | server | `wk ai claude --own-login`'s claude.ai login, while that way through is used; a setup removes it |
 | `injector-ca.pem` | server | the injector's CA, which an agent session trusts |
 
 Every mutating command is crash-only: killed at any point and re-run, it
@@ -328,12 +335,16 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | `-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF`, `CC=clang`, `--no-fatal-warnings` | a developer's build in the SDK image; each is an upstream option, and one that disappears upstream is removed here |
 | `WEBKIT_OUTPUTDIR` per preset under the workspace's `build/` | the presets of one workspace never share a build directory; the scripts read it (`webkitdirs.pm`) |
 | `--use-ccache` on jsc presets; `CCACHE_DIR`, `CCACHE_SLOPPINESS`, `CCACHE_NOHASHDIR`, `CCACHE_BASEDIR` | a ccache per workspace that hits across rebuilds. build-webkit sets its own `CCACHE_BASEDIR` from its source directory, which the SDK's `/sdk/webkit` re-execution may make other than the checkout: whether wk's is needed, or wrong, is measured on a server (STATUS) |
+| `--validateOptions=1` on every `jsc` that `wk run` starts | a mistyped option is refused instead of ignored |
+| `-DENABLE_WPE_PLATFORM=ON` on `wpe-release` | the WPE platform API, which the port's default leaves off |
+| `wk test` on a jsc preset: `--no-build --no-fail-fast --child-processes=<n>`, and the tests named after `--` made into `--filter` | the build is `wk build`'s, sized; run-javascriptcore-tests takes no path, and ignores a bare word |
+| `wk test` on a full port: `--no-build --no-retry-failures --child-processes=<n>` | the build is `wk build`'s, sized; a failure is reported once |
 | `wk run` on a jsc preset runs `jsc` itself, its libraries first on `LD_LIBRARY_PATH` (Linux) or `DYLD_FRAMEWORK_PATH` (Mac) | `run-jsc` always adds `--useDollarVM=1` and re-splits its arguments through a shell |
 | `wk test` on a full port: software GL in the environment, and the named layout tests checked to exist first | a server has no GPU, and run-webkit-tests exits 0 for a path it cannot find |
 | A task's environment is emptied to the system's `PATH` and a few of the login's variables | a login's `PATH`, or the `SDKROOT` Apple's `python3` exports, breaks WebKit's scripts (Tasks) |
 | `git-webkit setup --defaults` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
 | The checkout: cloned from the mirror with `--no-tags`, `origin` fetching `main` alone, commit-graph writing off | the measured fixes: tag negotiation, lock collisions (Workspaces) |
-| The container: wk's own `podman run` of the SDK image, not `wkdev-create`/`wkdev-enter` | `wkdev-create` takes no podman arguments, so a container could not be put under `wk.slice` with its ceiling; its `--network host` would open a shared machine's relay, and so the claude.ai login, to every user there; and its home is not the login's, where Claude's and git's settings are. The image itself is used unchanged: wk needs no change to the SDK |
+| The container: wk's own `podman run` of the SDK image, not `wkdev-create`/`wkdev-enter` | `wkdev-create` takes no podman arguments, so a container could not be put under `wk.slice` with its ceiling; its `--network host` would open a shared machine's relay, and so the claude.ai login, to every user there; and its home is not the login's, where Claude's and git's settings are. The container runs with `--pids-limit=-1` and `seccomp=unconfined`: podman caps a container at 2048 processes, and its seccomp list refuses the `personality` call lldb and gdb launch with. The image itself is used unchanged: wk needs no change to the SDK |
 | A push to GitHub over HTTPS through a credential helper, and the logins as `git-webkit`'s `<HOST>_USERNAME`/`_TOKEN` variables | no credential at rest on a server (Credentials); `webkitcorepy`'s credentials read those variables before its keyring |
 
 ## Shared machines
@@ -373,10 +384,7 @@ left at rest, nothing another user of the machine can reach.
   it is made, so neither needs to run before the tunnel. Meanwhile `wk ai
   claude` on the machine refuses to start (`--force` crosses it), `wk enter`
   opens a shell without the logins, and each names where to look:
-  `systemctl --user status wk-tunnel-<machine>` on the controller. `wk ai
-  claude`'s refusal also names the way through meanwhile, `wk ai claude <ws>
-  --own-login --force`, and its cost: a login at rest there until the next
-  setup removes it. `wk doctor`
+  `systemctl --user status wk-tunnel-<machine>` on the controller. `wk doctor`
   asks the injector through the tunnel there, and reports each tunnel's unit
   on the controller. A running container's relay connects to the socket for
   each connection, so it works again once the tunnel is back, with no new
@@ -416,16 +424,13 @@ left at rest, nothing another user of the machine can reach.
   pr` runs it with the logins in its environment and git configured there to
   push over HTTPS with the token, so `git-webkit pr` works on the workstation
   with nothing held there.
-- There are no push keys: the session's token pushes to the forks. A setup
-  removes what an older wk wrote to a server for them (`deploy/`,
-  `credentials.sh`, `ssh_config`, `known_hosts`, and ssh's `Include` of the
-  aliases).
+- There are no push keys: the session's token pushes to the forks.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
-  host is tunnelled untouched. Nobody logs in to Claude on a server, but
-  through `wk ai claude --own-login` when the injector cannot serve (Agent
-  sessions).
+  host is tunnelled untouched. Nobody logs in to Claude on a server while
+  the injector serves; when it cannot, `claude` typed by hand is the way
+  through (Agent sessions).
 - **Logging in to Claude again** is a routine, every few weeks, and one
   command typed on the controller: `wk key login`. Claude Code's own `auth
   login --claudeai` runs there, the agents role's pinned one (the controller
@@ -453,10 +458,7 @@ left at rest, nothing another user of the machine can reach.
   it, says the days left; three days before the end (when Claude Code itself
   starts to warn) the row is missing and names `wk key login`, typed on the
   controller. When the login is refused, ends or is missing, the injector says
-  so in its state and in the 401 it answers an agent's request with, which
-  also names the way through meanwhile: `wk ai claude <ws> --own-login
-  --force` (Agent sessions), a login at rest on that server until its next
-  setup removes it.
+  so in its state and in the 401 it answers an agent's request with.
 
 ## Agent sessions
 
@@ -469,28 +471,15 @@ left at rest, nothing another user of the machine can reach.
   first asks the injector through the tunnel, and refuses to start when it
   does not answer (Shared machines). The words after `--` are the agent's; given any, it runs
   without a terminal too (`-- -p <prompt>`).
-- **A login of Claude's own** is the way through when the injector's path is
-  broken (Claude changed its OAuth, the injector or a tunnel is down):
-  `wk ai claude <ws> --own-login --force` starts Claude without the
-  injector's proxy, CA and placeholder, its login kept in
-  `<wk home>/claude-own-login/`. The person types `/login` in the session,
-  then `/remote-control` if Claude says Remote Control waits for a login. The
-  session is marked `WK_AGENT` with every login variable unset, as always.
-  That login rests on the server, which no server holds, so `--own-login` is
-  a barrier that `--force` crosses: the command says so at start and at exit,
-  naming where the login rests and how to remove it (`rm -rf`, and on a Mac
-  `security delete-generic-password` for the login keychain's item Claude
-  names for that directory, `Claude Code-credentials-` and the first 8 hex
-  digits of its path's SHA-256), and on a shared machine that its
-  administrators can read it. `wk doctor` names any claude.ai login at rest
-  (that directory, Claude's own `~/.claude/.credentials.json`, a real login
-  written over the placeholder, and on a Mac the keychain items of wk's two
-  directories), and `wk machine setup <server> --stage credentials` removes
-  each. The person's own keychain item, which has no suffix, is never touched:
-  a Mac server may be the person's own Mac too. The option names what is
-  asked for, and `--force` remains the one override: `--force` alone never
-  gives a login at rest, so a session forced past another barrier (a tunnel
-  that is down) still goes through the injector.
+- **When the injector cannot serve** (Claude changed its OAuth, the injector
+  or a tunnel is down), the way through is Claude Code typed by hand, with
+  no option of wk's: `wk enter <ws>`, then the pinned `claude` (or any other)
+  with the injector's variables unset, and `/login`. That login rests in
+  Claude's own place on the server (`~/.claude/.credentials.json`, the login
+  keychain on a Mac), which no server otherwise holds: `wk doctor` names the
+  file, and `wk machine setup <server> --stage credentials` removes it. The
+  person's own keychain item on a Mac is never touched: a Mac server may be
+  the person's own Mac too.
 - An agent's instructions say to build, run and test through `wk`, which is
   what sizes the jobs. The kernel enforces wk's share whatever an agent runs
   in its container.
@@ -510,8 +499,7 @@ All of it runs on the controller, typed by the person.
   tunnel are plain user units in no slice of wk's. Its VM is sized for what
   it runs (a setup, Claude Code's installer, `wk key login`), and the host
   under it protects itself, reserving the VM's memory with no overcommit. The
-  injector holds at most 256 connections and the API 64, the next waiting for
-  one to end, and the API closes an asker silent for 30 s.
+  API closes an asker silent for 30 s.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk` (with the ssh config that asks the tailnet for host keys, on
@@ -527,9 +515,8 @@ All of it runs on the controller, typed by the person.
   `workstation` (Zed by its own per-user installer, the person's Zed settings
   and keymap, an ssh `Host` per machine with its conf's `user`, its own key
   and the shared machines' ssh config, their git settings, and no sleep:
-  logind refuses every suspend and GNOME's idle suspend is off and locked,
-  since asleep it leaves the tailnet and ante's S3 did not come back from an
-  idle suspend; no wake from an Ethernet controller).
+  logind refuses every suspend, the one mechanism, since asleep it leaves the
+  tailnet and ante's S3 did not come back from an idle suspend).
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
   person's Zed settings and keymap from the workstation into the role's files
   in this checkout; committed and pushed, every later setup writes them back.
@@ -569,8 +556,7 @@ All of it runs on the controller, typed by the person.
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
   the same of a workspace that is gone. The `sdk` role
   removes every image but the pinned one that no container uses. The install
-  forgets its bridge's job. A server holds no credential of a person's, and
-  a setup removes what an older wk wrote there for one.
+  forgets its bridge's job. A server holds no credential of a person's.
 - A machine is one `machines/<name>.conf`: `kind` (`workstation`,
   `controller`, `linux`, `mac`) and literal values. Code never names a
   machine. The file's name is the machine's lowercase short hostname, which
@@ -658,6 +644,7 @@ The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 wk                      launcher (python3 -I)
 DESIGN.md               the design
 STATUS.md               what is implemented, tested and verified on a real machine
+PLAN.md                 what is left to do, in order: the next agent's work
 machines/               one conf per machine
 ansible/site.yml        provisioning
 ansible/install.yml     a Linux server's operating system, through its BMC (tasks in ansible/install/)
@@ -723,3 +710,4 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
 pipeline and its statistics, driven from both servers.
 
 What is implemented, tested and verified on a real machine is in `STATUS.md`.
+What is left to do, in order and in small steps, is in `PLAN.md`.

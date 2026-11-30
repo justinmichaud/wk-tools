@@ -1,0 +1,344 @@
+# wk: plan
+
+What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what was measured and when; this file
+says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
+round). Read "Rules for whoever works on this" before touching anything.
+
+## Rules for whoever works on this
+
+The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
+least maintained here; never a hack; as few branches as possible; everything well tested.
+
+1. **Do one item at a time, in the order given.** Each item has an ID, says where it is done, what to do and when
+   it is done. Do not start an item whose "Needs" is not done. Do not combine items.
+2. **Do not add a feature, option, flag, conf key, environment variable or command that no item asks for.** If an
+   item seems to need one, stop and ask the person. Every one added so far that nobody asked for was later deleted.
+3. **Prefer deleting to adding.** A fix that removes code is better than one that adds a special case. If a
+   problem can be solved by using the upstream tool as upstream documents it, do that.
+4. **A way through is never a wk feature.** When something of wk's breaks, the person types the upstream tool by
+   hand (`claude`, `git`, `Tools/Scripts/build-webkit`, `ansible-playbook`, `podman`, `pueue`). Do not build a
+   fallback mode into wk. wk's job is to stay thin enough that the upstream tools still work in a workspace
+   (DESIGN.md, A way through). Track F proves that.
+5. **No migration code.** Servers are reinstalled; do not write a task that removes what an earlier wk wrote. If a
+   machine needs a one-off cleanup, write the command in STATUS.md for the person to type.
+6. **After every item:** `./wk selftest` passes; for a playbook change,
+   `ansible-playbook -i ansible/inventory.py --syntax-check ansible/<book>.yml` passes; update the row or TODO in
+   `STATUS.md` (what was run, where, what it printed); tick the item here (`[x]`); commit with a message that says
+   what changed. One commit per item.
+7. **A test must run code.** Do not add a test that only reads a `.yml` or `.md` file and asserts it contains a
+   string. Test behaviour: type a command into the fake world (`tests/world.py`) and assert the exit code, the
+   line a person reads, the effects and the final state; or run the real tool (Ansible, git) in a scratch
+   directory as `tests/test_provision_setup.py` `TestTheInjectorsLoginDelivery` does.
+8. **Never claim "verified live" for something only unit-tested.** If a machine is out of reach, say so in
+   STATUS.md and stop that track; work on another.
+9. **When something a machine does surprises you, write what you measured in STATUS.md before changing code.**
+   Do not add a retry, a sleep or a timeout to make a failure go away without knowing its cause.
+10. **Things only the person can do are in "Needs the person".** Do not work around them.
+
+Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisioning), `tests/` (unittest),
+`machines/*.conf` (the fleet). `./wk selftest` runs the tests; `./wk selftest <pattern>` runs some.
+
+## Where things stand
+
+- The code is unit-tested (763 tests) and about 99% of `lib/wk` executes under the suite.
+- **alce (the controller) has been down since 2026-11-29 23:26 UTC**, so nothing written since then has run on a
+  real machine: `wk key login`, the tailnet's host keys, the unbounded controller, and the deletion round.
+- `rewrite` is ahead of `origin/rewrite` and unpushed. A server fetches wk's commit from GitHub, so **no setup can
+  run until it is pushed** (N1).
+- moose (Linux) was installed from nothing and checked on 2026-11-28/29. tolken (Mac) is set up but not
+  reinstalled: it still runs the GUI Tailscale app, so it has no Tailscale SSH and publishes no host keys.
+- buildbox4 (shared) was set up and checked on 2026-11-29; its tunnel is down while alce is.
+
+## Needs the person
+
+These block the tracks named. Nothing in this file works around them.
+
+- [ ] **N1. Push `rewrite`** (`git push origin rewrite`), or say that the agent may. Blocks every live item.
+- [ ] **N2. Bring alce back, with more memory than 1 GB** (2 GB or more; the host reserves it, no overcommit). Read
+      the host's log for why it stopped and add it to STATUS.md, "alce and the box under it down". Blocks L, M, S, E.
+- [ ] **N3. On alce, once:** `cd ~/wk/tools && git pull --ff-only`,
+      `rm -f ~/.config/systemd/user/wk-controller.slice && systemctl --user daemon-reload`, then
+      `wk machine setup alce`. Blocks L, M, S, E.
+- [ ] **N4. `wk key login` on alce** (a browser sign-in with the account kept for the injector). Blocks every
+      step that starts Claude.
+- [ ] **N5. tolken: erase and reinstall macOS**, then type the line `wk machine install tolken` prints on alce
+      (it installs the open-source `tailscaled` with `--ssh`). Remove the GitHub login from its login keychain if it
+      should hold none. Blocks track M.
+- [ ] **N6. tolken, after N5:** `sudo /usr/bin/xcodebuild -runFirstLaunch` when `wk machine setup tolken` asks for
+      it (it needs sudo's password). Blocks M3 onward.
+- [ ] **N7. `wk key set bugzilla-password` on alce.** Blocks E4 (`git-webkit pr`).
+- [ ] **N8. pi:** give the LiteLLM endpoint's URL (it becomes `litellm_url=` in `machines/alce.conf`) and
+      `wk key set litellm-key` on alce. Blocks C9's live half and E5.
+- [ ] **N9. Decide:** `ansible/roles/workstation/templates/ssh_config.j2` names two Igalia machines
+      (`devbox-arm64-2`, `devbox-armhf-2`) and a username in code, which DESIGN.md forbids ("Code never names a
+      machine"). Either they become `machines/*.conf` files of a kind wk does not provision, or they leave wk and
+      live in the person's own ssh config. Until decided, leave the file alone.
+- [ ] **N10. Decide:** C12 (a workspace's path in the controller's record, and the remote `Machine` removed).
+
+## Track C: code, no machine needed
+
+Do these while the machines are out of reach. Each is small. Order matters only where "Needs" says so.
+
+- [ ] **C1. Crash safety is checked for every mutating command.**
+      Where: `tests/killpoints.py`, a new `tests/test_crash_safety.py`.
+      Do: write one test that lists every command module in `lib/wk/cmd/` whose `COMMAND.readonly` is false, and
+      fails unless each is in one of two dicts in that test file: `COVERED` (command -> the test that calls
+      `converges` for it) or `EXEMPT` (command -> one sentence why killing it mid-way cannot leave a half-state,
+      e.g. `enter`, `run`, `logins`, `serve`, `selftest` change no state of wk's). Add `converges` and
+      `dry_run_is_the_plan` cases for the ones that are neither: `key set`, `machine install` (Mac and Linux
+      paths), `ai` (it writes `~/.claude.json`), `build --kill`. Make `converges` also assert the re-run's exit
+      code is 0.
+      Done when: adding a new non-readonly command without a case fails the suite.
+- [ ] **C2. The API's per-shared-machine socket is tested.**
+      Where: `tests/test_api.py`, `lib/wk/api/server.py` `serve()`.
+      Do: a test that calls `serve()` in a thread with a conf that has `gateway=`, connects to
+      `<wk home>/run/api-<machine>.sock` in a temp dir, and asserts (a) `PUT /ws/x` reserves `x` for that machine
+      without any `tailscale whois`, (b) the socket's mode is 0600 and its directory 0700. Split the loop out of
+      `serve()` into a function that returns the servers if that is what makes it testable; change nothing else.
+      Done when: the lines of `serve()` that make `UnixServer` run under the suite.
+- [ ] **C3. The relay closes what it opens, and its tunnel-down branch is tested.**
+      Where: `lib/wk/creds/relay.py`, `tests/test_shared.py` `TestTheRelay`.
+      Do: in `serve()`, close both sockets when `pump` returns (a `try/finally`). Add a test: relay pointed at a
+      socket path that does not exist; a client connects and reads EOF; stderr names the tunnel. In the existing
+      test, bind the relay's listener to port 0 and read the port back instead of bind-close-rebind (give
+      `relay.main` the listener, or split `listen(port)` from `main`).
+      Done when: `python3 -W error::ResourceWarning -m unittest tests.test_shared` passes.
+- [ ] **C4. No warnings in the suite.**
+      Where: `tests/test_trust.py:32` (files opened and never closed), `tests/test_shared.py` (the API's request
+      line on stderr; redirect it as `tests/test_api.py` does).
+      Do: fix both; then make `wk selftest` (`lib/wk/cmd/selftest.py`) pass `-W error` to python.
+      Needs: C3. Done when: `./wk selftest` prints no warning and passes.
+- [ ] **C5. The fake injector answer is the real one.**
+      Where: `tests/test_creds_hooks.py:18`, `tests/test_end_to_end.py:29`, `tests/world.py` (three hand-written
+      `(200, b"wk injector\n...")`).
+      Do: the real injector answers a plain request `400` with `wk injector: a forward proxy, CONNECT only` and its
+      state on the next line (`lib/wk/creds/injector.py`, `Connection.proxy`). Add one test in
+      `tests/test_creds_injector.py` (class `Loopback`) that sends a plain GET to the running injector and feeds
+      the status and body to `wk.creds.hooks.holds`, asserting `(True, "it holds the claude.ai login...")`. Put
+      the answer in one helper in `tests/credsworld.py` built from `injector.BANNER`, and use it in the three
+      places.
+      Done when: grep finds no other literal `wk injector\n` in `tests/`.
+- [ ] **C6. Tests that only pin text are removed.**
+      Where and what to delete (they assert a file contains a string and run nothing):
+      `tests/test_provision_check.py` the tests from `test_the_steps_are_these_in_this_order` to the end of the
+      class that only call `playbook()` and `assertIn`/`count`; `tests/test_provision_setup.py`
+      `TestWksShare`, `TestAStepOnlyAPersonCanTake`, `TestAWorkstationNeverSleeps`,
+      `test_the_controllers_units_are_in_no_slice`; `tests/test_trust.py` `TestTheDesignSaysIt`,
+      `TestTheCheckProvesIt`, `TestNoClaudeLoginRestsOnAServer`; `tests/test_key_login.py`
+      `TestTheLoginPlaybook`'s `assertIn` tests; `tests/test_agent_hooks.py` the CLAUDE.md phrase test.
+      Keep (they are lints of a real rule, or run Ansible): `no_log` on tasks that carry a secret, "no handlers",
+      registered names not shadowing inventory variables, `test_no_playbook_reads_a_github_or_bugzilla_login...`,
+      `test_env_sh_...`, and every `test_live_*`.
+      Done when: the suite passes and no deleted test's behaviour was the only proof of something `wk machine
+      check` does not also prove. If unsure about one test, keep it.
+- [ ] **C7. `site.yml` is a play per group, not one play of `when:`s.**
+      Where: `ansible/site.yml`.
+      Do: one play for `hosts: linux:mac` (roles `wk`, `pueue`, `mirror`, `agents`, `credentials`), one for
+      `hosts: linux` (`sdk`), one for `hosts: mac` (`xcode`), one for `hosts: controller`, one for
+      `hosts: workstation`, one for hosts with a gateway. Keep each role's tag equal to its name (`--stage` uses
+      it), keep the order the roles run in today for a single host, and keep the final `wk gc --yes`. Remove the
+      `when: "'linux' in group_names ..."` lines this makes redundant. Change no role.
+      Done when: syntax check passes; `ansible-playbook -i ansible/inventory.py --list-tasks --limit <each kind of
+      host>` lists the same tasks in the same order as before the change (save the before-output first and diff).
+- [ ] **C8. The controller's units restart the ordinary way.**
+      Where: `ansible/roles/controller/tasks/main.yml` (the block that compares `ActiveEnterTimestamp` with file
+      mtimes), `ansible/roles/controller/templates/wk-api.service.j2` (the commit in `Description`).
+      Do: register the template and copy tasks and restart a unit `when: <that task> is changed`, as the `pueue`
+      and `gateway` roles already do. `wk-api` runs from the checkout, so also restart it when the `wk_commit`
+      written to a small marker file changes. Remove the timestamp comparison and the commit from `Description`.
+      Done when: syntax check passes; M/L items later confirm a second setup reports `changed=0`.
+- [ ] **C9. pi is set up by wk, on every server.** The person asked for this.
+      Where: `ansible/roles/agents/tasks/main.yml`, `ansible/group_vars/all.json`, `lib/wk/agent/hooks.py`,
+      `ansible/check.yml`.
+      Do: a server gets no package from a package manager, so node is a pinned download like pueue: add
+      `wk_node_version` and per-platform sha256 of nodejs.org's official tarball to `all.json` (Linux arm64, Linux
+      x64, macOS arm64), unpack it under `<wk home>/cache/node-<version>/`, and install pi with that node's
+      `npm` into `cache/agents/pi` as today. `wk ai pi` starts pi with that node first on `PATH`
+      (`lib/wk/agent/session.py`, `pi()` returns the extra environment). Pin it in `lib/wk/agent/hooks.py`
+      `pins()` so `wk gc` keeps it. Remove the "install node >= ... and npm" messages and the `node` doctor row's
+      package-manager remedy: the remedy is `wk machine setup`. `models.json` is delivered when `litellm_url` is
+      set (it already is); when it is not set, `wk doctor` must not call the server's `credentials` row MISSING
+      for lacking `~/.pi/agent/models.json` (`lib/wk/creds/hooks.py` `delivered`: require that file only when
+      the controller's conf has `litellm_url`). Add one step to `ansible/check.yml` after Claude's:
+      `wk ai pi <ws> -- -p "Reply with exactly: OK"`, run only when `wk_litellm_url` is defined.
+      Done when: unit tests cover the session's `PATH`, the pin and the doctor rows; live half is E5 (needs N8).
+- [ ] **C10. Small dead things in Ansible.** One commit.
+      `ansible/roles/credentials/defaults/main.yml` `wk_delivered` and the "Name what the controller lacks" task
+      (it names logins no server is given any more); `env.sh` written `0600` with `no_log` though it holds no
+      secret (make it `0644`, drop `no_log` and `diff: false`, and update `lib/wk/creds/hooks.py` `delivered`,
+      `ansible/check.yml` if it tests the mode, and the tests); `wk_install_user`'s environment fallback and the
+      `wk_install_name` alias in `ansible/install.yml` (use `wk_user` and `inventory_hostname`); the stale
+      comments in `ansible/roles/pueue/templates/wk.slice.j2:1` ("sdk role"), `ansible/site.yml:5` ("Nothing here
+      needs root"), `machines/alce.conf:1` ("rotates"); `backup: true` in `ansible/roles/agents/tasks/main.yml`
+      (it leaves timestamped copies in `~/.claude`, against "Nothing accumulates").
+      Done when: syntax checks and the suite pass.
+- [ ] **C11. One of each small duplicate.** One commit.
+      `lib/wk/workspace/__init__.py` `injector_port` and `lib/wk/creds/agent.py` `port` (keep `agent.port`,
+      returning an int); the `key value` line parser in `lib/wk/workspace/drivers.py` `limits` and
+      `lib/wk/tasks/sizing.py` `parse` (one function in `sizing`, used by both); `ansible/roles/credentials/tasks/
+      names.yml` imported from five places to learn which secrets exist (replace each use with
+      `(wk_store ~ '/<name>') is file`, evaluated on the controller, and delete `names.yml` and `wk key ls`'s use
+      there); `secrets/` made by both the `wk` and `credentials` roles (keep the `wk` role's); `~/.ssh` made in
+      three roles (keep one per play).
+      Done when: the suite and syntax checks pass and `git grep` finds one of each.
+- [ ] **C12. (Needs N10: ask first.) The controller's record holds a workspace's path, and nothing runs a wk
+      command on another machine.** Today `wk zed` sshes to the server only to read `$HOME`, and that is the one
+      use of the remote `Machine` (`lib/wk/core/machine.py` `Ssh`) outside provisioning's ssh options. If the
+      person agrees: `PUT /ws/<name>` stores `"<server> <checkout path>"`, `GET /ws` returns both, `wk zed` and
+      `wk ls` read it; then delete `Ssh`, `Fleet.connect`, `inv.machine(name)` for other machines, the `conf`
+      parameter of every `hooks.py` function that only ever receives this machine, and `Unreachable`. This is
+      the largest item here: do it last, in its own branch, and stop at the first surprise.
+- [ ] **C13. `wk new` in flight is found by a lock, not by `pgrep`.**
+      Where: `lib/wk/workspace/lifecycle.py` `state()` (it greps the process table for `wk new <name>`).
+      Do: `wk new` holds `flock` on `<ws>/.making` for as long as it runs (`flock -n <file> wk ...` re-exec, or
+      Python's `fcntl.flock` on a file it keeps open in `cmd/new.py`); `state()` says `creating` when a
+      non-blocking lock attempt on that file fails. Remove the `pgrep` call, its barrier and the tests' `pgrep`
+      scripts. A lock held through the `Machine` seam must be testable against the fake: add the smallest method
+      that does it and cover it in `tests/test_fakes.py` and `tests/test_machine.py`.
+      Done when: two `wk new x` at once: one makes it, the other says one is making it; killed, the next
+      `wk new x` remakes it (the lock died with the process).
+- [ ] **C14. DESIGN.md says only what is true.** One commit, after the items above.
+      "Every mutating command is crash-only" (true after C1); "In unit tests every real machine tool is
+      unreachable" (git, openssl, sh and ansible run for real: say which are real and why); the installed
+      packages list under "Installing a Linux server" (make it equal `wk_install_packages` in
+      `ansible/group_vars/all.json`, or remove from that list what nothing uses: check `unzip`, `xz-utils`,
+      `dbus-user-session` each against the roles before removing); the roles list (pi's node); "Workstation holds
+      no credential" (it holds an ssh key for the shared machine: say so in Vocabulary).
+
+## Track L: the Linux server (moose), live
+
+Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste the last lines it printed into
+STATUS.md, tick it. If a step fails, stop the track, record what it printed, and do not "fix" it by adding a retry.
+
+- [ ] **L1.** `wk doctor` on alce: every row `ok`. Then `wk machine setup moose`: exit 0. Again: `changed=0`.
+- [ ] **L2.** `wk doctor` on moose: every row `ok`, including `host keys` and `claude login`. From ante,
+      `ssh moose true` works with no `known_hosts` edit.
+- [ ] **L3.** `wk machine check moose --from ante`: exit 0. This is the end-to-end proof; it must stay automated
+      and must keep covering: an agent answering, a person's push (dry run), git-webkit's setup, `git pull`,
+      `wk ls`, `wk zed`. Do not remove a step from `ansible/check.yml` to make it pass.
+- [ ] **L4. The whole reinstall:** `wk machine install moose --yes && wk machine setup moose && wk machine check
+      moose --from ante`: exit 0, and no host key was edited anywhere afterwards.
+- [ ] **L5. Reboot:** `sudo reboot` on moose; when it is back, `wk status` there answers (pueued came back under
+      its unit) and `wk enter <ws> -- true` starts the workspace's container.
+- [ ] **L6. A build that fails and a build that is killed:** in a workspace on moose, break a source file,
+      `wk build <ws> jsc-debug` exits 1 and `wk status <ws> --log` shows the compiler's error; `wk build <ws>
+      jsc-debug --detach` then `wk build <ws> --kill`: within 10 s `pgrep -f ninja` and `pgrep -f clang` on moose
+      find nothing.
+- [ ] **L7. The other presets build:** `gtk-debug`, `gtk-release`, `wpe-release`, one at a time
+      (`wk build <ws> <preset>`). Record each one's time and peak memory (`systemctl --user status wk.slice`).
+      A build killed by the slice's memory ceiling means the preset's MB-per-job figure in
+      `lib/wk/webkit/__init__.py` is too low: record the measurement, then raise the figure.
+- [ ] **L8. `wk` typed inside the container:** in `wk enter <ws>` on moose: `wk status <ws>`, `wk build <ws>
+      jsc-release --detach`, `wk status <ws> --wait`, `wk run <ws> -- -e 'print(1)'` each work.
+- [ ] **L9. `CCACHE_BASEDIR`:** DESIGN.md's departures table says whether wk's own `CCACHE_BASEDIR` is needed "is
+      measured on a server". Measure: build `jsc-release` twice in two workspaces; `ccache -s` (with wk's
+      `CCACHE_DIR`) shows the second build's hit rate, with wk's `CCACHE_BASEDIR` and without it. Keep the line
+      only if it raises the hit rate; otherwise delete it and its row in the table.
+- [ ] **L10. A layout test:** after L7's `gtk-release`, `wk test <ws> -- fast/dom/Window/window-properties.html`
+      (or any one test that exists): exit 0.
+
+## Track M: the Mac server (tolken), live
+
+Needs N1 to N6.
+
+- [ ] **M1.** After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
+      `ssh tolken true` from alce and from ante works with no key and no `known_hosts` edit. Remove from
+      STATUS.md's "Needs a person" the lines the reinstall settled (the `authorized_keys` key, the
+      `tag:workstation` exception, the old tree on `PATH`).
+- [ ] **M2.** `wk machine setup tolken`: every role runs; it ends naming N6 until the person has typed it, then
+      exit 0. Again: `changed=0`.
+- [ ] **M3.** `wk doctor` on tolken: every row `ok`.
+- [ ] **M4.** `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
+- [ ] **M5. With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
+      from ante `ssh tolken wk status` answers (pueued's launchd agent). If it does not, the agent needs a
+      logged-in session: record that, and ask the person whether tolken logs in automatically; do not add a
+      LaunchDaemon without asking.
+- [ ] **M6. `wk build <ws> --kill` on a Mac leaves nothing running:** start `wk build <ws> mac-debug --detach`,
+      kill it, and within 10 s `pgrep -f xcodebuild` and `pgrep -f clang` find nothing. The Linux guard
+      (`lib/wk/workspace/drivers.py` `GUARD`) does not run on a Mac; if compiles survive, record it and ask
+      before writing a Mac guard.
+- [ ] **M7.** `mac-debug` builds; `wk test <ws> -- <one layout test>` on `mac-release` exits 0; `wk run <ws> --
+      -e 'print(1)'` on `jsc-release` prints 1.
+- [ ] **M8. A person's push from tolken:** in `wk enter <ws>` there, `git push --dry-run fork HEAD:refs/heads/x`
+      succeeds with the session's token and never asks the keychain (ec41b147).
+
+## Track S: the shared machine (buildbox4), live
+
+Needs N1 to N4.
+
+- [ ] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
+      exit 0; again `changed=0`.
+- [ ] **S2.** `wk machine check buildbox4 --from ante`: exit 0.
+- [ ] **S3. The tunnel down and back:** `systemctl --user stop wk-tunnel-buildbox4` on alce; on buildbox4
+      `wk ai claude <ws> -- -p hi` exits 4 naming the unit; start the unit; the same command answers, with no new
+      container.
+- [ ] **S4. wk's share holds:** during a `gtk-release` build there, `systemctl --user show wk.slice -p
+      MemoryCurrent -p MemoryMax` stays under the conf's `memory=96G`, and the machine's other users are
+      unaffected (`uptime` load not above `cores=64` from wk).
+
+## Track F: the fallbacks work, with wk out of the way
+
+The owner's rule: when wk breaks, work goes on with the upstream tools typed by hand, and that is a tested
+configuration that adds nothing to wk. Each item is a step added to `ansible/check.yml` (so `wk machine check`
+proves it on every fresh server) unless it says it is done once by hand. Needs L3.
+
+- [ ] **F1. The upstream scripts run by hand against wk's build.** Add a check step: in `wk enter <ws> --`, with
+      `WEBKIT_OUTPUTDIR=<ws>/build/JSCOnly/Release` (Linux) or `<ws>/build/Release` (Mac) set by hand, run
+      `Tools/Scripts/run-javascriptcore-tests --jsc-only --release --no-build --filter=<the check's stress test>`
+      (drop `--jsc-only` on a Mac): exit 0. Nothing of `wk test` is used.
+- [ ] **F2. An incremental upstream build by hand.** Once, by hand, on moose and tolken: in `wk enter <ws>`,
+      type the build line `wk build` queued (it is in `wk status <ws> --log`'s first lines and in `pueue status`)
+      directly, without pueue: it finishes as a no-op build. Record the line in STATUS.md. Not a check step: it
+      would double the check's time.
+- [ ] **F3. git by hand.** Already in the check (`git pull`, the dry-run push). Add `Tools/Scripts/git-webkit
+      --help` in `wk enter <ws> --`: exit 0, proving git-webkit's own Python setup works in the workspace.
+- [ ] **F4. Claude by hand, when the injector cannot serve.** Once, by hand, by the person, on moose and on
+      tolken: `wk enter <ws>`, then `env -u HTTPS_PROXY -u https_proxy -u NODE_EXTRA_CA_CERTS
+      ~/wk/cache/agents/claude/<version>/.local/share/claude/versions/<version>`, `/login`, ask it something.
+      Then `wk doctor` names `~/.claude/.credentials.json` as a login at rest, and `wk machine setup <server>
+      --stage credentials` removes it. Record what was typed in STATUS.md, and put those two lines in DESIGN.md,
+      Agent sessions, as the documented way through. Add to the check only: the pinned `claude --version` runs
+      by hand in `wk enter <ws> --`.
+- [ ] **F5. Ansible by hand.** Already unit-tested (`wk machine setup` prints and runs the line a person would
+      type). Once, by hand, on alce: type that `ansible-playbook` line for moose yourself: `changed=0`.
+- [ ] **F6. pueue and podman by hand.** Add a check step: `~/wk/cache/pueue-<version>/pueue --config
+      ~/wk/pueue/pueue.yml status` exits 0 on the server; on Linux `podman exec wk-<ws> true` exits 0.
+
+## Track E: the whole environment, as the person uses it
+
+Needs L3, M4 and N7. Typed by the person's side: ante and Zed. This is the acceptance test of the rewrite; when
+every item is ticked, pass 1 of DESIGN.md's Plan is done.
+
+- [ ] **E1. A day's work on Linux, from ante:** `ssh moose wk new e2e`; `wk zed e2e` on ante opens the checkout
+      in Zed; in Zed's terminal `wk ai claude e2e` starts Claude with Remote Control named `e2e`; ask it to
+      change one line of JSC and build and test it (it uses `wk build e2e jsc-release --detach`, `wk status e2e
+      --wait`, `wk test e2e -- <a stress test>`); it commits.
+- [ ] **E2. The same on tolken** with `mac-release`.
+- [ ] **E3. The agent cannot push, the person can:** in the agent's session `git push fork` is refused at once
+      with no prompt; in `wk enter e2e`, `git push fork HEAD:refs/heads/e2e-test` succeeds; delete the branch
+      after (`git push fork :e2e-test`).
+- [ ] **E4. A pull request, for real, once:** in `wk enter e2e`, `git-webkit pr --draft` against a throwaway
+      Bugzilla bug the person names; it asks nothing; close the PR after. Record the PR's number in STATUS.md.
+- [ ] **E5. pi:** (needs C9, N8) `wk ai pi e2e -- -p "Reply with exactly: OK"` prints `OK` on moose and tolken.
+- [ ] **E6. `wk logins -- git-webkit pr --help` on ante** exits 0, and afterwards `env | grep -i token` in a new
+      shell there finds nothing.
+- [ ] **E7. Logging in to Claude again:** STATUS.md, Not yet verified live, lists six steps for `wk key login`;
+      do them with the person and tick them there.
+- [ ] **E8. A reboot of alce:** afterwards `wk doctor` on alce is all `ok` (the injector, the API and each tunnel
+      came back by themselves) and `wk ai claude e2e -- -p hi` on moose answers.
+- [ ] **E9. Clean up:** `wk rm e2e --yes` on each server; `wk ls` on ante lists nothing; `wk gc --yes` on each
+      machine reclaims nothing.
+- [ ] **E10. Empty STATUS.md's "Not yet verified live"**: every TODO there is either done by an item above
+      (tick it and move its record to a dated section) or no longer applies (delete it, saying why in the
+      commit message).
+
+## Not planned
+
+Left out on purpose; do not start these without the person asking.
+
+- Pass 2 of DESIGN.md (the bench lab).
+- Any change to the injector's design. It is the largest thing kept here and depends on Claude Code's internals,
+  which is why Claude Code is pinned (`wk_claude_version`). When a new pin breaks it, the way through is F4, and
+  the fix is in `lib/wk/creds/injector.py` alone.
+- `wk stop` taking no flag instead of requiring `--tasks`; a conf's `api_port=` and `injector_port=`. Small, and
+  the tests lean on them; not worth a change now.
