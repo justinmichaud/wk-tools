@@ -1226,6 +1226,8 @@ this section; `./wk selftest` 842 tests OK on ante and on alce (there with the l
   - clang 19 with upstream's `--no-fatal-warnings`: `Tools/Scripts/build-webkit --jsc-only --release
     --no-fatal-warnings` exit 0 in 591 s, the linker LLD; `WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(1+1)'`
     prints 2. clang and lld were installed by hand for this and are now in the role's packages.
+- At the commit that adds this section, `wk machine setup ante` twice: `ok=43 changed=0` both times (clang and lld
+  were there already). That commit was pushed from ante itself, in an interactive shell, with the token at rest.
 - Left on the machines: workspaces `on-moose` and `on-buildbox4`, open in the person's Zed (`wk rm on-moose`, `wk rm
   on-buildbox4` on ante); ante's podman, its two SDK images and their copies (PLAN.md, B7, has the lines).
 - Not changed: ante's `claude`, which still answers through the injector and so needs alce. A copy of the claude.ai
