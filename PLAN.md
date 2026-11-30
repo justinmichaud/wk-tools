@@ -396,6 +396,32 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [x] **B4. The Igalia bots' remote ccache**, measured on buildbox4 (STATUS.md): the store holds port builds (WPE)
       and nothing for JSCOnly, so the jsc presets cannot gain from it. On the bots' WPE line JavaScriptCore went
       from 690 s to 130 s, 561 of 561 hits.
+- [ ] **B8. Deep dive: make moose's builds as fast as possible.** Asked for by the person on 2026-11-30. The
+      baseline and the first fix are in STATUS.md ("JSC build times on moose": cold `jsc-debug` 267 s to 194 s with
+      the injected file, `jsc-release` 461 s to 392 s; a warm clean rebuild 60 s; CPU busy only 38% and 34%). The
+      Mac's deep dive (STATUS.md, "A Mac's build speed") is the model: profile from `.ninja_log`, change one thing
+      at a time, alternate runs, adopt only what measures faster, each as a row in DESIGN.md's departures. Work
+      through, on moose, through `wk build` (a setup at this tree first: moose needs the v6 image):
+      1. The idle cores: after the injected file JavaScriptCore's compiles still wait 36 s on WTF's and bmalloc's
+         object-library targets, and the LLInt chain itself (about 160 s under load, serial) is the debug build's
+         critical path. Find what in the chain can run earlier or in parallel from the injected file, as the first
+         fix did; what cannot is an upstream patch for the person (B6).
+      2. The release tail: `runtime/LiteralParser.cpp` is 200 s at `-O3 -g` and runs alone for the last 105 s. Try
+         from wk's side only what does not change the product: nothing, most likely; measure whether taking it out
+         of its unified bundle (an upstream option, if there is one) helps; report for upstream.
+      3. Build `jsc` only, as the Mac now does (the person approved it there): how much of the 8,060 CPU-seconds
+         and of the wall time the test programs cost on 80 cores, and what `wk test` then needs.
+      4. B3a (`CCACHE_DEPEND`, `CCACHE_PCH_EXTSUM`: 188 s to 179 s on one run) and B3b (the job count: 76, 80, 82
+         and Ninja's default; the 1536 MB figure against the 24 to 32 GB peak).
+      5. The warm rebuild's 60 s: 20 s of configure and 28 s of serial offlineasm. Can configure be skipped when
+         nothing changed (what does `build-webkit` rerun, and why), and does Ruby's YJIT or a newer Ruby in the
+         image shorten offlineasm on aarch64?
+      6. The governor: moose runs `ondemand`. Measure a cold build under `performance` (root: ask the person).
+      7. `-g`'s cost in release (22% on the worst bundle) against `-gline-tables-only`, with what lldb and samply
+         lose, as the Mac measured: the person decides, debug info matters to them.
+      8. The incremental case an engineer lives in: one edited file was 23 s (debug) and 45 s (release): where does
+         it go (the link, the unified bundle recompiled, split DWARF), and can it be shorter?
+      Report cold, warm, no-op and one-edit times before and after for both presets, then `gtk-debug` once.
 - [ ] **B4a. For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
       of wk's departures there, each of which loses every hit: the build directory under `<ws>/build` (upstream's
       `WebKitBuild/<Port>/<Config>` in the checkout instead), debug info in release, `CCACHE_NOHASHDIR=true`, and
