@@ -658,7 +658,7 @@ The owner's rule: when wk breaks, work goes on with the upstream tools typed by 
 configuration that adds nothing to wk. Each item is a step added to `ansible/check.yml` (so `wk machine check`
 proves it on every fresh server) unless it says it is done once by hand. Needs L3.
 
-- [ ] **F1. (Done on buildbox4 2026-11-30 and a check step; the Mac's variant has run nowhere: with WEBKIT_OUTPUTDIR set upstream takes it whole, and wk's mac-release products are under `build/Release/Release`, which the step uses) The upstream scripts run by hand against wk's build.** Add a check step: in `wk enter <ws> --`, with
+- [ ] **F1. (Done on buildbox4 2026-11-30 and a check step, passed in `wk machine check buildbox4 --from ante` on 12-01; the Mac's variant has run nowhere: with WEBKIT_OUTPUTDIR set upstream takes it whole, and wk's mac-release products are under `build/Release/Release`, which the step uses) The upstream scripts run by hand against wk's build.** Add a check step: in `wk enter <ws> --`, with
       `WEBKIT_OUTPUTDIR=<ws>/build/JSCOnly/Release` (Linux) or `<ws>/build/Release` (Mac) set by hand, run
       `Tools/Scripts/run-javascriptcore-tests --jsc-only --release --no-build --filter=<the check's stress test>`
       (drop `--jsc-only` on a Mac): exit 0. Nothing of `wk test` is used.

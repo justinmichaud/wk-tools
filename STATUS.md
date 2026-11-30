@@ -1438,3 +1438,25 @@ running; `wk.slice` `MemoryMax=103079215104` (96 GiB), `limits` `memory_mb 98304
 - Left on the machines: nothing of this. `wk rm f1 --yes` and `wk rm s3 --yes` exit 0; on buildbox4 `wk status` says
   `no tasks`, `wk gc` `nothing to reclaim`, `ws/` holds `on-buildbox4` alone, `wk.slice` back at 1.6 GB, and the
   sampler and its files are removed from the login's home.
+
+## Ansible's command module expanded variables before running a command, 2026-12-01
+
+Found when `wk machine check buildbox4 --from ante` first ran with the by-hand steps (exit 2 after 731 s, every
+earlier step passed): upstream's script failed `Failed to switch directory to
+'/home/jmichaud/../build/JSCOnly/Release/bin'`, ante's home, though the same line typed by hand on ante passes.
+
+- Cause, measured on alce (ansible-core 2.20.1): `ansible.builtin.command` replaces each `$NAME` its own environment
+  holds in the words of `argv` before it runs them (`expand_argument_vars`, on by default). A task `env PATH=/marker
+  sh -c 'echo $PATH'` printed the module's own `PATH`; with the option off, `/marker`.
+- What it had been doing to every setup: `Read the PATH of a login shell` asked the login shell to print `"$PATH"`,
+  and the shell was handed Ansible's own non-login `PATH` to print. Read through Ansible from alce: on ante
+  `/home/jmichaud/wk/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games` where a login shell has
+  `~/.local/bin` second; on buildbox4 the same lack, and `/usr/local/games`. Every role has run under that. On a Mac
+  it would lack Homebrew's bin; tolken was not read (it did not answer that run).
+- Fixed: every play of `site.yml`, `check.yml`, `save.yml`, `login.yml` and `install.yml` sets the module's default
+  to off. A live test runs `site.yml` itself (check mode, no role's tag) with a home whose profiles add a directory
+  and reads it first in the PATH the task registered: OK on alce (830 tests there, OK; all five syntax checks pass).
+- Setups after it: alce `changed=2` (its units' commit), ante `changed=0`, buildbox4 `changed=1` (wk's checkout),
+  each exit 0. `wk machine check buildbox4 --from ante`: exit 0 in 910 s, `ok=28 changed=9 failed=0 skipped=1` (pi),
+  the four by-hand steps among them, and `wk new` with its lock and the four remotes.
+- Not yet: moose (a build deep dive runs there), tolken.
