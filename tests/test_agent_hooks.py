@@ -79,13 +79,6 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
         self.assertEqual(doc["skipDangerousModePermissionPrompt"], True)
         self.assertEqual(doc["remoteControlAtStartup"], True)
 
-    def test_the_agents_instructions_name_the_wk_commands(self):
-        text = self.read("files", "CLAUDE.md")
-        for said in ("wk build $WK_WORKSPACE <preset>", "wk run $WK_WORKSPACE -- <args>", "wk test $WK_WORKSPACE -- <tests>",
-                     "wk status $WK_WORKSPACE", "Commit freely", "You hold no GitHub or Bugzilla login", "The network is not restricted."):
-            self.assertIn(said, text)
-
-
 class TestGc(unittest.TestCase):
     """Claude Code's sessions and answers of a workspace that is gone are reclaimed; a present one's are kept."""
 

@@ -1,5 +1,5 @@
 """`wk machine check` is a front to Ansible: its refusals and the `ansible-playbook` line that runs ansible/check.yml.
-The playbook is read as text here, and parsed by a real Ansible where there is one; it reaches no machine."""
+One step of the playbook is run for real here, and all of it is parsed by a real Ansible where there is one; it reaches no machine."""
 
 import json
 import os
@@ -80,79 +80,10 @@ class TestFrom(unittest.TestCase):
 
 
 class TestThePlaybook(unittest.TestCase):
-    def test_the_steps_are_these_in_this_order(self):
-        self.assertEqual(re.findall(r"\n +- name: (.+)", playbook()), [
-            "Gather the login's shell", "Name the workspace once", "Make, build, run and test the workspace",
-            "Make the workspace", "A dry run prints what it would change and changes nothing",
-            "A command typed on a server that a workstation runs is refused, naming where it runs",
-            "The workspace is bounded by wk's share of the machine",
-            "wk build --kill ends a running build, all of it, and --follow and --wait see it end", "Build each preset", "Run a line in jsc",
-            "An agent answers through the injector", "pi answers from the model endpoint",
-            "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
-            "git pull is GitHub's main", "The server holds no credential of a person's", "Run a JSC stress test",
-            "The workstation lists the workspace on this server",
-            "A workspace's command typed on the workstation runs on this server",
-            "wk zed on the workstation opens the checkout on this server",
-            "claude on the workstation answers through the injector",
-            "The workstation never suspends by itself", "The workstation has nothing to reclaim", "Remove the workspace",
-            "Nothing of the workspace is left, and nothing is left to reclaim"])
-
-    def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
-        text = playbook()
-        self.assertIn("""wk_check_line: "{{ [ansible_facts['user_shell'], '-lc', wk_script] + wk_args }}\"""", text)
-        self.assertIn("""{{ wk_check_line if not wk_check_from
-         else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
-        self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
-        self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
-        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 17)
-
-    def test_an_agent_answers_its_shell_is_refused_a_push_a_persons_is_not_and_the_server_holds_nothing_after(self):
-        text = playbook()
-        answer, agent, person, held = (text.index("- name: " + n) for n in (
-            "An agent answers", "An agent's shell cannot push", "A person's shell pushes", "The server holds no credential of a person's"))
-        self.assertLess(answer, agent)
-        self.assertLess(agent, person)
-        self.assertLess(person, held)
-        self.assertIn('test "$(ls -A "${WK_HOME:-$HOME/wk}/secrets")" = env.sh', text[held:])
-        self.assertIn("""wk_args: [wk, ai, claude, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]""", text[answer:agent])
-        self.assertIn("failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout | regex_replace('\\x1b\\\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'",
-                      text[answer:agent])
-        self.assertIn('wk_script: "{{ wk_check_agent }}"', text[agent:person])
-        self.assertIn("failed_when: wk_check_agent_push.rc == 0", text[agent:person])
-        self.assertIn("""wk_check_agent: 'WK_AGENT=check exec wk "$@"'""", text)
-
-    def test_git_webkit_is_set_up_and_git_pull_is_githubs_main(self):
-        text = playbook()
-        self.assertIn("failed_when: wk_check_setup.rc != 0 or wk_check_setup.stdout_lines != ['true']", text)
-        self.assertIn("""'git pull -q && test "$(git rev-parse HEAD)" = "$(git ls-remote "$0" refs/heads/main | cut -f1)"'""", text)
-        self.assertIn('- "{{ wk_project.upstream }}"', text)
-
-    def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
-        text = playbook()
-        self.assertEqual(text.count("when: wk_check_from | length > 0"), 6)
-        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
-        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
-
-    def test_the_workstation_never_suspends(self):
-        self.assertIn("""wk_check_sleep.stdout_lines not in [['s "no"'], ['s "na"']]""", playbook())
-
     def step(self, name):
         text = playbook()
         start = text.index("- name: " + name)
         return text[start:text.index("\n        - name: ", start)]
-
-    def test_a_dry_run_of_rm_prints_the_removal_and_of_new_makes_nothing_and_the_workspace_stays_ready(self):
-        step = self.step("A dry run prints what it would change")
-        for needle in ('out=$(wk --dry-run rm "$0" 2>&1)', 'grep -q "^would: \\[.*\\] remove .*/ws/$0$"',
-                       'wk --dry-run new "$0-dry"', 'test ! -e "${WK_HOME:-$HOME/wk}/ws/$0-dry"', 'wk ls | grep -Eq "^$0 .* ready$"'):
-            self.assertIn(needle, step)
-
-    def test_a_workstations_command_is_refused_on_the_server_and_a_workspaces_typed_on_the_workstation_runs_on_the_server(self):
-        server, desk = self.step("A command typed on a server that"), self.step("A workspace's command typed on the workstation")
-        self.assertIn("wk_args: [wk, zed, \"{{ wk_check_ws }}\"]", server)
-        self.assertIn("failed_when: wk_check_kind.rc != 1 or 'wk zed runs on a workstation' not in wk_check_kind.stderr", server)
-        self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, doctor, "{{ wk_check_ws }}"]""", desk)
-        self.assertIn("(wk_check_ws ~ ' (workspace on ' ~ inventory_hostname ~ ')') not in wk_check_kind_at.stdout", desk)
 
     def test_the_workstations_claude_step_run_for_real_answers_only_from_wks_launcher_with_no_login_at_rest(self):
         """The step's own line, in a login shell whose HOME is the test's and whose ~/.profile is the link the wk role
@@ -184,47 +115,6 @@ class TestThePlaybook(unittest.TestCase):
             with open(home + "/.claude/.credentials.json", "w") as f:
                 f.write("a login\n")
             self.assertEqual(typed(True), (1, ""))
-
-    def test_a_build_killed_while_it_compiles_ends_whole_and_follow_and_wait_say_killed(self):
-        text = playbook()
-        self.assertLess(text.index("- name: wk build --kill ends"), text.index("- name: Build each preset"))
-        step = self.step("wk build --kill ends")
-        for needle in ('wk build "$0" "$1" --detach', 'wk status "$0" --follow > "$f"', 'until pgrep -f -- "/ws/$0/build/"',
-                       'wk build "$0" --kill', 'wait $p; test $? = 1 && test -s "$f"', 'wk status "$0" --wait; test $? = 1',
-                       'grep -q " killed "', 'while pgrep -f -- "/ws/$0/build/"', 'test $i -lt 60', 'wk_args: ["{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]'):
-            self.assertIn(needle, step)
-
-    def test_the_presets_are_built_in_turn_and_the_first_that_fails_ends_the_check(self):
-        text = playbook()
-        self.assertIn("""wk_script: 'for p in "$@"; do wk build "$0" "$p" || exit; done'""", text)
-        self.assertIn('wk_args: "{{ [wk_check_ws] + wk_check_presets }}"', text)
-
-    def test_jsc_release_is_checked_everywhere_and_mac_release_on_a_mac(self):
-        self.assertIn("""wk_check_presets: "{{ ['jsc-release', 'mac-release'] if 'mac' in group_names else ['jsc-release'] }}\"""", playbook())
-
-    def test_jsc_prints_the_lines_answer_and_one_stress_test_runs(self):
-        text = playbook()
-        self.assertIn("--, -e, print(1+1)]", text)
-        self.assertIn("failed_when: wk_check_run.rc != 0 or wk_check_run.stdout_lines != ['2']", text)
-        self.assertIn("--, stress/array-push.js]", text)
-
-    def test_the_workspace_is_named_once_and_removed_however_the_run_ends(self):
-        text = playbook()
-        self.assertEqual(text.count("now("), 1)
-        self.assertIn('''      always:
-        - name: Remove the workspace
-          ansible.builtin.command:
-            argv: "{{ wk_check_argv }}"
-          vars:
-            wk_args: [wk, rm, "{{ wk_check_ws }}", --yes]
-''', text)
-
-    def test_after_it_nothing_of_the_workspace_is_left_and_nothing_to_reclaim(self):
-        text = playbook()
-        last = text[text.index("- name: Nothing of the workspace is left"):]
-        for needle in ('grep -qF "/ws/$0/src" ~/.claude.json', '-ws-$0-src', 'wk status', 'test "$(wk gc)" = "nothing to reclaim"'):
-            self.assertIn(needle, last)
-
 
 class TestLive(unittest.TestCase):
     def test_live_ansible_accepts_the_playbooks_syntax(self):

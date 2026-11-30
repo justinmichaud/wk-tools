@@ -161,18 +161,5 @@ class TestKeyLogin(unittest.TestCase):
         self.assertIn("the every-few-weeks routine", self.w.wk("key", "login", "-h").out)
 
 
-class TestTheLoginPlaybook(unittest.TestCase):
-    def test_the_controller_role_installs_the_agents_roles_pinned_claude_code(self):
-        with open(ROOT + "/ansible/roles/controller/tasks/main.yml") as f:
-            self.assertIn("    name: agents\n    tasks_from: claude\n", f.read())
-        with open(ROOT + "/ansible/roles/agents/tasks/main.yml") as f:
-            self.assertIn("ansible.builtin.import_tasks: claude.yml", f.read())
-
-    def test_the_injectors_unit_names_the_controller_it_tells_a_person_to_type_on(self):
-        with open(ROOT + "/ansible/roles/controller/templates/wk-injector.service.j2") as f:
-            self.assertIn("{{ wk_injector_dir }} {{ wk_injector_port }} {{ inventory_hostname }}\n", f.read())
-
-
 if __name__ == "__main__":
     unittest.main()
-

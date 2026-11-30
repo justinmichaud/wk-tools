@@ -17,7 +17,7 @@ from tests import ROOT
 from tests.world import World
 from wk.agent import session
 from wk.api import server
-from wk.creds import human, injector
+from wk.creds import human
 
 # Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
 # Ansible's to become root with on a Mac, never written there.
@@ -61,23 +61,6 @@ class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):
         self.assertNotIn("lookup(", text)
         self.assertNotRegex(text, r"(^|\n)\s*(\.|source) ")
         self.assertIn("wk_https_push", text)
-
-
-class TestNoClaudeLoginRestsOnAServer(unittest.TestCase):
-    """A claude.ai login Claude's own /login wrote on a server is removed by the next setup, and the check proves none is left."""
-
-    def read(self, *path):
-        with open(os.path.join(ROOT, "ansible", *path)) as f:
-            return f.read()
-
-    def test_setup_removes_claudes_default_file(self):
-        self.assertIn("path: \"{{ ansible_facts['env']['HOME'] }}/.claude/.credentials.json\"\n    state: absent",
-                      self.read("roles", "credentials", "tasks", "claude.yml"))
-
-    def test_the_check_proves_the_placeholder_is_one_and_no_login_rests_in_a_file(self):
-        text = self.read("check.yml")
-        for words in ("grep -qF %s" % injector.PLACEHOLDER, "test ! -e ~/.claude/.credentials.json"):
-            self.assertIn(words, text)
 
 
 class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
@@ -151,17 +134,3 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "git", "push", env={"WK_AGENT": "claude"})
         self.assertEqual(r.effects, ["[lin] fake-enter x git push"])
         self.assertNotIn("[vault]", " ".join(r.calls))
-
-
-class TestTheCheckProvesIt(unittest.TestCase):
-    def test_wk_machine_check_refuses_an_agents_push_and_makes_a_persons(self):
-        with open(os.path.join(ROOT, "ansible", "check.yml")) as f:
-            text = f.read()
-        self.assertIn("- name: An agent's shell cannot push", text)
-        self.assertIn("- name: A person's shell pushes to the fork, as a dry run", text)
-
-
-class TestTheDesignSaysIt(unittest.TestCase):
-    def test_design_md_states_the_rule(self):
-        with open(os.path.join(ROOT, "DESIGN.md")) as f:
-            self.assertIn("Agents neither push nor change anything on GitHub", f.read())

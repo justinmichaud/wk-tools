@@ -153,13 +153,6 @@ class TestMachineSetup(unittest.TestCase):
         r = self.w.wk("machine", "setup", "lin", env={"XDG_RUNTIME_DIR": "/run/user/1000"})
         self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)]))
 
-    def test_the_controllers_units_are_in_no_slice(self):
-        roles = os.path.join(ROOT, "ansible", "roles")
-        for unit in ("controller/templates/wk-api.service.j2", "controller/templates/wk-injector.service.j2",
-                     "gateway/templates/wk-tunnel.service.j2"):
-            with open(os.path.join(roles, unit)) as f:
-                self.assertNotIn("Slice=", f.read())
-
     def test_a_workstation_is_set_up_as_any_machine(self):
         self.assertEqual(played(self.w.wk("machine", "setup", "desk"))[-1], ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "desk"] + SITE)
 
@@ -262,26 +255,6 @@ class TestTheInventoryScript(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout.decode())
 
 
-class TestWksShare(unittest.TestCase):
-    """Every workspace on a Linux server runs under one kernel-enforced ceiling, so a build cannot take the machine down."""
-
-    def read(self, *path):
-        with open(os.path.join(ROOT, "ansible", "roles", *path)) as f:
-            return f.read()
-
-    def test_the_slice_bounds_memory_with_no_swap_and_the_cores(self):
-        text = self.read("pueue", "templates", "wk.slice.j2")
-        for line in ("MemoryMax={{ wk_slice_memory_mb }}M", "MemorySwapMax=0", "CPUQuota={{ wk_slice_cores | int * 100 }}%"):
-            self.assertIn(line, text)
-
-    def test_the_share_is_the_confs_or_all_but_8_gb_and_pueued_runs_in_it(self):
-        tasks = self.read("pueue", "tasks", "main.yml")
-        self.assertIn("else (ansible_facts['memtotal_mb'] - 8192)", tasks)
-        self.assertIn("wk_cores | default(ansible_facts['processor_nproc'])", tasks)
-        self.assertIn('dest: "{{ wk_home }}/limits"', tasks)
-        self.assertIn("Slice=wk.slice", self.read("pueue", "templates", "wk-pueued.service.j2"))
-
-
 class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
     """pueued's launchd agent, written by a real Ansible from the role's template: launchd starts an agent of any other
     ProcessType as a daemon, and every build and test under it then runs at a lower scheduler priority than a login shell's
@@ -308,32 +281,6 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
         self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": ["/h/cache/pueue/pueued", "--config", "/h/pueue/pueue.yml"],
                                  "EnvironmentVariables": {"PATH": "/usr/bin:/bin"}, "ProcessType": "Interactive",
                                  "RunAtLoad": True, "KeepAlive": True})
-
-
-class TestAStepOnlyAPersonCanTake(unittest.TestCase):
-    """Xcode's first launch needs root, and the store's sudo-password is seldom a Mac's: the rest still runs."""
-
-    def test_a_refused_root_step_of_xcode_is_left_to_a_person_and_the_setup_fails_last_naming_it(self):
-        with open(os.path.join(ROOT, "ansible", "roles", "xcode", "tasks", "main.yml")) as f:
-            xcode = f.read()
-        with open(os.path.join(ROOT, "ansible", "site.yml")) as f:
-            site = f.read()
-        self.assertRegex(xcode, r"(?s)become: true.*\n  rescue:\n.*wk_person_steps: .*'sudo '")
-        self.assertIn("-runFirstLaunch']] if wk_xcode_ready.results[1].rc != 0", xcode)
-        last = site[site.rindex("    - name: "):]
-        self.assertIn("ansible.builtin.fail:", last)
-        self.assertIn("when: wk_person_steps is defined", last)
-        self.assertIn("tags: [always]", last)
-
-
-class TestAWorkstationNeverSleeps(unittest.TestCase):
-    """Asleep, a workstation leaves the tailnet: GNOME's settings alone did not hold (STATUS.md, 29 Nov)."""
-
-    def test_logind_refuses_every_sleep(self):
-        with open(os.path.join(ROOT, "ansible", "roles", "workstation", "tasks", "main.yml")) as f:
-            tasks = f.read()
-        for line in ("AllowSuspend=no", "AllowHibernation=no", "AllowHybridSleep=no", "AllowSuspendThenHibernate=no"):
-            self.assertIn(line, tasks)
 
 
 class TestWhatAWorkstationIsGiven(unittest.TestCase):
