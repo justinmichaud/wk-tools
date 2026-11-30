@@ -109,6 +109,7 @@ two is a bug.
 - Tasks: `pueue`, one daemon per server.
 - Agents: Claude Code from its own installer and pi from npm, each as
   upstream ships it; node is nodejs.org's own tarball.
+- Profiling on a workstation: samply, its own release binary.
 - Secrets: files on the controller, mode 0600, read by Ansible's `file`
   lookup. There is no secrets daemon.
 - Network, identity and ssh: Tailscale, with Tailscale SSH on every machine
@@ -529,15 +530,19 @@ All of it runs on the controller, typed by the person.
   its tunnel unit, and the controller's and each workstation's key authorised
   on the machine and its gateway),
   `workstation` (Zed by its own per-user installer, the person's Zed settings
-  and keymap, an ssh `Host` per machine with its conf's `user`, an ssh `Host`
+  and keymap, their GNOME settings, merged into their own dconf as them over
+  their session's bus and left for the next setup when nobody is logged in,
+  Nextcloud's client from apt, whose account is theirs to sign in to, the
+  pinned samply in `bin`, an ssh `Host` per machine with its conf's `user`, an ssh `Host`
   per remote machine with its conf's `user`, `host` (`HostName`) and
   `gateway` (`ProxyJump`), its own key
   and the shared machines' ssh config, their git settings, and no sleep:
   logind refuses every suspend, the one mechanism, since asleep it leaves the
   tailnet and ante's S3 did not come back from an idle suspend).
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
-  person's Zed settings and keymap from the workstation into the role's files
-  in this checkout; committed and pushed, every later setup writes them back.
+  person's Zed settings and keymap and their GNOME settings (`dconf dump /`,
+  less what the role's `filter.awk` drops as one machine's or one moment's)
+  from the workstation into the role's files in this checkout; committed and pushed, every later setup writes them back.
   The controller's checkout pushes with the stored `github-token`, which a
   git credential helper of that checkout alone reads from its file.
   Every setting and workaround of a workstation lives in the role, so a setup
@@ -570,7 +575,8 @@ All of it runs on the controller, typed by the person.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, node,
   websocat, Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
-  controller and every server. `wk rm` removes the workspace's ended tasks
+  controller and every server; a workstation, where `wk gc` does not run,
+  keeps an earlier samply until a person removes it. `wk rm` removes the workspace's ended tasks
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
   the same of a workspace that is gone. The `sdk` role
   removes every image but the pinned one that no container uses. The install

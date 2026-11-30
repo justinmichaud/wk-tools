@@ -1,0 +1,62 @@
+---
+# samply, the profiler: upstream's release, pinned and checksummed, unpacked once under cache/ and linked into bin,
+# which is on the login's PATH. `wk gc` does not run on a workstation, so an earlier pin's directory stays.
+
+- name: Assert this platform has a pinned samply
+  ansible.builtin.assert:
+    that: wk_samply_platform in wk_samply_assets
+    fail_msg: >-
+      samply {{ wk_samply_version }} has no pinned release for {{ inventory_hostname }} ({{ wk_samply_platform }}):
+      a workstation is one of {{ wk_samply_assets | join(', ') }}
+    quiet: true
+
+- name: Look for the pinned samply
+  ansible.builtin.stat:
+    path: "{{ wk_samply_dir }}/samply"
+  register: wk_samply_found
+
+# Unpacked in a staging directory that is then moved into place whole, so a pinned samply is never half of one. The
+# wk role, which runs after this one, makes cache and bin too.
+- name: Install samply {{ wk_samply_version }}
+  when: not wk_samply_found.stat.exists and not ansible_check_mode
+  block:
+    - name: Clear the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_samply_stage }}"
+        state: absent
+
+    - name: Make the staging directory and bin
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ wk_samply_stage }}", "{{ wk_home }}/bin"]
+
+    - name: Fetch the pinned release
+      ansible.builtin.get_url:
+        url: "{{ wk_samply_url }}"
+        dest: "{{ wk_samply_stage }}/samply.tar.xz"
+        checksum: "sha256:{{ wk_samply_assets[wk_samply_platform].sha256 }}"
+        mode: "0644"
+
+    - name: Unpack it
+      ansible.builtin.command:
+        argv: [tar, -xf, "{{ wk_samply_stage }}/samply.tar.xz", -C, "{{ wk_samply_stage }}"]
+        creates: "{{ wk_samply_stage }}/{{ wk_samply_name }}/samply"
+
+    - name: Move the unpacked samply into place
+      ansible.builtin.command:
+        argv: [mv, "{{ wk_samply_stage }}/{{ wk_samply_name }}", "{{ wk_samply_dir }}"]
+        creates: "{{ wk_samply_dir }}"
+
+    - name: Remove the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_samply_stage }}"
+        state: absent
+
+- name: Link samply into bin
+  ansible.builtin.file:
+    src: "{{ wk_samply_dir }}/samply"
+    dest: "{{ wk_home }}/bin/samply"
+    state: link
+  when: wk_samply_found.stat.exists or not ansible_check_mode

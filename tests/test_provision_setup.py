@@ -1,5 +1,6 @@
 """`wk machine setup` is a front to Ansible: the inventory made of the confs, and the one command line."""
 
+import hashlib
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -165,10 +167,11 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_shared_variables_are_one_json_file_that_pins_every_download(self):
         with open(os.path.join(ROOT, "ansible", "group_vars", "all.json")) as f:
             shared = json.load(f)
-        self.assertEqual((shared["wk_pueue_version"], shared["wk_websocat_version"], shared["wk_claude_version"]), ("4.0.5", "1.14.0", "2.1.308"))
-        digests = [d for assets in (shared["wk_pueue_assets"], shared["wk_websocat_assets"]) for asset in assets.values()
+        self.assertEqual((shared["wk_pueue_version"], shared["wk_websocat_version"], shared["wk_claude_version"], shared["wk_samply_version"]),
+                         ("4.0.5", "1.14.0", "2.1.308", "0.13.1"))
+        digests = [d for assets in (shared["wk_pueue_assets"], shared["wk_websocat_assets"], shared["wk_samply_assets"]) for asset in assets.values()
                    for name, d in asset.items() if name != "target"]
-        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (7, []))
+        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (9, []))
 
     def test_the_fork_is_pushed_to_over_https_with_the_sessions_token_on_every_server(self):
         self.assertTrue(PROJECT["fork"].startswith("https://github.com/"))
@@ -293,6 +296,106 @@ class TestAWorkstationNeverSleeps(unittest.TestCase):
             tasks = f.read()
         for line in ("AllowSuspend=no", "AllowHibernation=no", "AllowHybridSleep=no", "AllowSuspendThenHibernate=no"):
             self.assertIn(line, tasks)
+
+
+class TestWhatAWorkstationIsGiven(unittest.TestCase):
+    """The workstation role's samply.yml and gnome.yml, each run alone by a real Ansible on this machine: samply from a
+    release the test makes, GNOME's settings into a `dconf` of the test's."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        os.makedirs(self.tmp + "/bin")
+        os.makedirs(self.tmp + "/run")
+        with open(self.tmp + "/bin/dconf", "w") as f:
+            f.write('#!/bin/sh\ncase "$*" in\n"dump /") cat %s/dconf 2>/dev/null ;;\n"load /") cat > %s/dconf ;;\n*) exit 2 ;;\nesac\n'
+                    % (self.tmp, self.tmp))
+        os.chmod(self.tmp + "/bin/dconf", 0o755)
+
+    def play(self, tasks, *extra, **more):
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
+                    "    - ansible.builtin.include_role:\n        name: workstation\n        tasks_from: %s\n        public: true\n"
+                    "    - ansible.builtin.debug:\n        msg: \"from {{ wk_samply_url }} {{ wk_samply_assets[wk_samply_platform].sha256 }}\"\n" % tasks)
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump(dict({"wk_home": self.tmp + "/wk", "wk_samply_platform": "Linux x86_64", "wk_user_bus": {"XDG_RUNTIME_DIR": self.tmp + "/run"}},
+                           **more), f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        return r.returncode, r.stdout.decode()
+
+    def release(self):
+        """A release as upstream packs one: samply-<target>/samply in a tar.xz. Its URL and its digest."""
+        os.makedirs(self.tmp + "/pack/samply-toy")
+        with open(self.tmp + "/pack/samply-toy/samply", "w") as f:
+            f.write("#!/bin/sh\necho samply 0.13.1\n")
+        os.chmod(self.tmp + "/pack/samply-toy/samply", 0o755)
+        with tarfile.open(self.tmp + "/samply-toy.tar.xz", "w:xz") as tar:
+            tar.add(self.tmp + "/pack/samply-toy", "samply-toy")
+        with open(self.tmp + "/samply-toy.tar.xz", "rb") as f:
+            return "file://" + self.tmp + "/samply-toy.tar.xz", hashlib.sha256(f.read()).hexdigest()
+
+    def test_live_a_linux_workstations_samply_is_upstreams_pinned_release_for_its_architecture(self):
+        os.makedirs(self.tmp + "/wk/cache/samply-0.13.1")
+        with open(self.tmp + "/wk/cache/samply-0.13.1/samply", "w") as f:
+            f.write("")
+        os.makedirs(self.tmp + "/wk/bin")
+        code, out = self.play("samply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("from https://github.com/mstange/samply/releases/download/samply-v0.13.1/samply-x86_64-unknown-linux-gnu.tar.xz "
+                      "61875daad67888798690dea3cb2748279df6ac299c5c6a857d67eed7642473d9", out)
+        code, out = self.play("samply", wk_samply_platform="Linux riscv64")
+        self.assertEqual(code, 2, out)
+        self.assertIn("samply 0.13.1 has no pinned release for localhost (Linux riscv64): a workstation is one of Linux x86_64, Linux aarch64", out)
+
+    def test_live_samply_is_fetched_verified_unpacked_under_cache_and_linked_into_bin_once(self):
+        url, digest = self.release()
+        how = {"wk_samply_url": url, "wk_samply_assets": {"Linux x86_64": {"target": "toy", "sha256": digest}}}
+        self.assertEqual(self.play("samply", "--check", **how)[0], 0)
+        self.assertFalse(os.path.exists(self.tmp + "/wk"))
+        code, out = self.play("samply", **how)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.readlink(self.tmp + "/wk/bin/samply"), self.tmp + "/wk/cache/samply-0.13.1/samply")
+        self.assertEqual(subprocess.run([self.tmp + "/wk/bin/samply"], stdout=subprocess.PIPE).stdout, b"samply 0.13.1\n")
+        self.assertEqual(os.listdir(self.tmp + "/wk/cache"), ["samply-0.13.1"])
+        code, out = self.play("samply", **how)
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+
+    def test_live_a_release_of_another_digest_is_refused_and_nothing_is_linked(self):
+        url, digest = self.release()
+        code, out = self.play("samply", wk_samply_url=url, wk_samply_assets={"Linux x86_64": {"target": "toy", "sha256": "0" * 64}})
+        self.assertEqual(code, 2, out)
+        self.assertIn(digest, out)
+        self.assertFalse(os.path.lexists(self.tmp + "/wk/bin/samply") or os.path.exists(self.tmp + "/wk/cache/samply-0.13.1"))
+
+    def test_live_the_gnome_settings_are_merged_over_the_session_bus_and_changed_only_when_they_change_any(self):
+        with open(self.tmp + "/run/bus", "w") as f:
+            f.write("")
+        with open(self.tmp + "/bin/dconf", "a") as f:
+            f.write('echo "$DBUS_SESSION_BUS_ADDRESS" > %s/asked\n' % self.tmp)
+        code, out = self.play("gnome")
+        self.assertEqual((code, "changed=1" in out), (0, True), out)
+        with open(self.tmp + "/dconf") as f, open(os.path.join(ROOT, "ansible", "roles", "workstation", "files", "gnome", "settings.dconf")) as saved:
+            self.assertEqual(f.read(), saved.read())
+        with open(self.tmp + "/asked") as f:
+            self.assertEqual(f.read(), "unix:path=%s/run/bus\n" % self.tmp)
+        code, out = self.play("gnome")
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+        code, out = self.play("gnome", "--check")
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+
+    def test_live_without_a_session_bus_the_gnome_settings_wait_and_the_setup_goes_on(self):
+        code, out = self.play("gnome")
+        self.assertEqual((code, "changed=0" in out, os.path.exists(self.tmp + "/dconf")), (0, True, False), out)
+        self.assertRegex(out, r"\w+ has no session bus on localhost, so the GNOME settings are not loaded: log in there, then wk machine setup localhost again")
 
 
 class TestTheInjectorsLoginDelivery(unittest.TestCase):

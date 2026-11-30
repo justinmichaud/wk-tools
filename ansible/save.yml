@@ -17,3 +17,27 @@
         dest: "{{ wk_root }}/ansible/roles/workstation/files/zed/{{ item }}"
         flat: true
       loop: [settings.json, keymap.json]
+
+    # Every setting of GNOME's, less what is this machine's or this moment's alone: the role's filter says which.
+    - name: Read the GNOME settings
+      ansible.builtin.command:
+        argv: [dconf, dump, /]
+      environment:
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['user_uid'] }}/bus"
+      register: wk_dconf
+      changed_when: false
+
+    - name: Filter them
+      ansible.builtin.command:
+        argv: [awk, -f, "{{ playbook_dir }}/roles/workstation/files/gnome/filter.awk"]
+        stdin: "{{ wk_dconf.stdout }}"
+      delegate_to: localhost
+      register: wk_dconf_kept
+      changed_when: false
+
+    - name: Save the GNOME settings
+      ansible.builtin.copy:
+        content: "{{ wk_dconf_kept.stdout }}\n"
+        dest: "{{ wk_root }}/ansible/roles/workstation/files/gnome/settings.dconf"
+        mode: "0644"
+      delegate_to: localhost

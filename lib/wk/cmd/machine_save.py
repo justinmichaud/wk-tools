@@ -1,7 +1,8 @@
 """Save a workstation's settings into this checkout, with Ansible: ansible/save.yml.
 
 It runs `ansible-playbook --limit <workstation> ansible/save.yml`, which fetches the person's Zed settings and keymap
-from the workstation into ansible/roles/workstation/files/zed/, the files `wk machine setup` writes there. Nothing is
+and their filtered GNOME settings from the workstation into ansible/roles/workstation/files/, the files `wk machine
+setup` writes there. Nothing is
 committed: the change is this checkout's, and once committed and pushed every later setup applies it."""
 
 from wk.core import act
