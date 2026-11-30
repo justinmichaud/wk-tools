@@ -1,6 +1,5 @@
 """The credentials lane in `wk doctor`, and what it gives an agent session."""
 
-import hashlib
 import unittest
 
 from tests.credsworld import Http, login
@@ -8,7 +7,7 @@ from tests.world import World
 from tests.ws import inv
 from wk import creds
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
-from wk.creds import agent, hooks, injector, net
+from wk.creds import hooks, injector, net
 from wk.core.machine import Result
 
 HOME = "/home/u/wk"
@@ -35,12 +34,6 @@ class TestDoctor(unittest.TestCase):
         for name in ("lin", "mac"):
             fix = "wk machine setup %s --stage credentials, typed on vault" % name
             self.assertEqual(self.rows(name, DELIVERED), [DoctorRow("credentials", OK, "", fix), DoctorRow("claude login", OK, "", fix)])
-
-    def test_what_an_older_wk_left_for_the_push_keys_is_named_and_the_credentials_role_removes_it(self):
-        self.w.machines["lin"].files.update({HOME + "/secrets/deploy/o--r": "key", HOME + "/secrets/credentials.sh": "export GH_TOKEN=t\n"})
-        self.assertEqual(self.rows("lin", DELIVERED)[0], DoctorRow("credentials", MISSING, "left by an older wk: %s/secrets/deploy, "
-                                                                   "%s/secrets/credentials.sh" % (HOME, HOME),
-                                                                   "wk machine setup lin --stage credentials, typed on vault"))
 
     def test_what_is_absent_or_moded_otherwise_is_named_and_the_credentials_role_is_the_remedy(self):
         modes = dict(DELIVERED, **{HOME + "/secrets": "drwxr-xr-x"})

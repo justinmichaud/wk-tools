@@ -343,7 +343,7 @@ class TestLive(unittest.TestCase):
                                            "lock_passwd": True}])
         self.assertEqual(first["apt"]["sources"]["tailscale.list"], {
             "source": "deb [signed-by=$KEY_FILE] https://pkgs.tailscale.com/stable/ubuntu noble main", "key": VARIABLES["wk_install_tailscale_key"]})
-        self.assertLessEqual({"git", "podman", "uidmap", "bubblewrap", "python3", "curl", "openssl", "tar", "tailscale"}, set(first["packages"]))
+        self.assertLessEqual({"git", "podman", "uidmap", "python3", "curl", "openssl", "tar", "tailscale"}, set(first["packages"]))
         self.assertEqual(first["write_files"], [{"path": "/etc/wk-tailnet-auth-key", "permissions": "0600", "content": "tskey-auth-k1"}])
         self.assertEqual(first["runcmd"], [
             ["loginctl", "enable-linger", "jm"],

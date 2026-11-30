@@ -1,7 +1,7 @@
 """Job sizing: how many compile jobs a run may use, from one probe of the place it runs in.
 
     reading = measure(machine, driver.exec_argv(ws, PROBE))     # inside the workspace, so a container's cgroup is seen
-    jobs, mb = size(reading, preset.mb_per_job, inv.env)
+    n = jobs(reading, preset.mb_per_job)
 
 A reading that cannot be taken is fatal: nothing is built from a guess."""
 
@@ -56,13 +56,7 @@ def measure(machine, argv):
     return parse(r.out, machine.name)
 
 
-def jobs(reading, mb_per_job, cap=None):
+def jobs(reading, mb_per_job):
     cores = reading.cores if reading.ceiling_cores is None else min(reading.cores, reading.ceiling_cores)
     mem = reading.mem_mb if reading.ceiling_mb is None else min(reading.mem_mb, reading.ceiling_mb)
-    return max(1, min(cores, cores if cap is None else cap, (mem - RESERVE_MB) // mb_per_job))
-
-
-def size(reading, mb_per_job, env):
-    """(jobs, MB per job). WK_MB_PER_JOB and WK_MAX_JOBS, set on the server, override the preset's figure and cap the count."""
-    mb = int(env.get("WK_MB_PER_JOB") or mb_per_job)
-    return jobs(reading, mb, int(env["WK_MAX_JOBS"]) if env.get("WK_MAX_JOBS") else None), mb
+    return max(1, min(cores, (mem - RESERVE_MB) // mb_per_job))

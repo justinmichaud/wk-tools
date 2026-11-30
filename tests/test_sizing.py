@@ -3,7 +3,7 @@ import unittest
 from wk.core.errors import Refused
 from wk.core.fakes import Fake
 from wk.core.machine import Result
-from wk.tasks.sizing import PROBE, Reading, jobs, measure, parse, size
+from wk.tasks.sizing import PROBE, Reading, jobs, measure, parse
 
 GB = 1024
 
@@ -48,20 +48,12 @@ class TestMeasure(unittest.TestCase):
 
 class TestJobs(unittest.TestCase):
     def test_the_table(self):
-        for why, want, reading, mb, cap in (
-                ("cores bind", 16, Reading(16, 64 * GB), 1536, None),
-                ("memory binds: (32768 - 2048) // 4608", 6, Reading(16, 32 * GB), 4608, None),
-                ("the cap binds", 4, Reading(16, 64 * GB), 1536, 4),
-                ("a cap over the cores does not raise them", 16, Reading(16, 64 * GB), 1536, 99),
-                ("never fewer than one", 1, Reading(16, 3 * GB), 4608, None),
-                ("the cgroup's cpu.max is the ceiling", 8, Reading(32, 256 * GB, None, 8), 1536, None),
-                ("the cgroup's memory.max, not the machine's memory", 9, Reading(64, 256 * GB, 16 * GB), 1536, None),
-                ("a ceiling above what is available changes nothing", 20, Reading(64, 32 * GB, 256 * GB), 1536, None),
-                ("a Mac: (total - reserve) // 3072", 4, Reading(10, 16 * GB), 3072, None)):
-            self.assertEqual(jobs(reading, mb, cap), want, why)
-
-    def test_the_environment_overrides_the_figure_and_caps_the_count(self):
-        reading = Reading(16, 32 * GB)
-        self.assertEqual([size(reading, 4608, env) for env in ({}, {"WK_MB_PER_JOB": "10240"}, {"WK_MAX_JOBS": "2"},
-                                                                      {"WK_MAX_JOBS": "5", "WK_MB_PER_JOB": "1024"})],
-                         [(6, 4608), (3, 10240), (2, 4608), (5, 1024)])
+        for why, want, reading, mb in (
+                ("cores bind", 16, Reading(16, 64 * GB), 1536),
+                ("memory binds: (32768 - 2048) // 4608", 6, Reading(16, 32 * GB), 4608),
+                ("never fewer than one", 1, Reading(16, 3 * GB), 4608),
+                ("the cgroup's cpu.max is the ceiling", 8, Reading(32, 256 * GB, None, 8), 1536),
+                ("the cgroup's memory.max, not the machine's memory", 9, Reading(64, 256 * GB, 16 * GB), 1536),
+                ("a ceiling above what is available changes nothing", 20, Reading(64, 32 * GB, 256 * GB), 1536),
+                ("a Mac: (total - reserve) // 3072", 4, Reading(10, 16 * GB), 3072)):
+            self.assertEqual(jobs(reading, mb), want, why)

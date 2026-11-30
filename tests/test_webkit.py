@@ -37,8 +37,8 @@ class TestPresets(unittest.TestCase):
 
 
 class TestBuild(unittest.TestCase):
-    def build(self, name, kind, jobs=8, extra=""):
-        return webkit.build_argv(webkit.resolve(name, kind), SRC, OUT, jobs, extra)
+    def build(self, name, kind, jobs=8):
+        return webkit.build_argv(webkit.resolve(name, kind), SRC, OUT, jobs)
 
     def test_a_cmake_jsc_build(self):
         self.assertEqual(self.build("jsc-release", "linux"),
@@ -50,11 +50,11 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
         self.assertEqual(self.build("gtk-debug", "linux")[-4:], ["--gtk", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
 
-    def test_a_full_port_does_not_ask_webkit_for_ccache_and_takes_the_machines_own_flags_last(self):
-        argv = self.build("wpe-release", "linux", 3, "-DUSE_LIBBACKTRACE=OFF,-DENABLE_JOURNALD_LOG=OFF")
+    def test_a_full_port_does_not_ask_webkit_for_ccache(self):
+        argv = self.build("wpe-release", "linux", 3)
         self.assertEqual(argv[8:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
                                     "--no-fatal-warnings", "--wpe", "--release",
-                                    "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON -DUSE_LIBBACKTRACE=OFF -DENABLE_JOURNALD_LOG=OFF" % (COMMON, RELEASE),
+                                    "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON" % (COMMON, RELEASE),
                                     "--makeargs=-j3"])
         self.assertEqual(self.build("gtk-release", "linux")[-2], "--cmakeargs=%s %s" % (COMMON, RELEASE))
 

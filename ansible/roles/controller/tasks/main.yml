@@ -80,13 +80,6 @@
   ansible.builtin.import_tasks: login.yml
 
 # The controller runs unbounded: its VM is sized for it, and the host under it protects itself (DESIGN.md, Provisioning).
-# An older wk put the injector, the API and each tunnel in a bounded wk-controller.slice: its unit file is removed, the
-# units below are written without it, and the next task's daemon-reload forgets it.
-- name: Remove the slice an older wk bounded the controller's units with
-  ansible.builtin.file:
-    path: "{{ wk_unit_dir }}/wk-controller.slice"
-    state: absent
-
 - name: Write the units
   ansible.builtin.template:
     src: "{{ item }}.j2"

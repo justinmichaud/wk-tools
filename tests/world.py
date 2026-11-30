@@ -93,7 +93,6 @@ class World:
 
     def state(self):
         return {"files": {n: dict(m.files) for n, m in self.machines.items()},
-                "spawned": {n: list(m.spawned) for n, m in self.machines.items()},
                 "tasks": {n: t.status() for n, t in self._tasks.items()},
                 "secrets": dict(self.secrets.values), "made": set(self.made)}
 

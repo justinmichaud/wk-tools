@@ -36,7 +36,5 @@ class TestWorld(unittest.TestCase):
     def test_state_is_everything_the_fakes_hold(self):
         w = World(here="lin")
         w.machines["lin"].write("/f", "1")
-        w.machines["lin"].spawn(["d"], "/log")
         self.assertEqual(w.state(), {"files": {"desk": {}, "lin": {"/f": "1"}, "mac": {}, "box": {}, "vault": {}},
-                                     "spawned": {"desk": [], "lin": [(("d",), "/log")], "mac": [], "box": [], "vault": []},
                                      "tasks": {"desk": [], "lin": [], "mac": [], "box": [], "vault": []}, "secrets": {}, "made": set()})

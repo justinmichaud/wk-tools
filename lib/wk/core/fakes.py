@@ -78,7 +78,6 @@ class Fake(Machine):
     files     {path: text or bytes}; a directory exists while a file is under it
     modes     {path: mode} as written
     calls     every Call run or acted, in order
-    spawned   [(argv, log)]
     down      True makes every method raise Unreachable
     on(prefix, answer)   scripts every command whose argv starts with `prefix` (the longest match wins). `answer` is
               a str (its stdout), a Result, or a function of the Call returning either or None; the function may
@@ -86,7 +85,7 @@ class Fake(Machine):
 
     def __init__(self, name, journal=None):
         self.name, self.journal, self._home = name, journal or Journal(), "/home/u"
-        self.files, self.modes, self.calls, self.spawned, self.scripts, self.down = {}, {}, [], [], {}, False
+        self.files, self.modes, self.calls, self.scripts, self.down = {}, {}, [], {}, False
 
     def on(self, prefix, answer):
         self.scripts[tuple(prefix)] = answer
@@ -152,9 +151,6 @@ class Fake(Machine):
     def _remove(self, path):
         for p in [p for p in self.files if p == path or p.startswith(path.rstrip("/") + "/")]:
             del self.files[p]
-
-    def _spawn(self, argv, log):
-        self.spawned.append((tuple(argv), log))
 
 
 class FakeDriver(seams.Driver):

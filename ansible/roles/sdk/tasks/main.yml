@@ -21,7 +21,7 @@
 
 - name: Pull the SDK image
   containers.podman.podman_image:
-    name: "{{ wk_sdk_image | default(wk_project.sdk_image) }}"
+    name: "{{ wk_project.sdk_image }}"
     state: present
   # The image is some 15 GB.
   async: 7200
@@ -39,7 +39,7 @@
   loop: "{{ wk_images.images }}"
   loop_control:
     label: "{{ (item.RepoTags | default([], true) + [item.Id]) | first }}"
-  when: (wk_sdk_image | default(wk_project.sdk_image)) not in (item.RepoTags | default([], true))
+  when: wk_project.sdk_image not in (item.RepoTags | default([], true))
   register: wk_rmi
   changed_when: wk_rmi.rc == 0
   failed_when: wk_rmi.rc != 0 and 'in use' not in wk_rmi.stderr

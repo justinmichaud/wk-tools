@@ -15,7 +15,7 @@ from tests.provision import SHA, checkout, controller
 from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
-from wk.creds import agent, human, injector
+from wk.creds import human, injector
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -141,16 +141,12 @@ class TestMachineSetup(unittest.TestCase):
         r = self.w.wk("machine", "setup", "lin", env={"XDG_RUNTIME_DIR": "/run/user/1000"})
         self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)]))
 
-    def test_the_controllers_units_are_in_no_slice_and_the_one_an_older_wk_wrote_is_removed(self):
+    def test_the_controllers_units_are_in_no_slice(self):
         roles = os.path.join(ROOT, "ansible", "roles")
         for unit in ("controller/templates/wk-api.service.j2", "controller/templates/wk-injector.service.j2",
                      "gateway/templates/wk-tunnel.service.j2"):
             with open(os.path.join(roles, unit)) as f:
                 self.assertNotIn("Slice=", f.read())
-        for role in ("controller", "gateway"):
-            with open(os.path.join(roles, role, "tasks", "main.yml")) as f:
-                tasks = f.read()
-            self.assertIn("/wk-controller.slice\"\n    state: absent\n", tasks)
 
     def test_a_workstation_is_set_up_as_any_machine(self):
         self.assertEqual(played(self.w.wk("machine", "setup", "desk"))[-1], ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "desk"] + SITE)

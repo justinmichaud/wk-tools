@@ -88,14 +88,13 @@ def products(preset, out):
     return output(preset, out)
 
 
-def build_argv(preset, src, out, jobs, extra_cmake=""):
-    """`extra_cmake` is a machine's own flags, comma-separated as its conf holds them."""
+def build_argv(preset, src, out, jobs):
     script = "Tools/Scripts/" + preset.script
     if preset.system == XCODE:
         # build-jsc appends an unknown argument to a `make` line, where ARGS= is the hole for xcodebuild's.
         limit = ["ARGS=-jobs %d" % jobs] if preset.script == "build-jsc" else ["-jobs", str(jobs)]
         return ["env", "WEBKIT_OUTPUTDIR=" + output(preset, out), script] + list(preset.flags) + limit
-    cmake = " ".join(filter(None, [COMMON, preset.cmake] + extra_cmake.split(",")))
+    cmake = " ".join(filter(None, [COMMON, preset.cmake]))
     env = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, "CCACHE_BASEDIR=" + src,
            "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "NUMBER_OF_PROCESSORS=%d" % jobs,
            "WEBKIT_NINJA_LINK_MAX=1"]   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3

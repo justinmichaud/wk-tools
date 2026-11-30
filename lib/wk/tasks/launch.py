@@ -24,9 +24,9 @@ def preset(inv, ws, name):
 def start(inv, ws, preset, what, group, detach, line):
     """Queue `line(jobs)` in the workspace; unless `detach`, follow it and return its exit code."""
     tasks, driver = inv.tasks(inv.here), inv.driver(ws.driver, inv.here)
-    jobs, mb = sizing.size(sizing.measure(inv.here, driver.exec_argv(ws, sizing.PROBE)), preset.mb_per_job, inv.env)
+    jobs = sizing.jobs(sizing.measure(inv.here, driver.exec_argv(ws, sizing.PROBE)), preset.mb_per_job)
     label = "%s:%s:%s" % (ws.name, what, preset.name)
-    info("%s: %d jobs at %d MB each" % (label, jobs, mb))
+    info("%s: %d jobs at %d MB each" % (label, jobs, preset.mb_per_job))
     id = tasks.add(driver.exec_argv(ws, line(jobs), task=True), label, group=group)
     if id is None:
         return 0

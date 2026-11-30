@@ -25,8 +25,6 @@ from wk.creds import human
 from wk.workspace.lifecycle import NAME
 
 WHOIS_TIMEOUT = 10
-# Each connection is a thread: past this many at once the next waits for one to end, then is closed.
-MAX_CONNECTIONS = 64
 # A client that sends nothing for this long is closed, and its thread ends.
 IDLE_TIMEOUT = 30
 
@@ -97,39 +95,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
     do_GET = do_PUT = do_DELETE = do_POST = reply
 
 
-class Bounded:
-    """A thread per connection, at most `most` at once: the next waits up to `wait` seconds for one to end, and is then
-    closed, so no number of askers grows the controller's threads past the bound."""
-    most, wait = MAX_CONNECTIONS, IDLE_TIMEOUT
-
-    def __init__(self, *args, **kwargs):
-        self.slots = threading.BoundedSemaphore(self.most)
-        super().__init__(*args, **kwargs)
-
-    def process_request(self, request, client_address):
-        if not self.slots.acquire(timeout=self.wait):
-            info("closed a connection unanswered: %d are open" % self.most)
-            return self.shutdown_request(request)
-        try:
-            super().process_request(request, client_address)
-        except BaseException:
-            self.slots.release()
-            raise
-
-    def process_request_thread(self, request, client_address):
-        try:
-            super().process_request_thread(request, client_address)
-        finally:
-            self.slots.release()
-
-
-class Server(Bounded, http.server.ThreadingHTTPServer):
+class Server(http.server.ThreadingHTTPServer):
     def __init__(self, address, answer):
         super().__init__(address, Handler)
         self.answer = answer
 
 
-class UnixServer(Bounded, socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     """The API on a Unix socket, 0600 in a 0700 directory: its one asker is the machine whose tunnel forwards to it."""
     daemon_threads = True
 

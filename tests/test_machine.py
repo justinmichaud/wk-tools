@@ -2,7 +2,6 @@ import os
 import contextlib
 import io
 import select
-import signal
 import stat
 import tempfile
 import unittest
@@ -114,21 +113,6 @@ class TestLocal(OnDisk):
         self.m.remove(os.path.join(self.dir, "t"))
         self.assertFalse(self.m.exists(os.path.join(self.dir, "t")))
 
-    def test_copy_carries_bytes_unchanged_to_another_machine(self):
-        src, dst = os.path.join(self.dir, "src"), os.path.join(self.dir, "d", "dst")
-        self.m.write(src, b"\xff\x00\r\n")
-        self.m.copy(src, Local(), dst, mode="755")
-        with open(dst, "rb") as f:
-            self.assertEqual((f.read(), stat.S_IMODE(os.stat(dst).st_mode)), (b"\xff\x00\r\n", 0o755))
-
-    def test_spawn_returns_while_the_program_runs_on_writing_its_log(self):
-        path, fd = self.fifo()
-        self.m.spawn(["sh", "-c", "echo $$; exec sleep 60"], path)
-        self.assertTrue(select.select([fd], [], [], 10)[0])
-        pid = int(os.read(fd, 100))
-        os.kill(pid, signal.SIGKILL)
-        self.assertTrue(self.ended(fd))
-
     def test_home_is_the_logins_home(self):
         self.assertEqual(self.m.home, os.environ["HOME"])
 
@@ -138,9 +122,8 @@ class TestLocal(OnDisk):
         with contextlib.redirect_stderr(err):
             self.m.write(path, "x")
             self.m.remove(self.dir)
-            self.m.spawn(["touch", path], "/dev/null")
             self.assertEqual(self.m.act(["touch", path]).rc, 0)
-        self.assertEqual(err.getvalue(), "would: [here] write {0}\nwould: [here] remove {1}\nwould: [here] spawn touch {0}\n"
+        self.assertEqual(err.getvalue(), "would: [here] write {0}\nwould: [here] remove {1}\n"
                                          "would: [here] touch {0}\n".format(path, self.dir))
         self.assertEqual((self.m.exists(path), self.m.run(["echo", "read"]).out), (False, "read\n"))
 

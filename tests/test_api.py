@@ -124,12 +124,11 @@ class TestHttp(unittest.TestCase):
         self.assertIn('"PUT /ws/x HTTP/1.1" 409', log.getvalue())
 
 
-class TestBounded(unittest.TestCase):
-    """However many clients connect, the API holds at most `most` connections, and closes one that says nothing."""
+class TestIdle(unittest.TestCase):
+    """The API closes a connection that says nothing."""
 
-    def serve(self, most=server.MAX_CONNECTIONS, wait=server.IDLE_TIMEOUT):
-        bounded = type("Bounded", (server.Server,), {"most": most, "wait": wait})
-        s = bounded(("127.0.0.1", 0), lambda method, path, at: (200, {"path": path}))
+    def serve(self):
+        s = server.Server(("127.0.0.1", 0), lambda method, path, at: (200, {"path": path}))
         threading.Thread(target=s.serve_forever, daemon=True).start()
         self.addCleanup(s.server_close)
         self.addCleanup(s.shutdown)
@@ -141,30 +140,10 @@ class TestBounded(unittest.TestCase):
         sock.settimeout(10)
         return sock
 
-    def ask(self, s):
-        try:
-            status, body = net.request("GET", "http://127.0.0.1:%d/ws" % s.server_address[1], timeout=10)
-        except net.NoAnswer:
-            return None
-        return status, json.loads(body)
-
-    def test_past_its_bound_a_connection_waits_for_one_to_end_then_is_closed_unanswered(self):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            s = self.serve(most=2, wait=1)
-            first, _ = self.silent(s), self.silent(s)
-            self.assertIsNone(self.ask(s))
-            first.close()
-            self.assertEqual(self.ask(s), (200, {"path": "/ws"}))
-        self.assertIn("==> closed a connection unanswered: 2 are open", err.getvalue())
-
     def test_a_client_that_sends_nothing_is_closed(self):
         with contextlib.redirect_stderr(io.StringIO()), mock.patch.object(server.Handler, "timeout", 0.5):
             sock = self.silent(self.serve())
             self.assertEqual(sock.recv(10), b"")
-
-    def test_the_bounds(self):
-        self.assertEqual((server.Server.most, server.UnixServer.most, server.Handler.timeout), (64, 64, 30))
 
 
 class TestServe(unittest.TestCase):

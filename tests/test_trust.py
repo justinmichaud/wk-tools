@@ -17,7 +17,7 @@ from tests import ROOT
 from tests.world import World
 from wk.agent import session
 from wk.api import server
-from wk.creds import agent, hooks, human, injector
+from wk.creds import human, injector
 
 # Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
 # Ansible's to become root with on a Mac, never written there.
@@ -47,12 +47,6 @@ class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):
         self.assertNotIn("lookup(", text)
         self.assertNotRegex(text, r"(^|\n)\s*(\.|source) ")
         self.assertIn("wk_https_push", text)
-
-    def test_setup_removes_what_an_older_wk_left_on_a_server(self):
-        with open(os.path.join(ROOT, "ansible", "roles", "credentials", "tasks", "main.yml")) as f:
-            text = f.read()
-        self.assertIn("loop: [%s]" % ", ".join(hooks.LEFT), text)
-        self.assertIn("rotate-key", hooks.LEFT)
 
 
 class TestNoClaudeLoginRestsOnAServer(unittest.TestCase):

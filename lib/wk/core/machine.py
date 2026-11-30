@@ -4,7 +4,7 @@
     m.act(["git", "fetch"], cwd=src)           # a state change: printed, not run, under --dry-run
     m.write(path, text, mode="600")            # atomic; parents made; bytes travel on stdin, never argv
     m.create(path, text)                       # only when there is no such file (O_EXCL): True when this call made it
-    m.read(path)  m.exists(path)  m.listdir(path)  m.remove(path)  m.copy(src, to_machine, dst)  m.spawn(argv, log)
+    m.read(path)  m.exists(path)  m.listdir(path)  m.remove(path)
 
 Paths are absolute; `m.home` is the login's home. `run` and `act` take input= (str or bytes, on stdin), timeout=
 (seconds; rc 124 and the whole process group killed), cwd=, env= (a dict added to the environment; never a secret, it
@@ -57,7 +57,7 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
 
 
 class Machine:
-    """The interface. An implementation supplies _run, _write, _create, _remove, _spawn, read, exists, listdir and home."""
+    """The interface. An implementation supplies _run, _write, _create, _remove, read, exists, listdir and home."""
 
     name = ""
 
@@ -80,19 +80,10 @@ class Machine:
         """The file or the whole tree at `path`; an absent one is already removed."""
         self._gate("remove %s" % path, lambda: self._remove(path))
 
-    def spawn(self, argv, log):
-        """Start `argv` detached, its output in the file `log`; it outlives this process and its ssh session."""
-        self._gate("spawn %s" % shlex.join(argv), lambda: self._spawn(argv, log))
-
-    def copy(self, src, to, dst, mode="644"):
-        """The file `src` here becomes `dst` on the machine `to`."""
-        to.write(dst, self.read(src, raw=True), mode)
-
 
 WRITE = 'mkdir -p "$(dirname "$1")" && (umask 077 && cat >"$1.tmp") && chmod "$2" "$1.tmp" && mv -f "$1.tmp" "$1"'
 # noclobber opens with O_EXCL, and printf is a builtin: the name and its holder appear together.
 CREATE = 'mkdir -p "$(dirname "$1")" && set -C && printf %s "$2" >"$1"'
-SPAWN = 'nohup "$@" >"$0" 2>&1 </dev/null &'
 
 
 class Shell(Machine):
@@ -130,9 +121,6 @@ class Shell(Machine):
 
     def _remove(self, path):
         self._must("remove %s" % path, ["rm", "-rf", path])
-
-    def _spawn(self, argv, log):
-        self._must("start %s" % argv[0], ["sh", "-c", SPAWN, log] + list(argv))
 
 
 class Local(Shell):

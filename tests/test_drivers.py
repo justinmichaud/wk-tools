@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 from tests import REAL_PATH
-from tests.world import CONFS, World
+from tests.world import World
 from tests.ws import HOME, MAKE, RESERVE, inv, server
 from wk.core import seams
 from wk.core.errors import Refused
@@ -39,10 +39,6 @@ class TestFactory(unittest.TestCase):
         w = World()
         d = driver(inv(w), "container", w.machines["lin"])
         self.assertEqual((type(d), d.kind, d.home, d.image), (Container, "container", HOME, IMAGE))
-
-    def test_a_machine_conf_names_another_image(self):
-        w = World(confs=dict(CONFS, lin="kind=linux\nsdk_image=localhost/sdk:1"))
-        self.assertEqual(driver(inv(w), "container", w.machines["lin"]).image, "localhost/sdk:1")
 
     def test_a_mac_server_gets_the_plain_driver(self):
         w = World()

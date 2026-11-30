@@ -2,7 +2,6 @@
 
     def doctor(inv, conf, ws): ...    # -> [DoctorRow]  ws is a Workspace, or None for the machine itself
     def gc(inv, conf): ...            # -> [GcRow]
-    def gc_flags(): ...               # -> [Opt]        the flags of `wk gc` that take this lane's flagged rows
     def pins(inv, conf): ...          # -> [str]        the names in <wk_home>/cache this lane uses; `wk gc` reclaims the rest
 
 `conf` is the machine's wk.core.conf.Conf; its Machine is inv.machine(conf.name). A hook lets Unreachable propagate:
@@ -31,12 +30,10 @@ class DoctorRow:
 
 @dataclasses.dataclass(frozen=True)
 class GcRow:
-    """One thing `wk gc` can reclaim. `reclaim()` removes it. `flag` is empty when removing it loses no work, so a
-    plain run takes it; otherwise it names the flag that does, and a plain run only prints the row."""
+    """One thing `wk gc` can reclaim, which loses no work. `reclaim()` removes it."""
     name: str
     detail: str
     reclaim: Callable
-    flag: str = ""
 
 
 def collect(hook, *args, package="wk"):

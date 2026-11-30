@@ -90,7 +90,7 @@ class TestGc(unittest.TestCase):
     def test_a_half_made_workspace_nothing_is_making_is_reclaimed_by_a_plain_run(self):
         self.w.workspace("x", state=seams.BROKEN)
         row, = self.rows()
-        self.assertEqual((row.name, row.detail, row.flag), ("workspace x", "half-made on lin: no .ready, and no `wk new` is making it", ""))
+        self.assertEqual((row.name, row.detail), ("workspace x", "half-made on lin: no .ready, and no `wk new` is making it"))
         with mock.patch.object(net, "request", self.w._api("lin")):
             row.reclaim()
         self.assertEqual((self.w.journal.effects(), self.w.machines["lin"].files), (WIPE + ["[vault] DELETE /ws/x"], {}))

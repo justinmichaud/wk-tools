@@ -6,19 +6,12 @@ from wk.api import client
 from wk.creds import agent, injector, net, rules
 
 
-# What an older wk wrote under a server's secrets/ for the push keys, the controller's rotation and a person's
-# credentials at rest, which no server holds now (DESIGN.md, Credentials): the credentials role removes it.
-LEFT = ("deploy", "credentials.sh", "ssh_config", "known_hosts", "rotate-key")
-
-
 def delivered(inv, conf, m, wk):
-    """One row for what delivery leaves on a server, and nothing an older wk left there."""
+    """One row for what delivery leaves on a server."""
     want = {"%s/%s/.credentials.json" % (wk, agent.LOGIN_DIR): "600", "%s/%s" % (wk, agent.CA): "644",
             wk + "/secrets": "d700", wk + "/secrets/env.sh": "600", m.home + "/.pi/agent/models.json": "600"}
     lacking = hooks.lacking(m, want)
-    left = [path for path in ("%s/secrets/%s" % (wk, name) for name in LEFT) if m.exists(path)]
-    said = "; ".join(filter(None, [lacking and "absent or wrongly moded: " + ", ".join(sorted(lacking)),
-                                   left and "left by an older wk: " + ", ".join(left)]))
+    said = lacking and "absent or wrongly moded: " + ", ".join(sorted(lacking)) or ""
     return DoctorRow("credentials", MISSING if said else OK, said,
                      "wk machine setup %s --stage credentials, typed on %s" % (conf.name, inv.fleet.controller.name))
 

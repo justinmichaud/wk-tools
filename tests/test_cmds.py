@@ -114,7 +114,7 @@ class TestHooks(unittest.TestCase):
 
     def test_a_lane_without_a_hook_yields_no_row(self):
         rows = hooks.collect("gc", None, "srv", package="tests.lanes")
-        self.assertEqual([(r.name, r.detail, r.flag, r.reclaim()) for r in rows], [("alpha-cache", "3 files", "", None)])
+        self.assertEqual([(r.name, r.detail, r.reclaim()) for r in rows], [("alpha-cache", "3 files", None)])
 
     def test_the_real_tree_is_searched_by_default(self):
         self.assertEqual(hooks.collect("a_hook_no_lane_defines"), [])

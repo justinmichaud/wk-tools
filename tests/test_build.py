@@ -40,21 +40,10 @@ class TestBuild(unittest.TestCase):
                          (0, "==> task 0 is queued: `wk status x --wait` is its outcome, `wk status x --log` its output"))
         self.assertEqual([(t["label"], list(t["status"])) for t in w.pueue["lin"].tasks.values()], [("x:build:gtk-release", ["Running"])])
 
-    def test_a_machines_own_cmake_flags_are_the_last_cmake_arguments(self):
-        w = held(confs={"desk": "kind=workstation", "lin": "kind=linux\ncmake=-DUSE_LIBBACKTRACE=OFF"})
-        w.wk("build", "x", "jsc-release", "--detach")
-        argv = added(w, "lin")[0]
-        self.assertEqual((argv[-2][-22:], argv[-1]), ("-DUSE_LIBBACKTRACE=OFF", "--makeargs=-j16"))
-
     def test_on_a_mac_it_builds_with_xcode_sized_from_total_memory(self):
         w = held("mac")
         r = w.wk("build", "x", "mac-release", "--detach")
         self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
-
-    def test_the_servers_environment_caps_the_jobs(self):
-        w = held()
-        w.wk("build", "x", "jsc-release", "--detach", env={"WK_MAX_JOBS": "3", "WK_MB_PER_JOB": "4096"})
-        self.assertEqual(added(w, "lin")[0][-1], "--makeargs=-j3")
 
     def test_with_no_preset_it_repeats_the_workspaces_last_build(self):
         w = held()

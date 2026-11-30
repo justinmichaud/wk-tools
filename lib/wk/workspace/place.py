@@ -9,4 +9,4 @@ def place(inv, machine):
 
 
 def image(conf):
-    return conf.get("sdk_image", PROJECT["sdk_image"])
+    return PROJECT["sdk_image"]

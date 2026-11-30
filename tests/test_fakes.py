@@ -32,19 +32,6 @@ class TestFake(Wet):
         self.m.remove("/a")
         self.assertEqual(self.m.files, {"/ab": ""})
 
-    def test_copy_writes_the_bytes_on_the_other_machine(self):
-        other = Fake("other", self.journal)
-        self.m.write("/t", "text")
-        self.m.write("/b", b"\xff")
-        self.m.copy("/t", other, "/t2")
-        self.m.copy("/b", other, "/b2", mode="755")
-        self.assertEqual((other.files, other.modes["/b2"], other.read("/b2")), ({"/t2": b"text", "/b2": b"\xff"}, "755", "�"))
-        self.assertEqual(self.journal.effects()[2:], ["[other] write /t2", "[other] write /b2"])
-
-    def test_spawn_is_recorded(self):
-        self.m.spawn(["pueued", "-d"], "/log")
-        self.assertEqual((self.m.spawned, self.journal.effects()), ([(("pueued", "-d"), "/log")], ["[srv] spawn pueued -d"]))
-
     def test_an_unscripted_read_fails_the_test_and_names_the_fix(self):
         with self.assertRaisesRegex(AssertionError, "an unscripted read on srv: git status\n    script it"):
             self.m.run(["git", "status"])
