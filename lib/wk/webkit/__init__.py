@@ -21,13 +21,10 @@ COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swif
 # flags are pinned; WebKitCommon.cmake computes DEBUG_FISSION's default before DEVELOPER_MODE is set, so it is stated.
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"'
            ' -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
-# A Mac's jsc-release keeps them too, by the flags upstream's own `mac-release` CMake preset sets (CMakePresets.json): its
-# Release configuration with -g added. The debug information stays in the object files, which lldb, atos and a profiler
-# read through the debug map the linker writes into the products: no dSYM is made.
-MAC_RELEASE = " ".join('-DCMAKE_%s_FLAGS_RELEASE="-O3 -DNDEBUG -g"' % language for language in ("C", "CXX", "OBJC", "OBJCXX"))
 SLOPPINESS = "pch_defines,time_macros,include_file_mtime,include_file_ctime"
-# A Mac's jsc presets are build-jsc --cmake, with this file of wk's included at the top of the project: it gives ccache
-# the sloppiness a public SDK's -ivfsoverlay needs (none of the compiles was cacheable without it), and stops every
+# A Mac's jsc presets are upstream's CMake presets (CMakePresets.json: `mac-dev-release` is -O3 -DNDEBUG -g, so the
+# symbols are upstream's there), with this file of wk's included at the top of the project: it gives ccache the
+# sloppiness a public SDK's -ivfsoverlay needs (none of the compiles was cacheable without it), and stops every
 # JavaScriptCore compile waiting for LLIntAssembly.h. It is beside this module, so in the server's tools checkout.
 FAST_BUILD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webkit-fast-build.cmake")
 # cmake, ninja and ccache are not Xcode's, and a task's PATH is the system's alone: where a Mac has them goes after it,
@@ -59,9 +56,9 @@ class Preset:
 
 PRESETS = (
     Preset("jsc-debug", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--debug"), "JSCOnly/Debug", jsc_only=True),
-    Preset("jsc-debug", MAC, CMAKE, "build-jsc", ("--debug",), "cmake-mac/Debug", jsc_only=True),
+    Preset("jsc-debug", MAC, CMAKE, "cmake", ("--debug",), "cmake-mac/Debug", "--preset mac-dev-debug", jsc_only=True),
     Preset("jsc-release", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release", RELEASE, jsc_only=True),
-    Preset("jsc-release", MAC, CMAKE, "build-jsc", ("--release",), "cmake-mac/Release", MAC_RELEASE, jsc_only=True),
+    Preset("jsc-release", MAC, CMAKE, "cmake", ("--release",), "cmake-mac/Release", "--preset mac-dev-release", jsc_only=True),
     Preset("gtk-debug", LINUX, CMAKE, "build-webkit", ("--gtk", "--debug"), "GTK/Debug"),
     Preset("gtk-release", LINUX, CMAKE, "build-webkit", ("--gtk", "--release"), "GTK/Release", RELEASE),
     Preset("wpe-release", LINUX, CMAKE, "build-webkit", ("--wpe", "--release"), "WPE/Release", RELEASE + " -DENABLE_WPE_PLATFORM=ON"),
@@ -104,10 +101,12 @@ def build_argv(preset, src, out, jobs):
     if preset.system == XCODE:
         return ["env", "WEBKIT_OUTPUTDIR=" + output(preset, out), script] + list(preset.flags) + ["-jobs", str(jobs)]
     if preset.kinds == MAC:
-        # build-jsc builds jsc-all, which has the test programs run-javascriptcore-tests runs before any stress test.
-        return (["env", MAC_PATH, "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, script, "--cmake"] + list(preset.flags)
-                + ["--cmakeargs=" + " ".join(filter(None, ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD, preset.cmake])),
-                   "--makeargs=-j%d" % jobs])
+        # CMake itself, as CMakePresets.json has it: build-jsc --cmake builds jsc-all, the test programs too, and takes no
+        # target (13 s of a cold debug build, measured). Configured once, as build-jsc does: ninja reruns CMake when
+        # its files change.
+        return (["env", MAC_PATH, "CCACHE_DIR=%s/ccache" % out, "sh", "-c",
+                 'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j%d' % jobs,
+                 output(preset, out)] + preset.cmake.split() + ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD])
     # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
     # compile starts until the serial LLInt chain has run (measured on moose, 76 jobs: 121 s into a 267 s debug build;
     # with it 188 s cold, and 392 s for 461 s in release).
@@ -148,8 +147,15 @@ def test_argv(preset, out, jobs, args):
         # and those after them) would still run first, so with tests named the two collections are asked for by name,
         # which is how the script is told to run nothing else.
         named = [re.escape(p[len("JSTests/"):] if p.startswith("JSTests/") else p) for p in paths(args)]
-        return (env + ["Tools/Scripts/run-javascriptcore-tests"] + list(preset.flags)
-                + ["--no-build", "--no-fail-fast", "--child-processes=%d" % jobs]
+        script = ["Tools/Scripts/run-javascriptcore-tests"] + list(preset.flags)
+        running = ["--no-fail-fast", "--child-processes=%d" % jobs]
+        if preset.kinds == MAC and not named:
+            # The whole suite starts with the test programs, which a Mac's `wk build` does not build: without --no-build
+            # the script builds what is missing itself (build-jsc: jsc-all, in the same CMake tree), told the build
+            # system and the job count, with the build's PATH and ccache.
+            return (["env", MAC_PATH, "CCACHE_DIR=%s/ccache" % out] + env[1:] + script + ["--cmake", "--makeargs=-j%d" % jobs]
+                    + running + options)
+        return (env + script + ["--no-build"] + running
                 + (["--jsc-stress", "--mozilla-tests", "--filter", "^(%s)(\\..*)?$" % "|".join(named)] if named else []) + options)
     return (env + (SOFTWARE_GL if preset.system == CMAKE else []) + ["Tools/Scripts/run-webkit-tests"] + list(preset.flags)
             + ["--no-build", "--no-retry-failures", "--child-processes=%d" % jobs] + list(args))

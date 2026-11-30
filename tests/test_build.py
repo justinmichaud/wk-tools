@@ -52,17 +52,15 @@ class TestBuild(unittest.TestCase):
         w = held("mac")
         r = w.wk("build", "x", "jsc-debug", "--detach")
         self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x:build:jsc-debug: 10 jobs at 1536 MB each"))
+        script = 'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j10'
         self.assertEqual(added(w, "mac")[0][3:],
-                         ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "WEBKIT_OUTPUTDIR=" + OUT + "/cmake-mac/Debug",
-                          "CCACHE_DIR=" + OUT + "/ccache", "Tools/Scripts/build-jsc", "--cmake", "--debug",
-                          "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD, "--makeargs=-j10"])
+                         ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
+                          OUT + "/cmake-mac/Debug", "--preset", "mac-dev-debug", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD])
         w.pueue["mac"].finish(0)
         w.wk("build", "x", "jsc-release", "--detach")
-        self.assertEqual(added(w, "mac")[1][6:],
-                         ["CCACHE_DIR=" + OUT + "/ccache", "Tools/Scripts/build-jsc", "--cmake", "--release",
-                          "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
-                          + ' -DCMAKE_C_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"'
-                            ' -DCMAKE_OBJC_FLAGS_RELEASE="-O3 -DNDEBUG -g" -DCMAKE_OBJCXX_FLAGS_RELEASE="-O3 -DNDEBUG -g"', "--makeargs=-j10"])
+        self.assertEqual(added(w, "mac")[1][5:],
+                         ["CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
+                          OUT + "/cmake-mac/Release", "--preset", "mac-dev-release", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD])
         self.assertEqual(webkit.FAST_BUILD, os.path.join(os.path.dirname(os.path.abspath(wk.__file__)), "webkit", "webkit-fast-build.cmake"))
 
     def test_with_no_preset_it_repeats_the_workspaces_last_build(self):

@@ -337,17 +337,21 @@ converges. A half-made workspace is wiped, never repaired.
   `RelWithDebInfo` with `-O3 -g` pinned and `DEBUG_FISSION=ON`. It is wk's
   one deliberate difference from upstream `--release`: the symbols are there
   for profiling and debugging, so the build is not byte-identical to EWS's
-  Release. A Mac's `jsc-release` keeps them by what upstream's own
-  `mac-release` CMake preset sets: `Release` with `-O3 -DNDEBUG -g` for C,
-  C++, Objective-C and Objective-C++. The debug information stays in the
+  Release. A Mac's `jsc-release` keeps them as upstream's own
+  `mac-dev-release` CMake preset does, which is what it is configured by:
+  `Release` with `-O3 -DNDEBUG -g` for C, C++, Objective-C and
+  Objective-C++. The debug information stays in the
   object files and the linker writes a debug map into the products, which
   lldb and atos read from the build directory; no dSYM is made, and
   upstream's CMake build makes none unless asked (`GENERATE_DSYM`).
-- **A Mac's jsc presets** are `build-jsc --cmake`: upstream's own CMake and
-  Ninja build of `jsc-all`, in `build/cmake-mac/<configuration>`, which
-  writes `compile_commands.json` and keeps precompiled headers. One file of
-  wk's, `lib/wk/webkit/webkit-fast-build.cmake`, is included at the top of
-  the project. `mac-debug` and `mac-release`, the whole port, stay Xcode's.
+- **A Mac's jsc presets** are CMake itself, by upstream's presets
+  (`CMakePresets.json`): `cmake --preset mac-dev-debug` or `mac-dev-release`
+  into `build/cmake-mac/<configuration>`, once, then `cmake --build` of the
+  `jsc` target alone. It writes `compile_commands.json` and keeps
+  precompiled headers. One file of wk's,
+  `lib/wk/webkit/webkit-fast-build.cmake`, is included at the top of the
+  project. The test programs are not built until the whole suite is asked
+  for. `mac-debug` and `mac-release`, the whole port, stay Xcode's.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the
@@ -355,7 +359,10 @@ converges. A half-made workspace is wiped, never repaired.
   run-javascriptcore-tests for the smaller one, as any option passes through.
   With tests named after `--`, the stress and Mozilla collections alone are
   run, filtered to those names: the test programs (testmasm, testair, testb3,
-  testdfg, testapi and the rest) are not.
+  testdfg, testapi and the rest) are not. On a Mac the whole suite is run
+  without `--no-build`: upstream's script builds the test programs first
+  (`build-jsc`, the `jsc-all` target in the same CMake tree), with wk's job
+  count.
 
 ## Where wk departs from upstream
 
@@ -366,23 +373,23 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 
 | Departure | Why |
 | --- | --- |
-| Job sizing: `NUMBER_OF_PROCESSORS`, `--makeargs=-j<n>`, `-jobs <n>` (Xcode) | WebKit's scripts size by cores alone, and a build sized so has taken a server down (Tasks) |
+| Job sizing: `NUMBER_OF_PROCESSORS`, `--makeargs=-j<n>`, `-j<n>` to `cmake --build` (a Mac's jsc), `-jobs <n>` (Xcode) | WebKit's scripts size by cores alone, and a build sized so has taken a server down (Tasks) |
 | `WEBKIT_NINJA_LINK_MAX=1` | a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB |
 | `-DCMAKE_Swift_NUM_THREADS=1` | one ninja job otherwise runs a swift-frontend per core |
 | Release presets: `RelWithDebInfo`, `-O3 -g`, `DEBUG_FISSION=ON` | symbols for profiling and debugging (Tasks) |
-| A Mac's `jsc-release`: `-DCMAKE_<C,CXX,OBJC,OBJCXX>_FLAGS_RELEASE="-O3 -DNDEBUG -g"` | symbols for profiling and debugging, by the flags upstream's `mac-release` CMake preset sets, which `build-jsc --cmake --release` does not (it gives `-O3 -DNDEBUG`). Measured on tolken at WebKit 8457cc509074, ten jobs, in a directory Spotlight does not index: a cold build 144 s without, 235 s with `-g`, 178 s with `-gline-tables-only`; a clean rebuild on a warm ccache 28 to 30 s for all three, 503 of 503 hits; the link of JavaScriptCore 0.3 s for all three, since no dSYM is made; object files 86, 629 and 313 MB. With `-g` lldb stops at a file and line, shows inlined frames, arguments, locals and types, and atos gives file and line, all from the object files; with line tables alone there are no variables or types, which is why `-g` is kept at its cold cost |
 | `-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF`, `CC=clang`, `--no-fatal-warnings` | a developer's build in the SDK image; each is an upstream option, and one that disappears upstream is removed here |
 | `WEBKIT_OUTPUTDIR` per preset under the workspace's `build/` | the presets of one workspace never share a build directory; the scripts read it (`webkitdirs.pm`) |
 | `--use-ccache` on Linux's jsc presets; `CCACHE_DIR`, and on Linux `CCACHE_SLOPPINESS`, `CCACHE_NOHASHDIR` | a ccache per workspace that hits across rebuilds (measured on moose: 777 of 777 calls cacheable, a clean rebuild all hits, the precompiled headers too). On a Mac the launcher sets the rest, and ccache is on unless refused. wk's own `CCACHE_BASEDIR` is gone: measured inert, since the SDK compiles the sources as `/sdk/webkit/...` |
 | `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on Linux's jsc presets | JavaScriptCore is a shared library there, and every one of its compiles is ordered after `LLIntAssembly.h`, the end of a serial chain; the file links the object instead of the target. Measured on moose (80 cores, 76 jobs, WebKit 421dbcb42db4): no JavaScriptCore compile started before 121 s; cold `jsc-debug` 267 s to 188 s, cold `jsc-release` 461 s to 392 s; a clean rebuild on a warm ccache unchanged at 60 s |
-| A Mac's `jsc-debug` and `jsc-release`: `build-jsc --cmake`, not its default Xcode build | upstream's own CMake and Ninja build of the same products (`jsc-all`), measured on tolken at WebKit 8457cc509074, debug, cold, ten jobs, the machine busy: Xcode 467 s, CMake 155 to 174 s (84 s on a quieter run). It writes `compile_commands.json` itself, where xcodebuild's `--export-compile-commands` turns precompiled headers off. `--cmake` is upstream's flag; the tests and `jsc` are given the build's directory as `WEBKIT_OUTPUTDIR`, which the scripts take whole whatever built it |
-| `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on a Mac's jsc presets | the file does two things to an unmodified tree. It writes the ccache launcher with the `ivfsoverlay` sloppiness: a public SDK's compiles pass `-ivfsoverlay`, and with WebKit's own launcher 0 of 503 were cacheable, with this one 503 of 503, all hits on a clean rebuild (29 s where the cold build was 84 s). And it links `LowLevelInterpreter`'s object file instead of its target, so that JavaScriptCore's compiles do not wait for `LLIntAssembly.h`: its first compile starts 17 s into ninja's run instead of 25 s, and a cold debug build with ccache disabled took 74.4 and 78.5 s with the file against 81.7 and 85.5 s without, run alternately (7 s, 9%). Either is removed when upstream does it |
-| A Mac's jsc build has `/opt/homebrew/bin` and `/usr/local/bin` on its `PATH`, after the system's | `cmake`, `ninja` and `ccache` are not Xcode's, and a task's `PATH` is the system's alone; after it, so that `python3`, `ruby` and `perl` stay the system's |
+| A Mac's `jsc-debug` and `jsc-release`: `cmake --preset mac-dev-debug\|mac-dev-release -B <ws>/build/cmake-mac/<Debug\|Release>` where there is no `build.ninja` yet, then `cmake --build <that> --target jsc -j<n>`; not `build-jsc`, neither its default Xcode build nor `--cmake` | upstream's own CMake and Ninja build by upstream's own presets, which write `compile_commands.json` (xcodebuild's `--export-compile-commands` turns precompiled headers off; Xcode's debug build measured 467 s on a busy tolken where CMake's took 155 to 174 s). CMake is called directly because `build-jsc --cmake` builds `jsc-all`, the test programs with `jsc`, and takes neither a target nor `--generate-project-only`: 741 ninja steps where `jsc` is 648. Measured on tolken (M4, fanless) at WebKit 8457cc509074, ten jobs, typed in a shell into a directory Spotlight does not index, the machine rested 60 s before each cold build: `jsc-debug` cold 77.1 and 77.2 s by `build-jsc --cmake`, 66.4 and 66.1 s so; a clean rebuild on a warm ccache 27.8 to 28.7 s against 26.8 to 27.6 s, 431 of 431 hits; `jsc-release` cold 211.5 s against 172.1 s, warm 27.8 s against 26.9 to 27.4 s. The two configure alike (the caches differ in nothing that is built: 10.6 s of either cold total, CMake configuring the whole port), so the target is all of the difference: ninja's own time 67 to 68 s for `jsc-all` and 55 to 56 s for `jsc`. Configuring once is what `build-jsc` does too: ninja reruns CMake when its files change, and a build with nothing to do takes 0.3 s. The release preset is `-O3 -DNDEBUG -g` (upstream's `build-jsc --cmake --release` has no `-g`): the debug information stays in the object files, no dSYM is made, and lldb and atos read it there (measured before: 144 s cold without `-g`, 235 s with, 178 s with line tables alone, which show no variables or types). The tests and `jsc` are given the build's directory as `WEBKIT_OUTPUTDIR`, which the scripts take whole whatever built it |
+| `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on a Mac's jsc presets | the file does two things to an unmodified tree. It writes the ccache launcher with the `ivfsoverlay` sloppiness: a public SDK's compiles pass `-ivfsoverlay`, and with WebKit's own launcher 0 of 503 were cacheable, with this one 503 of 503, all hits on a clean rebuild (measured building `jsc-all`; `jsc` alone is 431 of 431, and 27 s where the cold build is 66 s). And it links `LowLevelInterpreter`'s object file instead of its target, so that JavaScriptCore's compiles do not wait for `LLIntAssembly.h`: its first compile starts 17 s into ninja's run instead of 25 s, and a cold debug build with ccache disabled took 74.4 and 78.5 s with the file against 81.7 and 85.5 s without, run alternately (7 s, 9%). Either is removed when upstream does it |
+| A Mac's jsc build, and its whole test suite, which builds, have `/opt/homebrew/bin` and `/usr/local/bin` on their `PATH`, after the system's | `cmake`, `ninja` and `ccache` are not Xcode's, and a task's `PATH` is the system's alone; after it, so that `python3`, `ruby` and `perl` stay the system's |
 | A Mac's pueued is a launchd agent with `ProcessType` `Interactive` | a task is to run as the same command typed in a terminal does: under a plain agent every compile of a build ran at priority 20 and took about twice as long (Tasks) |
 | `--validateOptions=1` on every `jsc` that `wk run` starts | a mistyped option is refused instead of ignored |
 | `-DENABLE_WPE_PLATFORM=ON` on `wpe-release` | the WPE platform API, which the port's default leaves off |
 | `wk test` on a jsc preset: `--no-build --no-fail-fast --child-processes=<n>`, and the tests named after `--` made into `--filter` | the build is `wk build`'s, sized; run-javascriptcore-tests takes no path, and ignores a bare word |
 | `wk test` on a jsc preset with tests named: `--jsc-stress --mozilla-tests` before the `--filter` | a filter reaches the stress and Mozilla collections alone, and the script still ran its test programs first (testmasm, testair, testb3, testdfg, testapi and those after them): one stress test took 708 s on tolken's debug build, and 13 s with these. Naming the two collections is the script's own way to say that nothing else runs (`$specificTestsSpecified`), so a test program upstream adds later is skipped too; with no test named neither is passed and the whole suite runs |
+| `wk test` on a Mac's jsc preset with no test named: `--cmake --makeargs=-j<n>` in place of `--no-build`, with the build's `PATH` and `CCACHE_DIR` | the whole suite starts with the test programs, which `wk build` no longer builds there. Without `--no-build` run-javascriptcore-tests runs `build-jsc` itself, which builds `jsc-all` in the tree `wk build` configured (it configures nothing where a `build.ninja` is): `--cmake` names the build system, which the script hands on, and `--makeargs` is the sizing. Measured on tolken: 94 steps and 16 s in debug after `wk build`, then testmasm starts. With tests named `--no-build` stays, since `jsc` is all they need |
 | `wk test` on a full port: `--no-build --no-retry-failures --child-processes=<n>` | the build is `wk build`'s, sized; a failure is reported once |
 | `wk run` on a jsc preset runs `jsc` itself, its libraries first on `LD_LIBRARY_PATH` (Linux) or `DYLD_FRAMEWORK_PATH` (Mac) | `run-jsc` always adds `--useDollarVM=1` and re-splits its arguments through a shell |
 | `wk test` on a full port: software GL in the environment, and the named layout tests checked to exist first | a server has no GPU, and run-webkit-tests exits 0 for a path it cannot find |

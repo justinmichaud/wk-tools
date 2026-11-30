@@ -61,7 +61,7 @@ class TestTest(unittest.TestCase):
                                               "--child-processes=16", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
         self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("default", "x:test:jsc-release")])
 
-    def test_on_a_mac_the_jsc_tests_are_given_the_cmake_builds_directory(self):
+    def test_on_a_mac_the_jsc_tests_are_given_the_cmake_builds_directory_and_the_whole_suite_builds_its_test_programs(self):
         for preset, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
             w = made(preset, "mac")
             r = w.wk("test", "x", "--detach", "--", "JSTests/stress/a.js")
@@ -69,8 +69,9 @@ class TestTest(unittest.TestCase):
                              (0, ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
                                   "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"]))
             w.wk("test", "x", "--detach")
-            self.assertEqual(added(w, "mac")[2][3:], ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag,
-                                                      "--no-build", "--no-fail-fast", "--child-processes=10"])
+            self.assertEqual(added(w, "mac")[2][3:], ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=%s/ccache" % OUT, "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built),
+                                                      "Tools/Scripts/run-javascriptcore-tests", flag, "--cmake", "--makeargs=-j10", "--no-fail-fast",
+                                                      "--child-processes=10"])
 
     def test_the_full_suite_runs_unless_a_person_asks_for_the_memory_limited_one_after_the_dash_dash(self):
         w = built()
