@@ -16,8 +16,7 @@ INJECTOR = ("GET", "http://vault:3128/")
 FIX = "wk machine setup vault --stage controller"
 STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
 HELD = (200, b"wk injector\nlogin held\n")
-RELOGIN = ("log in to Claude again: `wk key login`, typed on vault; meanwhile `wk ai claude <ws> --own-login --force` on a "
-           "server, a login at rest there until its next setup removes it")
+RELOGIN = "log in to Claude again: `wk key login`, typed on vault"
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
              HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-------", "/home/u/.pi/agent/models.json": "-rw-------"}
 
@@ -75,10 +74,6 @@ class TestDoctor(unittest.TestCase):
         self.assertEqual(self.rows("vault", {}, {INJECTOR: (200, b"wk injector\n" + due.encode() + b"\n")})[1],
                          DoctorRow("injector", MISSING, due, RELOGIN))
 
-    def test_the_injectors_remedy_for_its_login_is_wk_key_login_on_the_controller_and_the_way_through_meanwhile(self):
-        self.assertEqual(RELOGIN, "log in to Claude again: `wk key login`, typed on vault; meanwhile `wk ai claude <ws> --own-login "
-                                  "--force` on a server, a login at rest there until its next setup removes it")
-
     def test_an_injector_that_does_not_answer_is_unknown_never_missing(self):
         row = self.rows("vault", {}, {INJECTOR: net.NoAnswer("timed out")})[1]
         self.assertEqual((row.status, row.detail), (UNKNOWN, "http://vault:3128/ did not answer (timed out)"))
@@ -97,8 +92,8 @@ class TestDoctor(unittest.TestCase):
 
 
 class TestALoginAtRest(unittest.TestCase):
-    """No server holds a claude.ai login (DESIGN.md, Trust): `wk ai claude --own-login`'s, or one Claude's /login wrote,
-    is named with the setup that removes it."""
+    """No server holds a claude.ai login (DESIGN.md, Trust): one Claude's /login wrote is named with the setup that
+    removes it."""
 
     def setUp(self):
         self.w = World()
@@ -115,25 +110,9 @@ class TestALoginAtRest(unittest.TestCase):
         self.w.machines["lin"].files[HOME + "/claude-login/.credentials.json"] = injector.placeholder()
         self.assertEqual(self.row("lin").status, OK)
 
-    def test_an_own_login_claudes_default_one_and_one_over_the_placeholder_are_named(self):
-        self.w.machines["lin"].files.update({HOME + "/claude-own-login/.credentials.json": login(), "/home/u/.claude/.credentials.json": login(),
-                                             HOME + "/claude-login/.credentials.json": login()})
-        self.found("lin", "%s/claude-own-login/.credentials.json; /home/u/.claude/.credentials.json; "
-                          "%s/claude-login/.credentials.json, in place of the placeholder" % (HOME, HOME))
-
-    def test_on_a_mac_the_login_keychains_items_of_wks_two_directories_are_asked_for_and_named(self):
-        own, placeholder = agent.keychain_item(HOME + "/claude-own-login"), agent.keychain_item(HOME + "/claude-login")
-        self.w.machines["mac"].on(("security", "find-generic-password", "-s", own), "")
-        self.found("mac", "the login keychain's item `%s`" % own)
-        self.assertIn(("security", "find-generic-password", "-s", placeholder), [c.argv for c in self.w.machines["mac"].calls])
-
-    def test_a_keychain_that_cannot_be_asked_is_unknown(self):
-        self.w.machines["mac"].on(("security", "find-generic-password"), Result(36))
-        row = self.row("mac")
-        self.assertEqual((row.status, row.detail.count("exited 36")), (UNKNOWN, 2))
-
-    def test_the_keychain_item_is_claudes_name_for_the_directory(self):
-        self.assertEqual(agent.keychain_item("/a/dir"), "Claude Code-credentials-" + hashlib.sha256(b"/a/dir").hexdigest()[:8])
+    def test_claudes_default_one_and_one_over_the_placeholder_are_named(self):
+        self.w.machines["lin"].files.update({"/home/u/.claude/.credentials.json": login(), HOME + "/claude-login/.credentials.json": login()})
+        self.found("lin", "/home/u/.claude/.credentials.json; %s/claude-login/.credentials.json, in place of the placeholder" % HOME)
 
 
 class TestWhatASessionTakes(unittest.TestCase):

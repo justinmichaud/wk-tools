@@ -110,27 +110,10 @@ class TestAnAgent(unittest.TestCase):
         self.assertEqual((r.code, r.effects), (4, []))
         self.assertIn("error: the injector does not answer through the controller's tunnel: nothing answers at "
                       "/home/u/wk/run/injector.sock (ConnectionRefusedError: [Errno 111] Connection refused), so claude would not "
-                      "reach claude.ai\n    " + TUNNEL + "\n    the way through meanwhile: `wk ai claude x --own-login --force`, a "
-                      "login at rest here until the next setup removes it\n    --force crosses this\n", r.err)
+                      "reach claude.ai\n    " + TUNNEL + "\n    --force crosses this\n", r.err)
         r = w.wk("ai", "claude", "x", "--force", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
         self.assertIn("HTTPS_PROXY=http://127.0.0.1:3128", r.effects[-1])
-
-    def test_its_own_login_is_refused_saying_whose_machine_it_is_and_forced_it_starts_asking_no_tunnel(self):
-        w = world(here="lin")
-        w.workspace("x")
-        w.machines["lin"].files[session.claude_bin("/home/u/wk")] = "claude"
-        w.machines["vault"].down = True
-        r = w.wk("ai", "claude", "x", "--own-login", "--", "-p", "hi")
-        self.assertEqual((r.code, r.effects), (1, []))
-        self.assertIn("error: --own-login: Claude logs in on lin itself, not through the injector, and its claude.ai login stays at rest in "
-                      "/home/u/wk/claude-own-login until it is removed, where no server holds a credential (DESIGN.md, Trust); lin is a "
-                      "shared machine, somebody else's, whose administrators can read what rests there\n", r.err)
-        r = w.wk("ai", "claude", "x", "--own-login", "--force", "--", "-p", "hi")
-        self.assertEqual(r.code, 0)
-        self.assertNotIn("injector", " ".join(r.calls).replace("not through the injector", ""))
-        self.assertIn("CLAUDE_SECURESTORAGE_CONFIG_DIR=/home/u/wk/claude-own-login", r.effects[-1])
-        self.assertNotIn("HTTPS_PROXY=http", r.effects[-1])
 
     def test_pi_and_a_machine_on_the_tailnet_ask_no_tunnel(self):
         w = world(here="lin")

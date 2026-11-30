@@ -182,7 +182,7 @@
               test "$(ls -A "${WK_HOME:-$HOME/wk}/secrets")" = env.sh
               && ! grep -qsF "Include ${WK_HOME:-$HOME/wk}/secrets/ssh_config" ~/.ssh/config
               && grep -qF wk-injects-this "${WK_HOME:-$HOME/wk}/claude-login/.credentials.json"
-              && test ! -e "${WK_HOME:-$HOME/wk}/claude-own-login" && test ! -e ~/.claude/.credentials.json
+              && test ! -e ~/.claude/.credentials.json
             wk_args: []
           changed_when: false
 

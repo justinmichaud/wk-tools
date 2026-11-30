@@ -31,34 +31,17 @@ def is_login(text):
     return True
 
 
-# `security`'s exit code for an item that is not there.
-NO_SUCH_ITEM = 44
-
-
 def at_rest(inv, conf, m, wk):
-    """One row for a claude.ai login at rest on a server, which none should hold: `wk ai claude --own-login`'s, one that
-    Claude's /login wrote in its own default place or over the placeholder, and on a Mac the login keychain's items for
-    wk's two directories (not the person's own, which has no suffix). The credentials role removes each."""
-    found, unread = [], []
-    for path in ("%s/%s/.credentials.json" % (wk, agent.OWN_LOGIN_DIR), m.home + "/.claude/.credentials.json"):
-        if m.exists(path):
-            found.append(path)
+    """One row for a claude.ai login at rest on a server, which none should hold: one Claude's /login wrote in its own
+    place, as it does when `claude` is typed by hand while the injector cannot serve, or over the placeholder. The
+    credentials role removes each."""
+    found = [path for path in (m.home + "/.claude/.credentials.json",) if m.exists(path)]
     placeholder = "%s/%s/.credentials.json" % (wk, agent.LOGIN_DIR)
     if is_login(m.read(placeholder) or ""):
         found.append(placeholder + ", in place of the placeholder")
-    if conf.kind == "mac":
-        for directory in ("%s/%s" % (wk, agent.OWN_LOGIN_DIR), "%s/%s" % (wk, agent.LOGIN_DIR)):
-            item = agent.keychain_item(directory)
-            r = m.run(["security", "find-generic-password", "-s", item])
-            if r.ok:
-                found.append("the login keychain's item `%s`" % item)
-            elif r.rc != NO_SUCH_ITEM:
-                unread.append("`security find-generic-password -s '%s'` exited %d" % (item, r.rc))
     remedy = "wk machine setup %s --stage credentials, typed on %s" % (conf.name, inv.fleet.controller.name)
     if found:
         return DoctorRow("claude login", MISSING, "a claude.ai login at rest, which no server holds: " + "; ".join(found), remedy)
-    if unread:
-        return DoctorRow("claude login", UNKNOWN, "; ".join(unread), remedy)
     return DoctorRow("claude login", OK, "", remedy)
 
 
@@ -79,9 +62,8 @@ def holds(status, body):
 
 
 def relogin(inv):
-    """What a person does when the injector's login is refused, ends soon or is missing, and the way through meanwhile."""
-    return ("log in to Claude again: `wk key login`, typed on %s; meanwhile `wk ai claude <ws> --own-login --force` on a "
-            "server, a login at rest there until its next setup removes it" % inv.fleet.controller.name)
+    """What a person does when the injector's login is refused, ends soon or is missing."""
+    return "log in to Claude again: `wk key login`, typed on %s" % inv.fleet.controller.name
 
 
 def remedy_for(inv, good, detail, setup):

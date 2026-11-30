@@ -69,7 +69,6 @@ class World:
             machine.on(("wk",), lambda call, name=name: self._far(name, call))
             machine.on(("pgrep",), Result(1))       # no `wk new` is in flight
             machine.on(("ps", "-A", "-o", "pid=,args="), "")      # no agent session runs
-            machine.on(("security", "find-generic-password"), Result(44))     # a Mac's login keychain holds no claude.ai login
             machine.on(("tailscale", "ip", "-4"), lambda call: call.argv[-1] + "\n")     # a node's address is its name
             machine.on(("tailscale", "whois", "--json"), lambda call: json.dumps({"Node": {"Name": call.argv[-1] + ".tail.ts.net."}}))
 

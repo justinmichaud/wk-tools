@@ -481,8 +481,7 @@ class TestInjectorEndToEnd(Loopback):
         got = self.send(HEAD + b"\r\n\r\nhi")
         self.assertTrue(got.startswith(b"HTTP/1.1 401 Unauthorized\r\n"), got)
         self.assertIn(b"put no claude.ai login on this request: this machine holds no claude.ai login: log in to Claude again: "
-                      b"`wk key login`, typed on the controller\r\nthe way through meanwhile: `wk ai claude <ws> --own-login --force` "
-                      b"on the server, a login at rest there until its next setup removes it\r\n", got)
+                      b"`wk key login`, typed on the controller\r\n", got)
         self.assertEqual(self.upstream.seen, [])
 
     def test_a_websocket_upgrade_passes_both_ways_with_the_bytes_sent_early(self):

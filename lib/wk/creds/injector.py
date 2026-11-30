@@ -73,11 +73,6 @@ def relogin(controller):
     return "log in to Claude again: `wk key login`, typed on %s" % controller
 
 
-# What an agent is told when no login can be put on its request: the manual way through, and its cost.
-WAY_THROUGH = ("the way through meanwhile: `wk ai claude <ws> --own-login --force` on the server, a login at rest there "
-               "until its next setup removes it")
-
-
 def placeholder():
     """The login every server holds: it never expires, so no client asks the token endpoint."""
     return json.dumps({"claudeAiOauth": {"accessToken": PLACEHOLDER, "refreshToken": PLACEHOLDER,
@@ -468,8 +463,7 @@ class Connection(socketserver.BaseRequestHandler):
                 token = self.server.holder.access_token()
             except LoginError as e:
                 log("%s refused: %s" % (said, e))
-                return client.sendall(answer(b"401 Unauthorized", b"the wk injector put no claude.ai login on this request: %s\r\n%s\r\n"
-                                             % (str(e).encode(), WAY_THROUGH.encode())))
+                return client.sendall(answer(b"401 Unauthorized", b"the wk injector put no claude.ai login on this request: %s\r\n" % str(e).encode()))
         upgrade = header(head, b"upgrade") is not None
         try:
             opened.append(self.server.dial(host, 443))
