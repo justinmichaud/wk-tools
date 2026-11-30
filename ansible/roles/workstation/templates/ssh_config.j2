@@ -1,4 +1,5 @@
-# Written by wk's workstation role. The fleet's machines are reached by Tailscale SSH under each conf's user=.
+# Written by wk's workstation role. The fleet's machines are reached by Tailscale SSH under each conf's user=, and
+# known by the host keys the tailnet publishes for them (the wk role's block, `wk tailnet host keys`).
 {% for name, user in wk_users | dictsort %}
 
 Host {{ name }}

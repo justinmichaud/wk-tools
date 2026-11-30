@@ -142,9 +142,11 @@ class Local(Shell):
         return local_run(argv, **how)
 
 
-# ConnectTimeout bounds a dead address; the keep-alives bound a session whose far end vanishes mid-command. A node met
-# for the first time answers with its Tailscale SSH host key, which no known_hosts holds yet.
-ALIVE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "StrictHostKeyChecking=accept-new"]
+# ConnectTimeout bounds a dead address; the keep-alives bound a session whose far end vanishes mid-command. A node's
+# host keys are the ones the tailnet publishes for it (known_hosts.py), so a reinstalled server is known at once and
+# nothing is taken on first use; a shared machine off the tailnet is known by its known_hosts, as its ssh config says.
+KNOWN_HOSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "known_hosts.py")
+ALIVE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "KnownHostsCommand=%s %%H" % KNOWN_HOSTS]
 SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60"]
 
 

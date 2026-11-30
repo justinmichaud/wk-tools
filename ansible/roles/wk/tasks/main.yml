@@ -76,3 +76,8 @@
     name: include.path
     value: "{{ wk_home }}/tools/ansible/roles/wk/files/person.gitconfig"
   when: "'workstation' not in group_names"
+
+# A shared machine is off the tailnet: it asks no tailnet for a host key.
+- name: Know the tailnet's machines by the host keys it publishes
+  ansible.builtin.import_tasks: ssh.yml
+  when: wk_gateway is not defined

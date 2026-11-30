@@ -1,0 +1,6 @@
+# Written by wk: ssh knows a machine on the tailnet by the host keys the tailnet publishes for it (Tailscale SSH puts
+# them in the node's record, which the coordination server hands every peer), so a reinstalled server is known again
+# as it joins and nobody edits a known_hosts. A name that is no tailnet node's falls through to known_hosts, and a
+# shared machine off the tailnet and its gateway are known by known_hosts alone.
+Host {{ (['*'] + (wk_off_tailnet | map('regex_replace', '^', '!') | list)) | join(' ') }}
+  KnownHostsCommand {{ wk_known_hosts }} %H

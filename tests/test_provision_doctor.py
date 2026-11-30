@@ -1,5 +1,6 @@
 import unittest
 
+from tests import ROOT
 from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, provisioned, server
 from tests.world import World
 from wk.agent import session
@@ -7,10 +8,11 @@ from wk.core.machine import Result
 from wk.provision import ansible
 
 SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "vault": "kind=controller"}
-CONTROLLER = ("vault\n  ok       ssh            OpenSSH_9.6\n  ok       git            git version 2.43.0\n"
+CONTROLLER = ("vault\n  ok       ssh            OpenSSH_9.6\n"
+              "  ok       host keys      from the tailnet: %s/lib/wk/core/known_hosts.py %%H\n  ok       git            git version 2.43.0\n"
               "  ok       tailscale      100.64.0.1 vault\n  ok       ansible        ansible-playbook [core 2.19.3]\n"
               "  ok       xorriso        xorriso 1.5.6\n  ok       qemu-nbd       qemu-nbd 8.2.2\n"
-              "  ok       websocat       %s\n  ok       claude code    2.1.308, for `wk key login`\n" % ansible.websocat(HOME))
+              "  ok       websocat       %s\n  ok       claude code    2.1.308, for `wk key login`\n" % (ROOT, ansible.websocat(HOME)))
 SETUP = "wk machine setup lin, typed on vault"
 
 
@@ -106,8 +108,9 @@ class TestServerRows(Own):
         r = self.w.wk("doctor")
         self.assertEqual((r.code, r.out), (0, "lin\n  ok       python3        3.11\n  ok       git            git version 2.43.0\n"
                                               "  ok       wk commit      %s\n  ok       wk on PATH     %s/bin/wk\n  ok       layout\n"
+                                              "  ok       host keys      from the tailnet: %s/lib/wk/core/known_hosts.py %%H\n"
                                               "  ok       disk           100 GB free in %s, and the floor is 20\n"
-                                              "  ok       clock          0 s from this machine's, and the bound is 30\n" % (SHA, HOME, HOME)))
+                                              "  ok       clock          0 s from this machine's, and the bound is 30\n" % (SHA, HOME, TOOLS, HOME)))
 
     def test_a_bare_server_lacks_the_checkout_the_path_and_the_layout_and_setup_on_the_controller_is_the_remedy(self):
         code, found = self.rows()
@@ -116,6 +119,32 @@ class TestServerRows(Own):
                                                                     ("missing", "the login shell finds no wk", SETUP)))
         self.assertEqual(found["layout"], ("missing", "absent or wrongly moded: %s" % ", ".join(
             "%s/%s" % (HOME, name) for name in ("bin", "cache", "git", "ws", "secrets")), SETUP))
+
+    def test_ssh_that_asks_no_tailnet_for_host_keys_is_missing_and_setup_writes_its_config(self):
+        code, found = self.rows()
+        self.assertEqual(found["host keys"], ("missing", "ssh asks no KnownHostsCommand for lin's host keys, not the tailnet: "
+                                              "a reinstalled machine's new key is refused", SETUP))
+        provisioned(self.lin)
+        self.lin.on(("ssh", "-G"), "knownhostscommand /elsewhere/keys %H\n")
+        self.assertEqual(self.rows()[1]["host keys"][:2], ("missing", "ssh asks `/elsewhere/keys %H` for lin's host keys, not the tailnet: "
+                                                           "a reinstalled machine's new key is refused"))
+        self.assertEqual([c.argv for c in self.lin.calls if c.argv[:2] == ("ssh", "-G")][-1], ("ssh", "-G", "lin"))
+
+    def test_an_openssh_older_than_known_hosts_command_is_missing(self):
+        provisioned(self.lin)
+        self.lin.on(("ssh", "-V"), Result(0, "", "OpenSSH_8.4p1 Debian-5+deb11u3, OpenSSL 1.1.1w  11 Sep 2023\n"))
+        self.assertEqual(self.rows()[1]["host keys"], (
+            "missing", "OpenSSH_8.4p1 Debian-5+deb11u3, OpenSSL 1.1.1w  11 Sep 2023 is older than 8.5, the first with KnownHostsCommand: "
+                       "no host key comes from the tailnet", "install OpenSSH 8.5 or newer on lin"))
+        self.lin.on(("ssh", "-V"), Result(0, "", "Sun_SSH_1.1\n"))
+        self.assertEqual(self.rows()[1]["host keys"][:2], ("unknown", "Sun_SSH_1.1"))
+
+    def test_a_shared_machine_off_the_tailnet_has_no_host_keys_row(self):
+        w = World(confs=dict(SMALL, box="kind=linux\ngateway=gw.example:2222"), here="box")
+        server(w.machines["box"])
+        provisioned(w.machines["box"])
+        self.assertNotIn("host keys", rows(w.wk("doctor").out))
+        self.assertEqual([c for c in w.machines["box"].calls if c.argv[0] == "ssh"], [])
 
     def test_an_edited_tree_is_missing(self):
         provisioned(self.lin)
@@ -181,6 +210,11 @@ class TestControllerRows(Own):
                                     ("git", ("git", "--version"), "git")):
             self.vault.on(argv, Result(127, "", "sh: %s: command not found\n" % argv[0]))
             self.assertEqual(self.rows()[tool], ("missing", "sh: %s: command not found" % argv[0], "sudo apt install " + package))
+
+    def test_the_controllers_ssh_asking_no_tailnet_for_host_keys_is_missing_and_its_stage_writes_the_config(self):
+        self.vault.on(("ssh", "-G"), "user u\n")
+        self.assertEqual(self.rows()["host keys"], ("missing", "ssh asks no KnownHostsCommand for vault's host keys, not the tailnet: "
+                                                    "a reinstalled machine's new key is refused", "wk machine setup vault --stage controller"))
 
     def test_a_websocat_not_fetched_is_missing_and_the_controller_stage_fetches_it(self):
         del self.vault.files[ansible.websocat(HOME)]

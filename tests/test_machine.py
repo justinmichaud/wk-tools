@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from tests import REACHED
+from tests import REACHED, ROOT
 from wk.core import act, machine
 from wk.core.errors import Refused, Unreachable
 from wk.core.machine import SSH, Local, Ssh
@@ -184,9 +184,13 @@ class TestSsh(OnDisk):
         self.assertEqual(self.sent("argv").splitlines(), SSH + ["srv", "\"$SHELL\" -lc 'git status '\"'\"'a b'\"'\"''"])
 
     def test_the_options_bound_a_dead_address_and_a_vanished_session_and_share_one_connection(self):
-        for option in ("BatchMode=yes", "ConnectTimeout=10", "ServerAliveInterval=15", "ServerAliveCountMax=3", "StrictHostKeyChecking=accept-new",
+        for option in ("BatchMode=yes", "ConnectTimeout=10", "ServerAliveInterval=15", "ServerAliveCountMax=3",
                        "ControlMaster=auto", "ControlPath=~/.ssh/wk-%C", "ControlPersist=60"):
             self.assertIn(option, SSH)
+
+    def test_a_nodes_host_keys_are_the_tailnets_and_none_is_taken_on_first_use(self):
+        self.assertIn("KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H" % ROOT, SSH)
+        self.assertFalse([o for o in SSH if o.startswith("StrictHostKeyChecking")])
 
     def test_cwd_and_env_become_part_of_the_remote_command(self):
         self.assertEqual(self.m.argv(["wk", "build"], cwd="/w s", env={"A": "1", "B": "1"})[-1],

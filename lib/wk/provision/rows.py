@@ -1,5 +1,6 @@
 """The doctor rows that belong to no other lane: wk itself on a server, and what the controller needs."""
 
+import re
 import shlex
 
 from wk.core import hooks
@@ -10,6 +11,8 @@ from wk.core.vars import VARS
 from wk.provision import ansible
 
 PYTHON = (3, 9)
+OPENSSH = (8, 5)            # the first with KnownHostsCommand
+KNOWN_HOSTS = "lib/wk/core/known_hosts.py"
 LAYOUT = {"bin": "d755", "cache": "d755", "git": "d755", "ws": "d755", "secrets": "d700"}
 DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
@@ -74,17 +77,40 @@ def clock(inv, m):
                      "turn on time synchronisation on %s" % m.name)
 
 
+def host_keys(m, name, tools, remedy, upgrade):
+    """ssh knows a tailnet node by the host keys the tailnet publishes for it: an OpenSSH with KnownHostsCommand, and
+    the ssh config wk writes asking this checkout's known_hosts.py. Without it a reinstalled machine's new key is
+    refused."""
+    r = m.run(["ssh", "-V"])
+    said = (r.err or r.out).strip().split("\n")[0]
+    version = re.search(r"OpenSSH_(\d+)\.(\d+)", said)
+    if not r.ok or not version:
+        return DoctorRow("host keys", MISSING if not r.ok else UNKNOWN, said or "`ssh -V` named no OpenSSH", upgrade)
+    if tuple(int(n) for n in version.groups()) < OPENSSH:
+        return DoctorRow("host keys", MISSING, "%s is older than %d.%d, the first with KnownHostsCommand: no host key comes from the tailnet"
+                         % ((said,) + OPENSSH), upgrade)
+    want = "%s/%s %%H" % (tools, KNOWN_HOSTS)
+    given = [line.split(None, 1)[1] for line in m.run(["ssh", "-G", name]).out.splitlines() if line.startswith("knownhostscommand ")]
+    if given != [want]:
+        return DoctorRow("host keys", MISSING, "ssh asks %s for %s's host keys, not the tailnet: a reinstalled machine's new key is refused"
+                         % ("`%s`" % given[0] if given else "no KnownHostsCommand", name), remedy)
+    return DoctorRow("host keys", OK, "from the tailnet: %s" % want)
+
+
 def server(inv, conf):
     m, remedy = inv.machine(conf.name), "wk machine setup %s, typed on %s" % (conf.name, inv.fleet.controller.name)
     home = inv.wk_home_on(m)
-    return prerequisites(m) + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy),
-                               disk(m, home), clock(inv, m)]
+    # A shared machine is off the tailnet: no tailnet node's key is asked there.
+    upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
+    keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
+    return prerequisites(m) + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 
 
 def controller(inv, conf):
     m, apt = inv.here, "sudo apt install %s"
     pinned, claude = ansible.websocat(inv.wk_home), session.claude_bin(inv.wk_home)
     return [tool(m, "ssh", ["ssh", "-V"], apt % "openssh-client"),
+            host_keys(m, conf.name, inv.root, "wk machine setup %s --stage controller" % conf.name, apt % "openssh-client"),
             tool(m, "git", ["git", "--version"], apt % "git"),
             tool(m, "tailscale", ["tailscale", "status", "--peers=false"], "install Tailscale, then `tailscale up`", TAILSCALE_TIMEOUT),
             tool(m, "ansible", ["ansible-playbook", "--version"], ansible.INSTALL, env=ansible.LOCALE),
