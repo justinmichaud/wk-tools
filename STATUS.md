@@ -61,6 +61,8 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The other presets (`jsc-debug`, `gtk-*`, `wpe-release`, `mac-debug`) | yes | yes | `jsc-debug`, `gtk-release`, `wpe-release`: moose, 2026-11-29, built, run and tested (below); `gtk-debug`, `mac-debug`: no |
 | The CMake build line nearer build-webkit's own (2026-11-30): no `-DENABLE_OFFLINE_ASM_ALT_ENTRY`, which no CMake file reads (Platform.h sets it on Cocoa alone); no `CMAKE_BUILD_PARALLEL_LEVEL`, as `--makeargs=-jN` reaches ninja; `--use-ccache` for `WK_USE_CCACHE=YES` | yes | yes | no |
 | `wk run` for a Linux `jsc-*` preset puts the products' `lib/` before the SDK image's `LD_LIBRARY_PATH` (`/jhbuild/install/lib`) instead of replacing it (2026-11-30) | yes | yes, and under a real `sh` | no |
+| `wk test` for a `jsc-*` preset runs the whole suite; `--memory-limited` only when given after `--` (2026-11-30) | yes | yes | no |
+| The release presets' symbols (`RelWithDebInfo`, `-O3 -g`, `DEBUG_FISSION=ON`) named in the code and DESIGN.md as wk's one deliberate difference from upstream `--release` (2026-11-30) | yes | yes (the flags, unchanged) | no |
 | The credentials as files under the controller's `secrets/`, 0600 in 0700 directories: `wk key set`, `wk key ls` | yes | yes, against real files | no |
 | `wk key check` | yes | yes | no |
 | Each credential's rule and live probe | yes | yes, HTTP scripted | yes: `github-user`, `github-token`, `tailnet-api-key`, `claude-login`; no for `bugzilla-*`, `litellm-key` |

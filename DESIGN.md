@@ -281,9 +281,16 @@ converges. A half-made workspace is wiped, never repaired.
   the measured figures (1536 MB JSC-only, 4608 MB other CMake ports, 3072 MB
   Xcode) and a reserve. A reading that cannot be taken is fatal. This is the
   one thing never left to WebKit's scripts.
+- **Release builds keep symbols:** a CMake `*-release` preset is
+  `RelWithDebInfo` with `-O3 -g` pinned and `DEBUG_FISSION=ON`. It is wk's
+  one deliberate difference from upstream `--release`: the symbols are there
+  for profiling and debugging, so the build is not byte-identical to EWS's
+  Release.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
-  names another); a test run is a task too.
+  names another); a test run is a task too. A jsc preset's tests are the
+  whole suite, as upstream runs it; `--memory-limited` after `--` asks
+  run-javascriptcore-tests for the smaller one, as any option passes through.
 
 ## Shared machines
 

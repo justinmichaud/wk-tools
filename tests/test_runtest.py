@@ -48,8 +48,13 @@ class TestTest(unittest.TestCase):
                                                                         "==> x:test:jsc-release finished\n"))
         self.assertEqual(added(w, "lin")[1], ["fake-exec", "x", SRC, "env", "WEBKIT_OUTPUTDIR=" + OUT + "/JSCOnly/Release",
                                               "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build", "--no-fail-fast",
-                                              "--memory-limited", "--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$"])
+                                              "--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$"])
         self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("default", "x:test:jsc-release")])
+
+    def test_the_full_suite_runs_unless_a_person_asks_for_the_memory_limited_one_after_the_dash_dash(self):
+        w = built()
+        w.wk("test", "x", "--detach", "--", "--memory-limited", "stress/a.js")
+        self.assertEqual(added(w, "lin")[1][-4:], ["--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$", "--memory-limited"])
 
     def test_failing_tests_exit_1_and_detach_returns_at_once(self):
         w = built()

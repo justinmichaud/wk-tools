@@ -91,11 +91,12 @@ class TestRun(unittest.TestCase):
 class TestTest(unittest.TestCase):
     def test_jsc_tests_take_no_path_so_the_tests_named_become_one_filter(self):
         head = ["env", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build",
-                "--no-fail-fast", "--memory-limited", "--child-processes=4"]
+                "--no-fail-fast", "--child-processes=4"]
         preset = webkit.resolve("jsc-release", "linux")
         self.assertEqual(webkit.test_argv(preset, OUT, 4, []), head)
         self.assertEqual(webkit.test_argv(preset, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
                          head + ["--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
+        self.assertEqual(webkit.test_argv(preset, OUT, 4, ["--memory-limited"]), head + ["--memory-limited"])
 
     def test_layout_tests_render_in_software_on_a_cmake_port_and_take_their_words_as_they_are(self):
         self.assertEqual(webkit.test_argv(webkit.resolve("wpe-release", "linux"), OUT, 2, ["fast/dom", "--verbose"]),

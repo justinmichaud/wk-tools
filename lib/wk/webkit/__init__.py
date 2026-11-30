@@ -16,8 +16,9 @@ LINUX, MAC = ("linux",), ("mac",)
 
 # Without CMAKE_Swift_NUM_THREADS=1 one ninja job runs a swift-frontend per core (measured: nine at 1.7 GB in gtk-debug).
 COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1"
-# CMake's RelWithDebInfo is -O2 where Release is -O3, so the flags are pinned; WebKitCommon.cmake computes
-# DEBUG_FISSION's default before DEVELOPER_MODE is set, so it is stated.
+# wk's one deliberate difference from upstream --release: a release build keeps its symbols for profiling and
+# debugging, so it is not byte-identical to EWS's Release. CMake's RelWithDebInfo is -O2 where Release is -O3, so the
+# flags are pinned; WebKitCommon.cmake computes DEBUG_FISSION's default before DEVELOPER_MODE is set, so it is stated.
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"'
            ' -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
 SLOPPINESS = "pch_defines,time_macros,include_file_mtime,include_file_ctime"
@@ -128,7 +129,7 @@ def test_argv(preset, out, jobs, args):
         # run-javascriptcore-tests takes no path: a bare word is ignored, so the tests named become its filter.
         named = [re.escape(p[len("JSTests/"):] if p.startswith("JSTests/") else p) for p in paths(args)]
         return (env + ["Tools/Scripts/run-javascriptcore-tests"] + list(preset.flags)
-                + ["--no-build", "--no-fail-fast", "--memory-limited", "--child-processes=%d" % jobs]
+                + ["--no-build", "--no-fail-fast", "--child-processes=%d" % jobs]
                 + (["--filter", "^(%s)(\\..*)?$" % "|".join(named)] if named else []) + options)
     return (env + (SOFTWARE_GL if preset.system == CMAKE else []) + ["Tools/Scripts/run-webkit-tests"] + list(preset.flags)
             + ["--no-build", "--no-retry-failures", "--child-processes=%d" % jobs] + list(args))
