@@ -1074,3 +1074,17 @@ option, then ran `wk build`.
   "print(6*7)"` prints 42.
 - Not yet: an interactive `wk enter` in the container, Zed's remote terminal, `jsc-release` through `wk build`.
 
+## ante given podman and the SDK's image, 2026-11-30
+
+- `wk machine setup ante` at 396a21f8: `ok=44 changed=3` in about 7 min (podman 5.4.2 and uidmap from apt, the v5
+  image pulled, wk's checkout). Again: `changed=1`, the GNOME settings merged again: the person is changing the
+  desktop in their open session, and each setup writes the saved values back over it until `wk machine save ante`.
+- 6 cores, 15.8 GB (12 GB available), 12 GB swap; 159 GB free after the image (17.2 GB) and podman's id-shifted
+  copy of it for `--userns=keep-id` (21 GB, 5 min, made at the first `podman run`).
+- No build ran: the permission system refused the agent's `podman run ... Tools/Scripts/build-webkit --jsc-only
+  --release` on ante twice. To type on ante: `cd ~/perf-scratch && ./run.sh A-rel-cold-upstream
+  ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493 -e CCACHE_DIR=$HOME/perf-scratch/ccache-default --
+  Tools/Scripts/build-webkit --jsc-only --release`; it writes `logs/<label>.log` (wall time, peak memory, load), and
+  `python3 nlog.py WebKitBuild/JSCOnly/Release/.ninja_log` gives the first JavaScriptCore compile and the longest
+  steps. `~/perf-scratch` is 8.4 GB and is left there.
+

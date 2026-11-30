@@ -365,9 +365,17 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       compiles still wait 36 s: its derived-source commands are order-only on the WTF and bmalloc object-library
       targets. Also `-g` costs 22% on that bundle; split DWARF costs nothing.
 - [ ] **B7. ante builds by hand.** The person decided (2026-11-30): "Builds only, by hand": podman and the SDK's
-      image on the workstation and nothing else of a server's (code: the workstation role pulls the image by the sdk
-      role's `pull.yml`; `podman` and `uidmap` from apt). Live: `wk machine setup ante` pulls the image; then a
-      shallow clone of WebKit and upstream's `build-webkit --jsc-only` typed in `podman run`, cold and warm, timed.
+      image on the workstation and nothing else of a server's. Done live: `wk machine setup ante` installed podman
+      5.4.2 and uidmap and pulled the image (7 min). **Not done: no build has run on ante.** The agent's command
+      that starts one (`podman run ... build-webkit` over ssh) was refused by the permission system twice; the
+      person allows it or types it. Ready on ante: `~/perf-scratch` (a shallow WebKit clone at d4ceb05a7e, `run.sh`,
+      `nlog.py`); the first line to type is in STATUS.md. Learned so far, to put right in DESIGN.md's by-hand line
+      once a build has passed: the first `podman run --userns=keep-id` of an image takes about 5 minutes and 21 GB
+      (podman's id-shifted copy of the layers); in the container `HOME` is the working directory, so give
+      `-e CCACHE_DIR=<somewhere outside the checkout>`; the image has no `/wkdev-sdk` scripts (the SDK's
+      `wkdev-create` mounts them), and upstream's `wkdev-create` also passes `--pids-limit -1`, `--ulimit host`,
+      `seccomp=unconfined` and host namespaces, untested whether a JSC build needs any. Then B4's cache test there,
+      on the v6 image (pull by a setup at 5ae4efc2 or later; remove the v5 image and its copy by hand).
 
 ## Track L: the Linux server (moose), live
 
