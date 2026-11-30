@@ -825,3 +825,14 @@ Typed on alce at 83dfd0a9, 12:00 UTC on.
   Ptyxis's shortcuts. The person sets the desktop right on ante and types `wk machine save ante` on alce, which
   makes ante's the saved settings.
 
+## claude on ante, through the injector, 2026-11-30
+
+Typed on alce at 50495113, about 12:30 UTC.
+
+- `wk machine setup ante`: `ok=47 changed=9 failed=0` (Claude Code 2.1.308 by its installer, the injector's CA, the
+  placeholder login, the launcher `~/wk/bin/claude`, wk's checkout). Again: `ok=40 changed=0`.
+- On ante, in a login shell: `command -v claude` is `/home/jmichaud/wk/bin/claude`; `claude --version` prints `2.1.308
+  (Claude Code)`; `claude -p "Reply with exactly: OK"` prints `OK`, exit 0. No `~/.claude/.credentials.json`; the login
+  in `~/wk/claude-login` is the placeholder; the login shell's environment has no proxy variable.
+- Not run: an interactive `claude` (its first-run onboarding with the placeholder), which is the person's to open.
+

@@ -269,6 +269,28 @@ The host has no out-of-band access: **never restart its networking, never `ifdow
 - C11: `~/.ssh` is still made in three places, one per play that needs it; removing one would need a new
   condition. Left.
 
+## Track W: the workstation (ante), live
+
+Asked for by the person on 2026-11-30 and done that day; STATUS.md has each record.
+
+- [x] **W1.** `wk machine setup ante` from the repo: Zed and its saved settings and keymap, the git settings, the ssh
+      config with the `remote` machines, no sleep. Second run `changed=0`.
+- [x] **W2.** ante with moose, typed on ante: `wk new` over ssh, `wk ls`, `wk zed` (dry run), `wk ai claude` and
+      `wk ai pi` on moose, `wk logins`, `wk rm`; `wk machine save ante` unchanged.
+- [x] **W3.** Nextcloud's client (`nextcloud-desktop`), samply (pinned, `~/wk/bin/samply`) and the saved GNOME
+      settings (`dconf load`, as the person, over their session's bus; `wk machine save` fetches them back).
+- [x] **W4.** `claude` on ante through the injector: the pinned Claude Code, the CA, the placeholder and a launcher
+      at `~/wk/bin/claude`; `claude -p` answers; nothing at rest.
+- [ ] **W5. For the person:** the saved GNOME settings came from an Ubuntu machine and name a wallpaper, a theme,
+      extensions and favourites ante's Debian lacks (STATUS.md lists them). Set the desktop right on ante, then on
+      alce `wk machine save ante`, commit and push: ante's become the saved settings. Sign in to Nextcloud in its
+      client. Open `wk zed <ws>` once in the desktop session, and an interactive `claude` once.
+- [ ] **W6.** `wk machine check moose --from ante` passes with its new step, `claude on the workstation answers
+      through the injector`.
+- [ ] **W7.** A samply or Claude Code pin that is superseded stays in ante's `cache/`: `wk gc` does not run on a
+      workstation. Decide with the person whether `wk gc` should (it would be one more kind in its `on=`), before
+      the second pin bump.
+
 ## Track L: the Linux server (moose), live
 
 Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste the last lines it printed into
