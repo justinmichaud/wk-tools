@@ -21,7 +21,11 @@ two is a bug.
   credential, the injector, the fleet's list of workspaces, and the one
   checkout of `wk` that provisions. Everything that installs, provisions or
   checks a server is typed there by a person; nothing runs on a schedule.
-- The **workstation** (`ante`) runs Zed. `wk` on it answers `wk ls` and opens a
+- The **workstation** (`ante`) runs Zed. It can build WebKit by hand: it has podman and the SDK's image, and the
+  person runs upstream's scripts in it themselves (`podman run --rm -it --userns=keep-id -v "$PWD:$PWD" -w "$PWD"
+  <the image> Tools/Scripts/build-webkit --jsc-only --release`, in a checkout of their own). It holds no workspace,
+  runs no task and no agent in a container: a workspace's container mounts the whole home, and this is the machine
+  with the person's data. `wk` on it answers `wk ls` and opens a
   workspace in Zed (`wk zed <ws>`), both by asking the controller. The
   person's own `claude` there goes through the injector (Credentials). It is the
   one machine with personal data: the controller alone may ssh into it, to set

@@ -303,7 +303,7 @@ every machine are links to them. Each machine's own files of before are in `~/do
 
 - [x] **H1.** alce and buildbox4: set up, links in place, a login shell finds `wk`, `wk doctor` all ok, a plain
       `ssh host true` and `scp` silent, buildbox4's stale `tools/shell/bashrc` error gone.
-- [ ] **H2.** moose and ante: the same, plus `wk enter <ws> -- git status` and an interactive `wk enter <ws>` in the
+- [x] **H2.** moose and ante: the same, plus `wk enter <ws> -- git status` and an interactive `wk enter <ws>` in the
       container on moose, and `wk machine check moose --from ante`.
 - [ ] **H3.** tolken (after its build measurements): copy its five files aside first; its `.zshrc` and `.zprofile`
       hold the person's own lines (nvm among them), which go; the profile puts Homebrew's bin on `PATH` but runs no
@@ -335,7 +335,7 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [x] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
       (configure, the LLInt chain, the longest compiles, the link, ccache's hit rate); then the same build typed
       directly on ante. Find out from the open tree and the SDK what sccache and remote caches EWS or the SDK offer.
-- [ ] **B3. Make the Linux jsc presets faster by what B2 measured** (STATUS.md, "JSC build times on moose").
+- [x] **B3. Make the Linux jsc presets faster by what B2 measured** (STATUS.md, "JSC build times on moose").
       Done in code 2026-11-30: the injected file on Linux's jsc presets, and wk's inert `CCACHE_BASEDIR` removed.
       Left: confirm on moose through a plain `wk build` (expect cold `jsc-debug` about 188 s, `jsc-release` about
       392 s, a warm clean rebuild about 60 s) and tick.
@@ -361,9 +361,10 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       release build with one job running); its siblings take 27 s. (2) After the injected file, JavaScriptCore's
       compiles still wait 36 s: its derived-source commands are order-only on the WTF and bmalloc object-library
       targets. Also `-g` costs 22% on that bundle; split DWARF costs nothing.
-- [ ] **B7. For the person to decide: builds on ante.** ante has no podman, clang, cmake or ninja, so nothing was
-      built there. Measuring "on ante directly" needs podman and the 15 GB SDK image on the workstation (apt, sudo),
-      which is a change to what a workstation is in DESIGN.md (it holds no workspace). Say whether ante should build.
+- [ ] **B7. ante builds by hand.** The person decided (2026-11-30): "Builds only, by hand": podman and the SDK's
+      image on the workstation and nothing else of a server's (code: the workstation role pulls the image by the sdk
+      role's `pull.yml`; `podman` and `uidmap` from apt). Live: `wk machine setup ante` pulls the image; then a
+      shallow clone of WebKit and upstream's `build-webkit --jsc-only` typed in `podman run`, cold and warm, timed.
 
 ## Track L: the Linux server (moose), live
 

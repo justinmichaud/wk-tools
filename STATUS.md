@@ -1063,3 +1063,14 @@ option, then ran `wk build`.
 - Not measured: upstream's stock lines, the job count, an x86_64 machine. ante has no podman or compiler, and nothing
   was built there.
 
+## moose and ante at 9a41896e: the shell's files, and the faster Linux build confirmed, 2026-11-30
+
+- `wk machine setup moose`: `changed=2` (wk's checkout, the shell's links), again `changed=0`. `wk machine setup ante`:
+  `changed=3` (the same, and the GNOME settings merged again), again `changed=0`.
+- On both: `ssh <host> true` prints nothing; `bash -lc` and `sh -lc` find `~/wk/bin/wk`. `wk doctor` on moose all ok.
+  `wk enter b3 -- git status` in the container exits 0.
+- Through a plain `wk build` on moose, 76 jobs, the injected file in the line (configure prints the `wk-fast-build`
+  line): `jsc-debug` cold 194 s (266.6 s before), a clean rebuild on a warm ccache 61 s; `wk run b3 -- -e
+  "print(6*7)"` prints 42.
+- Not yet: an interactive `wk enter` in the container, Zed's remote terminal, `jsc-release` through `wk build`.
+

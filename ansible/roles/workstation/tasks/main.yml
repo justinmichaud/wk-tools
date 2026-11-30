@@ -126,3 +126,12 @@
     dest: /etc/systemd/sleep.conf.d/wk.conf
     mode: "0644"
   become: true
+
+# The person builds WebKit on the workstation by hand, in the SDK's image (DESIGN.md, Fleet): podman and the image,
+# and nothing of a server's: no workspace, no task, no agent. The image alone is pulled; nothing of the person's own
+# podman is pruned, as a server's is.
+- name: Pull the SDK image to build in by hand
+  ansible.builtin.import_role:
+    name: sdk
+    tasks_from: pull
+
