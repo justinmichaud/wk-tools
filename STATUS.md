@@ -835,4 +835,6 @@ Typed on alce at 50495113, about 12:30 UTC.
   (Claude Code)`; `claude -p "Reply with exactly: OK"` prints `OK`, exit 0. No `~/.claude/.credentials.json`; the login
   in `~/wk/claude-login` is the placeholder; the login shell's environment has no proxy variable.
 - Not run: an interactive `claude` (its first-run onboarding with the placeholder), which is the person's to open.
+- `wk machine check moose --from ante` at 50495113, with the new step `claude on the workstation answers through the
+  injector`: `ok=23 changed=9 failed=0 skipped=1` (pi's answer, which waits for `litellm_url`).
 

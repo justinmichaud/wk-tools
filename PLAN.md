@@ -285,11 +285,11 @@ Asked for by the person on 2026-11-30 and done that day; STATUS.md has each reco
       extensions and favourites ante's Debian lacks (STATUS.md lists them). Set the desktop right on ante, then on
       alce `wk machine save ante`, commit and push: ante's become the saved settings. Sign in to Nextcloud in its
       client. Open `wk zed <ws>` once in the desktop session, and an interactive `claude` once.
-- [ ] **W6.** `wk machine check moose --from ante` passes with its new step, `claude on the workstation answers
+- [x] **W6.** `wk machine check moose --from ante` passes with its new step, `claude on the workstation answers
       through the injector`.
-- [ ] **W7.** A samply or Claude Code pin that is superseded stays in ante's `cache/`: `wk gc` does not run on a
-      workstation. Decide with the person whether `wk gc` should (it would be one more kind in its `on=`), before
-      the second pin bump.
+- [ ] **W7. (Code done 2026-11-30, cdfdf5ad: `wk gc` runs on a workstation and keeps samply and Claude Code; the
+      person decided "wk gc should cover everything".)** Live: after `wk machine setup ante`, `samply --version` and
+      `claude --version` still answer on ante and `wk gc` there prints `nothing to reclaim`.
 
 ## Track L: the Linux server (moose), live
 
