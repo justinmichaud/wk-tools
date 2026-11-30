@@ -64,7 +64,7 @@
   "wk_install_locale": "en_US.UTF-8",
   "wk_install_keyboard": "us",
   "wk_install_timezone": "Etc/UTC",
-  "wk_install_packages": ["git", "podman", "uidmap", "python3", "curl", "openssl", "tar", "unzip", "xz-utils",
+  "wk_install_packages": ["git", "podman", "uidmap", "python3", "curl", "openssl", "tar", "xz-utils",
                           "ca-certificates", "dbus-user-session", "tailscale"],
   "wk_install_minutes": 90,
   "wk_install_boot_minutes": 30,

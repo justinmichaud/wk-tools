@@ -12,7 +12,7 @@ def pins(inv, conf):
 def doctor(inv, conf, ws):
     if ws is not None or not conf.holds_workspaces:
         return []
-    m, remedy = inv.machine(conf.name), "wk machine setup %s" % conf.name
+    m, remedy = inv.machine(conf.name), "wk machine setup %s, typed on %s" % (conf.name, inv.fleet.controller.name)
     pueue = Pueue(inv, m)
     installed = all(m.exists("%s/%s" % (pueue.bin, tool)) for tool in ("pueue", "pueued"))
     r = m.run(pueue.argv("status", "--json"))

@@ -31,7 +31,7 @@ class TestDoctor(unittest.TestCase):
         self.assertEqual(self.rows(), [DoctorRow("pueue", "ok", "4.0.5"), DoctorRow("pueued", "ok")])
 
     def test_a_bare_server_misses_pueue_and_its_daemon(self):
-        remedy = "wk machine setup lin"
+        remedy = "wk machine setup lin, typed on vault"
         self.assertEqual(self.rows(), [DoctorRow("pueue", "missing", "4.0.5 is not in " + BIN, remedy),
                                        DoctorRow("pueued", "missing", "the daemon does not answer", remedy)])
 

@@ -791,7 +791,7 @@ controller. The BMC is OpenBMC.
 - The installed system: Ubuntu on LVM over the largest disk; one user with
   sudo without a password and no ssh key; the packages of
   `wk_install_packages` in `ansible/group_vars/all.json` (git, podman, uidmap,
-  python3, curl, openssl, tar, unzip, xz-utils, ca-certificates,
+  python3, curl, openssl, tar, xz-utils, ca-certificates,
   dbus-user-session, tailscale), and wpasupplicant where the conf names a
   `wifi` interface; Tailscale joined under the server's name with `--ssh`;
   lingering on.
