@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -12,9 +13,10 @@ import tarfile
 import tempfile
 import unittest
 
-from tests import REAL_PATH, ROOT
+from tests import REAL_PATH, ROOT, agent_toy
 from tests.provision import SHA, checkout, controller
 from tests.world import World
+from wk.agent import session
 from wk.core.conf import NAME
 from wk.core.machine import Result
 from wk.creds import human, injector
@@ -64,6 +66,9 @@ class TestInventory(unittest.TestCase):
             "wk_root": ROOT, "wk_commit": SHA, "wk_project": PROJECT, "wk_controller": "vault", "wk_controller_home": home,
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
             "wk_claude_placeholder": json.loads(injector.placeholder()),
+            "wk_claude_start": ["env"] + [w for var in human.NAMES for w in ("-u", var)] + [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
+                "NODE_EXTRA_CA_CERTS={{ wk_home }}/injector-ca.pem", "https_proxy=http://vault:3129"],
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
@@ -299,8 +304,9 @@ class TestAWorkstationNeverSleeps(unittest.TestCase):
 
 
 class TestWhatAWorkstationIsGiven(unittest.TestCase):
-    """The workstation role's samply.yml and gnome.yml, each run alone by a real Ansible on this machine: samply from a
-    release the test makes, GNOME's settings into a `dconf` of the test's."""
+    """The workstation role's samply.yml, gnome.yml and claude.yml, each run alone by a real Ansible on this machine:
+    samply from a release the test makes, GNOME's settings into a `dconf` of the test's, and the person's `claude` from
+    a controller's home of the test's, with a Claude Code of the test's where the pinned one is installed."""
 
     def setUp(self):
         self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
@@ -396,6 +402,81 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         code, out = self.play("gnome")
         self.assertEqual((code, "changed=0" in out, os.path.exists(self.tmp + "/dconf")), (0, True, False), out)
         self.assertRegex(out, r"\w+ has no session bus on localhost, so the GNOME settings are not loaded: log in there, then wk machine setup localhost again")
+
+    def claude(self, *extra, installed=True):
+        """claude.yml played with the inventory's own variables, the injector's CA in a controller's home of the test's,
+        and, when `installed`, a Claude Code that prints its environment and its words where the pinned one is."""
+        w = World(here="vault")
+        checkout(w.machines["vault"])
+        controller(w.machines["vault"])
+        home, shared = self.tmp + "/wk", json.loads(w.wk("machine", "inventory").out)["all"]["vars"]
+        for path, text, mode in ((self.tmp + "/vault/injector/ca.pem", "the injector's CA\n", 0o644),
+                                 (session.claude_bin(home), '#!/bin/sh\nenv\nprintf "word: %s\\n" "$@"\n', 0o755))[:1 + installed]:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, mode)
+        return self.play("claude", *extra, wk_controller="vault", wk_controller_home=self.tmp + "/vault",
+                         **{name: shared[name] for name in ("wk_claude_placeholder", "wk_claude_start")})
+
+    def test_live_the_workstations_claude_launcher_starts_the_pinned_claude_code_as_wk_ai_claude_starts_it_on_a_server(self):
+        code, out = self.claude()
+        self.assertEqual(code, 0, out)
+        home = self.tmp + "/wk"
+        with open(home + "/bin/claude") as f:
+            launcher = f.read().splitlines()
+        # What `wk ai claude` runs on a server, less what makes it an agent's session in a workspace: the marks, the
+        # mode and Remote Control.
+        w = World(here="lin", commands=[agent_toy])
+        w.workspace("x", on="lin")
+        w.machines["lin"].files[session.claude_bin("/home/u/wk")] = "claude"
+        ran = shlex.split(w.wk("ai", "claude", "x", tty=True).calls[-1])
+        self.assertEqual(ran[-3:], session.MODE + ["--remote-control", "x"])
+        on_a_server = [word.replace("/home/u/wk", home) for word in ran[ran.index("env"):-3] if not word.startswith(("WK_AGENT=", "WK_WORKSPACE="))]
+        self.assertEqual((launcher[0], launcher[-1]), ("#!/bin/sh", 'exec %s "$@"' % shlex.join(on_a_server)))
+        self.assertEqual([line for line in launcher[1:-1] if not line.startswith("# ")], [])
+        self.assertEqual(os.stat(home + "/bin/claude").st_mode & 0o777, 0o755)
+        code, out = self.claude()
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+
+    def test_live_the_launcher_gives_claude_the_injector_and_no_login_whatever_the_shell_it_is_typed_in_holds(self):
+        code, out = self.claude()
+        self.assertEqual(code, 0, out)
+        home = self.tmp + "/wk"
+        typed_in = dict({name: "a login" for name in human.NAMES}, PATH=REAL_PATH, HOME=self.tmp, KEPT="kept",
+                        HTTPS_PROXY="http://elsewhere:1", https_proxy="http://elsewhere:1", NODE_EXTRA_CA_CERTS="/elsewhere.pem",
+                        CLAUDE_SECURESTORAGE_CONFIG_DIR="/elsewhere")
+        ran = subprocess.run([home + "/bin/claude", "-p", "say OK"], env=typed_in, capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stderr), (0, ""))
+        lines = ran.stdout.splitlines()
+        got = dict(line.split("=", 1) for line in lines if not line.startswith("word: "))
+        # A shell's own, which sh sets for whatever it runs.
+        for own in ("PWD", "OLDPWD", "SHLVL", "_"):
+            got.pop(own, None)
+        self.assertEqual(got, {"PATH": REAL_PATH, "HOME": self.tmp, "KEPT": "kept", "DISABLE_AUTOUPDATER": "1",
+                               "HTTPS_PROXY": "http://vault:3128", "https_proxy": "http://vault:3128",
+                               "NODE_EXTRA_CA_CERTS": home + "/injector-ca.pem", "CLAUDE_SECURESTORAGE_CONFIG_DIR": home + "/claude-login"})
+        self.assertEqual([line for line in lines if line.startswith("word: ")], ["word: -p", "word: say OK"])
+
+    def test_live_a_workstation_is_given_the_ca_and_the_placeholder_and_nothing_of_a_servers_agents_and_keeps_no_claude_login(self):
+        at_rest = os.environ["HOME"] + "/.claude/.credentials.json"
+        os.makedirs(os.path.dirname(at_rest), exist_ok=True)
+        self.addCleanup(shutil.rmtree, os.path.dirname(at_rest))
+        with open(at_rest, "w") as f:
+            f.write("a login /login wrote\n")
+        code, out = self.claude()
+        self.assertEqual(code, 0, out)
+        home = self.tmp + "/wk"
+        with open(home + "/injector-ca.pem") as ca, open(home + "/claude-login/.credentials.json") as login:
+            self.assertEqual((ca.read(), json.load(login)), ("the injector's CA\n", json.loads(injector.placeholder())))
+        self.assertEqual((os.stat(home + "/claude-login/.credentials.json").st_mode & 0o777, os.path.exists(at_rest)), (0o600, False))
+        # Nothing of an agent's on a server: no instructions, no settings, no pi, no env.sh.
+        self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-login", "injector-ca.pem"], []))
+        self.assertEqual((os.listdir(home + "/bin"), os.listdir(home + "/cache")), (["claude"], ["agents"]))
+
+    def test_live_a_dry_run_on_a_workstation_with_no_wk_home_yet_writes_nothing(self):
+        code, out = self.claude("--check", installed=False)
+        self.assertEqual((code, os.path.exists(self.tmp + "/wk")), (0, False), out)
 
 
 class TestTheInjectorsLoginDelivery(unittest.TestCase):

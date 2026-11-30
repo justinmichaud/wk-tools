@@ -93,6 +93,7 @@ class TestThePlaybook(unittest.TestCase):
             "The workstation lists the workspace on this server",
             "A command typed on the workstation that a server runs is refused, naming where it runs",
             "wk zed on the workstation opens the checkout on this server",
+            "claude on the workstation answers through the injector",
             "The workstation never suspends by itself", "Remove the workspace", "Nothing of the workspace is left, and nothing is left to reclaim"])
 
     def test_each_step_is_typed_in_the_servers_login_shell_there_or_through_ssh_from_the_workstation(self):
@@ -127,7 +128,7 @@ class TestThePlaybook(unittest.TestCase):
 
     def test_the_workstation_lists_the_workspace_and_would_open_it_in_zed(self):
         text = playbook()
-        self.assertEqual(text.count("when: wk_check_from | length > 0"), 4)
+        self.assertEqual(text.count("when: wk_check_from | length > 0"), 5)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
 
@@ -152,6 +153,30 @@ class TestThePlaybook(unittest.TestCase):
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, build, "{{ wk_check_ws }}", "{{ wk_check_presets[0] }}"]""", desk)
         self.assertIn("'wk build runs on a Linux server or a Mac server' not in wk_check_kind_at.stderr", desk)
         self.assertIn("('and this is ' ~ wk_check_from ~ ', a workstation') not in wk_check_kind_at.stderr", desk)
+
+    def test_the_workstations_claude_step_run_for_real_answers_only_from_wks_launcher_with_no_login_at_rest(self):
+        """The step's own line, in a login shell whose HOME is the test's, with a `claude` of the test's."""
+        script = re.search(r"\n +- '(test .*)'\n", self.step("claude on the workstation answers")).group(1)
+        with tempfile.TemporaryDirectory() as home:
+            for directory in ("wk/bin", "other"):
+                os.makedirs(os.path.join(home, directory))
+                with open(os.path.join(home, directory, "claude"), "w") as f:
+                    f.write('#!/bin/sh\necho "$0 $*"\n')
+                os.chmod(os.path.join(home, directory, "claude"), 0o755)
+
+            def typed(first):
+                with open(home + "/.profile", "w") as f:
+                    f.write('export PATH=%s/%s:%s/wk/bin:"$PATH"\n' % (home, first, home))
+                r = subprocess.run(["sh", "-lc", script, "claude", "-p", "Reply with exactly: OK"], capture_output=True, text=True,
+                                   env={"HOME": home, "PATH": "/usr/bin:/bin"})
+                return r.returncode, r.stdout
+
+            self.assertEqual(typed("wk/bin"), (0, "%s/wk/bin/claude -p Reply with exactly: OK\n" % home))
+            self.assertEqual(typed("other"), (1, ""))
+            os.makedirs(home + "/.claude")
+            with open(home + "/.claude/.credentials.json", "w") as f:
+                f.write("a login\n")
+            self.assertEqual(typed("wk/bin"), (1, ""))
 
     def test_a_build_killed_while_it_compiles_ends_whole_and_follow_and_wait_say_killed(self):
         text = playbook()

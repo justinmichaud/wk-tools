@@ -39,9 +39,20 @@ def node_bin(home):
 NODE_FIRST = 'PATH="$0:$PATH" exec "$@"'
 
 
+def claude_env(inv, home):
+    """What Claude's environment adds on a machine whose wk home is `home`: the injector's, and the pin kept."""
+    return dict(creds.agent_env(inv, home), DISABLE_AUTOUPDATER="1")
+
+
+def env_line(extra, marks=()):
+    """`env` with every login variable unset, then `marks` and `extra` set: what an agent is started under, by `wk ai`
+    on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
+    return ["env"] + [w for var in human.NAMES for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
+
+
 def claude(inv, ws, home):
     """(the files the agent is, the start line, what the session's environment adds)."""
-    return [claude_bin(home)], [claude_bin(home)] + MODE + ["--remote-control", ws.name], dict(creds.agent_env(inv), DISABLE_AUTOUPDATER="1")
+    return [claude_bin(home)], [claude_bin(home)] + MODE + ["--remote-control", ws.name], claude_env(inv, home)
 
 
 def pi(inv, ws, home):
@@ -69,8 +80,7 @@ def start(inv, agent, name, tail):
     if agent == "claude":
         trust(m, ws.path + "/src")
     info("starting %s in %s" % (agent, name))
-    unset = [w for var in human.NAMES for w in ("-u", var)]
-    env = ["env"] + unset + ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name] + ["%s=%s" % kv for kv in sorted(extra.items())]
+    env = env_line(extra, ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name])
     return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty), stream=True, tty=tty).rc
 
 

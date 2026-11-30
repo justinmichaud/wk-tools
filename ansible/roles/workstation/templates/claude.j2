@@ -1,0 +1,8 @@
+#!/bin/sh
+# Written by wk's workstation role: the pinned Claude Code, started as `wk ai claude` starts it on a server
+# (wk.agent.session.env_line, the inventory's wk_claude_start): no login variable, the injector as this process's proxy
+# with its CA trusted, and the placeholder login, which the injector replaces. A launcher, not the `env` block of
+# ~/.claude/settings.json: that file is the person's own, and Claude Code was not shown to take its proxy, its CA and
+# its login's directory from it at start-up. Nothing is exported in the login shell, so no other program's HTTPS goes
+# through the controller.
+exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} "$@"

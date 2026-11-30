@@ -21,9 +21,10 @@ def injector(inv):
     return "%s:%s" % ("127.0.0.1" if inv.fleet.here.gateway else inv.fleet.controller.name, port(inv))
 
 
-def agent_env(inv):
+def agent_env(inv, home=None):
     """The environment an agent session adds: the injector as its proxy, the injector's CA added to its trust, and
-    the directory holding the placeholder login."""
-    at = injector(inv)
-    return {"HTTPS_PROXY": "http://" + at, "https_proxy": "http://" + at, "NODE_EXTRA_CA_CERTS": "%s/%s" % (inv.wk_home, CA),
-            "CLAUDE_SECURESTORAGE_CONFIG_DIR": "%s/%s" % (inv.wk_home, LOGIN_DIR)}
+    the directory holding the placeholder login. `home` is the wk home of the machine the session runs on, when it is
+    not this one (a workstation's, which the inventory names for its launcher)."""
+    at, home = injector(inv), home or inv.wk_home
+    return {"HTTPS_PROXY": "http://" + at, "https_proxy": "http://" + at, "NODE_EXTRA_CA_CERTS": "%s/%s" % (home, CA),
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR": "%s/%s" % (home, LOGIN_DIR)}
