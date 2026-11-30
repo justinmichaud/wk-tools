@@ -3,7 +3,7 @@
     reserve(inv, "x")      wk new: the name is this server's, or the command ends
     release(inv, "x")      wk rm: the name is free again
     holders(inv)           {name: server}: wk ls and wk zed off a server, and wk rm of a name with no workspace
-    logins(inv)            wk enter and wk logins: a person's GitHub and Bugzilla logins, for one session's environment
+    logins(inv)            wk enter: a person's GitHub and Bugzilla logins, for one session's environment
                            alone; nothing is written (DESIGN.md, Credentials)
 
 A request that changes the record is printed, not sent, under --dry-run. A shared machine off the tailnet asks over
@@ -13,7 +13,7 @@ from wk.core import act
 from wk.core.act import barrier, die, info, warn
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
-from wk.creds import human, net, rules
+from wk.creds import net, rules
 
 LOGINS_TIMEOUT = 30
 ADDRESS_TIMEOUT = 10
@@ -100,5 +100,4 @@ def logins(inv, what="this shell"):
              "the controller's answer holds no logins", what))
         return None
     info("this session holds the logins (%s) in its memory alone" % (", ".join(sorted(env)) or "none"))
-    # A server's env.sh configures the push for every shell there; a workstation's command is configured here.
-    return dict(env, **(human.git_env(human.HTTPS_PUSH) if inv.fleet.here.kind == "workstation" else {}))
+    return env

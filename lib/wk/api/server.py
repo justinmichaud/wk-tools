@@ -3,11 +3,11 @@
     PUT /ws/<name>      reserves the name for the asker: 200; 409 naming the holder when another server holds it
     DELETE /ws/<name>   releases it when the asker holds it: 200; 404 when no server does; 409 naming the holder
     GET /ws             200 {"names": {"<name>": "<server>"}}
-    POST /logins        a person's session's, which holds them in memory alone (a server's, a workstation's): the
-                        logins git-webkit and gh read, 200 {"env": {"<variable>": "<value>"}}
+    POST /logins        a person's session's on a server, which holds them in memory alone: the logins git-webkit
+                        and gh read, 200 {"env": {"<variable>": "<value>"}}
 
 The asker is the node `tailscale whois` names for the request's address; a node with no conf is answered 403, only a
-server reserves and releases, and a server or a workstation asks for the logins. A shared
+server reserves and releases or asks for the logins. A shared
 machine off the tailnet is answered on a Unix socket of its own, <wk home>/run/api-<machine>.sock, which its tunnel
 forwards to (DESIGN.md, Shared machines): the socket is the asker. Every answer is a JSON object, and every refusal's says why in "message"."""
 
@@ -48,7 +48,7 @@ def route(inv, method, path, who):
     home = inv.wk_home
     if (method, path) == ("GET", "/ws"):
         return 200, {"names": names.holders(inv.here, home)}
-    if (method, path) == ("POST", "/logins") and (who.holds_workspaces or who.kind == "workstation"):
+    if (method, path) == ("POST", "/logins") and who.holds_workspaces:
         return 200, {"env": human.logins(inv)}
     if method in ("PUT", "DELETE", "POST") and not who.holds_workspaces:
         return 403, {"message": "%s holds no workspace: it is %s" % (who.name, THE[who.kind])}

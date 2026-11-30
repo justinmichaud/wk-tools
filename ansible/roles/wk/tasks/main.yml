@@ -29,7 +29,7 @@
     path: "{{ wk_home }}/{{ item.name }}"
     state: directory
     mode: "{{ item.mode }}"
-  # A workstation holds no workspace and no credential.
+  # A workstation holds no workspace, and its secrets are the workstation role's to make.
   loop: "{{ wk_layout if 'workstation' not in group_names else wk_layout[:2] }}"
   vars:
     wk_layout:

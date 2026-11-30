@@ -1,4 +1,4 @@
-"""A shared machine off the tailnet (gateway=), and a workstation's logins: a person's session holds the logins in its
+"""A shared machine off the tailnet (gateway=): a person's session holds the logins in its
 memory alone, nothing is written, an agent reaches the injector through its container's relay, and the API knows the
 machine by its tunnel's socket (DESIGN.md, Shared machines)."""
 
@@ -143,30 +143,6 @@ class TestAnAgent(unittest.TestCase):
 
 
 class TestTheAPI(unittest.TestCase):
-    def test_a_workstation_is_given_the_logins_and_nothing_else(self):
-        w = world()
-        r = w.wk("logins", "--", "git-webkit", "pr")
-        self.assertEqual(r.effects, ["[vault] POST /logins", "[desk] git-webkit pr"])
-        self.assertNotIn("tailscale", " ".join(world(here="lin").wk("enter", "x", "--", "true").calls))
-
-    def test_a_workstations_command_pushes_over_https_with_the_token_from_its_environment(self):
-        w = world()
-        seen = []
-        w.machines["desk"].on(("git-webkit",), lambda call: seen.append(call) and None)
-        w.wk("logins", "--", "git-webkit", "pr")
-        env = seen[0].env
-        self.assertEqual({k: env[k] for k in LOGINS}, LOGINS)
-        pairs = {(env["GIT_CONFIG_KEY_%d" % n], env["GIT_CONFIG_VALUE_%d" % n]) for n in range(int(env["GIT_CONFIG_COUNT"]))}
-        self.assertEqual(pairs, set(human.HTTPS_PUSH))
-
-    def test_without_a_command_or_the_logins_nothing_is_run(self):
-        w = world()
-        self.assertEqual(w.wk("logins").code, 1)
-        w.machines["vault"].down = True
-        r = w.wk("logins", "--", "git-webkit", "pr")
-        self.assertEqual((r.code, r.effects), (4, []))
-        self.assertIn("error: so `git-webkit pr` is not run", r.err)
-
     def test_a_shared_machines_socket_is_its_asker_and_only_a_gateway_conf_has_one(self):
         w = world(here="mac")
         w.workspace("x", on="mac")

@@ -10,7 +10,7 @@ section of the design.
 | Machine | Commands |
 | --- | --- |
 | a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `test`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
-| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk logins -- <command>`, `wk gc`, and `claude`; every server command, typed there through ssh |
+| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk gc`, and `claude`; every server command, typed there through ssh |
 | the controller (`alce`) | `wk machine setup|install|check|save|ls`, `wk key ...`, `wk doctor`, `wk gc` |
 
 The workstation holds no workspace, and drives every server's. A command that names a workspace is typed on the
@@ -28,25 +28,17 @@ wk rm fix
 
 ## Building by hand on the workstation
 
-The workstation has podman and the SDK's image and nothing else of a server's. You build in a checkout of your
-own with upstream's scripts, in the image:
+The workstation is also the way through when wk or the controller is broken, or is what you are changing. It
+works with wk out of the way: `wk machine setup` gives it what JavaScriptCore builds with (Debian's compiler, CMake,
+Ninja, Ruby, ICU, ccache) and your GitHub and Bugzilla logins, which every interactive shell exports from
+`~/wk/secrets/env.sh`. You build in a checkout of your own with upstream's scripts, outside the SDK's container:
 
 ```
-cd ~/src/WebKit        # a checkout of yours
-podman run --rm -it --userns=keep-id -v "$PWD:$PWD" -w "$PWD" \
-    -e CCACHE_DIR="$HOME/.cache/ccache-webkit" -v "$HOME/.cache/ccache-webkit:$HOME/.cache/ccache-webkit" \
-    -e CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime \
-    ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c Tools/Scripts/build-webkit --jsc-only --release --use-ccache
+git clone https://github.com/WebKit/WebKit.git ~/src/WebKit && cd ~/src/WebKit
+Tools/Scripts/build-webkit --jsc-only --release
+WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(1+1)'
+Tools/Scripts/git-webkit setup      # once: your fork, the hooks
+Tools/Scripts/git-webkit pr         # commit, push to your fork, open the pull request
 ```
 
-- The image is the one `lib/wk/webkit/project.json` pins (`podman images` shows it; `wk machine setup` pulls it).
-- Measured on ante (6 cores, 16 GB) with the bare line `Tools/Scripts/build-webkit --jsc-only --release`: 712 s
-  cold, 9.2 GB at its peak, no swap; the script chose 8 jobs. No other `podman run` option was needed.
-- The first `podman run --userns=keep-id` of a new image takes a few minutes and some 12 to 21 GB: podman copies
-  the image's layers once for your user.
-- Without `CCACHE_DIR`, ccache writes into the checkout (`HOME` is the working directory in the container).
-  Without `CCACHE_SLOPPINESS`, the precompiled-header compiles are not cached and a rebuild on a warm cache was
-  518 s; with it a server's rebuild caches every call. The `CCACHE_*` and `--use-ccache` part of the line above is
-  what a server's `wk build` passes; it has not yet been timed on the workstation itself.
-- The built shell is `WebKitBuild/JSCOnly/Release/bin/jsc`; run it in the same `podman run`, where its libraries
-  are.
+`git push` to GitHub goes over HTTPS with the token, as on a server. Nothing here asks the controller.

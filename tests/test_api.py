@@ -101,12 +101,13 @@ class TestAnswers(unittest.TestCase):
             self.assertEqual(self.ask(method, path), (404, {"message": "no such request: %s %s" % (method, path)}), path)
         self.assertEqual(self.vault.files, {})
 
-    def test_the_logins_are_the_store_holds_given_to_a_server_or_a_workstation_and_no_push_key(self):
+    def test_the_logins_are_the_store_holds_given_to_a_server_alone_and_no_push_key(self):
         self.w.secrets.values.update({"github-user": "me", "github-token": "ghp_t", "bugzilla-user": "me@example.org"})
         want = (200, {"env": {"GITHUB_COM_USERNAME": "me", "GITHUB_COM_TOKEN": "ghp_t", "GH_TOKEN": "ghp_t",
                               human.BUGZILLA + "_USERNAME": "me@example.org"}})
-        for who in ("lin", "mac", "desk"):
+        for who in ("lin", "mac"):
             self.assertEqual(self.ask("POST", "/logins", who), want, who)
+        self.assertEqual(self.ask("POST", "/logins", "desk"), (403, {"message": "desk holds no workspace: it is a workstation"}))
         self.assertEqual(self.ask("POST", "/logins", "vault"), (403, {"message": "vault holds no workspace: it is the controller"}))
 
     def test_there_is_no_push_key_to_ask_for_or_revoke(self):

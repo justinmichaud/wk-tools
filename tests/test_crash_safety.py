@@ -31,7 +31,6 @@ COVERED = {
 # A command that is not readonly -> why killing it mid-way leaves no half-state of wk's.
 EXEMPT = {
     "enter": "it starts a stopped container, runs git-webkit's own setup and opens a shell: wk writes no file of its own",
-    "logins": "it runs one command with the logins in its environment alone: nothing is written",
     "machine check": "its one effect is ansible-playbook of check.yml, whose steps are wk's own commands, each listed here",
     "machine save": "its one effect is ansible-playbook of save.yml, which fetches files into this checkout for a person to commit",
     "machine setup": "its one effect is ansible-playbook of site.yml: converging a half-run play is Ansible's, proven by a real run",

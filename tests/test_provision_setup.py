@@ -73,7 +73,8 @@ class TestInventory(unittest.TestCase):
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
-            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]})
+            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH],
+            "wk_logins": [list(pair) for pair in human.ENV]})
 
     def test_the_controllers_wk_home_is_where_wk_runs_from(self):
         inventory = json.loads(make().wk("machine", "inventory", env={"WK_HOME": "/srv/wk"}).out)["all"]["vars"]
@@ -504,6 +505,28 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         # Nothing of an agent's on a server: no instructions, no settings, no pi, no env.sh.
         self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-login", "claude-settings.json", "injector-ca.pem"], []))
         self.assertEqual((os.listdir(home + "/bin"), os.listdir(home + "/cache")), (["claude"], ["agents"]))
+
+    def test_live_a_workstations_env_sh_holds_the_logins_the_store_has_and_gits_push_is_answered_with_the_token(self):
+        os.makedirs(self.tmp + "/store")
+        for name, value in (("github-user", "me"), ("github-token", "ghp_t 'q'")):
+            with open(self.tmp + "/store/" + name, "w") as f:
+                f.write(value + "\n")
+        how = {"wk_store": self.tmp + "/store", "wk_logins": [list(pair) for pair in human.ENV],
+               "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]}
+        code, out = self.play("logins", **how)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("ghp_t", out)
+        path = self.tmp + "/wk/secrets/env.sh"
+        self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
+        # A shell that has sourced it, as an interactive shell's rc does: the variables, and the real git answered.
+        script = '. "$1" && printf "%s|%s|%s|%s\\n" "$GITHUB_COM_USERNAME" "$GITHUB_COM_TOKEN" "$GH_TOKEN" "${' + human.BUGZILLA + '_USERNAME-unset}" && git credential fill'
+        r = subprocess.run(["sh", "-c", script, "sh", path], input="protocol=https\nhost=github.com\n\n", capture_output=True, text=True,
+                           env={"PATH": REAL_PATH, "HOME": self.tmp, "GIT_CONFIG_NOSYSTEM": "1"}, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], "me|ghp_t 'q'|ghp_t 'q'|unset")
+        self.assertIn("username=me\npassword=ghp_t 'q'\n", r.stdout)
+        self.assertEqual(self.play("logins", **how)[0], 0)
+        self.assertIn("changed=0", self.play("logins", **how)[1])
 
     def test_live_a_dry_run_on_a_workstation_with_no_wk_home_yet_writes_nothing(self):
         code, out = self.claude("--check", installed=False)

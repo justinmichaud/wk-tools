@@ -1,7 +1,8 @@
 ---
 # Where the person sits: Zed and GNOME with their settings, ssh to every machine, Nextcloud's client (whose account is
 # theirs to sign in to), samply, their `claude` through the injector (claude.yml), and wk (the wk role, which runs
-# after this one and needs git). It holds no workspace and no credential. The person installs Debian and gives the conf's user sudo
+# after this one and needs git), what JavaScriptCore builds with by hand, and the person's GitHub and Bugzilla logins at
+# rest (logins.yml). It holds no workspace. The person installs Debian and gives the conf's user sudo
 # without a password, as an installed server's has; the packages wk needs come from apt. Zed comes from its own
 # per-user installer and updates itself after.
 
@@ -127,11 +128,11 @@
     mode: "0644"
   become: true
 
-# The person builds WebKit on the workstation by hand, in the SDK's image (DESIGN.md, Fleet): podman and the image,
-# and nothing of a server's: no workspace, no task, no agent. The image alone is pulled; nothing of the person's own
-# podman is pruned, as a server's is.
-- name: Pull the SDK image to build in by hand
-  ansible.builtin.import_role:
-    name: sdk
-    tasks_from: pull
+# The person builds JavaScriptCore on the workstation by hand, with upstream's scripts and the system's own compiler
+# (DESIGN.md, Fleet): the packages above are what WebKit's JSCOnly port needs, and nothing of a server's is here: no
+# workspace, no task, no container.
 
+# The way through when wk is broken or being changed: the person's logins at rest, for git, git-webkit and gh typed by
+# hand.
+- name: Give the person's shells their logins
+  ansible.builtin.import_tasks: logins.yml

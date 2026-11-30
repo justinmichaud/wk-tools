@@ -57,7 +57,8 @@ def inventory(inv):
     host of Ansible's: it is in no group and has no variables, and `wk_remotes` holds what its conf says of ssh, for a
     workstation's ssh config. `wk_claude_start` is what a workstation's `claude` launcher starts Claude Code under,
     the line `wk ai claude` starts it under on a server, its paths under the host's own `wk_home`, which Ansible fills
-    in."""
+    in. `wk_logins` is each variable of a person's logins and the credential it holds, which a workstation's env.sh
+    exports."""
     fleet = inv.fleet
     hosts, controller = [c for c in fleet.machines() if c.kind != "remote"], fleet.controller
     remotes = [c for c in fleet.machines() if c.kind == "remote"]
@@ -70,7 +71,7 @@ def inventory(inv):
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
                   wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
                   wk_remotes={c.name: {key: c.get(key) for key in ("user", "host", "gateway") if c.get(key)} for c in remotes},
-                  wk_https_push=[list(pair) for pair in human.HTTPS_PUSH])
+                  wk_https_push=[list(pair) for pair in human.HTTPS_PUSH], wk_logins=[list(pair) for pair in human.ENV])
     return dict(groups, all={"vars": shared}, _meta={"hostvars": {c.name: host(c) for c in hosts}})
 
 

@@ -1,7 +1,7 @@
 """DESIGN.md, Trust: agents neither push nor change anything on GitHub, and a person's session does both.
 
 This was lost once, in a redesign that delivered the push keys and github-token to every server at setup, where any
-agent read them. Now no machine but the controller holds a credential at rest: a person's session asks for the logins
+agent read them. Now no server holds a credential at rest: a person's session asks for the logins
 and holds them in its memory alone, and an agent's is given none and inherits none. These tests are that rule; a
 change that fails one is a change to the design, made there first."""
 
@@ -25,13 +25,22 @@ AGENT_MAY_HOLD = {"litellm-key", "sudo-password"}
 HOME = "/home/u/wk"
 
 
+def git_env(pairs):
+    """git's configuration as its environment (GIT_CONFIG_COUNT, _KEY_<n>, _VALUE_<n>; git 2.31 on)."""
+    env = {"GIT_CONFIG_COUNT": str(len(pairs))}
+    for n, (key, value) in enumerate(pairs):
+        env.update({"GIT_CONFIG_KEY_%d" % n: key, "GIT_CONFIG_VALUE_%d" % n: value})
+    return env
+
+
 def server_playbooks():
-    """Every task file, template and playbook that runs against a server: all but the controller's role and the install."""
+    """Every task file, template and playbook that runs against a server: all but the controller's and the workstation's
+    roles and the install. A workstation holds the person's logins at rest (DESIGN.md, Credentials)."""
     paths = glob.glob(os.path.join(ROOT, "ansible", "roles", "*", "**", "*"), recursive=True) + \
         [os.path.join(ROOT, "ansible", name) for name in ("site.yml", "check.yml")]
     found = {}
     for p in paths:
-        if os.path.isfile(p) and "/roles/controller/" not in p:
+        if os.path.isfile(p) and "/roles/controller/" not in p and "/roles/workstation/" not in p:
             with open(p) as f:
                 found[p] = f.read()
     return found
@@ -90,7 +99,7 @@ class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
 
 
 class TestGitAsksTheSessionAlone(unittest.TestCase):
-    """The real git, with the configuration env.sh and `wk logins` give it, asked for GitHub's login with no terminal."""
+    """The real git, with the configuration env.sh gives it, asked for GitHub's login with no terminal."""
 
     def fill(self, token):
         git = shutil.which("git")
@@ -101,7 +110,7 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
             with open(os.path.join(tmp, "gitconfig"), "w") as f:
                 f.write('[credential]\n\thelper = "!f() { echo username=kc; echo password=from-the-keychain; }; f"\n')
             env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
-                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **human.git_env(human.HTTPS_PUSH))
+                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.HTTPS_PUSH))
             if token:
                 env["GITHUB_COM_TOKEN"] = token
             return subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=env,

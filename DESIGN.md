@@ -21,16 +21,19 @@ two is a bug.
   credential, the injector, the fleet's list of workspaces, and the one
   checkout of `wk` that provisions. Everything that installs, provisions or
   checks a server is typed there by a person; nothing runs on a schedule.
-- The **workstation** (`ante`) runs Zed. It can build WebKit by hand: it has podman and the SDK's image, and the
-  person runs upstream's scripts in it themselves, in a checkout of their own (`README.md`, "Building by hand on the
-  workstation", has the line, measured on ante). It holds no workspace,
-  runs no task and no agent in a container: a workspace's container mounts the whole home, and this is the machine
-  with the person's data. `wk` on it answers `wk ls` and opens a
-  workspace in Zed (`wk zed <ws>`), both by asking the controller. The
-  person's own `claude` there goes through the injector (Credentials). It is the
-  one machine with personal data: the controller alone may ssh into it, to set
-  it up. The person installs its Debian and gives the conf's user sudo
-  without a password; `wk machine setup` does the rest.
+- The **workstation** (`ante`) runs Zed and drives the servers: every
+  command of wk's typed on it runs on a server, through ssh (Shape). It holds
+  no workspace and runs no task. It is also the way through when wk or the
+  controller is broken, or is what is being changed, and for that it works
+  with wk out of the way: it builds JavaScriptCore by hand with upstream's
+  scripts and the system's own compiler, outside the SDK's container
+  (`README.md`, "Building by hand on the workstation"), and it holds the
+  person's GitHub and Bugzilla logins at rest, so `git push` and `git-webkit
+  pr` work in a checkout of their own (Credentials). The person's own `claude`
+  there goes through the injector (Credentials). It is the one machine with
+  personal data: the controller alone may ssh into it, to set it up and to
+  save its settings. The person installs its Debian and gives the conf's user
+  sudo without a password; `wk machine setup` does the rest.
 - Every connection is Tailscale: ssh is Tailscale SSH, authorised by the
   tailnet's policy, and no machine holds an `authorized_keys` entry or an ssh
   key for another, but for a shared machine off the tailnet: the controller
@@ -68,13 +71,17 @@ two is a bug.
   keys, the BMCs' logins) never leave the controller.
 - Any process on the workstation can use the claude.ai login through the
   injector, as any on a server can; none can read it.
-- Agents neither push nor change anything on GitHub. No machine but the
-  controller holds a credential at rest. A person's session asks the
-  controller for the GitHub and Bugzilla logins (`wk enter` on a server,
-  `wk logins` on the workstation) and holds them in its memory alone, as its
-  process's environment: nothing is written, and they leave with the session.
-  A push goes to GitHub over HTTPS with the session's token. One model,
-  everywhere: a server, a shared machine, the workstation.
+- Agents neither push nor change anything on GitHub. No server holds a
+  credential at rest. A person's session on a server asks the controller for
+  the GitHub and Bugzilla logins (`wk enter`) and holds them in its memory
+  alone, as its process's environment: nothing is written, and they leave
+  with the session. A push goes to GitHub over HTTPS with the session's
+  token. One model on every server, a shared machine included.
+- The workstation is the exception: it holds a copy of those logins at rest
+  (`secrets/env.sh`, mode 0600), which every interactive shell there
+  exports. It is the person's own machine, used by hand, and the way through
+  must not depend on the controller answering. Whatever runs there as the
+  person, their `claude` included, can read them: the person decided so.
 - A human session is a login shell from `wk enter`. `git push`, `git-webkit`
   and `gh` work in it unmodified, with no wrapper, prompt or approval. An
   agent running on the same server could read what that shell holds, so
@@ -136,7 +143,7 @@ two is a bug.
 
 | Term | Meaning |
 | --- | --- |
-| workstation | Where the person sits: Zed, ssh and their own `claude`. Holds no workspace and no credential (the placeholder login is none). |
+| workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest, and builds JavaScriptCore by hand. |
 | controller | The one machine that holds the credentials and the injector, and provisions, installs and checks servers. |
 | server | A machine that holds workspaces: `linux` or `mac`. Cattle. |
 | workspace | A named, disposable checkout for one task, on one server. |
@@ -155,7 +162,7 @@ workstation           server (linux | mac)                      controller (alce
 -----------           --------------------                      -----------------
 Zed  --ssh-->         wk <cmd> <ws> ...                         secrets/   every credential, 0600
 wk ls, wk zed, --on     |- workspace: ~/wk/ws/<name>/src        injector   the one claude.ai login
-wk logins               |- driver:    container | plain         wk serve   the API: names, a person's logins
+secrets/env.sh: logins  |- driver:    container | plain         wk serve   the API: names, a person's logins
                         |- tasks:     pueue                     wk-tunnel-<machine>, to a shared machine
                         |- secrets/:  env.sh, no secret         wk machine install | setup | check | save
                         '- mirror:    ~/wk/git/WebKit.git       wk key set | ls | check | login
@@ -179,7 +186,7 @@ HTTP on the tailnet address):
 | `PUT /ws/<name>` | reserves the name for the asking server; 409 naming its holder when another holds it |
 | `DELETE /ws/<name>` | releases it, when the asking server holds it |
 | `GET /ws` | every name and its server |
-| `POST /logins` | a person's session's, a server's or a workstation's: the GitHub and Bugzilla logins, which it holds in memory alone |
+| `POST /logins` | a person's session's on a server: the GitHub and Bugzilla logins, which it holds in memory alone |
 
 The caller is the tailnet node `tailscale whois` names for the request's
 address; a node with no conf is refused. A shared machine off the tailnet is
@@ -258,6 +265,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins |
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
+| `secrets/` | workstation | `env.sh`, mode 0600: the person's GitHub and Bugzilla logins and the same git configuration |
 | `claude-login/` | server, workstation | the placeholder claude.ai login |
 | `injector-ca.pem` | server, workstation | the injector's CA, which an agent session and the person's `claude` trust |
 | `bin/claude` | workstation | the launcher of the person's `claude`: the pinned Claude Code under the injector's environment |
@@ -487,10 +495,13 @@ left at rest, nothing another user of the machine can reach.
   takes by name. Nothing is written: they leave with the shell. An agent's
   session (`WK_AGENT`) is given none. A running agent could read the shell's
   environment, so `wk enter` says so and goes on.
-- **The workstation** does the same for one command: `wk logins -- git-webkit
-  pr` runs it with the logins in its environment and git configured there to
-  push over HTTPS with the token, so `git-webkit pr` works on the workstation
-  with nothing held there.
+- **The workstation** holds the same logins at rest: its setup writes
+  `secrets/env.sh` (0600, in a 0700 directory) with each login the controller
+  holds exported under the name `git-webkit` and `gh` read it by, and the
+  server's git configuration after them. An interactive shell's rc sources
+  it, so `git push`, `git-webkit pr` and `gh` work in any checkout there with
+  no command of wk's and no controller. A changed credential reaches it at
+  the workstation's next setup.
 - There are no push keys: the session's token pushes to the forks.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
@@ -617,7 +628,9 @@ All of it runs on the controller, typed by the person.
   an ssh `Host` per machine with its conf's `user`, an ssh `Host`
   per remote machine with its conf's `user`, `host` (`HostName`) and
   `gateway` (`ProxyJump`), its own key
-  and the shared machines' ssh config, their git settings, and no sleep:
+  and the shared machines' ssh config, their git settings, the packages
+  JavaScriptCore builds with from apt, their GitHub and Bugzilla logins in
+  `secrets/env.sh`, and no sleep:
   logind refuses every suspend, the one mechanism, since asleep it leaves the
   tailnet and ante's S3 did not come back from an idle suspend).
 - **The shell's startup files** are links on every machine (the controller,
@@ -835,7 +848,7 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
    person's logins; Tailscale SSH everywhere, no ssh keys; `wk new` free of offline
    servers; `wk ls` and `wk zed` from the controller; the Mac's install line.
 6. One credential model: a person's session holds the logins (`wk enter`,
-   `wk logins`); the push keys, their rotation (`wk key rotate`, its
+   and at rest on the workstation alone); the push keys, their rotation (`wk key rotate`, its
    forced-command key, `POST /credentials` and `/revoke`) and the ssh aliases
    removed.
 7. A shared machine (`buildbox4`): the `gateway` role, the tunnel, the relay.

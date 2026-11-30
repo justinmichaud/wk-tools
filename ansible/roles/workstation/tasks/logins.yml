@@ -1,0 +1,20 @@
+---
+# The person's GitHub and Bugzilla logins, at rest on the workstation: <wk_home>/secrets/env.sh, 0600 in a 0700
+# directory, which an interactive shell's rc sources (the wk role's shell.yml). `git push`, `git-webkit pr` and `gh`
+# then work in any checkout there with wk and the controller out of the way (DESIGN.md, Credentials). The values are
+# read on the controller and travel inside the module's arguments: never argv, a log or a diff.
+
+# The wk role, which runs after this one, makes the wk home's other directories.
+- name: Make secrets
+  ansible.builtin.file:
+    path: "{{ wk_home }}/secrets"
+    state: directory
+    mode: "0700"
+
+- name: Write env.sh with the logins
+  ansible.builtin.template:
+    src: env.sh.j2
+    dest: "{{ wk_home }}/secrets/env.sh"
+    mode: "0600"
+  no_log: true
+  diff: false

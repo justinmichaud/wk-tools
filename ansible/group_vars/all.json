@@ -75,7 +75,8 @@
   "wk_tailnet_api": "https://api.tailscale.com/api/v2",
   "wk_server_tags": ["tag:wk-server"],
   "wk_zed_install": "https://zed.dev/install.sh",
-  "wk_workstation_packages": ["git", "curl", "openssh-client", "xz-utils", "dconf-cli", "nextcloud-desktop", "podman", "uidmap"],
+  "wk_workstation_packages": ["git", "curl", "openssh-client", "xz-utils", "dconf-cli", "nextcloud-desktop",
+                              "build-essential", "cmake", "ninja-build", "ruby", "bison", "flex", "gperf", "libicu-dev", "ccache"],
   "wk_samply_version": "0.13.1",
   "wk_samply_assets": {
     "Linux x86_64": {
