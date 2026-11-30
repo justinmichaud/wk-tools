@@ -71,6 +71,8 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
+| `wk key login` (2026-11-30): Claude Code's `auth login --claudeai` on the controller in a 0700 scratch directory removed whatever happens (a failed login, Ctrl-C, no file, a refused login), in the bounded scope; the login stored by `wk key set`'s own code, `ansible/login.yml` delivering it alone, one request through the injector proving it; no terminal is 4; `--dry-run` says each step; the controller role installs the agents role's pinned Claude Code (`agents/tasks/claude.yml`), and `wk doctor` there has its row | yes | yes; `ansible/login.yml` by a real Ansible against a scratch store and injector (delivered, then `changed=0` with the refreshed login kept); the proof's request through the real injector on loopback, with its CA alone trusted (the real token put on it, and refused without that CA); 2.1.308's `auth login --help` (below) | no: alce is down; the steps are under Not yet verified live |
+| When to log in again (2026-11-30): the injector keeps `refreshTokenExpiresAt` and takes a refresh's `refresh_token_expires_in`, as Claude Code does; its state and `wk doctor`'s row say the days left, and missing three days before, naming `wk key login` typed on the controller; every message that asks for a new login names it, and the injector's 401 and the tunnel's refusal name `wk ai claude <ws> --own-login --force` and its cost | yes | yes | no |
 | Logging in to Claude again: `wk key set claude-login` says the controller's setup gives it to the injector; the role's `login.yml` delivers a login new to the injector (its digest is not the marker's, or the injector holds none) and leaves a refreshed one alone; the injector takes the file with no restart, the refusal of the old login holds back no new one, and a login delivered during a refresh is kept | yes | yes; `login.yml` by a real Ansible against a scratch store and injector (a refreshed login kept, a new one delivered, a lost one given again, a second run `changed=0`); on this Mac (2026-11-30, below) the real injector process with a fake token endpoint went from the refusal to `login held` by that delivery | no: alce is down; the steps are under Not yet verified live |
 | A login of Claude's own, the way through when the injector cannot serve: `wk ai claude <ws> --own-login` a barrier saying where the login would rest, how to remove it and the way through without it; `--force` starts Claude without the injector's variables (unset, a person's shell's too), `WK_AGENT` set and the logins unset, `CLAUDE_SECURESTORAGE_CONFIG_DIR` at `claude-own-login/`, said again at exit, on a shared machine that its administrators can read it and with no tunnel asked; `wk doctor`'s `claude login` row (that directory, `~/.claude/.credentials.json`, a login over the placeholder, a Mac's two keychain items); the credentials role removes each and never prints the placeholder's diff; the check proves none is left | yes | yes; the keychain tasks run by the real Ansible on this Mac against two items made for them (removed, then `changed=0`), and the item's name read back by Claude Code 2.1.332 (`claude auth status` logged in through it, and not without it) | no |
 | `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken, and moose and buildbox4 in `wk machine check`; with one: moose, under the previous design (below) |
@@ -266,7 +268,7 @@ What the live runs corrected: the unit directory is made before a unit is writte
   box under them reads its console and logs, then starts it again, and reads alce's `journalctl -b -1` and
   `/tmp/setup-bb4-1.log`. Then `wk machine setup alce`, which puts the controller's units in their slice; buildbox4's
   tunnel should come back by itself, its stale sockets removed by the unit's `ExecStartPre`.
-- The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days, and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it, as DESIGN.md's Credentials says (Logging in to Claude again), with the steps under Not yet verified live.
+- The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days (its `refreshTokenExpiresAt`, which Claude Code wrote at that login), and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it: once alce is back and set up, `wk key login`, typed on alce, with the steps under Not yet verified live.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
 - tolken is still `tag:workstation`, which the tailnet's policy lets reach alce (ssh and the API) while this session
@@ -302,21 +304,27 @@ What the live runs corrected: the unit directory is made before a unit is writte
   item `wk doctor` names, or that file when sshd's session cannot open the keychain); Remote Control's state after
   `/login`, and whether `/remote-control` is needed; `wk doctor`'s `claude login` row missing; `wk machine setup <server>
   --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
-- TODO: logging in to Claude again, on alce, typed by the person there (Claude Code is on no controller: a server's
-  pinned one makes the login, in a scratch directory it leaves at once):
-  1. `ssh -t moose 'env CLAUDE_CONFIG_DIR=$HOME/wk-relogin CLAUDE_SECURESTORAGE_CONFIG_DIR=$HOME/wk-relogin
-     ~/wk/cache/agents/claude/2.1.308/.local/share/claude/versions/2.1.308 auth login'`: open the URL it prints, sign
-     in with the account kept for this purpose, paste the code back. (Should 2.1.308 have no `auth login`, the same
-     line without `auth login` starts Claude, and `/login` there does the same.)
-  2. `ssh moose cat wk-relogin/.credentials.json | wk key set claude-login; ssh moose rm -rf wk-relogin`: expect
-     `stored claude-login: Anthropic accepts it; ...; wk machine setup alce --stage controller gives it to the injector`.
-  3. `wk machine setup alce --stage controller`: expect `Deliver the login` changed.
-  4. `wk doctor` on alce: expect the injector row ok, `it holds the claude.ai login`.
-  5. On moose, in a workspace and in a session already running before step 1, if one is:
+- TODO: logging in to Claude again with `wk key login`, typed by the person on alce once it is back:
+  1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Install Claude Code
+     2.1.308` changed (the installer says it needs some 512 MB free: under the play's scope, `MemoryMax=50%` of 1 GB,
+     it may be killed; should it be, the setup says where to look, and that is for the person to decide), the injector
+     restarted (its unit now names alce), and `wk doctor` on alce `ok claude code 2.1.308, for wk key login`.
+  2. `wk key login` on alce, in a terminal: open the URL Claude Code prints, sign in with the account kept for this
+     purpose, paste the code back. Expect `==> stored claude-login: Anthropic accepts it; only the injector holds it`,
+     the playbook's `Deliver the login` changed, then `claude-login: ok, Anthropic answered a request through the
+     injector, which put the login on it`, exit 0, in under a minute of the person's time. Then `ls ~/wk/key-login`:
+     no such directory. Should the store's probe call the fresh login bad (HTTP 401), see `wk key login, 2026-11-30`
+     below: the probe sends no `anthropic-beta` header; `wk key login --force` stores it anyway, and the proof through
+     the injector decides.
+  3. `wk doctor` on alce: the injector row `ok`, `it holds the claude.ai login; its refresh token ends in N day(s), on
+     <date>`; N is what Claude Code wrote (30 days when the endpoint gives no `refresh_token_expires_in`).
+  4. On moose, in a workspace, and in a session already running before step 2, if one is:
      `wk ai claude <ws> -- -p "Reply with exactly: OK"` prints `OK`; `journalctl --user -u wk-injector` on alce shows
-     `refreshed the claude.ai login` once the delivered access token is due.
-  6. `wk machine setup alce --stage controller` again: expect `Deliver the login` skipped and `changed=0`; step 5
+     `refreshed the claude.ai login` once the delivered access token is due, and `wk doctor` there still says the
+     same end date, or a later one if the refresh gave `refresh_token_expires_in`.
+  5. `wk machine setup alce --stage controller` again: expect `Deliver the login` skipped and `changed=0`; step 4
      still answers `OK` (the refreshed login was left alone).
+  6. Without a terminal, `wk key login < /dev/null` exits 4 and changes nothing.
 - TODO: a reboot of each machine: the injector on alce, pueued under its unit on moose.
 - TODO: `wk machine setup --dry-run`: what Ansible's check mode reports on a bare and on a provisioned server.
 - TODO: pueued's launchd agent with no one at tolken's console, and after a reboot.
@@ -601,3 +609,30 @@ Unit-tested: the scope's line, and its absence without a bus; the warning on a k
 idle close on loopback sockets; the playbooks' syntax by Ansible; the slice and the tunnel unit rendered by a real
 Ansible. Not yet verified live: the slice and the scope on alce, systemd's memory controller delegated to alce's user
 manager (buildbox4's was), and a playbook's real peak there.
+
+## wk key login, 2026-11-30
+
+On this Mac and in the code alone; alce is down and nothing was run against a real machine or with a real credential.
+
+- The pinned Claude Code, 2.1.308 (`~/wk/cache/agents/claude/2.1.308` on this Mac, the version `wk_claude_version`
+  pins), run with `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR` a scratch directory: `auth --help` lists
+  `login`, `logout` and `status`; `auth login --help` has `--claudeai` (the default: a Claude subscription),
+  `--console`, `--email`, `--sso`; `auth status` has `--json` and `--text`. The scratch directory was left empty.
+- Where it writes the login, from 2.1.308's own code: the secure storage's directory is `CLAUDE_SECURESTORAGE_CONFIG_DIR`
+  when set, else the config directory, and off macOS the login is the plaintext file `.credentials.json` there. The
+  check on moose (a fake login in a scratch directory and `auth status`) was not run: moose's ssh host key has changed
+  since this Mac's `known_hosts` recorded it (`REMOTE HOST IDENTIFICATION HAS CHANGED`, ED25519
+  `SHA256:o255BVIMFdt1+EKSxwLLz+57GmUom5JnPPUFp1G4SRk`), most likely its reinstall, which is for the person to confirm
+  before this Mac's line 7 of `~/.ssh/known_hosts` is replaced.
+- When a login ends, from 2.1.308's code: at login it writes `refreshTokenExpiresAt` = now + the token endpoint's
+  `refresh_token_expires_in`, or now + 30 days when the endpoint gives none; a refresh takes the endpoint's new
+  `refresh_token_expires_in` when given and keeps the old end otherwise; it warns 3 days before. That is what STATUS's
+  "26 days" was read from. The injector did not take a refresh's new end before today; it does now.
+- The store's probe for `claude-login` asks `GET /v1/models?limit=1` with the bearer and `anthropic-version` alone;
+  Claude Code sends `anthropic-beta: oauth-2025-04-20` with a claude.ai login, and `wk key login`'s proof through the
+  injector sends it too. A fake OAuth token is refused alike with and without the header (`OAuth access token is
+  invalid`), so whether a real login needs it there is unknown until step 2 above. The probe is unchanged: a changed
+  probe is a changed `wk key set`.
+- Claude Code's installer says it needs about 512 MB free; the controller's play scope gives at most half of alce's
+  1 GB to the playbook and what it runs. Step 1 above says what to expect.
+
