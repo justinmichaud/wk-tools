@@ -146,7 +146,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       and `gateway` roles already do. `wk-api` runs from the checkout, so also restart it when the `wk_commit`
       written to a small marker file changes. Remove the timestamp comparison and the commit from `Description`.
       Done when: syntax check passes; M/L items later confirm a second setup reports `changed=0`.
-- [ ] **C9. pi is set up by wk, on every server.** The person asked for this.
+- [x] **C9. pi is set up by wk, on every server.** The person asked for this.
       Where: `ansible/roles/agents/tasks/main.yml`, `ansible/group_vars/all.json`, `lib/wk/agent/hooks.py`,
       `ansible/check.yml`.
       Do: a server gets no package from a package manager, so node is a pinned download like pueue: add
@@ -204,7 +204,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       `dbus-user-session` each against the roles before removing); the roles list (pi's node); "Workstation holds
       no credential" (it holds an ssh key for the shared machine: say so in Vocabulary).
 
-- [ ] **C15. A `remote` machine: one wk only names.** The person decided this (N9).
+- [x] **C15. A `remote` machine: one wk only names.** The person decided this (N9).
       Where: `lib/wk/core/conf.py` (`KINDS`, `THE`), `lib/wk/provision/ansible.py` (`inventory`),
       `ansible/roles/workstation/templates/ssh_config.j2`, `machines/`, DESIGN.md (Vocabulary, Provisioning).
       Do: add the kind `remote`: a machine somebody else runs that the person reaches by ssh and wk never
@@ -263,6 +263,9 @@ Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste
 STATUS.md, tick it. If a step fails, stop the track, record what it printed, and do not "fix" it by adding a retry.
 
 - [ ] **L1.** `wk doctor` on alce: every row `ok`. Then `wk machine setup moose`: exit 0. Again: `changed=0`.
+- [ ] **L1a. pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
+      --version` on moose prints the pinned version, and in a workspace `wk ai pi <ws> -- --version` prints pi's
+      (inside the container).
 - [ ] **L2.** `wk doctor` on moose: every row `ok`, including `host keys` and `claude login`. From ante,
       `ssh moose true` works with no `known_hosts` edit.
 - [ ] **L3.** `wk machine check moose --from ante`: exit 0. This is the end-to-end proof; it must stay automated
@@ -318,6 +321,9 @@ Needs N1 to N6.
 
 Needs N1 to N4.
 
+- [ ] **S0. buildbox4 can unpack node** (C9 fetches nodejs.org's `.tar.xz`, and wk did not install this
+      machine): `ssh buildbox4 'command -v xz'` prints a path. If it does not, record it and ask the person; do not
+      install a package there.
 - [ ] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
       exit 0; again `changed=0`.
 - [ ] **S2.** `wk machine check buildbox4 --from ante`: exit 0.
