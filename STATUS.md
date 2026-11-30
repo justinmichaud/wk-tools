@@ -256,7 +256,7 @@ What the live runs corrected: the unit directory is made before a unit is writte
 
 ## Needs a person
 
-- alce stopped answering at 23:30 UTC on 2026-11-29, four minutes into `wk machine setup buildbox4`, and had not come
+- alce stopped answering at about 23:26 UTC on 2026-11-29, 30 s into `wk machine setup buildbox4`, and had not come
   back by 07:37 UTC on 30 Nov, nor had immich and nextcloud, which went in the same minutes (below): a person at the
   box under them reads its console and logs, then starts it again, and reads alce's `journalctl -b -1` and
   `/tmp/setup-bb4-1.log`. Then `wk machine setup alce`, which puts the controller's units in their slice; buildbox4's
