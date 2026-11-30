@@ -128,6 +128,9 @@ two is a bug.
 - Linux build environment: the WebKit container SDK image under rootless
   podman. Mac: Xcode, and WebKit's own scripts; its jsc presets are those
   scripts' CMake build, which also needs `cmake`, `ninja` and `ccache`.
+- Every build is CMake and Ninja, on every platform: one build system to
+  measure, cache and bound. A Mac's full-port presets are the last on Xcode's
+  own build (PLAN.md, R0).
 
 ## Vocabulary
 
