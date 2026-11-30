@@ -3,6 +3,7 @@ import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.pueue import world
+from wk.core.machine import Result
 from wk.tasks import status
 from wk.core.seams import Task
 
@@ -159,10 +160,28 @@ class TestStatus(unittest.TestCase):
             r = w.wk("status", "z", flag)
             self.assertEqual((r.code, r.err), (1, "error: z has run no task: `wk build z <preset>` starts one\n"))
 
-    def test_it_is_refused_on_a_workstation_naming_the_servers(self):
+    def test_off_a_server_with_no_workspace_named_it_is_typed_on_every_server_that_holds_one_and_exits_with_the_worst(self):
+        for here in ("desk", "vault"):
+            w = world(here=here)
+            w.workspace("x", on="lin")
+            w.workspace("y", on="mac")
+            w.workspace("z", on="mac")
+            r = w.wk("status", "--json")
+            self.assertEqual((r.code, r.calls[:2], [c for c in r.calls if "] wk " in c]),
+                             (0, ["[%s] tailscale ip -4 vault" % here, "[vault] GET /ws"], ["[lin] wk status --json", "[mac] wk status --json"]))
+            w.machines["mac"].on(("wk",), Result(2))
+            self.assertEqual(w.wk("status").code, 2)
+            w.machines["lin"].down = True
+            self.assertEqual(w.wk("status").code, 4)
+
+    def test_off_a_server_when_no_server_holds_a_workspace_it_says_so(self):
         r = world(here="desk").wk("status")
-        self.assertEqual((r.code, r.calls), (1, []))
-        self.assertIn("error: wk status runs on a Linux server or a Mac server (box, lin, mac), and this is desk, a workstation", r.err)
+        self.assertEqual((r.code, r.err), (0, "==> no server holds a workspace: `wk new <ws> --on <server>` makes one\n"))
+
+    def test_off_a_server_a_workspaces_status_is_its_servers(self):
+        w = world(here="desk")
+        w.workspace("x", on="lin")
+        self.assertEqual(w.wk("status", "x").calls[2], "[lin] wk status x")
 
 
 class TestStop(unittest.TestCase):

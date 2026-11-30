@@ -1205,6 +1205,8 @@ this section; `./wk selftest` 842 tests OK on ante and on alce (there with the l
   the same for `on-buildbox4`. `wk build on-moose jsc-debug --detach` queued 76 jobs; `wk status on-moose` exit 2
   while it built, `--log` its output, `wk build on-moose --kill`, then `wk status on-moose` exit 1 (`killed`);
   `--json` and a pipe (`wk ls --on moose | cat`) print plainly.
+- A bare `wk status` on ante (added after the person found it still refused): typed on each server the controller
+  says holds a workspace: `no tasks on buildbox4`, then `killed   on-moose:build:jsc-debug`, exit 1.
 - Zed: `wk zed on-moose` and `wk zed on-buildbox4` each opened a window; `zed-remote-server-stable-1.30.2` ran on
   moose and on buildbox4 (through the gateway) within 45 s.
 - `wk machine check moose --from ante`, typed on alce at b5166f71: exit 0, `ok=24 changed=9 failed=0 skipped=1`

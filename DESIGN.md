@@ -174,7 +174,9 @@ or the controller, wk asks the controller which server holds the workspace
 (`GET /ws`) and types the same line there through ssh, with the terminal when
 there is one; the exit code is the server's. `--on <machine>`, a global flag,
 names the machine instead: `wk new <ws> --on <server>` makes a workspace from
-the workstation, and `wk status --on <server>` reads a server's tasks. Which
+the workstation, and `wk status --on <server>` reads a server's tasks. A bare
+`wk status` there is typed on every server the controller says holds a
+workspace, each in turn, and exits with the worst of their codes. Which
 server holds what is never a setting of the machine typed on: no command asks
 every server, and what the fleet as a whole knows, the controller holds.
 

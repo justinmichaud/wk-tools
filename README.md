@@ -22,6 +22,7 @@ wk build fix jsc-release     # the controller says moose holds fix: typed there 
 wk status fix --follow
 wk enter fix                 # a shell in its container, with your logins
 wk zed fix                   # the checkout, in Zed's remote project
+wk status                    # the tasks of every server that holds a workspace
 wk status --on buildbox4     # that machine's tasks
 wk rm fix
 ```

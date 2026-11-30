@@ -65,11 +65,11 @@ def elsewhere(words):
 
 def there(inv, cmd, args, on):
     """The machine a command typed here is typed on instead, through ssh, or None for this one: the machine --on names;
-    else, for a workspace's command typed where it does not run, the server the controller says holds the workspace."""
+    else, for a workspace's command typed where no workspace is held, the server the controller says holds the workspace."""
     fleet = inv.fleet
     if on is None:
         ws = getattr(args, "ws", None)
-        if cmd.on is None or fleet.here.kind in cmd.on or not ws or not set(decl.SERVERS) <= set(cmd.on):
+        if cmd.on is None or fleet.here.holds_workspaces or not ws or not set(decl.SERVERS) <= set(cmd.on):
             return None
         on = client.holders(inv).get(ws)
         if on is None:

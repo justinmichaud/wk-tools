@@ -74,11 +74,13 @@ class TestDoctorWorkspace(Toy):
         r = self.doctor("x")
         self.assertEqual((r.code, r.out), (0, "x (workspace on lin)\n  ok       checkout       /home/u/wk/ws/x\n"))
 
-    def test_a_workspace_and_all_are_refused_on_the_controller(self):
-        for words, what in ((("x",), "x"), (("--all",), "--all")):
-            r = self.doctor(*words, on="vault")
-            self.assertEqual((r.code, r.err), (1, "error: vault holds no workspace: `wk doctor %s` is typed on the server that holds it\n"
-                                                  "usage: wk doctor [--all] [<ws>]\n" % what))
+    def test_on_the_controller_a_workspace_is_reported_by_the_server_that_holds_it_and_all_is_refused(self):
+        self.w.workspace("x", on="lin")
+        r = self.doctor("x", on="vault")
+        self.assertEqual((r.code, r.calls[:3]), (0, ["[vault] tailscale ip -4 vault", "[vault] GET /ws", "[lin] wk doctor x"]))
+        r = self.doctor("--all", on="vault")
+        self.assertEqual((r.code, r.err), (1, "error: vault holds no workspace: `wk doctor --all` is typed on the server that holds it\n"
+                                              "usage: wk doctor [--all] [<ws>]\n"))
 
     def test_on_a_server_a_workspace_it_does_not_hold_is_refused(self):
         self.w.workspace("x", on="mac")
