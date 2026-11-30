@@ -312,6 +312,30 @@ converges. A half-made workspace is wiped, never repaired.
   whole suite, as upstream runs it; `--memory-limited` after `--` asks
   run-javascriptcore-tests for the smaller one, as any option passes through.
 
+## Where wk departs from upstream
+
+wk runs WebKit's own scripts, as a person would from the checkout, and
+departs from them only where this list says why. Whatever is not here is
+upstream's: a departure that is not listed is a bug, and one whose reason no
+longer holds is removed. The lines are in `lib/wk/webkit/`.
+
+| Departure | Why |
+| --- | --- |
+| Job sizing: `NUMBER_OF_PROCESSORS`, `--makeargs=-j<n>`, `ARGS=-jobs <n>` (build-jsc), `-jobs <n>` (Xcode) | WebKit's scripts size by cores alone, and a build sized so has taken a server down (Tasks) |
+| `WEBKIT_NINJA_LINK_MAX=1` | a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB |
+| `-DCMAKE_Swift_NUM_THREADS=1` | one ninja job otherwise runs a swift-frontend per core |
+| Release presets: `RelWithDebInfo`, `-O3 -g`, `DEBUG_FISSION=ON` | symbols for profiling and debugging (Tasks) |
+| `-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF`, `CC=clang`, `--no-fatal-warnings` | a developer's build in the SDK image; each is an upstream option, and one that disappears upstream is removed here |
+| `WEBKIT_OUTPUTDIR` per preset under the workspace's `build/` | the presets of one workspace never share a build directory; the scripts read it (`webkitdirs.pm`) |
+| `--use-ccache` on jsc presets; `CCACHE_DIR`, `CCACHE_SLOPPINESS`, `CCACHE_NOHASHDIR`, `CCACHE_BASEDIR` | a ccache per workspace that hits across rebuilds. build-webkit sets its own `CCACHE_BASEDIR` from its source directory, which the SDK's `/sdk/webkit` re-execution may make other than the checkout: whether wk's is needed, or wrong, is measured on a server (STATUS) |
+| `wk run` on a jsc preset runs `jsc` itself, its libraries first on `LD_LIBRARY_PATH` (Linux) or `DYLD_FRAMEWORK_PATH` (Mac) | `run-jsc` always adds `--useDollarVM=1` and re-splits its arguments through a shell |
+| `wk test` on a full port: software GL in the environment, and the named layout tests checked to exist first | a server has no GPU, and run-webkit-tests exits 0 for a path it cannot find |
+| A task's environment is emptied to the system's `PATH` and a few of the login's variables | a login's `PATH`, or the `SDKROOT` Apple's `python3` exports, breaks WebKit's scripts (Tasks) |
+| `git-webkit setup --defaults` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
+| The checkout: cloned from the mirror with `--no-tags`, `origin` fetching `main` alone, commit-graph writing off | the measured fixes: tag negotiation, lock collisions (Workspaces) |
+| The container: wk's own `podman run` of the SDK image, not `wkdev-create`/`wkdev-enter` | `wkdev-create` takes no podman arguments, so a container could not be put under `wk.slice` with its ceiling; its `--network host` would open a shared machine's relay, and so the claude.ai login, to every user there; and its home is not the login's, where Claude's and git's settings are. The image itself is used unchanged: wk needs no change to the SDK |
+| A push to GitHub over HTTPS through a credential helper, and the logins as `git-webkit`'s `<HOST>_USERNAME`/`_TOKEN` variables | no credential at rest on a server (Credentials); `webkitcorepy`'s credentials read those variables before its keyring |
+
 ## Shared machines
 
 A shared machine is a box wk borrows and others use too (`buildbox4`). wk
