@@ -765,3 +765,18 @@ PLAN.md's C1 to C5, C7 to C11 and C15. alce answered throughout.
 - First run on real machines of: site.yml as a play per kind, the units' ordinary restart, the tailnet's host keys,
   pi's pinned node, and the tree without what the deletion round removed.
 
+## moose and buildbox4 checked from ante, 2026-11-30
+
+Typed on alce at 75da9fb0, 11:08 to 11:48 UTC; every command exit 0, nothing re-run.
+
+- `wk machine check moose --from ante`: `ok=22 changed=8 failed=0 skipped=1` in 12 min 14 s. Every step typed on ante
+  through ssh: the workspace, the dry run, the refusals, the slice's bound, `wk build --kill`, the jsc-release build,
+  jsc, Claude answering through the injector, an agent's push refused, a person's dry-run push, git-webkit's setup,
+  `git pull`, no credential on the server, a stress test, `wk ls`, `wk zed`, the workstation never suspending, the
+  removal, nothing left to reclaim. Skipped: pi's answer, which waits for `litellm_url` (PLAN.md, N8).
+- `wk machine setup buildbox4`: `ok=65 changed=16 failed=0` in 5 min 52 s (the tunnel's unit and ssh config, wk's
+  checkout, the slice, pueued, the pinned node and pi, an agent's instructions, `env.sh`, and `Remove a claude.ai
+  login at rest`, changed: a `~/.claude/.credentials.json` was there, and is gone). Again: `ok=59 changed=0`.
+- `wk machine check buildbox4 --from ante`: `ok=22 changed=8 failed=0 skipped=1` in 14 min 6 s, the same steps.
+- After: `wk ls` on alce lists nothing, `wk status` on moose `no tasks`, `wk-tunnel-buildbox4` active.
+

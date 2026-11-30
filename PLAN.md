@@ -279,10 +279,10 @@ STATUS.md, tick it. If a step fails, stop the track, record what it printed, and
       or L8.) pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
       --version` on moose prints the pinned version, and in a workspace `wk ai pi <ws> -- --version` prints pi's
       (inside the container).
-- [ ] **L2. (Half done 2026-11-30: `wk doctor` on moose is all ok, 21 rows; the ssh from ante is proven by L3's
+- [x] **L2. (Half done 2026-11-30: `wk doctor` on moose is all ok, 21 rows; the ssh from ante is proven by L3's
       `--from ante`.)** `wk doctor` on moose: every row `ok`, including `host keys` and `claude login`. From ante,
       `ssh moose true` works with no `known_hosts` edit.
-- [ ] **L3.** `wk machine check moose --from ante`: exit 0. This is the end-to-end proof; it must stay automated
+- [x] **L3.** `wk machine check moose --from ante`: exit 0. This is the end-to-end proof; it must stay automated
       and must keep covering: an agent answering, a person's push (dry run), git-webkit's setup, `git pull`,
       `wk ls`, `wk zed`. Do not remove a step from `ansible/check.yml` to make it pass.
 - [ ] **L4. The whole reinstall:** `wk machine install moose --yes && wk machine setup moose && wk machine check
@@ -338,9 +338,9 @@ Needs N1 to N4.
 - [x] **S0. buildbox4 can unpack node** (C9 fetches nodejs.org's `.tar.xz`, and wk did not install this
       machine): `ssh buildbox4 'command -v xz'` prints a path. If it does not, record it and ask the person; do not
       install a package there.
-- [ ] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
+- [x] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
       exit 0; again `changed=0`.
-- [ ] **S2.** `wk machine check buildbox4 --from ante`: exit 0.
+- [x] **S2.** `wk machine check buildbox4 --from ante`: exit 0.
 - [ ] **S3. The tunnel down and back:** `systemctl --user stop wk-tunnel-buildbox4` on alce; on buildbox4
       `wk ai claude <ws> -- -p hi` exits 4 naming the unit; start the unit; the same command answers, with no new
       container.
