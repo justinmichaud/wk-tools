@@ -306,8 +306,8 @@ class Loopback(Held):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
-        cls.logged = []
-        patch = mock.patch.object(injector, "log", cls.logged.append)
+        cls.logged, cls.said = [], threading.Condition()
+        patch = mock.patch.object(injector, "log", cls.record)
         patch.start()
         cls.addClassCleanup(patch.stop)
         cls.faults = {}
@@ -323,6 +323,19 @@ class Loopback(Held):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             cls.addClassCleanup(server.server_close)
             cls.addClassCleanup(server.shutdown)
+
+    @classmethod
+    def record(cls, line):
+        with cls.said:
+            cls.logged.append(line)
+            cls.said.notify_all()
+
+    def assertLogged(self, starts):
+        """A handler may log after its client has seen the connection end (ssl closes the socket before it raises a failed
+        handshake): wait for the line, up to the connection's own timeout, rather than race the handler."""
+        with self.said:
+            found = self.said.wait_for(lambda: any(line.startswith(starts) for line in self.logged), 10)
+        self.assertTrue(found, self.logged)
 
     @classmethod
     def dial(cls, host, port):
@@ -486,7 +499,7 @@ class TestInjectorEndToEnd(Loopback):
         self.established(sock)
         sock.sendall(b"GET / HTTP/1.1\r\n\r\n" * 20)
         self.everything(sock)
-        self.assertTrue(any(line.startswith("connection failed: SSL") for line in self.logged), self.logged)
+        self.assertLogged("connection failed: SSL")
 
 
 class TestCerts(Loopback):
@@ -532,7 +545,7 @@ class TestMain(Loopback):
             injector.main([self.dir, "0"])
         self.assertEqual(run.call_args[0][0], ["tailscale", "ip", "-4"])
         self.assertEqual(served, [("127.0.0.1", os.path.join(self.dir, "login", ".credentials.json"), ssl.CERT_REQUIRED)])
-        self.assertTrue(self.logged[-1].startswith("listening on 127.0.0.1:0 for api.anthropic.com, claude.ai, platform.claude.com"))
+        self.assertLogged("listening on 127.0.0.1:0 for api.anthropic.com, claude.ai, platform.claude.com")
 
     def test_the_default_route_out_is_a_plain_connection(self):
         with injector.dial(*self.echo.server_address) as sock:
