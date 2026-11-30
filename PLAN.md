@@ -18,7 +18,8 @@ if there is none, the work below was not recorded and is to be redone or read fr
   --yes` if it is still there).
 - **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
   is `cache-test`.
-- **Builds by hand on ante, and the store there** (B7, B4): NO build ran: the permission system refused the
+- **Builds by hand on ante, and the store there** (B7, B4): they wait for R2a: the person's settings deny
+  `build-webkit` to agents, on purpose, until the redesign. NO build ran: the permission system refused the
   agent's build command three times, also after the person said "I allow the builds on ante" in the chat (a
   subagent's permissions do not follow from that: the person allows the command in the permission settings, or
   types it). ante has the v6 image (pulled by hand) and still the v5 one (`podman rmi
@@ -465,6 +466,14 @@ the design into DESIGN.md first (R1), get the person's yes, then build it. Do no
       Write the result as a section of DESIGN.md replacing "Job sizing" and "wk's share", with the measurements in
       STATUS.md, and list what it removes (R3).
 - [ ] **R2. The person agrees to R1's design.**
+- [ ] **R2a. The person's own blocks on builds go, in this redesign and not before it.** The person's Claude
+      settings (`~/.claude/settings.json` on their machines) deny `Bash(build-webkit *)`, `Bash(*/build-webkit *)`,
+      `Bash(run-webkit-tests *)`, `Bash(*/run-webkit-tests *)`, `Bash(run-benchmark *)` and
+      `Bash(*/run-benchmark *)`: that is why agents' build commands on ante and moose were refused on 2026-11-30.
+      The person said: "The follow-up task should remove all of these blocks, but we shouldn't now". So: once R1's
+      limit is in place and proven (R4), remove all six rules, with the person, and check what their `PreToolUse`
+      hook does for builds. Until then they stay, and builds typed by an agent outside wk are not run: an agent
+      measures through `wk build`, or the person types the upstream line.
 - [ ] **R3. Remove the gates.** With the limit under the build: `wk build`, `wk test` stop passing job counts
       where the platform's limit already gives the same number (`lib/wk/tasks/sizing.py`, `launch.py`, the
       `--makeargs=-j`, `NUMBER_OF_PROCESSORS` and `--child-processes` in `lib/wk/webkit/__init__.py`), keeping only
