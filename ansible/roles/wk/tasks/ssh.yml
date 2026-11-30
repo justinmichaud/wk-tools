@@ -1,0 +1,21 @@
+---
+# ssh's host keys from the tailnet, on every machine on it: the controller, each server and the workstation, for
+# Ansible, Zed, git, wk and a person's own ssh alike (DESIGN.md, Fleet). The command is this machine's checkout's
+# known_hosts.py. A shared machine is off the tailnet and is not given it.
+
+- name: Make ~/.ssh
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh"
+    state: directory
+    mode: "0700"
+
+- name: Know the tailnet's machines by the host keys it publishes
+  ansible.builtin.blockinfile:
+    path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"
+    block: "{{ lookup('ansible.builtin.template', 'tailnet_ssh_config.j2') }}"
+    marker: "# {mark} wk tailnet host keys"
+    create: true
+    mode: "0600"
+  vars:
+    wk_known_hosts: "{{ wk_root if 'controller' in group_names else wk_home ~ '/tools' }}/lib/wk/core/known_hosts.py"
+    wk_off_tailnet: "{{ (wk_gateways | dictsort | map('first') | list) + (wk_gateways.values() | map('regex_replace', ':.*$', '') | unique | sort) }}"

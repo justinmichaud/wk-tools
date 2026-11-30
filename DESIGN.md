@@ -33,6 +33,20 @@ two is a bug.
   gateway. The person and the controller may ssh into every machine,
   and servers into each other; nothing but the person logs in to the
   controller.
+- A machine on the tailnet is known by the ssh host keys the tailnet
+  publishes for it: a node joined with `--ssh` puts the keys its Tailscale
+  SSH server presents in its record, which the coordination server hands
+  every peer (`tailscale status --json`, each peer's `sshHostKeys`), the
+  trust `tailscale ssh` itself gives them. ssh asks for them at each
+  connection through `KnownHostsCommand` (OpenSSH 8.5), which runs
+  `lib/wk/core/known_hosts.py %H`: wk passes it on its own ssh line and
+  Ansible's, and every machine on the tailnet has it in `~/.ssh/config`
+  for every other ssh (Zed, git, a person's). A node is named only by the
+  tailnet's record of it (its MagicDNS name or a Tailscale address), never
+  by the hostname it reports. A reinstalled server is known again as it
+  joins, so nobody edits a `known_hosts`, and nothing is taken on first use;
+  a name that is no node's falls through to `known_hosts`. A shared machine
+  off the tailnet is known by `known_hosts` alone (Shared machines).
 - A server reaches the controller only through the controller's API and the
   injector, two ports the tailnet's policy opens to servers. The tags:
   `tag:wk-controller`, `tag:wk-server` (the join key's), `tag:person`
@@ -312,6 +326,15 @@ left at rest, nothing another user of the machine can reach.
   (`~/.ssh/id_wk_shared`); a person authorises that key once, on the gateway
   and the machine, and `wk machine setup` says so until they have. Each setup
   authorises every workstation's key there too, for the person and Zed.
+- **Its host keys.** No tailnet vouches for it or its gateway, so ssh takes
+  each one's key on first contact (`accept-new`) and never replaces it. The
+  ssh config asks the tailnet for neither name, the tailnet knows neither
+  where wk's own ssh line asks, and the machine itself is not given the
+  config. A changed key is refused, and is an
+  alarm: a person asks the machine's admins whether it was reinstalled,
+  checks the new fingerprint with them, then removes the old line on the
+  controller and each workstation (`ssh-keygen -R <machine>`,
+  `ssh-keygen -R '[<gateway>]:<port>'`).
 - **The tunnel.** A systemd user unit on the controller,
   `wk-tunnel-<machine>`, holds `ssh -N` with two remote forwards to Unix
   sockets under `<wk home>/run/` on the machine, which ssh makes 0600:
@@ -471,7 +494,9 @@ All of it runs on the controller, typed by the person.
   end, and the API closes an asker silent for 30 s.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
-- Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`
+- Roles: `wk` (with the ssh config that asks the tailnet for host keys, on
+  every machine on the tailnet, the controller included), `pueue`, `mirror`,
+  `sdk` (Linux), `agents`, `credentials`
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models,
   and no claude.ai login at rest),
   `xcode` (Mac), `controller` (websocat, the agents role's pinned Claude Code
@@ -514,7 +539,9 @@ All of it runs on the controller, typed by the person.
 - Renewing a server is three commands typed together:
   `wk machine install moose --yes && wk machine setup moose && wk machine check moose`.
 - `wk doctor` reports each thing a machine needs as ok, missing or unknown,
-  with the command that fixes it. `wk gc` reclaims what loses no work.
+  with the command that fixes it; on the controller and each server on the
+  tailnet, `host keys`: an OpenSSH of 8.5 or newer whose config asks this
+  checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, websocat,
   Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
@@ -568,8 +595,10 @@ controller. The BMC is OpenBMC.
   does not.
 - The tailnet: the old node is kept until the new one exists. The play asks
   the tailnet's API for a node of the server's name made since the install
-  began; then it deletes the old node, names the new one, forgets the old host
-  key and waits for ssh.
+  began; then it deletes the old node, names the new one and waits for ssh.
+  The new node publishes its new host keys as it joins, and ssh asks the
+  tailnet for them (Fleet): the old system's line in `known_hosts`, if any,
+  is left, unused.
 - However the run ends, the bridge and the image's server are stopped, the
   boot override cleared and the image removed: it holds the WiFi passphrase,
   the tailnet auth key and the BMC's login.
@@ -617,7 +646,8 @@ ansible/save.yml        a workstation's settings, fetched back into the workstat
 ansible/inventory.py    prints `wk machine inventory`
 ansible/group_vars/     all.json: the pins and ports the playbooks and the program share
 ansible/roles/          wk, pueue, mirror, sdk, agents, credentials, xcode, controller, gateway, workstation
-lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars
+lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars,
+                        known_hosts (ssh's KnownHostsCommand: the tailnet's host keys)
 lib/wk/cmd/             one module per command: COMMAND table + main
 lib/wk/workspace/       drivers, mirror, place, lifecycle (git wiring)
 lib/wk/tasks/           pueue client, launch (what build, run and test share), sizing, status

@@ -79,13 +79,8 @@
       loop: "{{ wk_devices.json.devices | selectattr('name', 'match', wk_install_node) | selectattr('created', 'ge', wk_install_began) | map(attribute='nodeId') }}"
       no_log: true
 
-    # The new system has new host keys.
-    - name: Forget the old system's host key
-      ansible.builtin.known_hosts:
-        name: "{{ inventory_hostname }}"
-        state: absent
-      delegate_to: localhost
-
+    # The new system has new host keys, which its node publishes as it joins: ssh asks the tailnet for them
+    # (known_hosts.py), so the old system's are left where they are, unused.
     - name: Wait for the server to answer ssh by its tailnet name
       ansible.builtin.wait_for_connection:
         timeout: "{{ wk_install_boot_minutes * 60 }}"

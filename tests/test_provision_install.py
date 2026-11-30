@@ -215,11 +215,16 @@ class TestThePlaybook(unittest.TestCase):
         text = tasks()
         self.assertIn("          ansible.builtin.import_tasks: install/boot.yml\n          tags: [wipe]\n", text["install.yml"])
         self.assertRegex(text["install.yml"], r"BootSourceOverrideEnabled: Disabled\n +status_code: \[200, 204\]\n +tags: \[wipe\]\n")
-        for word in ("BootSourceOverrideEnabled: Once", "shutdown", "wk_install_reset", "method: DELETE", "method: POST", "known_hosts"):
+        for word in ("BootSourceOverrideEnabled: Once", "shutdown", "wk_install_reset", "method: DELETE", "method: POST"):
             self.assertIn(word, text["boot.yml"], word)
             for name in set(text) - {"boot.yml", "autoinstall.yaml.j2"}:
                 self.assertNotIn(word, text[name], "%s: %s" % (name, word))
         self.assertEqual(re.findall(r"redfish_command", text["media.yml"] + text["image.yml"] + text["preflight.yml"] + text["detach.yml"]), [])
+
+    def test_no_known_hosts_is_edited_since_the_new_systems_host_keys_come_from_the_tailnet(self):
+        for name, text in tasks().items():
+            self.assertNotIn("ansible.builtin.known_hosts", text, name)
+            self.assertNotIn("ssh-keygen", text, name)
 
     def test_the_old_tailnet_node_is_retired_only_once_the_new_one_has_joined(self):
         boot = tasks()["boot.yml"]

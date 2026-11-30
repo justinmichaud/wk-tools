@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""ssh's KnownHostsCommand: the ssh host keys the tailnet publishes for a node, as known_hosts lines.
+
+    KnownHostsCommand <this file> %H
+
+ssh runs it at each connection with the name it looks the host up by (%H: the HostName or HostKeyAlias, `[name]:port`
+off port 22) and adds what it prints to the keys its known_hosts files hold; any one that matches is the host's. A
+node joined with `tailscale up --ssh` puts the keys its Tailscale SSH server presents into its Hostinfo, which the
+coordination server hands every peer and `tailscale status --json` shows as each peer's `sshHostKeys`: this prints
+those, the trust `tailscale ssh` itself gives them (cmd/tailscale/cli/ssh.go). A reinstalled node publishes its new
+keys as it joins, so nobody edits a known_hosts after a reinstall.
+
+A name is a node's only by the tailnet's own record of it: its MagicDNS name, whole or as the label before this
+tailnet's suffix, or one of its Tailscale addresses; never its self-reported hostname, which any node chooses. A name
+that is no node's prints nothing, and ssh goes on with its files. Standalone: it imports nothing of wk, and ssh runs it
+twice per connection."""
+
+import ipaddress
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+# Where Tailscale's CLI is when the PATH ssh was given lacks it: the open-source tailscaled's and the macOS app's.
+TAILSCALE = ("tailscale", "/usr/bin/tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale",
+             "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
+TIMEOUT = 5
+
+
+def bare(host):
+    """%H without ssh's `[...]:port`."""
+    if host.startswith("[") and "]:" in host:
+        return host[1:host.index("]:")]
+    return host
+
+
+def node(status, name):
+    """The node `name` is, by the tailnet's record of it, or None."""
+    nodes = [status.get("Self") or {}] + list((status.get("Peer") or {}).values())
+    try:
+        address = str(ipaddress.ip_address(name))
+    except ValueError:
+        address = None
+    name = name.rstrip(".").lower()
+    suffix = (status.get("MagicDNSSuffix") or "").rstrip(".").lower()
+    for n in nodes:
+        dns = (n.get("DNSName") or "").rstrip(".").lower()
+        if address and address in (n.get("TailscaleIPs") or []):
+            return n
+        if not address and dns and (name == dns or (suffix and name + "." + suffix == dns)):
+            return n
+    return None
+
+
+def lines(status, host):
+    """The known_hosts lines for `host` (ssh's %H, verbatim): one per key the node publishes."""
+    n = node(status, bare(host))
+    return ["%s %s" % (host, key.strip()) for key in (n or {}).get("sshHostKeys") or []
+            if key.strip() and not any(c in key.strip() for c in "\r\n")]
+
+
+def tailscale():
+    for candidate in TAILSCALE:
+        found = shutil.which(candidate)
+        if found:
+            return found
+    return None
+
+
+def main(argv):
+    if len(argv) != 2:
+        sys.stderr.write("usage: %s <host>  (ssh_config: KnownHostsCommand %s %%H)\n" % (argv[0], argv[0]))
+        return 2
+    cli = tailscale()
+    if cli is None:
+        sys.stderr.write("%s: no tailscale CLI, so no tailnet host keys\n" % os.path.basename(argv[0]))
+        return 1
+    status, why = None, None
+    try:
+        r = subprocess.run([cli, "status", "--json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=TIMEOUT)
+        if r.returncode == 0:
+            status = json.loads(r.stdout)
+        else:
+            why = r.stderr.decode(errors="replace").strip() or "exit status %d" % r.returncode
+    except (OSError, subprocess.TimeoutExpired, ValueError) as e:
+        why = str(e)
+    if status is None:
+        sys.stderr.write("%s: `tailscale status --json` failed, so no tailnet host keys: %s\n" % (os.path.basename(argv[0]), why))
+        return 1
+    for line in lines(status, argv[1]):
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

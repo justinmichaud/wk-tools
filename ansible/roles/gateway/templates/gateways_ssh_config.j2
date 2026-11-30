@@ -1,4 +1,8 @@
 # Written by wk: a shared machine off the tailnet is reached by ssh through its gateway (its conf's gateway=).
+# Off the tailnet, no tailnet vouches for its host key or its gateway's: known_hosts takes each on first contact and
+# never replaces it. A changed key is refused, and is an alarm: a person asks the machine's admins whether it was
+# reinstalled, checks the new fingerprint with them, then removes the old line on the controller and each
+# workstation (`ssh-keygen -R <machine>`, `ssh-keygen -R '[<gateway>]:<port>'`).
 {% for name, gateway in wk_gateways | dictsort %}
 
 Host {{ gateway.split(':')[0] }}

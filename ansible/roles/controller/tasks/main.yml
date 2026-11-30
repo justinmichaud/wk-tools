@@ -47,6 +47,11 @@
     checksum: "sha256:{{ wk_websocat_assets[wk_websocat_platform].sha256 }}"
     mode: "0755"
 
+- name: Know the tailnet's machines by the host keys it publishes
+  ansible.builtin.import_role:
+    name: wk
+    tasks_from: ssh
+
 - name: Install the pinned Claude Code, for `wk key login`
   ansible.builtin.import_role:
     name: agents

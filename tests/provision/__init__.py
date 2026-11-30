@@ -2,9 +2,10 @@
 
     lanes(self, "tests.provision.toy")    # hooks are collected from this package, not lib/wk, until the test ends
     checkout(w.machines["vault"])         # the controller's checkout is clean at SHA, which is on a remote branch
-    controller(w.machines["vault"])       # the controller's tools answer: ssh, git, tailscale, ansible-playbook, xorriso, qemu-nbd
-    server(w.machines["lin"])             # git, ls, the profile, df and date answer from the fake's files
-    provisioned(w.machines["lin"])        # the files the playbook's wk role leaves
+    controller(w.machines["vault"])       # the controller's tools answer: ssh, git, tailscale, ansible-playbook, xorriso, qemu-nbd;
+                                          # its ssh config asks the tailnet for host keys
+    server(w.machines["lin"])             # git, ls, the profile, df and date answer from the fake's files; ssh asks no tailnet
+    provisioned(w.machines["lin"])        # the files the playbook's wk role leaves, and its ssh config
 
 toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane
 alone, with one lane that pins a download."""
@@ -22,6 +23,7 @@ SHA = "5e1f" * 10
 HOME = "/home/u/wk"
 TOOLS = HOME + "/tools"
 LAYOUT = {"bin": "drwxr-xr-x", "cache": "drwxr-xr-x", "git": "drwxr-xr-x", "ws": "drwxr-xr-x", "secrets": "drwx------"}
+SSH = "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5, OpenSSL 3.0.13 30 Jan 2024\n"
 DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 900000000 100 %d 1%% /\n"
 
 
@@ -38,8 +40,14 @@ def checkout(m, sha=SHA, status="", pushed="  origin/rewrite\n"):
     m.on(git + ("branch", "--remotes", "--contains"), pushed)
 
 
+def given(tools):
+    """`ssh -G`'s answer where wk's ssh config asks this checkout's known_hosts.py for a tailnet node's host keys."""
+    return "user u\nhostname lin\nknownhostscommand %s/lib/wk/core/known_hosts.py %%H\n" % tools
+
+
 def controller(m, home=HOME):
     m.on(("ssh", "-V"), Result(0, "", "OpenSSH_9.6\n"))
+    m.on(("ssh", "-G"), given(ROOT))
     m.on(("git", "--version"), "git version 2.43.0\n")
     m.on(("tailscale", "status"), "100.64.0.1 vault\n")
     m.on(("ansible-playbook", "--version"), "ansible-playbook [core 2.19.3]\n  config file = None\n")
@@ -61,9 +69,12 @@ def server(m, home=HOME):
     m.on(("df", "-Pk"), DF % (100 * 2 ** 20))
     m.on(("date", "+%s"), "1000\n")
     m.on(("du", "-sk"), lambda c: "%d\t%s\n" % (len(f[c.argv[2]]) * 1024, c.argv[2]))
+    m.on(("ssh", "-V"), Result(0, "", SSH))
+    m.on(("ssh", "-G"), "user u\nhostname lin\n")
 
 
 def provisioned(m, home=HOME, sha=SHA):
     """The files the playbook's wk role leaves; a directory is a file holding the mode `ls -ld` prints for it."""
     m.files.update({"%s/%s" % (home, name): mode for name, mode in LAYOUT.items()})
     m.files.update({home + "/tools/.git/HEAD": sha, home + "/bin/wk": home + "/tools/wk"})
+    m.on(("ssh", "-G"), given(home + "/tools"))

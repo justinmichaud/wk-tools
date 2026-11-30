@@ -92,6 +92,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
 | The install playbook: the credentials read, the BMC asked, the image made, attached through the BMC by the pinned websocat, seen from the server, detached | yes | its YAML is parsed and its autoinstall template rendered by a real Ansible | no |
 | The install playbook: what is tagged `wipe` (the boot override, the restart, the installer, the tailnet node, the first ssh) | yes | its YAML is parsed | yes: moose, 2026-11-28, one run (below) |
+| A tailnet node's ssh host keys are the tailnet's: `lib/wk/core/known_hosts.py`, ssh's `KnownHostsCommand`, on wk's and Ansible's ssh line and in `~/.ssh/config` on the controller, each server on the tailnet and the workstation (the `wk` role's `wk tailnet host keys` block), never for a shared machine or its gateway; no `accept-new` for a tailnet node; the install forgets no host key; `wk doctor`'s `host keys` row (OpenSSH 8.5 or newer, the config naming this checkout's script) | yes | yes; the script run by its path, the block written twice by a real Ansible (`changed=0`) and read by the real `ssh -G` | on this Mac (tolken) alone, 2026-11-30 (below): plain `ssh moose` verified by the tailnet's key with the stale line still in `known_hosts`, and Ansible's line reaching moose with no ssh config; the roles on alce, moose, ante: not yet, alce is down |
 
 ## Verified live: moose installed from nothing, and ante
 
@@ -334,6 +335,11 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - TODO: `wk new` over a half-made workspace, on a real server.
 - TODO: `wk new` without `--shared` on a server: its time, its packs' link counts, a `--shared` workspace made before it still whole.
 - TODO: install: `PowerForceRestart` for a server that does not answer, and a server whose chassis is off.
+- TODO: the tailnet's host keys on the fleet, once alce is back: `wk machine setup` of alce, moose and ante writes the
+  `wk tailnet host keys` block, `wk doctor`'s `host keys` row is ok on alce and moose, `ssh moose true` from ante and
+  `wk machine check moose --from ante` pass with no `known_hosts` edited, and the next `wk machine install moose`
+  needs no host key forgotten. tolken first needs the open-source `tailscaled` with `--ssh` (it runs the macOS app,
+  which publishes no host keys), or ssh to it is still known by `known_hosts` alone.
 
 ## ante's idle suspend, 2026-11-29
 
@@ -646,3 +652,30 @@ On this Mac and in the code alone; alce is down and nothing was run against a re
   `MemoryMax=50%` of 1 GB, is some 485 MiB: within 10%, on macOS's numbers. alce is to be given more memory, which
   the bounds, being shares, follow; the installer runs under the play's scope as on any machine. Linux's own peaks are not measured: moose is out of reach from here.
 
+## Host keys from the tailnet, 2026-11-30
+
+On this Mac (tolken) alone; alce is down, and nothing was changed on another machine.
+
+- How Tailscale does it (v1.104.7, this Mac's and the version read): `tailscaled` with `--ssh` puts the host keys its
+  Tailscale SSH server presents into its node's Hostinfo (`ipn/ipnlocal/local.go`, `hi.SSH_HostKeys`, only while
+  `RunSSH`); they are the system's `/etc/ssh/ssh_host_*_key` where readable, else its own under its state directory,
+  and the server signs with the same set (`ssh/tailssh/hostkeys.go`, `getHostKeys`). Every peer gets them from the
+  coordination server; `tailscale status --json` shows them as each peer's `sshHostKeys`. `tailscale ssh`
+  (`cmd/tailscale/cli/ssh.go`) writes them to `tailscale/ssh_known_hosts` in the user's config directory under each peer's full MagicDNS
+  name and addresses and runs the system ssh with `UserKnownHostsFile` that file and `StrictHostKeyChecking yes`; that
+  file is rewritten only by `tailscale ssh` and holds no short name, so plain `ssh moose` cannot use it, and wk asks
+  `tailscale status --json` itself at each connection through `KnownHostsCommand` (OpenSSH 8.5). This Mac has OpenSSH
+  10.3p1, moose 9.6p1 (Ubuntu 24.04); Debian 13 and macOS ship newer than 8.5.
+- The tailnet's published keys: moose (`tag:wk-server`) publishes RSA, ECDSA and ED25519; its ED25519 key's fingerprint
+  is `SHA256:o255BVIMFdt1+EKSxwLLz+57GmUom5JnPPUFp1G4SRk`, the one moose presents and this Mac's `known_hosts` refused
+  (line 7 held `SHA256:rKBx0Gfg+WwbFfGVtEUjwk3GihtYJ2eh5K2wIGjCLBs`, the system before the reinstall). They match:
+  moose is verified, and the change was its reinstall. alce and ante publish theirs too; this Mac publishes none (the
+  macOS app serves no ssh).
+- `ssh -o BatchMode=yes -F <a scratch config with the KnownHostsCommand> moose true` exits 0 with the stale line still in
+  `~/.ssh/known_hosts` (`Found key in KnownHostsCommand-HOSTNAME:3`): ssh accepts a host when any key it was given
+  matches. A command that prints a wrong key is refused (`Host key verification failed`). Ansible with wk's
+  `ansible_ssh_common_args`, `-F /dev/null` and the stale line: `moose | CHANGED | rc=0`. The script takes 50 ms.
+- This Mac: `~/.ssh/config.d/wk-tailnet` (which `~/.ssh/config`'s `Include config.d/*` reads) asks a copy of the script,
+  `~/.local/share/wk/known_hosts.py`, for every host but buildbox4 and igalia.com. Plain `ssh moose true` exits 0;
+  `~/.ssh/known_hosts` is unchanged, its line 7 left, unused. tolken's next `wk machine setup` writes the role's block
+  too, naming `~/wk/tools`; the hand-written file can then go.
