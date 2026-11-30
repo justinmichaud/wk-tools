@@ -4,7 +4,6 @@ import shlex
 
 from wk.core.act import die, must
 from wk.core.seams import ABSENT, BROKEN, READY, UNKNOWN, Driver
-from wk.workspace import mirror
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
 # A task's command in the container. pueue kills the `podman exec` on the server, never what it started inside, which
@@ -37,9 +36,10 @@ def entered(ws, home, argv):
 
 
 class Container(Driver):
-    """One container per workspace, `wk-<name>`, idling so that every command is a `podman exec`. The login's home, the
-    wk home and (read-only) the mirror are mounted at the server's own paths, with the login's HOME and the host's
-    name, so a session inside reads what a login on the server reads (DESIGN.md, Workspaces).
+    """One container per workspace, `wk-<name>`, idling so that every command is a `podman exec`. The login's home and
+    the wk home are mounted at the server's own paths, with the login's HOME and the host's name, so a session inside
+    reads what a login on the server reads (DESIGN.md, Workspaces). The mirror is in the wk home, so a checkout made
+    when wk cloned with `--shared` still reaches the objects it borrows.
     Typed inside a container, wk has no podman: `own` ($WK_WORKSPACE) is the one workspace it can speak for."""
 
     kind = "container"
@@ -54,7 +54,7 @@ class Container(Driver):
     def create(self, ws):
         if self.state(ws) == READY:
             return
-        store, env = mirror.where(self.home), self.home + "/secrets/env.sh"
+        env = self.home + "/secrets/env.sh"
         if not self.m.exists(env):
             die("%s has no %s for a shell in the container to source\n    `wk machine setup %s --stage credentials`, typed on the "
                 "controller, delivers it" % (self.m.name, env, self.m.name))
@@ -66,7 +66,7 @@ class Container(Driver):
                       "--userns=keep-id", "--uts=host", "--pids-limit=-1", "--security-opt", "seccomp=unconfined",
                       "--cgroup-parent=wk.slice", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "--volume", "%s:%s" % (self.m.home, self.m.home), "--volume", "%s:%s" % (self.home, self.home),
-                      "--volume", "%s:%s:ro" % (store, store), "--env", "HOME=" + self.m.home, "--env", "WK_WORKSPACE=" + ws.name,
+                      "--env", "HOME=" + self.m.home, "--env", "WK_WORKSPACE=" + ws.name,
                       "--workdir", ws.path + "/src", self.image] + (self.relay or ["sleep", "infinity"]),
              "`wk doctor` names what the container needs; `wk machine setup` pulls the image")
 

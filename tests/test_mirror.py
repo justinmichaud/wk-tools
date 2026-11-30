@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import unittest
 
@@ -62,7 +63,7 @@ class TestRealGit(unittest.TestCase):
         self.assertEqual(r.rc, 0, r.err)
         return r.out.strip()
 
-    def test_the_mirror_holds_the_named_branch_alone_and_a_new_workspace_fetches_through_it(self):
+    def test_the_mirror_holds_the_named_branch_alone_and_a_workspace_cloned_from_it_outlives_it(self):
         mirror.configure(self.m, self.home)
         self.m.write(self.store + "/config", mirror.CONFIG.replace("https://github.com/WebKit/WebKit.git", self.up))
         self.assertFalse(mirror.fetched(self.m, self.home))
@@ -76,7 +77,9 @@ class TestRealGit(unittest.TestCase):
         lifecycle.make(Inv("/", {"WK_HOME": self.home}, fleet, w.clock, None, {}, {"driver": lambda inv, kind, machine: Plain(self.home)}), "x")
         src = self.home + "/ws/x/src"
         self.assertEqual(self.m.listdir(self.home + "/ws/x"), [".ready", "build", "src"])
-        self.assertEqual(self.m.read(src + "/.git/objects/info/alternates"), self.store + "/objects\n")
+        # The checkout borrows nothing: its objects are the mirror's files, hard-linked.
+        self.assertFalse(self.m.exists(src + "/.git/objects/info/alternates"))
+        self.assertTrue(self.linked(self.store + "/objects", src + "/.git/objects"))
         self.assertEqual(self.git("-C", src, "config", "--get", "remote.origin.url"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "origin"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "config", "--get-all", "remote.origin.fetch"), "+refs/heads/main:refs/remotes/origin/main")
@@ -87,10 +90,26 @@ class TestRealGit(unittest.TestCase):
                          ["--no-tags", "--no-tags", "false", "false"])
         self.assertNotEqual(self.m.run(["git", "-C", src, "push", "origin", "main"]).rc, 0)
 
-        # GitHub, here the local upstream: a workspace's fetch reaches it without the mirror's, and borrows the rest.
+        # GitHub, here the local upstream: a workspace's fetch reaches it without the mirror, which it needs nothing from.
         self.git("-C", src, "remote", "set-url", "origin", self.up)
         self.assertEqual(self.m.run(["git", "-C", self.up, "commit", "--quiet", "--allow-empty", "-m", "two"], env=self.who).err, "")
         self.assertEqual(self.m.run(["git", "-C", self.up, "branch", "other"]).rc, 0)
         lifecycle.fetch(self.m, seams.Workspace("x", "mac", self.home + "/ws/x", "plain", seams.READY))
         self.assertEqual(self.git("-C", src, "log", "--format=%s", "-1", "origin/main"), "two")
         self.assertEqual(self.git("-C", src, "tag"), "")
+
+        # The mirror repacked, then removed: the checkout is whole.
+        self.git("-C", self.store, "repack", "-a", "-d", "--quiet")
+        self.git("-C", self.store, "prune")
+        shutil.rmtree(self.store)
+        self.git("-C", src, "fsck", "--full", "--no-progress")
+        self.assertEqual(self.git("-C", src, "log", "--format=%s", "main"), "one")
+
+    def linked(self, store, objects):
+        """Whether some object file under `objects` is the same file as the one at its path under `store`."""
+        for top, _, names in os.walk(store):
+            for name in names:
+                there = os.path.join(objects, os.path.relpath(os.path.join(top, name), store))
+                if os.path.exists(there) and os.path.samefile(os.path.join(top, name), there):
+                    return True
+        return False

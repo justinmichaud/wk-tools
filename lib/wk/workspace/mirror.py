@@ -1,4 +1,4 @@
-"""The mirror: a server's one bare WebKit repository, which every workspace's checkout borrows objects from.
+"""The mirror: a server's one bare WebKit repository, which every workspace's checkout is cloned from.
 
 Its `config` file is wk's whole: written, never edited, so a wrong setting is found by comparing two strings.
 `wk sync` owns it: the playbook's mirror role runs `wk sync` on a server whose mirror lacks a branch."""
@@ -6,8 +6,9 @@ Its `config` file is wk's whole: written, never edited, so a wrong setting is fo
 from wk.core.act import must
 from wk.webkit import PROJECT
 
-# gc.auto 0: a repack would delete objects the `--shared` checkouts borrow. No tags: every fetch would re-negotiate
-# each tag upstream has. Two fetches writing the commit graph at once collide on its lock.
+# gc.auto 0: a repack writes the mirror's objects to new files, and the checkouts' hard links to the old ones then cost
+# the mirror's size again (12 GB for WebKit); a workspace made when wk cloned with `--shared` still borrows the old
+# ones, and a repack would break it. No tags: every fetch would re-negotiate each tag upstream has. Two fetches writing the commit graph at once collide on its lock.
 CONFIG = """[core]
 \trepositoryformatversion = 0
 \tbare = true

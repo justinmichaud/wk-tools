@@ -1,6 +1,6 @@
 """Fetch WebKit into the server's mirror, then into its workspaces.
 
-The mirror fetches from GitHub; each workspace then fetches `origin` from the mirror.
+The mirror fetches from GitHub; each workspace then fetches `origin`, which is GitHub too.
 `wk sync <ws>` fetches that one workspace; `wk sync` fetches every one on the server. Only remote-tracking branches
 move: no checkout is touched."""
 

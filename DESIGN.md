@@ -202,8 +202,8 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `run/api-<machine>.sock` | controller | the API's socket for one shared machine, which its tunnel forwards to |
 | `run/` | shared machine | `api.sock` and `injector.sock`, the tunnel's two forwards, 0600 |
 | `limits` | Linux server | wk's share, which the container driver gives each container; no container without it |
-| `git/WebKit.git` | server | the mirror; `gc.auto 0`, since workspaces borrow its objects |
-| `ws/<name>/src` | server | the checkout: `git clone --shared` from the mirror |
+| `git/WebKit.git` | server | the mirror; `gc.auto 0`, since a repack would stop its objects sharing disk with the checkouts |
+| `ws/<name>/src` | server | the checkout: `git clone` from the mirror, its objects hard-linked, borrowing nothing |
 | `ws/<name>/build` | server | build output, a directory per preset, and the workspace's ccache |
 | `ws/<name>/.ready` | server | written last by `wk new`; absent means half-made |
 | `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins |
@@ -221,12 +221,17 @@ converges. A half-made workspace is wiped, never repaired.
   naming the holder, when another server holds it; the controller not
   answering is a barrier). Then: clone, wire remotes, create the container if
   the driver has one, write `.ready`. A name this server already holds is
-  made again from wherever it got to. The clone borrows the mirror's objects
-  and checks the tree out on every core (`checkout.workers=0`): about 11 s.
+  made again from wherever it got to. The clone hard-links the mirror's
+  object files (copies them, on another filesystem) and checks the tree out on
+  every core (`checkout.workers=0`): about 11 s. It borrows nothing, so a
+  checkout outlives anything done to the mirror. A workspace made when wk
+  cloned with `--shared` keeps its `alternates` into the mirror; it is not
+  migrated, and the mirror never repacks by itself.
 - Remotes: `origin` (WebKit on GitHub, its main alone, as WebKit's setup has
   it: git-webkit's pre-push hook classifies commits by the remotes' URLs), `fork`
   (yours, its HTTPS URL, pushed to with a person's session's token). `git pull` fetches from
-  GitHub only what the mirror lacks, so it is today's WebKit with no `wk sync`.
+  GitHub only what the checkout lacks, which starts as the mirror at the clone,
+  so it is today's WebKit with no `wk sync`.
   Git settings carry the measured fixes: no tags, commit-graph writing off.
   The person's identity is every server's (`roles/wk/files/person.gitconfig`).
 - The first person's `wk enter` in a checkout runs `git-webkit setup
@@ -237,8 +242,8 @@ converges. A half-made workspace is wiped, never repaired.
   workspace or in every one. Only remote-tracking branches move.
 - Drivers:
   - `container`: Linux. Rootless podman and the SDK image, one idle container
-    per workspace; a command is a `podman exec`. Three mounts at the server's
-    own paths (the home, the wk home, the mirror read-only), `HOME` the
+    per workspace; a command is a `podman exec`. Two mounts at the server's
+    own paths (the home and the wk home, the mirror in it), `HOME` the
     login's, hostname the server's: inside reads what the login reads.
   - `plain`: Mac. Commands run in the checkout.
 - `wk enter <ws> [-- <command>]` is a login shell in the checkout (inside the

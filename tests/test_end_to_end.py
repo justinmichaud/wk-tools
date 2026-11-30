@@ -95,8 +95,8 @@ EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
 EXEC_TTY = dict(EXEC, lin=PODMAN[:3] + ["--tty"] + PODMAN[3:])
 TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its podman exec
 RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --volume {m}:{m}:ro --env HOME=/home/u "
-       "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, m=MIRROR, s=SRC, i=IMAGE)
+       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --env HOME=/home/u "
+       "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
 BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release"]}
 
@@ -118,7 +118,7 @@ class EndToEnd(unittest.TestCase):
     def started(self, w, name):
         """`wk new x`, a detached build and its status, on the server `name`; returns the build's line."""
         made = self.ok(w.wk("new", "x", on=name))
-        self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --shared --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s"
+        self.assertEqual(made.effects[:2], ["[vault] PUT /ws/x", "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 %s %s"
                          % (name, MIRROR, SRC)])
         self.assertEqual(made.effects[6:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
