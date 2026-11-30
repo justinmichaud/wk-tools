@@ -696,8 +696,8 @@ machine: alce is still down.
   close stays.
 - `wk gc`'s per-lane flags (no lane had one), `Machine.spawn` and `copy` (no caller), `WK_MAX_JOBS` and
   `WK_MB_PER_JOB`, a conf's `cmake=` and `sdk_image=` (no conf set one), `bubblewrap` from the installed packages.
-- A workstation's no-sleep is logind's refusal alone; the dconf, greeter and udev files an earlier setup wrote on ante
-  stay there, harmless.
+- A workstation's no-sleep is logind's refusal alone. The dconf lock and udev rule an earlier setup wrote on ante were
+  called harmless here and were not: the lock refused the GNOME settings' load (below), and both were removed by hand.
 - The pueue role no longer makes the build group, which `wk build` makes; `wk doctor` has no `build group` row.
 - An agent's `CLAUDE.md` said `git push`, `git-webkit` and `gh` work in its session; they are refused there, and it
   now says so.
@@ -801,4 +801,27 @@ Typed on alce at 8f2b021e, 11:49 UTC on; every command exit 0, nothing re-run.
 - Not run: a real Zed window (it needs the person's desktop session).
 - Claude Code is not on ante: no `claude` on its `PATH`, no `~/.claude`. ante (`tag:person`) reaches alce's ports
   3128 (the injector) and 3129 (the API).
+
+## ante given Nextcloud, samply and the GNOME settings, 2026-11-30
+
+Typed on alce at 83dfd0a9, 12:00 UTC on.
+
+- `wk machine setup ante`: `nextcloud-desktop` 3.16.7 installed (`become` asked no password), samply 0.13.1 fetched,
+  unpacked into `~/wk/cache/samply-0.13.1` and linked at `~/wk/bin/samply` (`samply --version`: `samply 0.13.1`).
+  Then `failed=1` at `Merge the saved settings into them`: `dconf load /` exit 1, `error: The operation attempted to
+  modify one or more non-writable keys`, the same on a second run. The cause: `/etc/dconf/db/local.d/locks/
+  00-wk-no-idle-suspend`, written by the workstation role of 29 Nov and left when the deletion round took its tasks
+  out, locks `sleep-inactive-ac-type` and `power-button-action`, which the saved settings set.
+- By hand on ante, once (root): `rm /etc/dconf/db/local.d/00-wk-no-idle-suspend
+  /etc/dconf/db/local.d/locks/00-wk-no-idle-suspend /etc/udev/rules.d/90-wk-no-ethernet-wake.rules`, `dconf update`.
+  logind's `CanSuspend` still `"no"`.
+- `wk machine setup ante` again: `ok=31 changed=2 failed=0` (the settings loaded; wk's checkout). Again: `ok=31
+  changed=0`.
+- ante's dconf before the load is kept at `alce:~/wk-op-logs/ante-dconf-before-2026-11-30.dconf` (91 lines).
+- The saved settings were dumped on an Ubuntu machine, and on ante's Debian they name things that are not there:
+  the wallpaper (`/usr/share/backgrounds/System76-Fractal_Salad-...png`), the `Yaru-dark` theme and `Yaru` icons,
+  all four enabled extensions (none is installed), the favourites `firefox_firefox.desktop` and `code.desktop` (ante
+  has `firefox-esr.desktop`), a custom keybinding's `kitty`, `hx`, `xdotool`, `wl-paste` and `~/hx-open.sh`, and
+  Ptyxis's shortcuts. The person sets the desktop right on ante and types `wk machine save ante` on alce, which
+  makes ante's the saved settings.
 
