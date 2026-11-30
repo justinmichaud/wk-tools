@@ -702,7 +702,10 @@ All of it runs on the controller, typed by the person.
   shell is refused a push and a person's dry-run push goes through over HTTPS
   with the session's token, git-webkit has set the checkout up, the server
   holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main, one
-  JSC stress test passes, and the workspace is removed. `--from` types every
+  JSC stress test passes, the upstream tools typed by hand work (A way
+  through: `run-javascriptcore-tests` told where wk's build is, `git-webkit
+  --help`, the pinned `pueue status` under wk's config, and on Linux `podman
+  exec` in the workspace's container), and the workspace is removed. `--from` types every
   step on the workstation through ssh, as the person there does, and adds its
   own: `wk ls` names the workspace, `wk zed` would open it, and the
   workstation's `claude` answers a prompt through the injector. It is the

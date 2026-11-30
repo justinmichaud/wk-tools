@@ -22,6 +22,10 @@
     # An agent's shell: marked as `wk ai` marks one.
     wk_check_agent: 'WK_AGENT=check exec wk "$@"'
     wk_check_push: [git, push, --dry-run, fork, "HEAD:refs/heads/{{ wk_check_ws }}"]
+    # Upstream's test script typed by hand in the checkout: its $0 is where the products are under the workspace's
+    # build/, then the port and configuration. A Mac's are the whole port's, which Xcode built with the test programs.
+    wk_check_tests: 'WEBKIT_OUTPUTDIR="$PWD/../build/$0" exec Tools/Scripts/run-javascriptcore-tests "$@" --no-build --filter=stress/array-push.js'
+    wk_check_by_hand: "{{ ['Release/Release', '--release'] if 'mac' in group_names else ['JSCOnly/Release', '--jsc-only', '--release'] }}"
 
   tasks:
     - name: Gather the login's shell
@@ -202,6 +206,43 @@
             wk_args: [wk, test, "{{ wk_check_ws }}", --preset, jsc-release, --, stress/array-push.js]
           async: 3600
           poll: 30
+
+        # A way through (DESIGN.md): with wk out of the way the upstream tools, typed by hand, work in the workspace and
+        # against wk's build. Upstream's script is told where the products are and nothing more: nothing of `wk test`
+        # is used. It runs the test programs first, then the test (82 s on buildbox4).
+        - name: By hand, upstream's script runs the stress test against wk's build
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: "{{ ['wk', 'enter', wk_check_ws, '--', 'sh', '-c', wk_check_tests] + wk_check_by_hand }}"
+          changed_when: false
+          async: 3600
+          poll: 30
+
+        # git-webkit's own Python setup works in the workspace.
+        - name: By hand, git-webkit prints its help
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, enter, "{{ wk_check_ws }}", --, Tools/Scripts/git-webkit, --help]
+          changed_when: false
+
+        - name: By hand, pueue answers under wk's config
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: 'exec "${WK_HOME:-$HOME/wk}/cache/pueue-$0/pueue" --config "${WK_HOME:-$HOME/wk}/pueue/pueue.yml" status'
+            wk_args: ["{{ wk_pueue_version }}"]
+          changed_when: false
+
+        - name: By hand, podman runs a command in the workspace's container
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_script: 'exec podman exec "wk-$0" true'
+            wk_args: ["{{ wk_check_ws }}"]
+          when: "'linux' in group_names"
+          changed_when: false
 
         # The workstation's own: the controller's list names the workspace, and Zed would open its checkout there.
         - name: The workstation lists the workspace on this server

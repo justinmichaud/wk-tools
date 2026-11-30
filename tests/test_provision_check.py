@@ -1,6 +1,7 @@
 """`wk machine check` is a front to Ansible: its refusals and the `ansible-playbook` line that runs ansible/check.yml.
 One step of the playbook is run for real here, and all of it is parsed by a real Ansible where there is one; it reaches no machine."""
 
+import ast
 import json
 import os
 import re
@@ -115,6 +116,41 @@ class TestThePlaybook(unittest.TestCase):
             with open(home + "/.claude/.credentials.json", "w") as f:
                 f.write("a login\n")
             self.assertEqual(typed(True), (1, ""))
+    def test_the_steps_typed_by_hand_run_for_real_reach_upstreams_script_and_wks_pueue_and_fail_when_they_do(self):
+        """The steps' own scripts, with a script of the test's where upstream's is and a pueue of the test's in wk's cache."""
+        text = playbook()
+        tests = re.search(r"\n    wk_check_tests: '(.*)'\n", text).group(1)
+        by_hand = re.search(r"""\n    wk_check_by_hand: "\{\{ (\[.*\]) if 'mac' in group_names else (\[.*\]) \}\}"\n""", text)
+        pueue = re.search(r"""\n +wk_script: '(exec .*/pueue" .*)'\n""", self.step("By hand, pueue answers")).group(1)
+        self.assertIn("""wk_args: "{{ ['wk', 'enter', wk_check_ws, '--', 'sh', '-c', wk_check_tests] + wk_check_by_hand }}\"""",
+                      self.step("By hand, upstream's script runs"))
+        self.assertIn('wk_args: ["{{ wk_pueue_version }}"]', self.step("By hand, pueue answers"))
+        said = '#!/bin/sh\necho "$0 $* ${WEBKIT_OUTPUTDIR-}"\nexit %d\n'
+        with tempfile.TemporaryDirectory() as home:
+            home = os.path.realpath(home)
+            src, cache = home + "/wk/ws/w/src", home + "/wk/cache/pueue-9.9"
+            tools = (src + "/Tools/Scripts/run-javascriptcore-tests", cache + "/pueue")
+
+            def answering(code):
+                for tool in tools:
+                    os.makedirs(os.path.dirname(tool), exist_ok=True)
+                    with open(tool, "w") as f:
+                        f.write(said % code)
+                    os.chmod(tool, 0o755)
+
+            def typed(script, args, cwd):
+                r = subprocess.run(["sh", "-c", script] + args, capture_output=True, text=True, cwd=cwd, env={"HOME": home, "PATH": "/usr/bin:/bin"})
+                return r.returncode, r.stdout
+
+            answering(0)
+            for words, products in ((ast.literal_eval(by_hand.group(1)), "Release/Release"), (ast.literal_eval(by_hand.group(2)), "JSCOnly/Release")):
+                self.assertEqual(typed(tests, words, src), (0, "Tools/Scripts/run-javascriptcore-tests %s --no-build --filter=stress/array-push.js %s/../build/%s\n"
+                                                             % (" ".join(words[1:]), src, products)))
+            self.assertEqual(typed(pueue, ["9.9"], home), (0, "%s/pueue --config %s/wk/pueue/pueue.yml status \n" % (cache, home)))
+            answering(3)
+            self.assertEqual(typed(tests, ["JSCOnly/Release", "--jsc-only", "--release"], src)[0], 3)
+            self.assertEqual(typed(pueue, ["9.9"], home)[0], 3)
+
 
 class TestLive(unittest.TestCase):
     def test_live_ansible_accepts_the_playbooks_syntax(self):
