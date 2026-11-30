@@ -412,7 +412,8 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       release build with one job running); its siblings take 27 s. (2) After the injected file, JavaScriptCore's
       compiles still wait 36 s: its derived-source commands are order-only on the WTF and bmalloc object-library
       targets. Also `-g` costs 22% on that bundle; split DWARF costs nothing.
-- [ ] **B7. ante builds by hand.** The person decided (2026-11-30): "Builds only, by hand": podman and the SDK's
+- [ ] **B7. (The by-hand line is in README.md, built once on ante; left: time it with the `CCACHE_*` part, run
+      `jsc`, the Igalia store, remove the v5 image.) ante builds by hand.** The person decided (2026-11-30): "Builds only, by hand": podman and the SDK's
       image on the workstation and nothing else of a server's. Done live: `wk machine setup ante` installed podman
       5.4.2 and uidmap and pulled the image (7 min). **Not done: no build has run on ante.** The agent's command
       that starts one (`podman run ... build-webkit` over ssh) was refused by the permission system twice; the

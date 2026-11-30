@@ -22,8 +22,8 @@ two is a bug.
   checkout of `wk` that provisions. Everything that installs, provisions or
   checks a server is typed there by a person; nothing runs on a schedule.
 - The **workstation** (`ante`) runs Zed. It can build WebKit by hand: it has podman and the SDK's image, and the
-  person runs upstream's scripts in it themselves (`podman run --rm -it --userns=keep-id -v "$PWD:$PWD" -w "$PWD"
-  <the image> Tools/Scripts/build-webkit --jsc-only --release`, in a checkout of their own). It holds no workspace,
+  person runs upstream's scripts in it themselves, in a checkout of their own (`README.md`, "Building by hand on the
+  workstation", has the line, measured on ante). It holds no workspace,
   runs no task and no agent in a container: a workspace's container mounts the whole home, and this is the machine
   with the person's data. `wk` on it answers `wk ls` and opens a
   workspace in Zed (`wk zed <ws>`), both by asking the controller. The
@@ -756,6 +756,7 @@ The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 
 ```
 wk                      launcher (python3 -I)
+README.md               where each command works, and building by hand on the workstation
 DESIGN.md               the design
 STATUS.md               what is implemented, tested and verified on a real machine
 PLAN.md                 what is left to do, in order: the next agent's work
