@@ -24,8 +24,9 @@ CONFIG = """[core]
 \ttagOpt = --no-tags
 %s""" % (PROJECT["upstream"], "".join("\tfetch = +refs/heads/%s:refs/heads/%s\n" % (b, b) for b in PROJECT["branches"]))
 # A checkout's remotes beside origin, each with all its branches: WPE's downstream and the person's forks of both.
+# followRemoteHEAD never: git 2.48 on would add refs/remotes/<name>/HEAD at a fetch, a ref no checkout wants cloned.
 REMOTES = tuple((name, PROJECT[name]) for name in ("wpe", "fork", "forkwpe"))
-CONFIG += "".join('[remote "%s"]\n\turl = %s\n\ttagOpt = --no-tags\n\tfetch = +refs/heads/*:refs/remotes/%s/*\n' % (name, url, name)
+CONFIG += "".join('[remote "%s"]\n\turl = %s\n\ttagOpt = --no-tags\n\tfetch = +refs/heads/*:refs/remotes/%s/*\n\tfollowRemoteHEAD = never\n' % (name, url, name)
                   for name, url in REMOTES)
 
 

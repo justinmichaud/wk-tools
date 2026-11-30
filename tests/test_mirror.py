@@ -28,11 +28,11 @@ class TestMirror(unittest.TestCase):
                          '[fetch]\n\twriteCommitGraph = false\n[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
                          '\ttagOpt = --no-tags\n\tfetch = +refs/heads/main:refs/heads/main\n'
                          '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n\ttagOpt = --no-tags\n'
-                         '\tfetch = +refs/heads/*:refs/remotes/wpe/*\n'
+                         '\tfetch = +refs/heads/*:refs/remotes/wpe/*\n\tfollowRemoteHEAD = never\n'
                          '[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n\ttagOpt = --no-tags\n'
-                         '\tfetch = +refs/heads/*:refs/remotes/fork/*\n'
+                         '\tfetch = +refs/heads/*:refs/remotes/fork/*\n\tfollowRemoteHEAD = never\n'
                          '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n\ttagOpt = --no-tags\n'
-                         '\tfetch = +refs/heads/*:refs/remotes/forkwpe/*\n')
+                         '\tfetch = +refs/heads/*:refs/remotes/forkwpe/*\n\tfollowRemoteHEAD = never\n')
         self.assertEqual(mirror.where("/srv/wk"), "/srv/wk/git/WebKit.git")
 
     def test_configure_makes_it_and_writes_the_whole_config_once(self):
