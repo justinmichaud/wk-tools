@@ -18,8 +18,8 @@ if there is none, the work below was not recorded and is to be redone or read fr
   `jsc-release` costs 90 s cold (235 s against 144 s; `-gline-tables-only` 178 s but no variables in lldb), and
   building `jsc` alone instead of `jsc-all` would save 20 s cold but needs wk to call `cmake --build` itself or an
   upstream flag on build-jsc.
-- **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
-  is `cache-test`.
+- **The Igalia ccache store on buildbox4** (B4): done and recorded (STATUS.md); B4a is the person's decision.
+  buildbox4 has the v6 image; its workspace `cache-test` is removed.
 - **Builds by hand on ante** (B7): DONE for release by upstream's line (STATUS.md, "JSC built by hand on ante":
   712 s cold, 518 s on a warm ccache because upstream's plain line caches only half the calls, 9.2 GB peak, no
   swap). Left there: the Igalia store read-only (B4), wk's ccache environment by hand to see the warm time it
@@ -393,14 +393,15 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       jobs by a hair while a JSC build peaked at 24 GB (debug) and 32 GB (release) of 125 GB: the JSC-only figure of
       1536 MB a job is generous. Measure cold `jsc-debug` at 76, 80 and 82 jobs by hand in `wk enter`; lower the
       figure only with the peak memory of each run beside it.
-- [ ] **B4. The Igalia bots' remote ccache.** There is no EWS sccache cache; there is a ccache HTTP store the SDK
-      configures (`wkdev-setup-remote-ccache`: `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel`
-      behind a port knock, no token), and wk's build got 0 of 777 hits from it on moose. The person said
-      (2026-11-30): "You may use the Igalia cache and test on buildbox4. Also test that cache on ante". Read-only
-      use. On buildbox4 (x86_64) and on ante: build `jsc-release` by upstream's exact line in the v6 image with the
-      store read-only and count the hits; then find which of wk's departures (the output directory, `CC=clang`, the
-      release flags, the injected file) each cost the hits, with numbers, for the person to choose between a shared
-      cache and those departures.
+- [x] **B4. The Igalia bots' remote ccache**, measured on buildbox4 (STATUS.md): the store holds port builds (WPE)
+      and nothing for JSCOnly, so the jsc presets cannot gain from it. On the bots' WPE line JavaScriptCore went
+      from 690 s to 130 s, 561 of 561 hits.
+- [ ] **B4a. For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
+      of wk's departures there, each of which loses every hit: the build directory under `<ws>/build` (upstream's
+      `WebKitBuild/<Port>/<Config>` in the checkout instead), debug info in release, `CCACHE_NOHASHDIR=true`, and
+      `--no-fatal-warnings`. Debug info matters to the person, so the likely answer is no for release, or a
+      separate preset that is upstream's exact line. Not measured: a whole port build, GTK, and whether ARM64 bots
+      fill the store (moose).
 - [ ] **B5. The SDK image.** The pin is now `2.55-v6-e170d4c` (2026-11-30), what WebKit's `.wkdev-sdk-version` on
       main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
       workspace's container uses it), then `wk machine check`. Then make the pin upstream's own: the tree states its

@@ -1144,3 +1144,27 @@ The person's own Claude settings denied `build-webkit` to agents until their set
 - Not done: the Igalia store read-only on ante, the injected file, debug, removing the v5 image
   (`podman rmi ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493`). `~/perf-scratch` is left with the build and the logs.
 
+## The Igalia bots' ccache store, measured on buildbox4, 2026-11-30
+
+buildbox4 (x86_64), in a wk workspace's container (the v6 image, under wk.slice), WebKit fe0ee9d0326b, each run from
+an empty local cache, the store read-only (`remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel|
+connect-timeout=500|read-only=true`, without the SDK script's `reshare = true`; ccache's log: `Not putting in http
+storage since it is read-only`; remote writes 0 in every run). From Igalia's network no knock is needed. Raw logs:
+`alce:~/wk-op-logs/cache-bb4/`. `wk machine setup buildbox4` pulled v6 and removed v5; `wk doctor` there all ok.
+
+- The store holds the bots' WPE (and presumably GTK) port builds and nothing for JSCOnly: no bot builds JSCOnly on
+  Linux. `build-webkit --jsc-only --release`: 0 remote hits, 422 s against 435 s with no remote; `wk build
+  jsc-release` the same, 0 hits.
+- The EWS line `build-webkit --release --wpe`, JavaScriptCore's target, 20 jobs: 561 of 561 remote hits, 129.7 s
+  against 689.9 s with no remote.
+- Added to that line one at a time: free (still 561 hits): `CC=clang CXX=clang++`, wk's COMMON arguments, the
+  injected file (560), `CCACHE_SLOPPINESS`, `-DENABLE_WPE_PLATFORM=ON`. Losing every hit: `WEBKIT_OUTPUTDIR` outside
+  the checkout, wk's release flags (RelWithDebInfo, `-O3 -g`, split DWARF), `CCACHE_NOHASHDIR=true`.
+  `--no-fatal-warnings` loses nearly all of JavaScriptCore (3 of 55).
+- Upstream's own JSCOnly line caches only 383 of 777 calls ("Could not use precompiled header": ccache's sloppiness
+  is empty); wk's `CCACHE_SLOPPINESS` makes it 777 of 777.
+- So: nothing to gain for the jsc presets on any machine. For `wpe-release` and `gtk-release` on x86_64 the store
+  would pay (690 s to 130 s for JavaScriptCore within WPE) only if wk gave up the build directory under
+  `<ws>/build`, debug info in release, `CCACHE_NOHASHDIR` and `--no-fatal-warnings`. moose (aarch64): unknown
+  whether ARM64 bots write there.
+
