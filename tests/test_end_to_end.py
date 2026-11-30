@@ -7,7 +7,7 @@ import shlex
 import unittest
 
 from tests import ROOT, provision
-from tests.credsworld import TOKEN, URL, Http, login
+from tests.credsworld import TOKEN, URL, Http, injector_says, login
 from tests.pueue import LINUX, MAC, FakePueue, added
 from tests.world import CONFS, World
 from wk import tasks, workspace
@@ -25,7 +25,7 @@ MIRROR = HOME + "/git/WebKit.git"
 SECRETS = HOME + "/secrets"
 PUEUE = "%s/cache/pueue-4.0.5/pueue --config %s/pueue/pueue.yml" % (HOME, HOME)
 IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
-ANSWERS = {("GET", "http://vault:3128/"): (200, b"wk injector\nlogin held\n")}
+ANSWERS = {("GET", "http://vault:3128/"): injector_says()}
 PLAYBOOK = "[vault] ansible-playbook -i %s/ansible/inventory.py" % ROOT
 SITE = " %s/ansible/site.yml" % ROOT
 CLAUDE_ENV = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",

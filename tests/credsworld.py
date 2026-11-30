@@ -22,6 +22,11 @@ def world(**secrets):
     return w
 
 
+def injector_says(state="login held"):
+    """What the injector answers a plain request, (status, body): its banner, then its state on the next line."""
+    return 400, injector.BANNER + b": a forward proxy, CONNECT only\r\n" + state.encode() + b"\r\n"
+
+
 class Http:
     """A scripted `net.request`: answers[(method, url)] is (status, body), or an Exception to raise, or a list of those,
     one per request in turn. `asked` records every request as (method, url, headers, body), and `through` its proxy and

@@ -127,7 +127,8 @@ class World:
                     if self.machines[controller].down:
                         raise net.NoAnswer("ConnectionRefusedError: [Errno 111] Connection refused")
                     self.journal.read(controller, "injector %s /%s" % (method, rest))
-                    return 400, b"wk injector: a forward proxy, CONNECT only\r\nlogin held\r\n"
+                    from tests.credsworld import injector_says      # which imports this module
+                    return injector_says()
                 if not (controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/api.sock"):
                     raise net.NoAnswer("FileNotFoundError: no socket at %s" % urllib.parse.unquote(where))
                 path, who = "/" + rest, self.confs[caller]
