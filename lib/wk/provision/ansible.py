@@ -9,7 +9,7 @@ import json
 import os
 
 from wk.core import act
-from wk.core.act import barrier, die, warn
+from wk.core.act import barrier, die
 from wk.core.errors import NEEDS_PERSON
 from wk.core.machine import ALIVE
 from wk.core.vars import VARS
@@ -83,35 +83,14 @@ def roles(inv):
     return sorted(os.listdir(os.path.join(inv.root, "ansible", "roles")))
 
 
-SYSTEMD_RUN = "/usr/bin/systemd-run"
-# What a bound's kill looks like from here: the kernel's SIGKILL, as a shell or Python reports it.
-KILLED = (137, -9)
-
-
-def bounded(inv, argv):
-    """`argv` in a transient scope of the login's systemd with the controller's play bounds (group_vars' wk_controller_play):
-    past them the kernel kills the playbook, and never swaps it, rather than the controller and whatever runs it going
-    under (STATUS.md, 2026-11-30). Where there is no user manager to ask (no systemd-run, no bus), `argv` as it is."""
-    bus = inv.env.get("XDG_RUNTIME_DIR")
-    if not bus or not inv.here.exists(bus + "/bus") or not inv.here.exists(SYSTEMD_RUN):
-        return argv
-    bounds = ["--property=%s=%s" % pair for pair in sorted(VARS["wk_controller_play"].items())]
-    return [SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect"] + bounds + ["--"] + argv
-
-
 def play(inv, limit, tag, book="site.yml", more=()):
     """Run the playbook `book` against `limit` (None: every host), `tag` alone (None: every role), with `more`
-    options, in the controller's play bounds; returns its exit code. Under --dry-run it runs in Ansible's check mode,
-    which changes nothing and prints what would."""
+    options; returns its exit code. Under --dry-run it runs in Ansible's check mode, which changes nothing and
+    prints what would."""
     here, files = inv.here, inv.root + "/ansible/"
     if not here.run(["ansible-playbook", "--version"], env=LOCALE).ok:
         die("this machine has no ansible-playbook, which is what provisions a server\n    %s" % INSTALL, NEEDS_PERSON)
     dry = act.flags.dry_run
     argv = (["ansible-playbook", "-i", files + "inventory.py"] + (["--limit", limit] if limit else []) + (["--tags", tag] if tag else [])
             + list(more) + (["--check", "--diff"] if dry else []) + [files + book])
-    rc = (here.run if dry else here.act)(bounded(inv, argv), stream=True, env=LOCALE).rc
-    if rc in KILLED:
-        warn("the playbook was killed: past the controller's bounds (%s), or by a person\n"
-             "    journalctl --user -b | grep -i oom, and free -m, say which"
-             % ", ".join("%s=%s" % pair for pair in sorted(VARS["wk_controller_play"].items())))
-    return rc
+    return (here.run if dry else here.act)(argv, stream=True, env=LOCALE).rc

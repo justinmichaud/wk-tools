@@ -40,7 +40,7 @@ def made(inv, m, claude, scratch):
         m.remove(scratch)
         must(m, ["mkdir", "-m", "700", scratch], "remove %s by hand, then `wk key login` again" % scratch)
         info("Claude Code logs in: open the URL it prints, sign in with the account kept for the injector, and paste the code back")
-        r = m.act(ansible.bounded(inv, login_argv(claude, scratch)), stream=True, tty=True)
+        r = m.act(login_argv(claude, scratch), stream=True, tty=True)
         if act.flags.dry_run:
             return None
         if not r.ok:

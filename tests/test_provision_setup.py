@@ -16,8 +16,6 @@ from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
 from wk.creds import agent, human, injector
-from wk.core.vars import VARS
-from wk.provision import ansible
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -136,41 +134,22 @@ class TestMachineSetup(unittest.TestCase):
         self.assertEqual((r.code, r.err, r.effects),
                          (1, "error: %s has no commit to give a machine: run wk from a clone of its repository\n" % ROOT, []))
 
-    def bounded(self):
-        """A controller whose login has a systemd user manager: its bus, and systemd-run."""
+    def test_the_playbook_runs_as_typed_by_hand_even_under_a_user_manager(self):
         vault = self.w.machines["vault"]
-        vault.files["/run/user/1000/bus"], vault.files[ansible.SYSTEMD_RUN] = "", ""
-        return {"XDG_RUNTIME_DIR": "/run/user/1000"}
-
-    def test_under_a_user_manager_the_playbook_runs_in_a_scope_bounded_never_swapped(self):
-        r = self.w.wk("machine", "setup", "lin", env=self.bounded())
-        scope = [ansible.SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect", "--property=MemoryHigh=40%",
-                 "--property=MemoryMax=50%", "--property=MemorySwapMax=0", "--property=TasksMax=512", "--"]
-        self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(scope + PLAYBOOK + ["--limit", "lin"] + SITE)]))
-        self.assertEqual([c.env for c in self.w.machines["vault"].calls if c.argv[0] == ansible.SYSTEMD_RUN], [LOCALE])
-
-    def test_a_dry_run_is_bounded_too(self):
-        env = self.bounded()
-        self.w.machines["vault"].on((ansible.SYSTEMD_RUN,), "")
-        r = self.w.wk("machine", "setup", "lin", "--dry-run", env=env)
-        self.assertIn("[vault] %s --user --scope" % ansible.SYSTEMD_RUN, "\n".join(r.calls))
-
-    def test_without_a_user_managers_bus_the_playbook_runs_as_typed_by_hand(self):
-        self.w.machines["vault"].files[ansible.SYSTEMD_RUN] = ""
+        vault.files["/run/user/1000/bus"], vault.files["/usr/bin/systemd-run"] = "", ""
         r = self.w.wk("machine", "setup", "lin", env={"XDG_RUNTIME_DIR": "/run/user/1000"})
-        self.assertEqual(r.effects, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)])
+        self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)]))
 
-    def test_a_playbook_the_kernel_killed_says_where_to_look(self):
-        self.w.machines["vault"].on((ansible.SYSTEMD_RUN,), Result(137))
-        r = self.w.wk("machine", "setup", "lin", env=self.bounded())
-        self.assertEqual(r.code, 137)
-        self.assertIn("warning: the playbook was killed: past the controller's bounds (MemoryHigh=40%, MemoryMax=50%, "
-                      "MemorySwapMax=0, TasksMax=512), or by a person\n    journalctl --user -b | grep -i oom, and free -m, say which\n", r.err)
-
-    def test_the_controllers_bounds_are_shares_of_its_memory_and_leave_the_system_a_quarter(self):
-        play, units = VARS["wk_controller_play"], VARS["wk_controller_slice"]
-        self.assertEqual((play["MemorySwapMax"], units["MemorySwapMax"]), ("0", "0"))
-        self.assertLessEqual(int(play["MemoryMax"].rstrip("%")) + int(units["MemoryMax"].rstrip("%")), 75)
+    def test_the_controllers_units_are_in_no_slice_and_the_one_an_older_wk_wrote_is_removed(self):
+        roles = os.path.join(ROOT, "ansible", "roles")
+        for unit in ("controller/templates/wk-api.service.j2", "controller/templates/wk-injector.service.j2",
+                     "gateway/templates/wk-tunnel.service.j2"):
+            with open(os.path.join(roles, unit)) as f:
+                self.assertNotIn("Slice=", f.read())
+        for role in ("controller", "gateway"):
+            with open(os.path.join(roles, role, "tasks", "main.yml")) as f:
+                tasks = f.read()
+            self.assertIn("/wk-controller.slice\"\n    state: absent\n", tasks)
 
     def test_a_workstation_is_set_up_as_any_machine(self):
         self.assertEqual(played(self.w.wk("machine", "setup", "desk"))[-1], ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "desk"] + SITE)

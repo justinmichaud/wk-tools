@@ -384,9 +384,8 @@ left at rest, nothing another user of the machine can reach.
   login --claudeai` runs there, the agents role's pinned one (the controller
   role installs it under `cache/`, for this alone: no agent runs on the
   controller), in a scratch directory of 0700 under the wk home that is
-  `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR`, in the
-  controller's bounded scope. The person opens the URL it prints and pastes
-  the code back. The login it writes is checked and stored as `wk key set
+  `CLAUDE_CONFIG_DIR` and `CLAUDE_SECURESTORAGE_CONFIG_DIR`. The person opens
+  the URL it prints and pastes the code back. The login it writes is checked and stored as `wk key set
   claude-login` stores one, the scratch directory is removed whatever happens,
   `ansible/login.yml` (the controller role's delivery alone) gives it to the
   injector, and one request through the injector that needs the login (the
@@ -458,17 +457,14 @@ All of it runs on the controller, typed by the person.
   `ansible-playbook -i ansible/inventory.py --limit <server> ansible/site.yml`
   and returns its exit code. `--stage <role>` adds `--tags <role>`;
   `--dry-run` adds `--check --diff`. The same line typed by hand does the
-  same, unbounded.
-- **The controller is bounded.** It is small (alce: 1 core, 1 GB), and what
-  runs underneath it is not wk's. Where the login has a systemd user manager,
-  every playbook (`setup`, `install`, `check`, `save`) runs in a transient
-  scope, `systemd-run --user --scope`, with `wk_controller_play`'s bounds
-  (`group_vars/all.json`: shares of the memory, no swap, a task count): past
-  them the kernel kills the playbook, never thrashes the controller, and wk
-  says where to look. The injector, the API and each tunnel run in one
-  slice, `wk-controller.slice`, with `wk_controller_slice`'s; the injector
-  holds at most 256 connections and the API 64, the next waiting for one to
-  end, and the API closes an asker silent for 30 s.
+  same.
+- **The controller runs unbounded.** wk puts no memory cap on it: every
+  playbook runs as the line typed by hand, and the injector, the API and each
+  tunnel are plain user units in no slice of wk's. Its VM is sized for what
+  it runs (a setup, Claude Code's installer, `wk key login`), and the host
+  under it protects itself, reserving the VM's memory with no overcommit. The
+  injector holds at most 256 connections and the API 64, the next waiting for
+  one to end, and the API closes an asker silent for 30 s.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`

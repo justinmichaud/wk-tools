@@ -2,7 +2,6 @@
 Description=wk API: the fleet's workspace names and a person's logins, at {{ wk_commit }}
 
 [Service]
-Slice=wk-controller.slice
 ExecStart={{ wk_root }}/wk serve
 Restart=always
 RestartSec=5

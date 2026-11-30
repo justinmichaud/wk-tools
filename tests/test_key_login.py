@@ -11,7 +11,6 @@ from tests.provision import controller
 from wk.agent import session
 from wk.core.machine import Result
 from wk.creds import injector, net, rules
-from wk.provision import ansible
 
 HOME = "/home/u/wk"
 SCRATCH = HOME + "/key-login"
@@ -35,8 +34,6 @@ class TestKeyLogin(unittest.TestCase):
     def logs_in(self, text, rc=0):
         """Claude Code's login, as the fake runs it: it writes `text` where CLAUDE_SECURESTORAGE_CONFIG_DIR says."""
         def run(call):
-            if "--claudeai" not in call.argv:
-                return Result(0)    # the bounded scope's other command: the playbook
             self.seen = call
             if text is not None:
                 self.vault.files[SCRATCH + "/.credentials.json"] = text
@@ -147,14 +144,6 @@ class TestKeyLogin(unittest.TestCase):
         r = self.login({MODELS: [(200, {}), net.NoAnswer("ConnectionRefusedError")]})
         self.assertEqual(r.code, 4)
         self.assertIn("but the injector at http://vault:3128 did not answer (ConnectionRefusedError)", r.err)
-
-    def test_under_a_user_manager_the_login_runs_in_the_controllers_bounded_scope(self):
-        self.vault.files["/run/user/1000/bus"], self.vault.files[ansible.SYSTEMD_RUN] = "", ""
-        self.vault.on((ansible.SYSTEMD_RUN,), self.logs_in(NEW))
-        r = self.login(env={"XDG_RUNTIME_DIR": "/run/user/1000"})
-        self.assertEqual(r.code, 0)
-        self.assertEqual(self.seen.argv[:5] + self.seen.argv[-len(LOGIN):],
-                         (ansible.SYSTEMD_RUN, "--user", "--scope", "--quiet", "--collect") + tuple(LOGIN))
 
     def test_a_dry_run_says_each_step_and_changes_nothing(self):
         r = self.login({}, "--dry-run")

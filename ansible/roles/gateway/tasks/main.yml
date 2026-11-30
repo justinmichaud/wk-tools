@@ -12,12 +12,12 @@
   changed_when: false
   check_mode: false
 
-# The tunnel runs in the controller's slice, which the controller role writes too: this setup may come first.
-- name: Write the controller's slice
-  ansible.builtin.template:
-    src: "{{ playbook_dir }}/roles/controller/templates/wk-controller.slice.j2"
-    dest: "{{ wk_controller_home | dirname }}/.config/systemd/user/wk-controller.slice"
-    mode: "0644"
+# An older wk put the tunnel in a bounded wk-controller.slice, which the controller role removes too: this setup may come
+# first. The tunnel's unit is written without it, and running it reloads systemd, which forgets the slice.
+- name: Remove the slice an older wk bounded the tunnel with
+  ansible.builtin.file:
+    path: "{{ wk_controller_home | dirname }}/.config/systemd/user/wk-controller.slice"
+    state: absent
   delegate_to: "{{ wk_controller }}"
 
 - name: Write the tunnel's unit

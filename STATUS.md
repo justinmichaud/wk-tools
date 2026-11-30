@@ -71,7 +71,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
-| `wk key login` (2026-11-30): Claude Code's `auth login --claudeai` on the controller in a 0700 scratch directory removed whatever happens (a failed login, Ctrl-C, no file, a refused login), in the bounded scope; the login stored by `wk key set`'s own code, `ansible/login.yml` delivering it alone, one request through the injector proving it; no terminal is 4; `--dry-run` says each step; the controller role installs the agents role's pinned Claude Code (`agents/tasks/claude.yml`), and `wk doctor` there has its row | yes | yes; `ansible/login.yml` by a real Ansible against a scratch store and injector (delivered, then `changed=0` with the refreshed login kept); the proof's request through the real injector on loopback, with its CA alone trusted (the real token put on it, and refused without that CA); 2.1.308's `auth login --help` (below) | no: alce is down; the steps are under Not yet verified live |
+| `wk key login` (2026-11-30): Claude Code's `auth login --claudeai` on the controller in a 0700 scratch directory removed whatever happens (a failed login, Ctrl-C, no file, a refused login); the login stored by `wk key set`'s own code, `ansible/login.yml` delivering it alone, one request through the injector proving it; no terminal is 4; `--dry-run` says each step; the controller role installs the agents role's pinned Claude Code (`agents/tasks/claude.yml`), and `wk doctor` there has its row | yes | yes; `ansible/login.yml` by a real Ansible against a scratch store and injector (delivered, then `changed=0` with the refreshed login kept); the proof's request through the real injector on loopback, with its CA alone trusted (the real token put on it, and refused without that CA); 2.1.308's `auth login --help` (below) | no: alce is down; the steps are under Not yet verified live |
 | When to log in again (2026-11-30): the injector keeps `refreshTokenExpiresAt` and takes a refresh's `refresh_token_expires_in`, as Claude Code does; its state and `wk doctor`'s row say the days left, and missing three days before, naming `wk key login` typed on the controller; every message that asks for a new login names it, and the injector's 401 and the tunnel's refusal name `wk ai claude <ws> --own-login --force` and its cost | yes | yes | no |
 | Logging in to Claude again: `wk key set claude-login` says the controller's setup gives it to the injector; the role's `login.yml` delivers a login new to the injector (its digest is not the marker's, or the injector holds none) and leaves a refreshed one alone; the injector takes the file with no restart, the refusal of the old login holds back no new one, and a login delivered during a refresh is kept | yes | yes; `login.yml` by a real Ansible against a scratch store and injector (a refreshed login kept, a new one delivered, a lost one given again, a second run `changed=0`); on this Mac (2026-11-30, below) the real injector process with a fake token endpoint went from the refusal to `login held` by that delivery | no: alce is down; the steps are under Not yet verified live |
 | A login of Claude's own, the way through when the injector cannot serve: `wk ai claude <ws> --own-login` a barrier saying where the login would rest, how to remove it and the way through without it; `--force` starts Claude without the injector's variables (unset, a person's shell's too), `WK_AGENT` set and the logins unset, `CLAUDE_SECURESTORAGE_CONFIG_DIR` at `claude-own-login/`, said again at exit, on a shared machine that its administrators can read it and with no tunnel asked; `wk doctor`'s `claude login` row (that directory, `~/.claude/.credentials.json`, a login over the placeholder, a Mac's two keychain items); the credentials role removes each and never prints the placeholder's diff; the check proves none is left | yes | yes; the keychain tasks run by the real Ansible on this Mac against two items made for them (removed, then `changed=0`), and the item's name read back by Claude Code 2.1.332 (`claude auth status` logged in through it, and not without it) | no |
@@ -86,7 +86,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | The playbook on a Mac (launchd; the agent booted out and in again when its plist changes) | yes | its syntax | yes: tolken; a changed plist: no |
 | `wk machine check <server>`: the refusals, the `ansible-playbook` line of `ansible/check.yml`, `--dry-run` | yes | yes; the playbook's syntax by Ansible | yes: alce, against tolken; 2026-11-29 every step but the workstation's (`ok=14 failed=0`), the Linux-only share step skipped |
 | A shared machine's tunnel down: `wk ai claude` refused (`--force` crosses it), the API's unanswered requests naming `systemctl --user status wk-tunnel-<machine>` on the controller, `wk doctor`'s `injector` row through the tunnel and the controller's `tunnel` row per unit | yes | yes | no: alce went down first (below) |
-| The controller bounded (2026-11-30): every playbook in a `systemd-run --user --scope` with `wk_controller_play`'s bounds (memory shares, no swap, tasks) where the login has a user manager, and a warning naming where to look when the kernel kills it; the injector, the API and the tunnels in `wk-controller.slice`; the injector at most 256 connections, the API 64 and a silent asker closed after 30 s | yes | yes: the scope's line and its absence without a bus, the kill's warning; both servers' bounds on loopback sockets; the slice and the tunnel unit rendered by a real Ansible | no: alce is down |
+| The controller unbounded (2026-11-30): every playbook run as the line typed by hand; the injector, the API and the tunnels in no slice of wk's, and the `wk-controller.slice` an older wk wrote removed by the controller and gateway roles; the injector at most 256 connections, the API 64 and a silent asker closed after 30 s | yes | yes: the playbook's line under a user manager, the units without `Slice=` and the slice's removal in both roles; both servers' bounds on loopback sockets | no: alce is down |
 | `wk doctor`, `wk doctor <ws>`, `wk gc`, each on the machine typed on | yes | yes | yes: moose (`wk doctor <ws>` now has rows; `wk gc` with a half-made workspace, which now releases its name), alce (exit 0 once the injector row asks the tailnet address); on ante both are refused, as declared |
 | `wk machine install` on the controller: the refusals, the question, the `ansible-playbook` line, `--rehearse`, `--dry-run` | yes | yes | no |
 | The rules for `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `sudo-password`, `bmc/<machine>/user` and `password` | yes | yes, HTTP scripted | no |
@@ -266,8 +266,11 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - alce stopped answering at about 23:26 UTC on 2026-11-29, 30 s into `wk machine setup buildbox4`, and had not come
   back by 07:37 UTC on 30 Nov, nor had immich and nextcloud, which went in the same minutes (below): a person at the
   box under them reads its console and logs, then starts it again, and reads alce's `journalctl -b -1` and
-  `/tmp/setup-bb4-1.log`. Then `wk machine setup alce`, which puts the controller's units in their slice; buildbox4's
-  tunnel should come back by itself, its stale sockets removed by the unit's `ExecStartPre`.
+  `/tmp/setup-bb4-1.log`. Then `wk machine setup alce`, which takes the controller's units out of the slice an older
+  wk put them in; buildbox4's tunnel should come back by itself, its stale sockets removed by the unit's `ExecStartPre`.
+- alce is to be given more memory than its 1 GB: wk puts no bound on the controller (DESIGN.md, Provisioning), so its
+  VM is sized for a setup, Claude Code's installer and `wk key login` together. The box under it reserves that memory
+  for alce, with no overcommit, so that it protects itself and alce alike.
 - The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days (its `refreshTokenExpiresAt`, which Claude Code wrote at that login), and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it: once alce is back and set up, `wk key login`, typed on alce, with the steps under Not yet verified live.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
@@ -306,8 +309,8 @@ What the live runs corrected: the unit directory is made before a unit is writte
   --stage credentials` removes it, the row ok again, and `wk ai claude <ws> -- -p` answers through the injector.
 - TODO: logging in to Claude again with `wk key login`, typed by the person on alce once it is back:
   1. `cd ~/wk/tools && git pull --ff-only && wk machine setup alce --stage controller`: expect `Run the installer for
-     the pinned version` changed, the injector restarted (its unit now names alce), and `wk doctor` on alce `ok claude
-     code 2.1.308, for wk key login`. Should the installer be killed (exit 137, its "512MB" line), `journalctl --user
+     the pinned version` changed, `Remove the slice an older wk bounded the controller's units with` changed, the
+     injector restarted (its unit now names alce), and `wk doctor` on alce `ok claude code 2.1.308, for wk key login`. Should the installer be killed (exit 137, its "512MB" line), `journalctl --user
      -b | grep -i oom` and `free -m` say why.
   2. `wk key login` on alce, in a terminal: open the URL Claude Code prints, sign in with the account kept for this
      purpose, paste the code back. Expect `==> stored claude-login: Anthropic accepts it; only the injector holds it`,
@@ -592,23 +595,22 @@ The hypotheses, most likely first:
 4. A flood from wk (the tunnel's restarts, the relay reconnecting, threads without bound) or a full disk. Ruled out by
    the code and the journal above: nothing loops faster than 15 s, nothing was connecting, nothing writes much.
 
-What makes wk unable to do it again, with nothing the person types changed (DESIGN.md, Provisioning):
+What changed, with nothing the person types changed (DESIGN.md, Provisioning):
 
-- Every playbook on the controller runs in `systemd-run --user --scope` with `wk_controller_play` (MemoryHigh 40%,
-  MemoryMax 50%, MemorySwapMax 0, TasksMax 512) where the login has a user manager: past it the kernel kills the
-  playbook instead of the box thrashing, and wk names `journalctl --user -b` and `free -m`. Without a bus it runs as
-  before, as the line typed by hand does.
-- The injector, the API and each tunnel run in `wk-controller.slice` (`wk_controller_slice`: MemoryHigh 20%, MemoryMax
-  25%, no swap, TasksMax 512). The injector holds at most 256 connections and the API 64; the next waits for one to end
-  (30 s) and is then closed; the API closes an asker silent for 30 s. Together the bounds leave the system a quarter.
+- The controller runs unbounded: every playbook as the line typed by hand, and the injector, the API and each tunnel
+  in no slice of wk's. A memory bound on it (a scope per playbook, a slice for the units, each a share of its memory
+  with no swap) left Claude Code's installer no room beside the playbook, and was not worth its workaround; it is
+  removed, and the controller and gateway roles remove the `wk-controller.slice` it left. alce is instead to be given
+  more memory, which the box under it reserves with no overcommit, protecting itself (Needs a person).
+- The injector holds at most 256 connections and the API 64; the next waits for one to end (30 s) and is then closed;
+  the API closes an asker silent for 30 s.
 - The tunnel's `Restart=always`, `RestartSec=15` stays: it is under systemd's start limit, so it never gives up.
 - Not done, as they need root or change the machine: a cap on journald (its default is 10% of the disk, at most 4 GB),
-  a swap file or more memory for alce.
+  a swap file.
 
-Unit-tested: the scope's line, and its absence without a bus; the warning on a kill; both servers' bounds and the API's
-idle close on loopback sockets; the playbooks' syntax by Ansible; the slice and the tunnel unit rendered by a real
-Ansible. Not yet verified live: the slice and the scope on alce, systemd's memory controller delegated to alce's user
-manager (buildbox4's was), and a playbook's real peak there.
+Unit-tested: both servers' bounds and the API's idle close on loopback sockets; the playbooks' syntax by Ansible; the
+tunnel unit rendered by a real Ansible; the playbook's line as typed by hand under a user manager, and the units with
+no `Slice=`. Not yet verified live: a playbook's real peak on alce.
 
 ## wk key login, 2026-11-30
 
@@ -642,7 +644,7 @@ On this Mac and in the code alone; alce is down and nothing was run against a re
   directory): `install.sh 2.1.308` peaks at 246 MiB in one process, 15 s; `2.1.332 install 2.1.308` alone 245 MiB;
   2.1.308's `--version` 44 MiB, `auth login --help` 135 to 252 MiB, `auth status --json` 251 MiB. The real
   `agents/tasks/claude.yml` under the real Ansible, its whole process tree sampled every 50 ms: 444 and 460 MiB at
-  the peak (the latest binary 224, a second Claude Code 82, Ansible's three Pythons 148, bash 3). alce's play bound,
-  `MemoryMax=50%` of 1 GB, is some 485 MiB: within 10%, on macOS's numbers. alce is to be given more memory, which
-  the bounds, being shares, follow; the installer runs under the play's scope as on any machine. Linux's own peaks are not measured: moose is out of reach from here.
+  the peak (the latest binary 224, a second Claude Code 82, Ansible's three Pythons 148, bash 3): close to half of
+  alce's 1 GB, on macOS's numbers. The controller now runs unbounded and the installer runs there as on any machine;
+  alce is to be given more memory (Needs a person). Linux's own peaks are not measured: moose is out of reach from here.
 

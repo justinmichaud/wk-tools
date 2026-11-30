@@ -74,12 +74,13 @@
 - name: Deliver the stored claude.ai login
   ansible.builtin.import_tasks: login.yml
 
-# The injector, the API and each shared machine's tunnel run in one bounded slice, never swapped (STATUS.md, 2026-11-30).
-- name: Write the controller's slice
-  ansible.builtin.template:
-    src: wk-controller.slice.j2
-    dest: "{{ wk_unit_dir }}/wk-controller.slice"
-    mode: "0644"
+# The controller runs unbounded: its VM is sized for it, and the host under it protects itself (DESIGN.md, Provisioning).
+# An older wk put the injector, the API and each tunnel in a bounded wk-controller.slice: its unit file is removed, the
+# units below are written without it, and the next task's daemon-reload forgets it.
+- name: Remove the slice an older wk bounded the controller's units with
+  ansible.builtin.file:
+    path: "{{ wk_unit_dir }}/wk-controller.slice"
+    state: absent
 
 - name: Write the units
   ansible.builtin.template:

@@ -2,7 +2,6 @@
 Description=wk injector: the one holder of the claude.ai login
 
 [Service]
-Slice=wk-controller.slice
 ExecStart=/usr/bin/env python3 -I {{ wk_injector_dir }}/injector.py {{ wk_injector_dir }} {{ wk_injector_port }} {{ inventory_hostname }}
 Restart=always
 RestartSec=5
