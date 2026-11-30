@@ -812,12 +812,17 @@ A person reinstalls macOS; the controller does everything after the tailnet.
    <mac>` asserts `cmake`, `ninja` and `ccache` on the login shell's `PATH`
    (it installs none, as it installs no python3 or git, and names
    `brew install cmake ninja ccache` where one is absent; `wk doctor` on a
-   Mac has a row for each), installs Xcode from the `.xip` kept in the controller's `cache/`
-   (downloaded once by the person: Apple's download needs an Apple Account),
-   accepts its licence, and runs every role as on any server. Selecting Xcode,
-   its licence and its first launch need root; where sudo refuses, every other
-   role still runs and the setup fails last, naming what a person types on the
-   Mac.
+   Mac has a row for each), installs Xcode from the `.xip` kept in the
+   controller's `cache/` (downloaded once by the person: Apple's download
+   needs an Apple Account), accepts its licence, turns Spotlight's indexing
+   off on every volume (`mdutil -a -i off`, where `mdutil -a -s` names a
+   volume indexed: a server needs no Spotlight, and `mds_stores` took 180% of
+   a core during builds; `wk doctor`'s `spotlight` row says whether it is
+   off), and runs every role as on any server. Selecting Xcode, its licence,
+   its first launch and Spotlight's switch need root; where sudo refuses,
+   every other role still runs and the setup fails last, naming what a person
+   types on the Mac. The line the person typed to join stays the tailnet's
+   and Homebrew's alone.
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 

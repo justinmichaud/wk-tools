@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, mac, provisioned, server
+from tests.provision import DF, HOME, SHA, SPOTLIGHT, TOOLS, controller, lanes, mac, provisioned, server
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -14,6 +14,7 @@ CONTROLLER = ("vault\n  ok       ssh            OpenSSH_9.6\n"
               "  ok       xorriso        xorriso 1.5.6\n  ok       qemu-nbd       qemu-nbd 8.2.2\n"
               "  ok       websocat       %s\n  ok       claude code    2.1.308, for `wk key login`\n" % (ROOT, ansible.websocat(HOME)))
 SETUP = "wk machine setup lin, typed on vault"
+MAC_SETUP = "wk machine setup mac, typed on vault"
 
 
 def rows(out):
@@ -206,13 +207,33 @@ class TestMacRows(unittest.TestCase):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
         self.assertIn("  ok       git            git version 2.43.0\n  ok       cmake          cmake version 4.1.2\n"
-                      "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n  ok       wk commit ", r.out)
+                      "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n"
+                      "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       wk commit ", r.out)
 
     def test_each_build_tool_that_is_absent_is_missing_and_homebrew_installs_it(self):
         for tool in ("cmake", "ninja", "ccache"):
             self.mac.on((tool, "--version"), Result(127, "", "sh: %s: command not found\n" % tool))
             code, found = self.rows()
             self.assertEqual((code, found[tool]), (1, ("missing", "sh: %s: command not found" % tool, "brew install cmake ninja ccache")))
+
+    def test_spotlight_indexing_a_volume_is_missing_naming_it_and_setup_turns_it_off(self):
+        self.mac.on(("mdutil", "-a", "-s"), SPOTLIGHT % ("disabled", "enabled"))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], spotlight=("missing", "indexing is on for /System/Volumes/Data", MAC_SETUP))))
+        self.assertEqual(self.w.wk("doctor").effects, [])
+
+    def test_spotlight_that_does_not_say_is_unknown(self):
+        self.mac.on(("mdutil", "-a", "-s"), "/:\n\tError: unknown indexing state.\n")
+        self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "/: Error: unknown indexing state.", ""))
+        self.mac.on(("mdutil", "-a", "-s"), Result(127, "", "sh: mdutil: command not found\n"))
+        self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "sh: mdutil: command not found", ""))
+        self.mac.on(("mdutil", "-a", "-s"), "")
+        self.assertEqual(self.rows()[1]["spotlight"][:2], ("unknown", "`mdutil -a -s` named no volume"))
+
+    def test_a_linux_server_is_asked_about_neither(self):
+        w = World(confs=SMALL, here="lin")
+        server(w.machines["lin"])
+        w.wk("doctor")
+        self.assertEqual([c.argv[0] for c in w.machines["lin"].calls if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil")], [])
 
 
 class TestControllerRows(Own):

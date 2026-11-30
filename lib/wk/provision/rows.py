@@ -43,6 +43,19 @@ def build_tools(m):
     return [tool(m, name, [name, "--version"], BREW) for name in ("cmake", "ninja", "ccache")]
 
 
+def spotlight(m, remedy):
+    """A Mac server indexes no volume: mds_stores otherwise reads what a build writes, at the build's cost."""
+    r = m.run(["mdutil", "-a", "-s"])
+    # A volume's line, then its state indented under it.
+    volumes = re.findall(r"^(\S.*):\n\s+(.*\S)", r.out, re.M)
+    on = [volume for volume, state in volumes if "enabled" in state]
+    if on:
+        return DoctorRow("spotlight", MISSING, "indexing is on for %s" % ", ".join(on), remedy)
+    if not r.ok or not volumes or not all("disabled" in state for _, state in volumes):
+        return DoctorRow("spotlight", UNKNOWN, " ".join((r.out or r.err).split()) or "`mdutil -a -s` named no volume")
+    return DoctorRow("spotlight", OK, "indexing is off for %s" % ", ".join(volume for volume, _ in volumes))
+
+
 def commit(m, home, remedy):
     """tools/ is a checkout of a commit, with no change to its tree: what the controller gave it."""
     sha = m.run(["git", "-C", home + "/tools", "rev-parse", "HEAD"])
@@ -109,7 +122,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = build_tools(m) if conf.kind == "mac" else []
+    mac = build_tools(m) + [spotlight(m, remedy)] if conf.kind == "mac" else []
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 
 

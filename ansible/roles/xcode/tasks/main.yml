@@ -2,7 +2,7 @@
 # Xcode on a Mac, from the .xip a person downloads once into the controller's cache: Apple's download needs an Apple
 # Account. It is installed where /Applications/Xcode.app is absent; then, as root, it is selected, its licence accepted
 # and its first launch run, each only while it is not yet so. Before any of it, the build tools Xcode does not hold are
-# asserted (tools.yml).
+# asserted (tools.yml). Root's other step on a Mac is here too: Spotlight's indexing is turned off.
 
 - name: Assert the build tools Xcode does not hold
   ansible.builtin.import_tasks: tools.yml
@@ -78,18 +78,29 @@
   failed_when: false
   check_mode: false
 
+# A Mac server needs no Spotlight, and its indexing of what a build writes took 180% of a core (mds_stores, measured
+# on tolken). The switch is the machine's own, for every volume.
+- name: Ask whether Spotlight indexes a volume
+  ansible.builtin.command:
+    argv: [/usr/bin/mdutil, -a, -s]
+  register: wk_spotlight
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
 - name: What root must run, each only while it is not yet so
   ansible.builtin.set_fact:
     wk_xcode_root: >-
       {{ ([['/usr/bin/xcode-select', '--switch', '/Applications/Xcode.app']] if wk_xcode_selected.stdout != wk_xcode_developer else [])
          + ([['/usr/bin/xcodebuild', '-license', 'accept']] if wk_xcode_ready.results[0].rc != 0 else [])
-         + ([['/usr/bin/xcodebuild', '-runFirstLaunch']] if wk_xcode_ready.results[1].rc != 0 else []) }}
+         + ([['/usr/bin/xcodebuild', '-runFirstLaunch']] if wk_xcode_ready.results[1].rc != 0 else [])
+         + ([['/usr/bin/mdutil', '-a', '-i', 'off']] if 'Indexing enabled' in wk_spotlight.stdout else []) }}
   vars:
     wk_xcode_developer: /Applications/Xcode.app/Contents/Developer
 
 # The store's sudo-password is the password of a system being replaced, which is seldom this Mac's. When sudo refuses,
 # the rest of the setup still runs, and its last task names what a person types on the Mac (site.yml's post_tasks).
-- name: Select Xcode, accept its licence and run its first launch
+- name: Select Xcode, accept its licence, run its first launch and turn Spotlight off
   when: wk_xcode_root | length > 0
   block:
     - name: Run them as root
