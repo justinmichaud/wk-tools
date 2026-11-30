@@ -103,8 +103,12 @@ def build_argv(preset, src, out, jobs):
         # build-jsc builds jsc-all, which has the test programs run-javascriptcore-tests runs before any stress test.
         return (["env", MAC_PATH, "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, script, "--cmake"] + list(preset.flags)
                 + ["--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD, "--makeargs=-j%d" % jobs])
-    cmake = " ".join(filter(None, [COMMON, preset.cmake]))
-    env = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, "CCACHE_BASEDIR=" + src,
+    # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
+    # compile starts until the serial LLInt chain has run (measured on moose, 76 jobs: 121 s into a 267 s debug build;
+    # with it 188 s cold, and 392 s for 461 s in release).
+    fast = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD if preset.jsc_only else ""
+    cmake = " ".join(filter(None, [COMMON, preset.cmake, fast]))
+    env = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out,
            "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "NUMBER_OF_PROCESSORS=%d" % jobs,
            "WEBKIT_NINJA_LINK_MAX=1"]   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3
     # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes

@@ -1022,3 +1022,44 @@ person's guide built `jsc` alone). The Mac was in use and Spotlight ran through 
   stock was within this run's noise (155 to 163 s against 174 s); and a workspace's build directory is indexed by
   Spotlight, unlike the guide's `.noindex` one.
 
+## JSC build times on moose, and the caches there are, 2026-11-30
+
+Measured through `wk build` on moose (80 Neoverse-N1 cores, 125 GB, governor `ondemand`; the SDK container v5: clang
+21.1.6, cmake 4.2.3, ninja 1.13.2, ccache 4.12.3, lld; WebKit 421dbcb42db4; 76 jobs at 1536 MB). Raw outputs:
+`alce:~/wk-op-logs/perf/`. Experiments configured the preset's build directory by hand with wk's cmake line plus one
+option, then ran `wk build`.
+
+| seconds | cold | clean rebuild, warm ccache | no-op | touch | a real edit (JSObject.cpp) |
+| --- | --- | --- | --- | --- | --- |
+| jsc-debug | 266.6 (again 266.2) | 61.5 | 4.1 | 6.1 | 22.7 |
+| jsc-release | 461.1 | 59.1 | 4.6 | 5.6 | 44.9 |
+
+- ccache: 777 calls, all cacheable; cold 0 hits, warm 777 of 777, the precompiled headers among them.
+- Cold: configure 20 s, wk and the script 4 s, ninja 241 s (debug) and 436 s (release). JavaScriptCore is a shared
+  library, unified sources and PCH are on, the linker is lld; every link together is 2 to 3 s, so
+  `WEBKIT_NINJA_LINK_MAX=1` costs a jsc preset nothing. Mean CPU busy 38% (debug), 34% (release); peak memory 24 GB
+  and 32 GB.
+- No JavaScriptCore compile started before 121 s (debug), 119 s (release): each is ordered after
+  `LowLevelInterpreterLib`, behind a serial chain (SettingsExtractor.o 35 s, DesiredOffsets.h 11 s, OffsetsExtractor.o
+  28 s, LLIntAssembly.h 14 s, LowLevelInterpreter.o 20 s).
+- The release tail: `UnifiedSource-runtime-31.cpp` 263 s, alone for the last 105 s; `runtime/LiteralParser.cpp` is
+  200 s of it at `-O3 -g`, its siblings 27 s.
+- Warm: 20 s of configure, 28 s of serial Ruby offlineasm that no cache helps, 4 s of hits.
+- With `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<webkit-fast-build.cmake>` (configure prints `wk-fast-build: JavaScriptCore
+  compiles no longer wait for LLIntAssembly.h`; `jsc -e` runs): cold debug 266.6 s to 187.6 s, cold release 461.1 s to
+  391.6 s, warm unchanged. JavaScriptCore's compiles then still wait 36 s on WTF's and bmalloc's object-library
+  targets. With `depend_mode` and `pch_external_checksum` beside it: 187.6 s to 178.9 s, one run.
+- `CCACHE_BASEDIR=<src>` is inert: the SDK compiles the sources as `/sdk/webkit/...`.
+- Release's `-g` on the runtime-31 bundle: 236 s with `-O3 -g -gsplit-dwarf`, 193 s with `-O3`; split DWARF is free
+  (236.4 s against 235.6 s); `-O2` is no faster than `-O3`.
+- Caches. The tree takes sccache as its launcher when `WEBKIT_USE_SCCACHE=1` or a `SCCACHE_*` backend is set
+  (`Source/cmake/WebKitCCache.cmake`); `Tools/CISupport` configures no cache. The SDK's `wkdev-setup-sccache` is
+  distributed compilation for Igalians (a scheduler at `sccache.igalia.com`, a token from Igalia's internal mail).
+  Its `wkdev-setup-remote-ccache` is the bots' ccache store: bazel-remote at `wk-ccache-bazel.igalia.com:25689`
+  behind a port knock, no token; after the knock `/status` answers 580 GiB, 5.4 M files. A cold `wk build
+  jsc-debug` with it read-only: 0 of 777 remote hits, 268.0 s. So: EWS publishes no sccache cache; the Igalia bots
+  share a ccache store, and wk's build line does not hit it (PLAN.md, B4). The knock opened that port for moose's
+  address.
+- Not measured: upstream's stock lines, the job count, an x86_64 machine. ante has no podman or compiler, and nothing
+  was built there.
+

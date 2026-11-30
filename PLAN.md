@@ -332,10 +332,38 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [ ] **B1c.** Spotlight indexed `<ws>/build` on tolken during builds (`mds_stores`, ten `mdworker_shared`). Measure
       a build with the workspace's build directory excluded from Spotlight the way macOS documents (a `.noindex`
       suffix or `.metadata_never_index`), and keep it only if it is faster.
-- [ ] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
+- [x] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
       (configure, the LLInt chain, the longest compiles, the link, ccache's hit rate); then the same build typed
       directly on ante. Find out from the open tree and the SDK what sccache and remote caches EWS or the SDK offer.
-- [ ] **B3. Make the Linux jsc presets faster by what B2 measured,** each change measured before and after.
+- [ ] **B3. Make the Linux jsc presets faster by what B2 measured** (STATUS.md, "JSC build times on moose").
+      Done in code 2026-11-30: the injected file on Linux's jsc presets, and wk's inert `CCACHE_BASEDIR` removed.
+      Left: confirm on moose through a plain `wk build` (expect cold `jsc-debug` about 188 s, `jsc-release` about
+      392 s, a warm clean rebuild about 60 s) and tick.
+- [ ] **B3a.** `CCACHE_DEPEND=true CCACHE_PCH_EXTSUM=true` (what upstream's launcher sets on a Mac and not on Linux)
+      measured 188 s to 179 s on one cold debug run. Repeat it three times each way on moose; add both to the Linux
+      line only if the gain holds, as a row in the departures.
+- [ ] **B3b. Job count was not varied** (the measuring agent's commands were refused). moose is memory-bound at 76
+      jobs by a hair while a JSC build peaked at 24 GB (debug) and 32 GB (release) of 125 GB: the JSC-only figure of
+      1536 MB a job is generous. Measure cold `jsc-debug` at 76, 80 and 82 jobs by hand in `wk enter`; lower the
+      figure only with the peak memory of each run beside it.
+- [ ] **B4. The Igalia bots' remote ccache.** There is no EWS sccache cache; there is a ccache HTTP store the SDK
+      configures (`wkdev-setup-remote-ccache`: `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel`
+      behind a port knock, no token), and wk's build got 0 of 777 hits from it: wk's `WEBKIT_OUTPUTDIR` puts other
+      `-I` paths in every command, wk sets `CC=clang`, runs the SDK's v5 image where the tree pins v6, and moose is
+      aarch64. Ask the person first whether using that store from wk is wanted and allowed. If so: on buildbox4
+      (x86_64, Igalia's), build `jsc-release` by upstream's exact line in the SDK's v6 image with the store read-only
+      and count the hits; then list which of wk's departures (the output directory, `CC=clang`, the release flags)
+      each cost the hits, with numbers, for the person to choose between a shared cache and those departures.
+- [ ] **B5. The SDK image.** WebKit at 421dbcb42db4 pins `2.55-v6-e170d4c`; wk pins v5 (`lib/wk/webkit/project.json`)
+      and every build warns. Bump the pin, `wk machine setup` each Linux server (a 15 GB pull), `wk machine check`.
+- [ ] **B6. For the person, upstream:** two things only a WebKit patch fixes, measured on moose. (1)
+      `runtime/LiteralParser.cpp` takes 200 s alone at `-O3 -g` (its unified bundle 263 s, the last 105 s of a cold
+      release build with one job running); its siblings take 27 s. (2) After the injected file, JavaScriptCore's
+      compiles still wait 36 s: its derived-source commands are order-only on the WTF and bmalloc object-library
+      targets. Also `-g` costs 22% on that bundle; split DWARF costs nothing.
+- [ ] **B7. For the person to decide: builds on ante.** ante has no podman, clang, cmake or ninja, so nothing was
+      built there. Measuring "on ante directly" needs podman and the 15 GB SDK image on the workstation (apt, sudo),
+      which is a change to what a workstation is in DESIGN.md (it holds no workspace). Say whether ante should build.
 
 ## Track L: the Linux server (moose), live
 

@@ -9,8 +9,9 @@ from wk.core.errors import Refused
 SRC, OUT = "/w/x/src", "/w/x/build"
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" '
            '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
+FAST = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
 COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1"
-CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "CCACHE_DIR=/w/x/build/ccache", "CCACHE_BASEDIR=/w/x/src",
+CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "CCACHE_DIR=/w/x/build/ccache",
           "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime", "CCACHE_NOHASHDIR=true"]
 
 
@@ -44,15 +45,15 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(self.build("jsc-release", "linux"),
                          ["env"] + CCACHE + ["NUMBER_OF_PROCESSORS=8", "WEBKIT_NINJA_LINK_MAX=1",
                                              "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--use-ccache", "--jsc-only", "--release",
-                                             "--cmakeargs=%s %s" % (COMMON, RELEASE), "--makeargs=-j8"])
+                                             "--cmakeargs=%s %s %s" % (COMMON, RELEASE, FAST), "--makeargs=-j8"])
 
     def test_a_debug_build_pins_no_optimisation(self):
-        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
+        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s %s" % (COMMON, FAST), "--makeargs=-j8"])
         self.assertEqual(self.build("gtk-debug", "linux")[-4:], ["--gtk", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
 
     def test_a_full_port_does_not_ask_webkit_for_ccache(self):
         argv = self.build("wpe-release", "linux", 3)
-        self.assertEqual(argv[8:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
+        self.assertEqual(argv[7:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
                                     "--no-fatal-warnings", "--wpe", "--release",
                                     "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON" % (COMMON, RELEASE),
                                     "--makeargs=-j3"])
@@ -70,9 +71,9 @@ class TestBuild(unittest.TestCase):
                               "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included, "--makeargs=-j6"])
         self.assertTrue(os.path.isfile(included))
 
-    def test_the_included_file_is_in_no_linux_build(self):
+    def test_the_included_file_is_in_linuxs_jsc_builds_alone(self):
         for name in webkit.names("linux"):
-            self.assertNotIn("webkit-fast-build", " ".join(self.build(name, "linux")))
+            self.assertEqual("webkit-fast-build" in " ".join(self.build(name, "linux")), name.startswith("jsc-"), name)
 
 
 class TestRun(unittest.TestCase):
