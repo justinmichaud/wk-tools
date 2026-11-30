@@ -4,22 +4,30 @@ What of pass 1 (`DESIGN.md`, Plan) exists, and how far each piece is proven.
 "Unit-tested" means `wk selftest` types it into fake machines; no real server,
 store or Ansible run is in that. "Live" means it ran on a real machine.
 
+The table is today's; each section after it is a dated record of what was
+measured then, kept as it was measured. The push keys, their rotation
+(`wk key rotate`, `POST /rotate`, `POST /credentials`, `/revoke`) and the ssh
+aliases those records mention were removed on 2026-11-29 (ef42006d, One
+credential model everywhere).
+
 ## Pass 1
 
-The fleet the live column is about: alce (the controller, Ubuntu 26.04 x86_64, 1 core, 1 GB), moose (a Linux server,
-Ubuntu 24.04 aarch64, 80 cores, podman 4.9.3, offline since 2026-11-23), tolken (a Mac server, macOS 27.0.1, 10 cores,
-32 GB, Xcode), ante (the workstation, Debian 13 x86_64, GNOME, an HP ProDesk 600 G4). The moose rows were typed on tolken while it was the client of the
-previous design; the tolken rows on tolken, provisioned from alce.
+The fleet the live column is about: alce (the controller, Ubuntu 26.04 x86_64, 1 core, 1 GB; down since 2026-11-29
+23:30 UTC, Needs a person), moose (a Linux server, Ubuntu 24.04 aarch64, 80 cores, podman 4.9.3; offline from
+2026-11-23, reinstalled from nothing 2026-11-28), tolken (a Mac server, macOS 27.0.1, 10 cores, 32 GB, Xcode), buildbox4
+(a shared machine, Debian 13, 128 cores, 172 GB), ante (the workstation, Debian 13 x86_64, GNOME, an HP ProDesk 600
+G4). The oldest moose rows were typed on tolken while it was the client of the previous design; the later ones on
+moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 
 | Piece | Implemented | Unit-tested | Verified live |
 | --- | --- | --- | --- |
 | Launcher, dispatcher, declared commands, `--yes`, `--force`, exit codes | yes | yes | yes |
 | `--dry-run` | yes | yes | yes: moose, `wk --dry-run new`, `build`, `rm`, `stop --tasks`, `gc --yes` printed each change and made none; `wk machine check` proves it on `rm` and `new` |
 | A command typed on a kind of machine it does not run on is refused, naming where it runs | yes | yes | yes: `wk build`, `new`, `doctor`, `gc` on ante, `wk build` on alce, `wk zed`, `logins`, `machine setup` on moose, each exit 1 naming where it runs; `wk machine check --from` proves `wk zed` on the server and `wk build` on the workstation |
-| Machine confs (`kind`: workstation, controller, linux, mac; `user`), the fleet, `wk machine ls`, `wk machine inventory` on the controller | yes | yes | no |
+| Machine confs (`kind`: workstation, controller, linux, mac; `user`), the fleet, `wk machine ls`, `wk machine inventory` on the controller | yes | yes | the confs and the inventory: every `wk machine setup` and `check` on alce; `wk machine ls` typed: no |
 | `wk help`, `wk selftest` | yes | yes | yes |
 | The mirror, `wk new`, `wk rm`, `wk ls` on a server, `wk enter -- <command>` | yes | yes, and against a real local git | yes: moose |
-| `wk ls` on a workstation or the controller: the controller's API asked | yes | yes | yes: alce |
+| `wk ls` on a workstation or the controller: the controller's API asked | yes | yes | yes: alce; ante, by `wk machine check --from ante` |
 | `wk zed <ws>` on a workstation: the controller's API asked, the server's home read | yes | yes | yes: ante, `e2e` on moose |
 | `wk machine setup <workstation>`: the `workstation` role (apt with passwordless sudo, Zed by its installer, the person's Zed settings and keymap, an ssh `Host` per machine, their git settings, no idle suspend on mains), then `wk` | yes | the inventory and the line; its syntax | yes: ante, from alce, a second run `changed=0` |
 | The API reads `machines/` at each request | yes | yes | yes: ante answered after its conf was added |
@@ -58,8 +66,8 @@ previous design; the tolken rows on tolken, provisioned from alce.
 | The injector: started, its CA made, answering with no login | yes | yes | yes: alce |
 | The injector: TLS for Claude under its CA, the placeholder recognised, a refresh asked for on first use | yes | yes, on loopback sockets | yes: alce, from moose |
 | The injector: the login replaced, a refreshed login kept | yes | yes, on loopback sockets | yes: alce, a refresh on first use and the login replaced on requests from moose |
-| `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken |
-| `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken |
+| `wk ai claude`: the session starts, with and without a terminal, and reaches the injector | yes | yes | without a terminal: tolken, and moose and buildbox4 in `wk machine check`; with one: moose, under the previous design (below) |
+| `wk ai claude`: an answer, Remote Control | yes | yes | an answer: tolken, moose, buildbox4 (through the relay); Remote Control: moose, under the previous design (below) |
 | `wk ai pi` | yes | yes | its refusal alone: no server has pi |
 | `wk machine setup` on the controller: the inventory (the controller local) and the `ansible-playbook` line under `LC_ALL=C.UTF-8` | yes | yes | yes: alce, for alce and tolken |
 | The playbook: `wk`, `pueue`, `mirror`, `sdk`, `agents` (Claude Code) | yes | its syntax, by Ansible | yes: moose; tolken but `sdk`, again 2026-11-29 |
@@ -106,8 +114,9 @@ Typed on alce and tolken, 2026-11-28.
   OK in 12 s through the injector; `wk enter e2e -- git push --dry-run fork HEAD:refs/heads/wk-e2e-moose` answered
   `* [new branch]`; `wk zed e2e` on ante opened the checkout, Zed's remote server 1.30.2 running on moose.
 - That push first failed `Host key verification failed`: a fresh server had never seen github.com's host key. The
-  credentials role now writes GitHub's published keys (its API's `meta`) to `secrets/known_hosts` for the push aliases,
-  and `wk machine check` pushes to the fork as a dry run (e237a2b3, d966c574).
+  credentials role then wrote GitHub's published keys (its API's `meta`) to `secrets/known_hosts` for the push aliases
+  (removed with them at ef42006d: a push now goes over HTTPS), and `wk machine check` pushes to the fork as a dry run
+  (e237a2b3, d966c574).
 - `wk machine check moose` (2026-11-28 23:30) exits 0 with every step: `wk new` with the parallel checkout, build,
   `jsc`, `wk ai claude -p` answering OK through the injector, an agent's push refused, a person's dry-run push, git-webkit
   set up by that first person's shell, `git pull` equal to GitHub's main, a stress test, `wk rm`, and nothing of the
@@ -155,7 +164,8 @@ Typed on alce and tolken, 2026-11-28.
 - In s2idle a key wakes ante once the Ethernet controller's wake is off: its PME (GPE 0x6D, the SCI as the wake IRQ)
   ended s2idle within a second every time, so an earlier "woke on a key" had never slept. The role writes systemd's
   `MemorySleepMode=s2idle` and a udev rule that disables wake on every Ethernet controller. GNOME's idle suspend is off
-  on ante by hand, outside the role, since s2idle runs the fan loud.
+  on ante by hand, outside the role, since s2idle runs the fan loud. (Since 2026-11-29 the role keeps the udev rule
+  alone and refuses every sleep: ante's idle suspend, below.)
 
 ## Verified live: the controller and tolken
 
@@ -166,8 +176,8 @@ Typed on alce (Ubuntu's `ansible`, core 2.20) and on tolken, 2026-11-27.
 - `wk machine setup tolken` from a Mac with no `~/wk`: 965 s, most of it the mirror's first fetch (12 GB), `ok=57
   changed=32 failed=0`. pueued runs as the launchd agent `gui/<uid>/wk.pueued`; Claude Code 2.1.308 is installed under
   the staging home. A second run, 3 min, reports changed only for the rotation's tasks.
-- The rotation, by the `credentials` role: each fork holds one writable deploy key titled `wk tolken <time>`, and the
-  run before's is gone.
+- The rotation, by the `credentials` role (removed at ef42006d): each fork held one writable deploy key titled
+  `wk tolken <time>`, and the run before's was gone.
 - On tolken, typed as `~/wk/bin/wk` (an interactive shell there finds the previous tree's `wk` first): `wk new t1`
   (with moose silent, `--force`) 32 s; `wk build t1 jsc-release --detach`, 10 jobs at 3072 MB, and `wk status t1 --wait`
   0 after 6 min; `wk run t1 -- -e 'print(1+1)'` prints 2; `wk test t1 -- stress/array-push.js` passes its 17 variants in
@@ -311,6 +321,10 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - The first `wk machine setup buildbox4` made the controller's key (`~/.ssh/id_wk_shared` on alce, `wk alce`) and its
   ssh config, and stopped asking for that key's authorization on igalia.com and buildbox4: a person's step.
 - `tests.test_creds_injector`'s non-TLS client test is flaky on alce's one core (one run in three; also at b19ac76b).
+  Fixed at aec35cd8: ssl closes the socket before it raises a failed handshake, so the client could see the end before
+  the injector logged it; the test now waits for the line. On a 10-core Mac the race never showed (50 of 50 runs of
+  the class idle, 50 of 50 with two busy loops per core); with the handler held 50 ms after that close it failed every
+  run before (0 of 20) and passes every run after (20 of 20, and 50 of 50 idle and contended). Not yet run on alce.
 - `wk machine check moose --from ante` waited for 3 h 46 min on a build that had ended in 7 min 43 s: the async poll
   delegated to ante ran with moose's discovered `/usr/bin/python3.12`, which Debian 13 lacks, and failed silently on
   each try (buildbox4's passed: Debian 13 like ante). Every machine's interpreter is now `/usr/bin/python3`.
@@ -330,7 +344,8 @@ no `wk key rotate`; `wk ai` asks the controller nothing and unsets every login v
 - `wk machine check moose --from ante`: exit 0, `ok=18 failed=0`: an agent's push refused, a person's dry-run push
   over HTTPS with the session's token, the new step "The server holds no credential of a person's", and every
   earlier step. `wk machine check buildbox4 --from ante`: exit 0, `ok=18 failed=0`.
-- `./wk selftest` on alce: 695 tests, the one known flaky failure (`tests.test_creds_injector`'s non-TLS client).
+- `./wk selftest` on alce: 695 tests, the one known flaky failure (`tests.test_creds_injector`'s non-TLS client, since
+  fixed: buildbox4, above).
 
 ## tolken back in the fleet, 2026-11-29
 

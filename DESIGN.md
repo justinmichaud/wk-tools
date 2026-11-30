@@ -106,6 +106,7 @@ two is a bug.
 | task | Anything that outlives its terminal. A pueue task. |
 | build preset | One way to build WebKit (`jsc-release`, `mac-release`, ...). |
 | agent session | Claude Code or pi running in a workspace. |
+| shared machine | Somebody else's Linux box off the tailnet, reached through an ssh gateway (`buildbox4`). |
 
 ## Shape
 
@@ -114,10 +115,10 @@ workstation           server (linux | mac)                      controller (alce
 -----------           --------------------                      -----------------
 Zed  --ssh-->         wk <cmd> <ws> ...                         secrets/   every credential, 0600
 wk ls, wk zed           |- workspace: ~/wk/ws/<name>/src        injector   the one claude.ai login
-wk logins               |- driver:    container | plain          wk machine install | setup | check
-                        |- tasks:     pueue                     wk key set | ls | check
-                        |- secrets/:  env.sh, no secret
-                        '- mirror:    ~/wk/git/WebKit.git
+wk logins               |- driver:    container | plain         wk serve   the API: names, a person's logins
+                        |- tasks:     pueue                     wk-tunnel-<machine>, to a shared machine
+                        |- secrets/:  env.sh, no secret         wk machine install | setup | check | save
+                        '- mirror:    ~/wk/git/WebKit.git       wk key set | ls | check
 ```
 
 A command that works on a workspace is typed on the server that holds it, in
@@ -135,7 +136,9 @@ HTTP on the tailnet address):
 | `POST /logins` | a person's session's, a server's or a workstation's: the GitHub and Bugzilla logins, which it holds in memory alone |
 
 The caller is the tailnet node `tailscale whois` names for the request's
-address; a node with no conf is refused.
+address; a node with no conf is refused. A shared machine off the tailnet is
+answered on a Unix socket of its own, which its tunnel forwards to: the socket
+is the caller (Shared machines).
 
 ## Rules every command obeys
 
@@ -167,10 +170,10 @@ fake in a unit test.
 
 | Seam | Interface | Implementations |
 | --- | --- | --- |
-| `Machine` | run, act, read, write, remove, exists, listdir, copy, spawn | `Local`, `Ssh`, `Fake` |
+| `Machine` | run, act, read, write, create, remove, exists, listdir, copy, spawn | `Local`, `Ssh`, `Fake` |
 | `Clock` | now, sleep, wait_until | real, fake |
 | `Driver` | create, destroy, state, exec argv, enter argv | `Container`, `Plain`, fake |
-| `Tasks` | add, status, log, kill, wait, follow, quiet | pueue, fake |
+| `Tasks` | add, status, log, forget, kill, wait, follow, quiet | pueue, fake |
 | `Secrets` | get, put, list | files under the controller's `secrets/`, fake |
 
 A task's label is `<ws>:<what>:<preset>`. A workspace's tasks are those whose
@@ -196,6 +199,9 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `secrets/` | controller | every credential, one file per name (`bmc/<machine>/user` is a path), mode 0600 in 0700 directories |
 | `injector/` | controller | the injector, its CA key and the real login |
 | `ws/<name>` | controller | the fleet's workspace names: the file holds the server's name |
+| `run/api-<machine>.sock` | controller | the API's socket for one shared machine, which its tunnel forwards to |
+| `run/` | shared machine | `api.sock` and `injector.sock`, the tunnel's two forwards, 0600 |
+| `limits` | Linux server | wk's share, which the container driver gives each container; no container without it |
 | `git/WebKit.git` | server | the mirror; `gc.auto 0`, since workspaces borrow its objects |
 | `ws/<name>/src` | server | the checkout: `git clone --shared` from the mirror |
 | `ws/<name>/build` | server | build output, a directory per preset, and the workspace's ccache |
@@ -363,7 +369,9 @@ left at rest, nothing another user of the machine can reach.
   login variable unset, so one started from a person's shell inherits none.
   It runs with Remote Control on, named after the workspace, the injector as
   its proxy and its CA trusted. It asks the controller for nothing: there is
-  nothing on the server to take away. The words after `--` are the agent's; given any, it runs
+  nothing on the server to take away. On a shared machine `wk ai claude`
+  first asks the injector through the tunnel, and refuses to start when it
+  does not answer (Shared machines). The words after `--` are the agent's; given any, it runs
   without a terminal too (`-- -p <prompt>`).
 - An agent's instructions say to build, run and test through `wk`, which is
   what sizes the jobs. The kernel enforces wk's share whatever an agent runs
@@ -382,10 +390,17 @@ All of it runs on the controller, typed by the person.
 - The inventory is `machines/*.conf`: a host per machine (a workstation too), a group per kind,
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk`, `pueue`, `mirror`, `sdk` (Linux), `agents`, `credentials`
-  (servers), `xcode` (Mac), `controller` (websocat, the injector and the API, `wk serve`),
+  (servers: `env.sh`, the injector's CA, the placeholder login, pi's models),
+  `xcode` (Mac), `controller` (websocat, the injector and the API, `wk serve`),
+  `gateway` (a shared machine: the controller's key and ssh config for it,
+  its tunnel unit, and the controller's and each workstation's key authorised
+  on the machine and its gateway),
   `workstation` (Zed by its own per-user installer, the person's Zed settings
-  and keymap, an ssh `Host` per machine with its conf's `user`, their git
-  settings, no wake from an Ethernet controller, which froze S3).
+  and keymap, an ssh `Host` per machine with its conf's `user`, its own key
+  and the shared machines' ssh config, their git settings, and no sleep:
+  logind refuses every suspend and GNOME's idle suspend is off and locked,
+  since asleep it leaves the tailnet and ante's S3 did not come back from an
+  idle suspend; no wake from an Ethernet controller).
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
   person's Zed settings and keymap from the workstation into the role's files
   in this checkout; committed and pushed, every later setup writes them back.
@@ -517,16 +532,19 @@ ansible/check.yml       the end-to-end check of a server
 ansible/save.yml        a workstation's settings, fetched back into the workstation role
 ansible/inventory.py    prints `wk machine inventory`
 ansible/group_vars/     all.json: the pins and ports the playbooks and the program share
-ansible/roles/          wk, pueue, mirror, sdk, agents, credentials, xcode, controller
-lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes
+ansible/roles/          wk, pueue, mirror, sdk, agents, credentials, xcode, controller, gateway, workstation
+lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars
 lib/wk/cmd/             one module per command: COMMAND table + main
-lib/wk/workspace/       drivers, mirror, git wiring, lifecycle
-lib/wk/tasks/           pueue client, sizing, status
+lib/wk/workspace/       drivers, mirror, place, lifecycle (git wiring)
+lib/wk/tasks/           pueue client, launch (what build, run and test share), sizing, status
 lib/wk/webkit/          project.json, presets, Tools/Scripts command lines (the only WebKit names)
-lib/wk/creds/           the secrets files, credential rules, a person's logins, the injector
-lib/wk/api/             the controller's API: the workspace names, a person's logins
-lib/wk/agent/           session
-lib/wk/provision/       the inventory and the ansible-playbook lines, doctor rows
+lib/wk/creds/           store (the secrets files), rules, human (a person's logins), agent (an agent's
+                        environment), net (wk's one HTTP client), injector, relay (the injector in a shared
+                        machine's container)
+lib/wk/api/             the controller's API: server, client, names (the workspace names)
+lib/wk/agent/           session (`wk ai`, its tunnel check on a shared machine)
+lib/wk/provision/       the inventory and the ansible-playbook lines, the Mac's join line, doctor rows
+lib/wk/*/hooks.py       each lane's `wk doctor` rows and what `wk gc` keeps
 tests/                  unittest, one test per behaviour, against fakes
 ```
 
@@ -553,8 +571,7 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
 1. Cut: the borrowed kind, the hand-over and its reverse forward, the memory
    guard, the agent wrapper, the shims, the Seatbelt and bwrap paths.
 2. Controller: kinds `workstation`/`controller`; OpenBao replaced by files;
-   the forced-command key; provisioning, install and
-   `wk key` run on the controller; `wk zed`.
+   provisioning, install and `wk key` run on the controller; `wk zed`.
 3. Mac server: tolken provisioned from the controller, `mac-*` presets built,
    run and tested through `wk`.
 4. `wk machine check`, run green on moose and tolken.
@@ -562,6 +579,11 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
 5. Centralise: the controller's API (`wk serve`): workspace names and a
    person's logins; Tailscale SSH everywhere, no ssh keys; `wk new` free of offline
    servers; `wk ls` and `wk zed` from the controller; the Mac's install line.
+6. One credential model: a person's session holds the logins (`wk enter`,
+   `wk logins`); the push keys, their rotation (`wk key rotate`, its
+   forced-command key, `POST /credentials` and `/revoke`) and the ssh aliases
+   removed.
+7. A shared machine (`buildbox4`): the `gateway` role, the tunnel, the relay.
 
 **Pass 2: the bench lab.** Boards, images, boot selection, the benchmark
 pipeline and its statistics, driven from both servers.
