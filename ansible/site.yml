@@ -9,6 +9,12 @@
 - name: Reach every machine and read what the roles need
   hosts: all
   gather_facts: false
+  # A command's words reach the machine as written: by default the module first replaces each $NAME its own
+  # environment holds, so the login shell asked for "$PATH" printed the PATH of Ansible's non-login session instead of
+  # its own (measured on ante and buildbox4, STATUS.md), and a check step's "$PWD" was the workstation's.
+  module_defaults: &defaults
+    ansible.builtin.command:
+      expand_argument_vars: false
   vars: &vars
     wk_home: "{{ wk_controller_home if 'controller' in group_names else ansible_facts['env']['HOME'] ~ '/wk' }}"
     # A user unit is reached over the user's bus, which an ssh session without a login does not name.
@@ -58,6 +64,7 @@
 - name: Install Xcode
   hosts: mac
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: &path
     PATH: "{{ wk_login_path.stdout }}"
@@ -68,6 +75,7 @@
 - name: Set up where the person sits, git first
   hosts: workstation
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -77,6 +85,7 @@
 - name: Install wk itself
   hosts: all:!controller
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -86,6 +95,7 @@
 - name: Tunnel a shared machine to the API and the injector
   hosts: all
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -96,6 +106,7 @@
 - name: Install pueue and keep its daemon running, and make the mirror
   hosts: linux:mac
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -107,6 +118,7 @@
 - name: Prepare the SDK container's build environment
   hosts: linux
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -116,6 +128,7 @@
 - name: Install the agents
   hosts: linux:mac
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -125,6 +138,7 @@
 - name: Install websocat and the injector
   hosts: controller
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -134,6 +148,7 @@
 - name: Deliver the credentials
   hosts: linux:mac
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   environment: *path
   roles:
@@ -144,6 +159,7 @@
 - name: Reclaim, and name what is left to a person
   hosts: all
   gather_facts: false
+  module_defaults: *defaults
   vars: *vars
   tasks:
     - name: Reclaim what loses no work

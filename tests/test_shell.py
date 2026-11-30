@@ -247,6 +247,25 @@ class TestTheLinks(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout.decode())
         return r.stdout.decode()
 
+    def test_live_the_setup_reads_the_path_a_login_shell_has_not_the_one_ansible_runs_under(self):
+        """site.yml itself, in check mode and with no role's tag, so only what every setup reads first runs: the facts
+        and the login shell's PATH. The shell is this login's, its HOME the test's, whose profiles add a directory."""
+        for name in (".profile", ".bash_profile", ".zprofile"):
+            with open(os.path.join(self.home, name), "w") as f:
+                f.write("PATH=/only/a/login/shell/has/this:$PATH\nexport PATH\n")
+        with open(self.tmp + "/inventory.json", "w") as f:
+            json.dump({"all": {"hosts": {"here": {"ansible_connection": "local"}}}, "mac": {"hosts": {"here": {}}}}, f)
+        r = subprocess.run([self.ansible, "-v", "-i", self.tmp + "/inventory.json", "--check", "--tags", "no-role",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", ROOT + "/ansible/site.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=REAL_PATH, HOME=self.home, ANSIBLE_LOCAL_TEMP=self.tmp + "/local",
+                                    ANSIBLE_REMOTE_TEMP=self.tmp + "/remote", ANSIBLE_STDOUT_CALLBACK="json"))
+        out = r.stdout.decode()
+        self.assertEqual(r.returncode, 0, out)
+        read = [task["hosts"]["here"]["stdout"] for play in json.loads(out[out.index("{"):])["plays"] for task in play["tasks"]
+                if task["task"]["name"] == "Read the PATH of a login shell"]
+        self.assertEqual([path.split(":")[0] for path in read], ["/only/a/login/shell/has/this"])
+
     def links(self):
         return {name: os.readlink(os.path.join(self.home, name)) for name in os.listdir(self.home) if os.path.islink(os.path.join(self.home, name))}
 

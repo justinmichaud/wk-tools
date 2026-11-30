@@ -32,6 +32,9 @@
          + (['wifi-ssid', 'wifi-psk'] if wk_wifi is defined else []) }}
   # The password is masked by the modules themselves, so what a BMC answers stays readable.
   module_defaults:
+    # A command's words reach the machine as written (site.yml says why).
+    ansible.builtin.command:
+      expand_argument_vars: false
     community.general.redfish_info: &bmc
       baseuri: "{{ wk_bmc }}"
       username: "{{ wk_install_secret.bmc_user }}"

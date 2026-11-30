@@ -6,6 +6,10 @@
 
 - name: Check that a server builds, runs and tests WebKit, and that an agent and a person each can what they may
   hosts: linux:mac
+  # A command's words reach the machine as written (site.yml says why).
+  module_defaults:
+    ansible.builtin.command:
+      expand_argument_vars: false
   gather_facts: false
   vars:
     wk_check_from: ""

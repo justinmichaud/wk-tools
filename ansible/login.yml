@@ -6,6 +6,10 @@
 
 - name: Give the injector the stored claude.ai login
   hosts: controller
+  # A command's words reach the machine as written (site.yml says why).
+  module_defaults:
+    ansible.builtin.command:
+      expand_argument_vars: false
   gather_facts: false
   vars:
     wk_home: "{{ wk_controller_home }}"

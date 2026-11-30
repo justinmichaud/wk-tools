@@ -5,6 +5,10 @@
 
 - name: Save a workstation's settings
   hosts: workstation
+  # A command's words reach the machine as written (site.yml says why).
+  module_defaults:
+    ansible.builtin.command:
+      expand_argument_vars: false
   gather_facts: false
   tasks:
     - name: Gather the home directory
