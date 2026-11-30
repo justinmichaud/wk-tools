@@ -377,6 +377,62 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       `seccomp=unconfined` and host namespaces, untested whether a JSC build needs any. Then B4's cache test there,
       on the v6 image (pull by a setup at 5ae4efc2 or later; remove the v5 image and its copy by hand).
 
+## Track R: redesign, builds by hand are as safe as builds by wk
+
+Decided by the person on 2026-11-30, in their words: "Builds must always use cmake; ... remove the blocks around
+manual building, and ... instead find another way to limit the number of cores; then we suggest agents use wk
+because it is faster, but we still have protection that a regular invocation can't take down a machine via OOM."
+
+Today the protection is wk itself: `wk build` computes a job count from memory and passes it, and an agent's
+instructions say to build through wk because "a raw `ninja -j$(nproc)` has taken servers down". That makes wk a
+gate. The redesign moves the protection under the build, where upstream's own commands typed by hand get it too
+(DESIGN.md, A way through), and leaves wk as the faster way, not the only safe one. This is a design change: write
+the design into DESIGN.md first (R1), get the person's yes, then build it. Do not start R3 onward before R2.
+
+- [ ] **R0. Every build is CMake and Ninja.** A rule now, in DESIGN.md's Decisions. Left to do: a Mac's full-port
+      presets `mac-debug` and `mac-release` still build with Xcode (`build-webkit`); move them to upstream's CMake
+      build of the Cocoa port (`build-webkit --cmake`, as `build-jsc --cmake` was for the jsc presets in B1), prove
+      `wk build`, `wk run` (MiniBrowser) and `wk test` (one layout test) on the Mac, measure cold and warm, and
+      delete the Xcode branch from `lib/wk/webkit/__init__.py` (`XCODE`, its `mb_per_job`, `-jobs`). If upstream's
+      CMake build of the Mac port cannot yet build or run MiniBrowser, stop and report what fails: that is an
+      upstream gap for the person, not something to work around.
+- [ ] **R1. Measure and choose the limit, then write the design.** The requirement: an ordinary invocation that
+      asks for every core (`ninja`, `cmake --build`, `build-webkit`, `make -j$(nproc)`), typed by a person or an
+      agent in a workspace or by hand on the workstation, cannot take the machine down by running out of memory,
+      and needs no flag from wk to be safe. Find the mechanism per platform by measuring, not by guessing:
+      - **Linux (servers, the shared machine, the workstation's by-hand container).** Every workspace's container
+        already runs under `wk.slice` with `--memory` and no swap, so a build that overruns is killed and the
+        machine is not: check that this still holds for the worst case (`ninja -j80` of `gtk-debug` on moose) and
+        what the person sees when it happens. The missing half is the count: `nproc` and Ninja's default ignore a
+        CPU quota (`--cpus`) but obey a CPU set, so try `podman run --cpuset-cpus` sized from memory when the
+        container is made (cores = min(cores, share's memory / memory per job)), and measure a plain `ninja` in
+        it against `wk build`: same jobs, no kill. Also weigh `NUMBER_OF_PROCESSORS` (WebKit's scripts read it) and
+        `CMAKE_BUILD_PARALLEL_LEVEL` in the container's environment: they bound upstream's scripts with no CPU set,
+        but not a bare `ninja`. A workstation's `podman run` by hand has no wk slice: decide what bounds it (a
+        documented `--memory`/`--cpuset-cpus` in the by-hand line, or podman's `containers.conf` defaults written
+        by the workstation role).
+      - **Mac.** There are no cgroups. Find what macOS offers that bounds a build typed by hand: the environment
+        upstream's scripts already read (`NUMBER_OF_PROCESSORS`, `CMAKE_BUILD_PARALLEL_LEVEL`) set in the login's
+        profile from the machine's memory; a Ninja job pool or `-l` load limit; launchd or `taskpolicy` limits.
+        macOS compresses and swaps instead of killing, so measure what an oversubscribed build really does to the
+        Mac (`ninja -j32` of a debug build on tolken: does it stall, swap to death, or just run slowly?) before
+        deciding how much protection is needed.
+      Write the result as a section of DESIGN.md replacing "Job sizing" and "wk's share", with the measurements in
+      STATUS.md, and list what it removes (R3).
+- [ ] **R2. The person agrees to R1's design.**
+- [ ] **R3. Remove the gates.** With the limit under the build: `wk build`, `wk test` stop passing job counts
+      where the platform's limit already gives the same number (`lib/wk/tasks/sizing.py`, `launch.py`, the
+      `--makeargs=-j`, `NUMBER_OF_PROCESSORS` and `--child-processes` in `lib/wk/webkit/__init__.py`), keeping only
+      what the measurements say wk must still say; "A reading that cannot be taken is fatal" goes if nothing reads.
+      An agent's `CLAUDE.md` (`ansible/roles/agents/files/CLAUDE.md`) stops saying builds must go through wk and
+      says why wk is the better way: it is faster (the injected CMake file, a warm ccache, a queue that runs one
+      build at a time) and its tasks outlive the terminal; building by hand is allowed and safe. DESIGN.md's
+      departures table loses the job-sizing row or keeps a smaller one. `wk machine check` gains a step that a
+      build typed by hand with every core asked for (`ninja -j$(nproc)` in `wk enter`) completes or is killed
+      without the server ceasing to answer.
+- [ ] **R4. Prove it on each machine**: moose, buildbox4 (inside wk's share: the other users of the machine must
+      not notice), tolken after its reinstall, and ante's by-hand container.
+
 ## Track L: the Linux server (moose), live
 
 Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste the last lines it printed into
