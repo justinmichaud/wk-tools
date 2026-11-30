@@ -69,11 +69,7 @@
     src: "{{ wk_root }}/lib/wk/creds/injector.py"
     dest: "{{ wk_injector_dir }}/injector.py"
     mode: "0600"
-
-- name: Ask for the credentials' names
-  ansible.builtin.import_role:
-    name: credentials
-    tasks_from: names
+  register: wk_injector_copied
 
 # When the injector's login is replaced, and when a refreshed one is left alone: login.yml.
 - name: Deliver the stored claude.ai login
@@ -85,50 +81,33 @@
     src: "{{ item }}.j2"
     dest: "{{ wk_unit_dir }}/{{ item }}"
     mode: "0644"
-  loop: "{{ wk_units | list }}"
+  loop: "{{ wk_units }}"
+  register: wk_units_written
 
+# The API runs from the checkout, so its program changes with the commit.
+- name: Record the commit the API serves
+  ansible.builtin.copy:
+    content: "{{ wk_commit }}\n"
+    dest: "{{ wk_home }}/api-commit"
+    mode: "0644"
+  register: wk_api_commit
+
+# A unit is restarted when its unit file or its program changed.
 - name: Enable and start the units
-  ansible.builtin.systemd_service:
-    name: "{{ item }}"
-    scope: user
-    enabled: true
-    state: started
-    daemon_reload: true
-  environment: "{{ wk_user_bus }}"
-  loop: "{{ wk_units | list }}"
-
-# A unit is restarted whenever its program or unit file is newer than the running process, which a run killed or failed
-# between the copy and the restart also leaves behind. The API's unit names the commit it serves, so a new commit
-# rewrites it.
-- name: Look at the units' programs and unit files
-  ansible.builtin.stat:
-    path: "{{ item }}"
-  loop: "{{ wk_units | list | map('regex_replace', '^', wk_unit_dir ~ '/') | list + wk_units.values() | flatten }}"
-  register: wk_unit_files
-
-- name: Ask when the units started
-  ansible.builtin.command:
-    argv: [systemctl, --user, show, "{{ item }}", --property, ActiveEnterTimestamp, --timestamp=unix, --value]
-  environment: "{{ wk_user_bus }}"
-  loop: "{{ wk_units | list }}"
-  register: wk_unit_started
-  changed_when: false
-  check_mode: false
-
-- name: Restart a unit older than its program or unit file
   ansible.builtin.systemd_service:
     name: "{{ item.item }}"
     scope: user
-    state: restarted
+    enabled: true
+    state: "{{ 'restarted' if (item is changed or wk_programs[item.item] is changed) else 'started' }}"
     daemon_reload: true
   environment: "{{ wk_user_bus }}"
-  loop: "{{ wk_unit_started.results }}"
+  loop: "{{ wk_units_written.results }}"
   loop_control:
     label: "{{ item.item }}"
-  when: >-
-    (item.stdout | trim | regex_replace('^@', '') | int)
-    < (wk_unit_files.results | selectattr('item', 'in', [wk_unit_dir ~ '/' ~ item.item] + wk_units[item.item])
-       | map(attribute='stat.mtime', default=0) | max | int)
+  vars:
+    wk_programs:
+      wk-injector.service: "{{ wk_injector_copied }}"
+      wk-api.service: "{{ wk_api_commit }}"
 
 - name: Wait for the injector's CA
   ansible.builtin.wait_for:

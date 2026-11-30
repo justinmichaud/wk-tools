@@ -40,15 +40,14 @@
   loop_control:
     label: "{{ item.item.tool }}"
 
-- name: Ask for the credentials' names
-  ansible.builtin.import_tasks: ../roles/credentials/tasks/names.yml
-
 - name: Assert the controller holds what an install reads
   ansible.builtin.assert:
-    that: wk_install_needs | difference(wk_store_names) | length == 0
+    that: wk_install_lacks | length == 0
     fail_msg: >-
-      the controller holds no {{ wk_install_needs | difference(wk_store_names) | join(', ') }}: wk key set <name> for each
+      the controller holds no {{ wk_install_lacks | join(', ') }}: wk key set <name> for each
     quiet: true
+  vars:
+    wk_install_lacks: "{{ wk_install_needs | map('regex_replace', '^', wk_store ~ '/') | reject('file') | map('relpath', wk_store) | list }}"
 
 - name: Read the secrets
   ansible.builtin.set_fact:
@@ -59,7 +58,7 @@
       api_key: "{{ lookup('ansible.builtin.file', wk_store ~ '/tailnet-api-key') }}"
       ssid: "{{ lookup('ansible.builtin.file', wk_store ~ '/wifi-ssid') if wk_wifi is defined else '' }}"
       psk: "{{ lookup('ansible.builtin.file', wk_store ~ '/wifi-psk') if wk_wifi is defined else '' }}"
-      sudo_password: "{{ lookup('ansible.builtin.file', wk_store ~ '/sudo-password') if 'sudo-password' in wk_store_names else '' }}"
+      sudo_password: "{{ lookup('ansible.builtin.file', wk_store ~ '/sudo-password') if (wk_store ~ '/sudo-password') is file else '' }}"
   no_log: true
 
 - name: Ask the BMC for the system

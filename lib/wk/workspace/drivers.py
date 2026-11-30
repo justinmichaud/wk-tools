@@ -4,6 +4,7 @@ import shlex
 
 from wk.core.act import die, must
 from wk.core.seams import ABSENT, BROKEN, READY, UNKNOWN, Driver
+from wk.tasks import sizing
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
 # A task's command in the container. pueue kills the `podman exec` on the server, never what it started inside, which
@@ -75,7 +76,7 @@ class Container(Driver):
         container made without it would be bounded by nothing, which on a shared machine takes it down for everybody."""
         path = self.home + "/limits"
         text = self.m.read(path) if self.m.exists(path) else ""
-        got = dict((line.split(None, 1) + [""])[:2] for line in text.splitlines() if line.strip())
+        got = sizing.fields(text)
         try:
             memory_mb, cores = int(got["memory_mb"]), int(got["cores"])
         except (KeyError, ValueError):

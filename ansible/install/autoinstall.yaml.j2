@@ -48,10 +48,10 @@ autoinstall:
   shutdown: reboot
   # cloud-init's, for the installed system's first boot.
   user-data:
-    hostname: {{ wk_install_name | to_json }}
+    hostname: {{ inventory_hostname | to_json }}
     users:
-      - name: {{ wk_install_user | to_json }}
-        gecos: {{ wk_install_user | to_json }}
+      - name: {{ wk_user | to_json }}
+        gecos: {{ wk_user | to_json }}
         shell: /bin/bash
         groups: [adm, sudo]
         sudo: "ALL=(ALL) NOPASSWD:ALL"
@@ -68,7 +68,7 @@ autoinstall:
         permissions: "0600"
         content: {{ wk_install_secret.auth_key | to_json }}
     runcmd:
-      - [loginctl, enable-linger, {{ wk_install_user | to_json }}]
-      - [sh, -c, {{ ("grep -q '^" ~ wk_install_user ~ ":' /etc/subuid /etc/subgid || usermod --add-subuids 100000-165535 --add-subgids 100000-165535 " ~ wk_install_user) | to_json }}]
-      - [tailscale, up, "--auth-key=file:/etc/wk-tailnet-auth-key", --ssh, {{ ('--hostname=' ~ wk_install_name) | to_json }}]
+      - [loginctl, enable-linger, {{ wk_user | to_json }}]
+      - [sh, -c, {{ ("grep -q '^" ~ wk_user ~ ":' /etc/subuid /etc/subgid || usermod --add-subuids 100000-165535 --add-subgids 100000-165535 " ~ wk_user) | to_json }}]
+      - [tailscale, up, "--auth-key=file:/etc/wk-tailnet-auth-key", --ssh, {{ ('--hostname=' ~ inventory_hostname) | to_json }}]
       - [rm, -f, /etc/wk-tailnet-auth-key]

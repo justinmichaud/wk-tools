@@ -11,11 +11,6 @@
     wk_home: "{{ wk_controller_home }}"
 
   tasks:
-    - name: Ask for the credentials' names
-      ansible.builtin.import_role:
-        name: credentials
-        tasks_from: names
-
     - name: Deliver the stored claude.ai login
       ansible.builtin.import_role:
         name: controller

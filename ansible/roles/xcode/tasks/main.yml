@@ -8,11 +8,6 @@
     path: /Applications/Xcode.app
   register: wk_xcode
 
-- name: Ask for the credentials' names
-  ansible.builtin.import_role:
-    name: credentials
-    tasks_from: names
-
 - name: Install Xcode from the controller's xip
   when: not wk_xcode.stat.exists
   block:
@@ -96,7 +91,7 @@
     - name: Run them as root
       become: true
       vars:
-        ansible_become_password: "{{ lookup('ansible.builtin.file', wk_store ~ '/sudo-password') if 'sudo-password' in wk_store_names else '' }}"
+        ansible_become_password: "{{ lookup('ansible.builtin.file', wk_store ~ '/sudo-password') if (wk_store ~ '/sudo-password') is file else '' }}"
       ansible.builtin.command:
         argv: "{{ item }}"
       loop: "{{ wk_xcode_root }}"
