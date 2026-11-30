@@ -1,0 +1,40 @@
+---
+# The person's GNOME settings, merged into their own dconf as them, over their session's bus: no root and no system
+# database. `dconf load` says nothing of what it changed, so a dump before and one after do.
+
+- name: Look for the person's session bus
+  ansible.builtin.stat:
+    path: "{{ wk_user_bus.XDG_RUNTIME_DIR }}/bus"
+  register: wk_session_bus
+
+- name: Say that the GNOME settings wait for a login
+  ansible.builtin.debug:
+    msg: >-
+      {{ ansible_facts['user_id'] }} has no session bus on {{ inventory_hostname }}, so the GNOME settings are not
+      loaded: log in there, then wk machine setup {{ inventory_hostname }} again
+  when: not wk_session_bus.stat.exists
+
+- name: Load the GNOME settings
+  when: wk_session_bus.stat.exists
+  environment:
+    DBUS_SESSION_BUS_ADDRESS: "unix:path={{ wk_user_bus.XDG_RUNTIME_DIR }}/bus"
+  block:
+    - name: Read the settings as they are
+      ansible.builtin.command:
+        argv: [dconf, dump, /]
+      register: wk_dconf_before
+      changed_when: false
+      check_mode: false
+
+    - name: Merge the saved settings into them
+      ansible.builtin.command:
+        argv: [dconf, load, /]
+        stdin: "{{ lookup('ansible.builtin.file', 'gnome/settings.dconf') }}"
+      changed_when: false
+
+    - name: Read the settings again, changed if the merge changed any
+      ansible.builtin.command:
+        argv: [dconf, dump, /]
+      register: wk_dconf_after
+      changed_when: wk_dconf_after.stdout != wk_dconf_before.stdout
+      check_mode: false

@@ -75,7 +75,18 @@
   "wk_tailnet_api": "https://api.tailscale.com/api/v2",
   "wk_server_tags": ["tag:wk-server"],
   "wk_zed_install": "https://zed.dev/install.sh",
-  "wk_workstation_packages": ["git", "curl", "openssh-client"],
+  "wk_workstation_packages": ["git", "curl", "openssh-client", "xz-utils", "dconf-cli", "nextcloud-desktop"],
+  "wk_samply_version": "0.13.1",
+  "wk_samply_assets": {
+    "Linux x86_64": {
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "61875daad67888798690dea3cb2748279df6ac299c5c6a857d67eed7642473d9"
+    },
+    "Linux aarch64": {
+      "target": "aarch64-unknown-linux-gnu",
+      "sha256": "aa465162b62830168775b7ff4804bc35049436dcbc29bb3d1ea9f580380ea06a"
+    }
+  },
   "wk_homebrew_install": "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh",
   "wk_tailscale_apt": "https://pkgs.tailscale.com/stable/ubuntu"
 }
