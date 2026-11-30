@@ -780,3 +780,25 @@ Typed on alce at 75da9fb0, 11:08 to 11:48 UTC; every command exit 0, nothing re-
 - `wk machine check buildbox4 --from ante`: `ok=22 changed=8 failed=0 skipped=1` in 14 min 6 s, the same steps.
 - After: `wk ls` on alce lists nothing, `wk status` on moose `no tasks`, `wk-tunnel-buildbox4` active.
 
+## ante set up and used with moose, 2026-11-30
+
+Typed on alce at 8f2b021e, 11:49 UTC on; every command exit 0, nothing re-run.
+
+- `wk machine setup ante`: `ok=24 changed=4 failed=0` (both ssh configs, wk's checkout, the tailnet's host keys; Zed's
+  settings were already the repo's). Again: `ok=24 changed=0`. No sudo password asked.
+- On ante: `~/wk/tools` at alce's commit; Zed 1.30.2, its `settings.json` and `keymap.json` byte-equal to the role's;
+  git's `include.path` the role's gitconfig, its settings in effect; `ssh -G` gives moose `user jmichaud` with the
+  tailnet's `KnownHostsCommand`, and `devbox-arm64-2` and `devbox-armhf-2` (the `remote` kind) `hostname
+  bbox-12-arm64` and `bbox-12-armhf`, `user jmichaud`, `proxyjump igalia.com`; logind's `CanSuspend` `"no"`;
+  `ssh moose true` with no prompt.
+- Typed on ante: `wk new e2e-ante` on moose, `wk ls` names it with moose, `wk --dry-run zed e2e-ante` would run
+  `zed ssh://jmichaud@moose/home/jmichaud/wk/ws/e2e-ante/src`; `wk ai claude e2e-ante -- -p "Reply with exactly: OK"`
+  prints `OK` through the injector (after a line `[claude-code:unrecognized_model] {"model":"claude-fable-5-2",...}`
+  from the pinned 2.1.308); `wk ai pi e2e-ante -- --version` prints `1.7.0` (PLAN.md L1a's other half); `wk logins --
+  git ls-remote https://github.com/justinmichaud/WebKit.git HEAD` answers, naming the logins it held and no value, and
+  a new shell's environment holds no token; `wk rm e2e-ante --yes`, and `wk ls` lists nothing.
+- `wk machine save ante`: `changed=0`, "unchanged", and alce's checkout clean: the round trip of Zed's settings.
+- Not run: a real Zed window (it needs the person's desktop session).
+- Claude Code is not on ante: no `claude` on its `PATH`, no `~/.claude`. ante (`tag:person`) reaches alce's ports
+  3128 (the injector) and 3129 (the API).
+

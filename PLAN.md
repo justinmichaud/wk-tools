@@ -275,8 +275,7 @@ Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste
 STATUS.md, tick it. If a step fails, stop the track, record what it printed, and do not "fix" it by adding a retry.
 
 - [x] **L1.** `wk doctor` on alce: every row `ok`. Then `wk machine setup moose`: exit 0. Again: `changed=0`.
-- [ ] **L1a. (Half done 2026-11-30: node 22.23.5 runs on moose; the pi half needs a workspace, so do it inside L3
-      or L8.) pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
+- [x] **L1a. (Done 2026-11-30: node 22.23.5 on moose, and `wk ai pi <ws> -- --version` prints 1.7.0.) pi's node on Linux** (C9, not yet run on a server): after L1, `~/wk/cache/node-<version>/bin/node
       --version` on moose prints the pinned version, and in a workspace `wk ai pi <ws> -- --version` prints pi's
       (inside the container).
 - [x] **L2. (Half done 2026-11-30: `wk doctor` on moose is all ok, 21 rows; the ssh from ante is proven by L3's
