@@ -21,11 +21,13 @@ if there is none, the work below was not recorded and is to be redone or read fr
 - **Builds by hand on ante, and the store there** (B7, B4): scripts and a WebKit clone in `ante:~/perf-scratch`,
   logs in its `logs/` and in `alce:~/wk-op-logs/perf-ante/`. Do not run `wk machine setup ante` until the person
   has typed `wk machine save ante` (W5): each setup writes the saved GNOME settings over what they changed.
-- **Track R's Linux measurements on moose** were stopped early at the person's word: "save the redesign tasks for
-  later". Whatever was measured is in `alce:~/wk-op-logs/r1/`. Track R is otherwise untouched: start at R0 and R1.
+- **Track R's Linux measurements on moose** were stopped before any experiment, at the person's word: "save the
+  redesign tasks for later". Two readings were taken and are in R1 below; nothing else. Track R starts at R0 and R1.
+- **moose was NOT given the v6 SDK image** (B5): `wk machine setup moose` never ran after the pin moved. It still
+  has v5, and its tools checkout is older than alce's: run the setup before any build there.
 
 Machines as they were left: alce, moose, ante and buildbox4 are set up from this tree (moose and buildbox4 were
-being given the v6 SDK image, B5: check `podman images` there); tolken is NOT (old commit; its reinstall is next:
+buildbox4 was being given the v6 SDK image, B5: check `podman images`; moose was not); tolken is NOT (old commit; its reinstall is next:
 Track M, whose note says what the setup must deliver). On moose a tmux session `rc-test` runs Claude with Remote
 Control in a workspace `rc-test` for the person to see in claude.ai: `tmux kill-session -t rc-test`, then `wk rm
 rc-test --yes`, once they have. The shell's startup files are links on alce, moose, ante and buildbox4, not yet on
@@ -445,6 +447,12 @@ the design into DESIGN.md first (R1), get the person's yes, then build it. Do no
         macOS compresses and swaps instead of killing, so measure what an oversubscribed build really does to the
         Mac (`ninja -j32` of a debug build on tolken: does it stall, swap to death, or just run slowly?) before
         deciding how much protection is needed.
+      Read on moose, 2026-11-30, before the work stopped: the `cpuset` controller is NOT delegated to the user
+      manager there (`user@.service` has `Delegate=pids memory cpu`; `cgroup.controllers` reads `cpu memory pids`), so
+      a rootless `podman run --cpuset-cpus` is expected to fail until root adds a drop-in delegating `cpuset`: a
+      one-time root step on every Linux machine, and not wk's to take on the shared machine, which weighs against
+      a CPU set. `wk.slice` is as written: `MemoryMax=119911M`, `MemorySwapMax=0`, `CPUQuota=8000%`; the host has
+      8 GB of swap, unused. No build was run: the failure mode under the ceiling is still to be seen.
       Write the result as a section of DESIGN.md replacing "Job sizing" and "wk's share", with the measurements in
       STATUS.md, and list what it removes (R3).
 - [ ] **R2. The person agrees to R1's design.**
