@@ -1309,5 +1309,7 @@ Code alone, by an agent in a worktree; `./wk selftest` on ante: 823 tests, OK. N
 - `~/src/WebKit` on ante: `origin`, `wpe`, `fork` and `forkwpe` at their GitHub URLs with 247, 136 and 229 refs
   under the last three; no `alternates`; `main` three commits behind `origin/main`, which the setup's own `git
   fetch --all` had moved after the clone (`git pull` there). The copy under `~/wk/git` is gone.
-- Not yet: a second setup (expected: the checkout left as it is, the fetch alone); a build in that checkout (the
-  earlier native build was in a shallow clone since removed).
+- In that checkout, after `git pull`: `Tools/Scripts/build-webkit --jsc-only --release --no-fatal-warnings` exit 0
+  in 602 s on an empty ccache, and `WebKitBuild/JSCOnly/Release/bin/jsc -e 'print(6*7)'` prints 42.
+- A second setup, at a21d3de7 and later: `ok=45 changed=0` in 189 s; the checkout and its build untouched,
+  `origin/main` moved on by the setup's fetch. alce's tests there: 823, OK, the live ones among them.
