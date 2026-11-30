@@ -348,14 +348,17 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       figure only with the peak memory of each run beside it.
 - [ ] **B4. The Igalia bots' remote ccache.** There is no EWS sccache cache; there is a ccache HTTP store the SDK
       configures (`wkdev-setup-remote-ccache`: `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel`
-      behind a port knock, no token), and wk's build got 0 of 777 hits from it: wk's `WEBKIT_OUTPUTDIR` puts other
-      `-I` paths in every command, wk sets `CC=clang`, runs the SDK's v5 image where the tree pins v6, and moose is
-      aarch64. Ask the person first whether using that store from wk is wanted and allowed. If so: on buildbox4
-      (x86_64, Igalia's), build `jsc-release` by upstream's exact line in the SDK's v6 image with the store read-only
-      and count the hits; then list which of wk's departures (the output directory, `CC=clang`, the release flags)
-      each cost the hits, with numbers, for the person to choose between a shared cache and those departures.
-- [ ] **B5. The SDK image.** WebKit at 421dbcb42db4 pins `2.55-v6-e170d4c`; wk pins v5 (`lib/wk/webkit/project.json`)
-      and every build warns. Bump the pin, `wk machine setup` each Linux server (a 15 GB pull), `wk machine check`.
+      behind a port knock, no token), and wk's build got 0 of 777 hits from it on moose. The person said
+      (2026-11-30): "You may use the Igalia cache and test on buildbox4. Also test that cache on ante". Read-only
+      use. On buildbox4 (x86_64) and on ante: build `jsc-release` by upstream's exact line in the v6 image with the
+      store read-only and count the hits; then find which of wk's departures (the output directory, `CC=clang`, the
+      release flags, the injected file) each cost the hits, with numbers, for the person to choose between a shared
+      cache and those departures.
+- [ ] **B5. The SDK image.** The pin is now `2.55-v6-e170d4c` (2026-11-30), what WebKit's `.wkdev-sdk-version` on
+      main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
+      workspace's container uses it), then `wk machine check`. Then make the pin upstream's own: the tree states its
+      SDK version in `.wkdev-sdk-version` at its root, so read it from the mirror's main at setup instead of keeping
+      a copy in `lib/wk/webkit/project.json` (one source, no more warnings when upstream bumps); design it small.
 - [ ] **B6. For the person, upstream:** two things only a WebKit patch fixes, measured on moose. (1)
       `runtime/LiteralParser.cpp` takes 200 s alone at `-O3 -g` (its unified bundle 263 s, the last 105 s of a cold
       release build with one job running); its siblings take 27 s. (2) After the injected file, JavaScriptCore's

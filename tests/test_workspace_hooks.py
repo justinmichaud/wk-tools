@@ -9,7 +9,7 @@ from wk.core.machine import Result
 from wk.creds import net
 from wk.workspace import hooks as mine
 
-IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
+IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 USERMOD = "on lin: sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 u"
 
 

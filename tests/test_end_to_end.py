@@ -24,7 +24,7 @@ SRC, OUT = WS + "/src", WS + "/build"
 MIRROR = HOME + "/git/WebKit.git"
 SECRETS = HOME + "/secrets"
 PUEUE = "%s/cache/pueue-4.0.5/pueue --config %s/pueue/pueue.yml" % (HOME, HOME)
-IMAGE = "ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493"
+IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 ANSWERS = {("GET", "http://vault:3128/"): injector_says()}
 PLAYBOOK = "[vault] ansible-playbook -i %s/ansible/inventory.py" % ROOT
 SITE = " %s/ansible/site.yml" % ROOT
