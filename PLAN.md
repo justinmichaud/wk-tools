@@ -329,9 +329,9 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [ ] **B1b. For the person to decide:** a Mac's `jsc-release` is now upstream's `--release` with no `-g` (the old
       Xcode Release had debug info, and Linux's release keeps `-O3 -g`). Say whether it should carry `-g`; measure
       its cost before adding it.
-- [ ] **B1c.** Spotlight indexed `<ws>/build` on tolken during builds (`mds_stores`, ten `mdworker_shared`). Measure
-      a build with the workspace's build directory excluded from Spotlight the way macOS documents (a `.noindex`
-      suffix or `.metadata_never_index`), and keep it only if it is faster.
+- [x] **B1c.** Spotlight indexed a workspace's build directory on tolken during builds. Answered by the person:
+      Spotlight goes off on a Mac server at its install (M0). Whatever the deep dive of 2026-11-30 measured for a
+      marker file is recorded in STATUS.md and not put into wk.
 - [x] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
       (configure, the LLInt chain, the longest compiles, the link, ccache's hit rate); then the same build typed
       directly on ante. Find out from the open tree and the SDK what sccache and remote caches EWS or the SDK offer.
@@ -427,12 +427,19 @@ below:
   pinned node under `~/wk/cache` (no nvm, no Homebrew node needed). `wk doctor` on today's tolken shows node, pi,
   credentials, `wk on PATH` and host keys MISSING: all five are what a setup from today's tree gives.
 - **Xcode's first launch** needs sudo once (N6).
-- **Spotlight** indexes a workspace's build directory during builds (B1c); the deep dive running on 2026-11-30 says
-  whether wk marks it not to be.
+- **Spotlight is turned off on a Mac server** (M0 below). The person said on 2026-11-30: "spotlight will not be
+  needed when the mac is wiped". So the fix for the indexing measured during builds (`mds_stores` at 180% CPU) is
+  the machine's own switch, not a marker file per build directory: B1c is answered by M0.
 - After the setup: M2 to M8 below, then `wk machine check tolken --from ante`.
 
 Needs N1 to N6.
 
+- [ ] **M0. The Mac's install turns Spotlight off.** A wiped Mac server needs no Spotlight. Do it where the Mac's
+      root steps already are: the `xcode` role's root steps (they use `become`, and name what a person types when
+      sudo refuses) gain `mdutil -a -i off` (indexing off on every volume), made idempotent by reading `mdutil -a -s`
+      first; a `wk doctor` row on a Mac says whether indexing is off. Not in the join line a person types, which
+      stays the tailnet's alone. Prove on the fresh tolken: `mdutil -a -s` says indexing is disabled, no `mds_stores`
+      CPU during a `wk build`, and a cold `jsc-debug` timed beside today's 84 s (quiet) and 155 s (indexing).
 - [ ] **M1.** After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
       `ssh tolken true` from alce and from ante works with no key and no `known_hosts` edit. Remove from
       STATUS.md's "Needs a person" the lines the reinstall settled (the `authorized_keys` key, the
