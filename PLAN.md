@@ -645,10 +645,10 @@ Needs N1 to N4.
 - [x] **S1.** `systemctl --user status wk-tunnel-buildbox4` on alce is `active`; `wk machine setup buildbox4`:
       exit 0; again `changed=0`.
 - [x] **S2.** `wk machine check buildbox4 --from ante`: exit 0.
-- [ ] **S3. The tunnel down and back:** `systemctl --user stop wk-tunnel-buildbox4` on alce; on buildbox4
+- [x] **S3. The tunnel down and back:** `systemctl --user stop wk-tunnel-buildbox4` on alce; on buildbox4
       `wk ai claude <ws> -- -p hi` exits 4 naming the unit; start the unit; the same command answers, with no new
       container.
-- [ ] **S4. wk's share holds:** during a `gtk-release` build there, `systemctl --user show wk.slice -p
+- [x] **S4. wk's share holds:** during a `gtk-release` build there, `systemctl --user show wk.slice -p
       MemoryCurrent -p MemoryMax` stays under the conf's `memory=96G`, and the machine's other users are
       unaffected (`uptime` load not above `cores=64` from wk).
 
@@ -658,15 +658,15 @@ The owner's rule: when wk breaks, work goes on with the upstream tools typed by 
 configuration that adds nothing to wk. Each item is a step added to `ansible/check.yml` (so `wk machine check`
 proves it on every fresh server) unless it says it is done once by hand. Needs L3.
 
-- [ ] **F1. The upstream scripts run by hand against wk's build.** Add a check step: in `wk enter <ws> --`, with
+- [ ] **F1. (Done on buildbox4 2026-11-30 and a check step; the Mac's variant has run nowhere: with WEBKIT_OUTPUTDIR set upstream takes it whole, and wk's mac-release products are under `build/Release/Release`, which the step uses) The upstream scripts run by hand against wk's build.** Add a check step: in `wk enter <ws> --`, with
       `WEBKIT_OUTPUTDIR=<ws>/build/JSCOnly/Release` (Linux) or `<ws>/build/Release` (Mac) set by hand, run
       `Tools/Scripts/run-javascriptcore-tests --jsc-only --release --no-build --filter=<the check's stress test>`
       (drop `--jsc-only` on a Mac): exit 0. Nothing of `wk test` is used.
-- [ ] **F2. An incremental upstream build by hand.** Once, by hand, on moose and tolken: in `wk enter <ws>`,
+- [ ] **F2. (Done on buildbox4 2026-11-30, the line in STATUS.md; the line is in `pueue status` and the head of `pueue log <id>`, not in `wk status --log`, which prints the last lines; moose and tolken are left) An incremental upstream build by hand.** Once, by hand, on moose and tolken: in `wk enter <ws>`,
       type the build line `wk build` queued (it is in `wk status <ws> --log`'s first lines and in `pueue status`)
       directly, without pueue: it finishes as a no-op build. Record the line in STATUS.md. Not a check step: it
       would double the check's time.
-- [ ] **F3. git by hand.** Already in the check (`git pull`, the dry-run push). Add `Tools/Scripts/git-webkit
+- [ ] **F3. (A check step, typed on buildbox4 2026-11-30; a Mac is left) git by hand.** Already in the check (`git pull`, the dry-run push). Add `Tools/Scripts/git-webkit
       --help` in `wk enter <ws> --`: exit 0, proving git-webkit's own Python setup works in the workspace.
 - [ ] **F4. Claude by hand, when the injector cannot serve.** Once, by hand, by the person, on moose and on
       tolken: `wk enter <ws>`, then `env -u HTTPS_PROXY -u https_proxy -u NODE_EXTRA_CA_CERTS
@@ -677,7 +677,7 @@ proves it on every fresh server) unless it says it is done once by hand. Needs L
       by hand in `wk enter <ws> --`.
 - [ ] **F5. Ansible by hand.** Already unit-tested (`wk machine setup` prints and runs the line a person would
       type). Once, by hand, on alce: type that `ansible-playbook` line for moose yourself: `changed=0`.
-- [ ] **F6. pueue and podman by hand.** Add a check step: `~/wk/cache/pueue-<version>/pueue --config
+- [ ] **F6. (Check steps, typed on buildbox4 2026-11-30; a Mac's pueue step is left) pueue and podman by hand.** Add a check step: `~/wk/cache/pueue-<version>/pueue --config
       ~/wk/pueue/pueue.yml status` exits 0 on the server; on Linux `podman exec wk-<ws> true` exits 0.
 
 ## Track E: the whole environment, as the person uses it

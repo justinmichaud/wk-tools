@@ -1345,3 +1345,96 @@ By an agent in a worktree, then two corrections; `./wk selftest` 829 tests, OK. 
   setup reports a change each run), the assert on a real Mac, and the timings M0 names.
 - Found and left: the `xcode` role's rescue calls any failed root step a refused sudo and lists steps that already
   ran; the pueue row's remedy lacks ", typed on <controller>".
+
+## buildbox4's tunnel down and back, wk's share under a gtk-release build, and the upstream tools by hand, 2026-11-30
+
+S3, S4, F1, F2, F3 and F6 on buildbox4, 22:04 to 23:22 local (21:04 to 22:22 UTC), driven from ante. buildbox4 ran wk
+at d42ef3b6 (`wk doctor`; the two commits after it change STATUS.md alone). 28ad2b81 adds the check's four steps;
+`./wk selftest` on ante: 847 tests, OK. Before anything: `uptime` there 1.00, 1.51, 1.21, so no other user's work was
+running; `wk.slice` `MemoryMax=103079215104` (96 GiB), `limits` `memory_mb 98304`, `cores 64`.
+
+- Workspaces, typed on ante: `wk new f1 --on buildbox4` 22 s and `wk new s3 --on buildbox4` 19 s, both exit 0.
+  `wk build f1 jsc-release --detach`: `62 jobs at 1536 MB each`, 22:05:12 to 22:12:44 (452 s), `done`; `wk status f1
+  --wait` exit 0. A minute into it the load was 23.52 with 60 `clang++` running.
+- **S3, the tunnel down and back.** In f1, whose container was up (`wk-f1`, id 3f4605592595, started 22:05:08), while
+  s3's gtk-release build ran.
+  - Before: `wk ai claude f1 -- -p hi` on buildbox4: exit 0 in 8.1 s, `Hi! What are we working on in this WebKit
+    checkout today?`.
+  - 21:26:21 UTC, on alce: `systemctl --user stop wk-tunnel-buildbox4` exit 0; `is-active` says `inactive`, exit 3.
+    On buildbox4 both socket files were still in `run/` (dated 12:22), as recorded before.
+  - `wk ai claude f1 -- -p hi` on buildbox4: exit 4 in 0.5 s: `error: the injector does not answer through the
+    controller's tunnel: nothing answers at /home/igalia/jmichaud/wk/run/injector.sock (ConnectionRefusedError:
+    [Errno 111] Connection refused), so claude would not reach claude.ai`, then `on alce, `systemctl --user status
+    wk-tunnel-buildbox4` says why the tunnel is down; `wk machine setup buildbox4` there starts it again`, then
+    `--force crosses this`.
+  - 21:26:23 UTC, on alce: `systemctl --user start wk-tunnel-buildbox4` exit 0; `is-active` says `active`, exit 0;
+    `ActiveEnterTimestamp` 21:26:28, `NRestarts=0`. Down for 7 s. Both sockets on buildbox4 new, dated 22:26.
+  - The same command on buildbox4: exit 0 in 7.3 s, `Hi Justin. What are we working on in this workspace?`. No new
+    container: `wk-f1` the same id and start time, and `podman ps` the same three (`wk-on-buildbox4`, `wk-f1`,
+    `wk-s3`). The build in s3 went on through it (19 compilers in the samples at 22:26:29 and 22:26:59).
+  - After: `wk doctor --on buildbox4` exit 0, 21 rows `ok`, among them `api  alce answers: 5 workspace names` and
+    `injector  it holds the claude.ai login`; `wk doctor` on alce: `ok  tunnel  wk-tunnel-buildbox4: active`. At the
+    end of the session the unit was `active` still.
+  - Seen and not looked into: each `wk ai claude ... -p hi` printed, before its answer,
+    `[claude-code:unrecognized_model] {"model":"claude-fable-5-2","query_source":"sdk"}`.
+- **S4, wk's share holds.** `wk build s3 gtk-release --detach`: `20 jobs at 4608 MB each`. 22:13:00 to 23:19:45
+  (4005 s); pueue `Success`, `wk status s3 --wait` exit 0, upstream's `WebKit is now built (1h:06m:35s)` and `ccache:
+  0/5584 hits (0.0%)` (wk passes `--use-ccache` to the jsc presets alone); `MiniBrowser`, `WebKitWebProcess` and the
+  rest in `build/GTK/Release/bin`, the build directory 7.7 GB. Sampled on buildbox4 every 30 s, 134 samples:
+  - Memory: the highest `MemoryCurrent` sampled 44725420032 (41.7 GiB, 43% of `MemoryMax`) at 22:36:32; the slice's
+    own `MemoryPeak` after the build 46597136384 (43.4 GiB, 45%). It was 34964500480 (32.6 GiB) before, from f1's
+    `jsc-release` at 62 jobs. The slice's `memory.events` after: `max 0`, `oom 0`, `oom_kill 0`; `memory.swap.max` 0.
+  - Load: the 1-minute figure at most 23.30, the 5-minute 21.33, the 15-minute 20.74, on 128 cores of which wk may
+    have 64. `wk.slice`'s own CPU time (`CPUUsageNSec`): 19.9 cores on average over the build, 19.4 to 20.6 in every
+    30 s from 22:31 on; one interval at 35.4 (22:28:30), when the check's test step ran in f1 beside the build.
+  - The build's jobs: 20 compilers (`clang`, `clang++`) in 91 of 131 samples, 19 in 29, never more than 20; one
+    `ninja -j20`.
+  - The first 17 minutes of the build also held what is below, typed in f1. No other user had work running to measure
+    against (load 1.0 before): "unaffected" here is wk staying at 20 of the machine's 128 cores and under half its
+    memory share, and nothing killed.
+- **F1, upstream's script by hand against wk's build.** In f1: `wk enter f1 -- sh -c 'WEBKIT_OUTPUTDIR="$PWD/../build/
+  JSCOnly/Release" exec Tools/Scripts/run-javascriptcore-tests --jsc-only --release --no-build
+  --filter=stress/array-push.js'`: exit 0 in 82 s. It ran the test programs first (`testmasm`, `testair`, `testb3`,
+  `testdfg`, `testapi` three times, `testwasmdebugger`, each `completed with rc=0`), then 17 variants of the test:
+  `Results for JSC stress tests: 0 failures found ... OK.` and `Results for JSC test binaries: 0 failures found. OK.`
+- **F3:** `wk enter f1 -- Tools/Scripts/git-webkit --help`: exit 0 in 2 s, `usage: git-webkit [-h] [--verbose] ...`,
+  100 lines.
+- **F6:** `~/wk/cache/pueue-4.0.5/pueue --config ~/wk/pueue/pueue.yml status`: exit 0, the `build` group and its
+  tasks; `podman exec wk-f1 true`: exit 0.
+- The four as steps of `ansible/check.yml` (28ad2b81), after "Run a JSC stress test": "By hand, upstream's script runs
+  the stress test against wk's build", "By hand, git-webkit prints its help", "By hand, pueue answers under wk's
+  config" (the version is the inventory's `wk_pueue_version`) and "By hand, podman runs a command in the workspace's
+  container" (Linux alone). Each step's own line, typed on buildbox4 from ante as `--from ante` types it (`ssh -o
+  BatchMode=yes buildbox4 '/usr/bin/zsh -lc ...'`, the words quoted): exit 0 in 79 s, 3 s, 1 s and 1 s.
+- **F2, the build line by hand,** on buildbox4 alone. The line `wk build f1 jsc-release` queued, read from `pueue
+  status` (after the task's guard, from `env` on) and typed as `wk enter f1 -- <the line>`:
+  `env CC=clang CXX=clang++ WEBKIT_OUTPUTDIR=/home/igalia/jmichaud/wk/ws/f1/build/JSCOnly/Release
+  CCACHE_DIR=/home/igalia/jmichaud/wk/ws/f1/build/ccache
+  CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime CCACHE_NOHASHDIR=true
+  NUMBER_OF_PROCESSORS=62 WEBKIT_NINJA_LINK_MAX=1 Tools/Scripts/build-webkit --no-fatal-warnings --use-ccache
+  --jsc-only --release '--cmakeargs=-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF
+  -DCMAKE_Swift_NUM_THREADS=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"
+  -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON
+  -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/home/igalia/jmichaud/wk/tools/lib/wk/webkit/webkit-fast-build.cmake'
+  --makeargs=-j62`: exit 0 in 4 s, `ninja: no work to do.`, `WebKit is now built (00m:01s).`
+- Found while doing it:
+  - PLAN.md's F2 says the line is in `wk status <ws> --log`'s first lines: `--log` prints the log's last 100 lines.
+    The line is in `pueue status` and at the head of `pueue log <id>`.
+  - PLAN.md's F1 names a Mac's products as `<ws>/build/Release`. With `WEBKIT_OUTPUTDIR` set upstream's scripts take
+    it whole as the product directory (`webkitdirs.pm`, `usesPerConfigurationBuildDirectory`), and wk's own lines give
+    them `build/Release/Release` for `mac-release` and `build/cmake-mac/Release` for a Mac's `jsc-release`, which has
+    no test programs. The step uses `Release/Release` with `--release`: the whole port's products, which the check
+    builds on a Mac. That choice has run nowhere.
+  - F1's line as the item gives it runs every test program before the one test: 80 s on buildbox4's release build
+    (`wk test` with a test named passes `--jsc-stress --mozilla-tests` to skip them; DESIGN.md records 708 s against
+    13 s on tolken's debug build). On a Mac's Xcode release build the step's time is unknown.
+- Not done:
+  - `ansible-playbook --syntax-check ansible/check.yml` and a real `wk machine check` with the four steps: ante has no
+    Ansible. The file was parsed as YAML alone, and the test that asks a real Ansible skips on ante.
+  - The Mac variant of F1's step, and F3 and F6's pueue step on a Mac: tolken is out of reach.
+  - F2 on moose and on tolken: moose was timing builds for another session, tolken out of reach. F2 was typed as
+    `wk enter f1 -- <the line>`, not at the prompt of an entered shell.
+  - F4 and F5: not asked for here.
+- Left on the machines: nothing of this. `wk rm f1 --yes` and `wk rm s3 --yes` exit 0; on buildbox4 `wk status` says
+  `no tasks`, `wk gc` `nothing to reclaim`, `ws/` holds `on-buildbox4` alone, `wk.slice` back at 1.6 GB, and the
+  sampler and its files are removed from the login's home.
