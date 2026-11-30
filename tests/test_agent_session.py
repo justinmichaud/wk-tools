@@ -1,11 +1,15 @@
 import json
+import os
 import shlex
+import subprocess
+import tempfile
 import unittest
 
 from tests import agent_toy
 from tests.world import CONFS, World
 from wk.agent import session
 from wk.core.machine import Result
+from wk.core.vars import VARS
 from wk.creds import human
 
 HOME = "/home/u/wk"
@@ -13,7 +17,9 @@ SRC = HOME + "/ws/x/src"
 INJECTED = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
             "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = [session.claude_bin(HOME), "--dangerously-skip-permissions", "--remote-control", "x"]
-PI = [session.pi_bin(HOME)]
+NODE = "%s/cache/node-%s/bin" % (HOME, VARS["wk_node"])
+# pi is run by a shell that puts the pinned node's bin first on the PATH the session has.
+PI = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', NODE, HOME + "/cache/agents/pi/node_modules/.bin/pi"]
 ANSWERED = session.answered(None, SRC)
 # Every login variable a person's shell may hold, unset in the agent's session.
 UNSET = [w for var in human.NAMES for w in ("-u", var)]
@@ -23,7 +29,7 @@ def make(on="lin", state="ready", confs=CONFS):
     """A world whose server `on` holds the workspace x and both agents, and is where the commands are typed."""
     w = World(here=on, commands=[agent_toy], confs=confs)
     w.workspace("x", on=on, state=state)
-    w.machines[on].files.update({session.claude_bin(HOME): "claude", session.pi_bin(HOME): "pi"})
+    w.machines[on].files.update({session.claude_bin(HOME): "claude", session.pi_bin(HOME): "pi", NODE + "/node": "node"})
     return w
 
 
@@ -45,6 +51,28 @@ class TestStart(unittest.TestCase):
         r = make().wk("ai", "pi", "x", tty=True)
         self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
         self.assertNotIn("PROXY", "".join(r.calls).upper())
+
+    def test_pi_is_started_with_the_pinned_nodes_bin_first_on_the_sessions_path_and_given_the_words_after_the_dashes(self):
+        for on in ("lin", "mac"):
+            r = make(on).wk("ai", "pi", "x", "--", "-p", "say OK")
+            self.assertEqual((r.code, r.err), (0, "==> starting pi in x\n"))
+            self.assertEqual(r.effects, ["[%s] fake-enter x env %s WK_AGENT=pi WK_WORKSPACE=x sh -c 'PATH=\"$0:$PATH\" exec \"$@\"' "
+                                         "%s/cache/node-%s/bin %s/cache/agents/pi/node_modules/.bin/pi -p 'say OK'"
+                                         % (on, " ".join(UNSET), HOME, VARS["wk_node"], HOME)])
+
+    def test_that_start_line_run_for_real_finds_a_launchers_node_in_the_pinned_bin_before_the_paths_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("pinned/node", '#!/bin/sh\necho "pinned node runs $*"\n'), ("other/node", "#!/bin/sh\necho another node\n"),
+                               ("pi", "#!/usr/bin/env node\n")):
+                os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+                with open(os.path.join(d, name), "w") as f:
+                    f.write(text)
+                os.chmod(os.path.join(d, name), 0o755)
+            _, argv, extra = session.pi(None, None, HOME)
+            self.assertEqual((argv[3:], extra), (PI[3:], {}))
+            ran = subprocess.run(argv[:3] + [d + "/pinned", d + "/pi", "-p", "say OK"], capture_output=True, text=True,
+                                 env={"PATH": "%s/other:%s" % (d, os.environ["PATH"])})
+            self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "pinned node runs %s/pi -p say OK\n" % d, ""))
 
     def test_a_mac_starts_it_the_same_way(self):
         r = make("mac").wk("ai", "claude", "x", tty=True)
@@ -120,10 +148,10 @@ class TestRefusals(unittest.TestCase):
         self.refused(make(state="broken"), "workspace x on lin is not made (broken): wait for its `wk new`, or `wk new x` remakes a broken one")
 
     def test_an_agent_that_is_not_installed(self):
-        for agent, path, needs in (("claude", session.claude_bin(HOME), ""), ("pi", session.pi_bin(HOME), "install node >= 22.19 and npm on lin, then: ")):
+        for agent, path in (("claude", session.claude_bin(HOME)), ("pi", session.pi_bin(HOME)), ("pi", NODE + "/node")):
             w = make()
             del w.machines["lin"].files[path]
-            self.refused(w, "%s is not installed on lin: there is no %s\n    %swk machine setup lin, typed on vault" % (agent, path, needs), "ai", agent, "x")
+            self.refused(w, "%s is not installed on lin: there is no %s\n    wk machine setup lin, typed on vault" % (agent, path), "ai", agent, "x")
 
     def test_a_claude_json_that_is_not_claudes(self):
         for text in ("not json", "[]", '{"projects": {"%s": []}}' % SRC):

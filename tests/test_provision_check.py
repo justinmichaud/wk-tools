@@ -87,7 +87,7 @@ class TestThePlaybook(unittest.TestCase):
             "A command typed on a server that a workstation runs is refused, naming where it runs",
             "The workspace is bounded by wk's share of the machine",
             "wk build --kill ends a running build, all of it, and --follow and --wait see it end", "Build each preset", "Run a line in jsc",
-            "An agent answers through the injector",
+            "An agent answers through the injector", "pi answers from the model endpoint",
             "An agent's shell cannot push", "A person's shell pushes to the fork, as a dry run", "git-webkit has set the checkout up",
             "git pull is GitHub's main", "The server holds no credential of a person's", "Run a JSC stress test",
             "The workstation lists the workspace on this server",
@@ -102,7 +102,7 @@ class TestThePlaybook(unittest.TestCase):
          else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}""", text)
         self.assertIn("""wk_check_at: "{{ wk_check_from or inventory_hostname }}\"""", text)
         self.assertIn("""      delegate_to: "{{ wk_check_at }}"\n      block:""", text)
-        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 16)
+        self.assertEqual(text.count('argv: "{{ wk_check_argv }}"'), 17)
 
     def test_an_agent_answers_its_shell_is_refused_a_push_a_persons_is_not_and_the_server_holds_nothing_after(self):
         text = playbook()

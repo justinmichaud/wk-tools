@@ -1,0 +1,54 @@
+---
+# node, which pi runs on: the official tarball, pinned and checksummed, unpacked once under cache/, so `wk gc` keeps it
+# and reclaims an earlier pin's. A server is given no package of a package manager's for it.
+
+- name: Assert this platform has a pinned node
+  ansible.builtin.assert:
+    that: wk_node_platform in wk_node_assets
+    fail_msg: >-
+      node {{ wk_node }} has no pinned tarball for {{ inventory_hostname }} ({{ wk_node_platform }}):
+      wk's servers are {{ wk_node_assets | join(', ') }}
+    quiet: true
+
+- name: Look for the pinned node
+  ansible.builtin.stat:
+    path: "{{ wk_node_dir }}/bin/node"
+  register: wk_node_found
+
+# Unpacked in a staging directory that is then moved into place whole, so a pinned node is never half of one.
+- name: Install node {{ wk_node }}
+  when: not wk_node_found.stat.exists and not ansible_check_mode
+  block:
+    - name: Clear the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_node_stage }}"
+        state: absent
+
+    - name: Make the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_node_stage }}"
+        state: directory
+        mode: "0755"
+
+    - name: Fetch the pinned tarball
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ wk_node }}/{{ wk_node_archive }}"
+        dest: "{{ wk_node_stage }}/{{ wk_node_archive }}"
+        checksum: "sha256:{{ wk_node_assets[wk_node_platform].sha256 }}"
+        mode: "0644"
+
+    # tar itself: Ansible's unarchive refuses a Mac's own tar (measured: "detected as tar type bsd. GNU tar required").
+    - name: Unpack it
+      ansible.builtin.command:
+        argv: [tar, -xf, "{{ wk_node_stage }}/{{ wk_node_archive }}", -C, "{{ wk_node_stage }}"]
+        creates: "{{ wk_node_stage }}/{{ wk_node_name }}/bin/node"
+
+    - name: Move the unpacked node into place
+      ansible.builtin.command:
+        argv: [mv, "{{ wk_node_stage }}/{{ wk_node_name }}", "{{ wk_node_dir }}"]
+        creates: "{{ wk_node_dir }}"
+
+    - name: Remove the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_node_stage }}"
+        state: absent

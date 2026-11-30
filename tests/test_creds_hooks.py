@@ -3,7 +3,7 @@
 import unittest
 
 from tests.credsworld import Http, login
-from tests.world import World
+from tests.world import CONFS, World
 from tests.ws import inv
 from wk import creds
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
@@ -17,7 +17,8 @@ STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
 HELD = (200, b"wk injector\nlogin held\n")
 RELOGIN = "log in to Claude again: `wk key login`, typed on vault"
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
-             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-------", "/home/u/.pi/agent/models.json": "-rw-------"}
+             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-------"}
+MODELS = "/home/u/.pi/agent/models.json"
 
 
 class TestDoctor(unittest.TestCase):
@@ -34,6 +35,15 @@ class TestDoctor(unittest.TestCase):
         for name in ("lin", "mac"):
             fix = "wk machine setup %s --stage credentials, typed on vault" % name
             self.assertEqual(self.rows(name, DELIVERED), [DoctorRow("credentials", OK, "", fix), DoctorRow("claude login", OK, "", fix)])
+
+    def test_pis_models_are_part_of_what_is_delivered_only_when_the_controllers_conf_names_their_endpoint(self):
+        fix = "wk machine setup lin --stage credentials, typed on vault"
+        self.assertEqual(self.rows("lin", DELIVERED)[0], DoctorRow("credentials", OK, "", fix))
+        self.w = World(confs=dict(CONFS, vault="kind=controller\nlitellm_url=https://llm.example/v1"))
+        self.inv = inv(self.w)
+        self.assertEqual(self.rows("lin", DELIVERED)[0], DoctorRow("credentials", MISSING, "absent or wrongly moded: " + MODELS, fix))
+        self.assertEqual(self.rows("lin", dict(DELIVERED, **{MODELS: "-rw-r--r--"}))[0].status, MISSING)
+        self.assertEqual(self.rows("lin", dict(DELIVERED, **{MODELS: "-rw-------"}))[0], DoctorRow("credentials", OK, "", fix))
 
     def test_what_is_absent_or_moded_otherwise_is_named_and_the_credentials_role_is_the_remedy(self):
         modes = dict(DELIVERED, **{HOME + "/secrets": "drwxr-xr-x"})

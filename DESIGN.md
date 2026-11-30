@@ -107,6 +107,8 @@ two is a bug.
 - Installing a Mac server: a person reinstalls macOS and joins the tailnet;
   everything after that is the controller's.
 - Tasks: `pueue`, one daemon per server.
+- Agents: Claude Code from its own installer and pi from npm, each as
+  upstream ships it; node is nodejs.org's own tarball.
 - Secrets: files on the controller, mode 0600, read by Ansible's `file`
   lookup. There is no secrets daemon.
 - Network, identity and ssh: Tailscale, with Tailscale SSH on every machine
@@ -483,7 +485,15 @@ left at rest, nothing another user of the machine can reach.
 - An agent's instructions say to build, run and test through `wk`, which is
   what sizes the jobs. The kernel enforces wk's share whatever an agent runs
   in its container.
-- Claude Code is pinned and fetched once per server; pi is installed from npm.
+- Claude Code is pinned and fetched once per server. pi is set up on every
+  server too, with no package of a package manager's: node is nodejs.org's
+  official tarball, pinned and checksummed like pueue's binaries and
+  unpacked under `cache/node-<version>/`; pi is installed from npm by that
+  node, and `wk ai pi` runs it with that node's `bin` first on the session's
+  `PATH` (in the container too, where the wk home is at the same path). pi
+  answers once the controller's conf has `litellm_url` and the controller
+  holds `litellm-key`: its `models.json` is delivered then, and expected by
+  `wk doctor` only then.
 
 ## Provisioning
 
@@ -504,9 +514,11 @@ All of it runs on the controller, typed by the person.
   each conf literal as `wk_<key>`, this checkout's commit.
 - Roles: `wk` (with the ssh config that asks the tailnet for host keys, on
   every machine on the tailnet, the controller included), `pueue`, `mirror`,
-  `sdk` (Linux), `agents`, `credentials`
-  (servers: `env.sh`, the injector's CA, the placeholder login, pi's models,
-  and no claude.ai login at rest),
+  `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, pi and
+  Claude's configuration), `credentials`
+  (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
+  when the controller's conf has `litellm_url`, and no claude.ai login at
+  rest),
   `xcode` (Mac), `controller` (websocat, the agents role's pinned Claude Code
   for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
@@ -550,8 +562,8 @@ All of it runs on the controller, typed by the person.
   tailnet, `host keys`: an OpenSSH of 8.5 or newer whose config asks this
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
-  every entry beside one, at any depth (an earlier Claude Code, websocat,
-  Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
+  every entry beside one, at any depth (an earlier Claude Code, node,
+  websocat, Ubuntu image or Xcode). `wk machine setup` ends with `wk gc --yes` on the
   controller and every server. `wk rm` removes the workspace's ended tasks
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
   the same of a workspace that is gone. The `sdk` role

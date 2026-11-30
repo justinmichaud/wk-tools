@@ -129,6 +129,16 @@
           # Claude ends its output with terminal escapes (ESC[?25h shows the cursor again), which are not its answer.
           failed_when: wk_check_answer.rc != 0 or (wk_check_answer.stdout | regex_replace('\x1b\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'
 
+        # pi answers from the controller's litellm_url, which a fleet without one does not have.
+        - name: pi answers from the model endpoint
+          ansible.builtin.command:
+            argv: "{{ wk_check_argv }}"
+          vars:
+            wk_args: [wk, ai, pi, "{{ wk_check_ws }}", --, -p, "Reply with exactly: OK"]
+          when: wk_litellm_url is defined
+          register: wk_check_pi
+          failed_when: wk_check_pi.rc != 0 or (wk_check_pi.stdout | regex_replace('\x1b\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'
+
         - name: An agent's shell cannot push
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"

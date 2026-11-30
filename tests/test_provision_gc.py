@@ -100,12 +100,22 @@ class TestPinnedPaths(unittest.TestCase):
         self.lin.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
         self.lin.files.update({HOME + "/cache/agents/claude/2.1.308/claude": "x", HOME + "/cache/agents/claude/2.1.200/claude": "xx",
                                HOME + "/cache/agents/claude/.stage/claude": "x", HOME + "/cache/agents/pi/node_modules/pi": "x",
-                               HOME + "/cache/pueue-4.0.5/pueue": "x"})
+                               HOME + "/cache/pueue-4.0.5/pueue": "x", HOME + "/cache/node-%s/bin/node" % VARS["wk_node"]: "x"})
 
     def test_an_earlier_claude_and_a_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
         r = self.w.wk("gc", "--yes", on="lin")
         self.assertEqual(r.effects, ["[lin] remove %s/cache/agents/claude/.stage" % HOME, "[lin] remove %s/cache/agents/claude/2.1.200" % HOME])
         self.assertIn("cache/agents/claude/2.1.200", r.out)
+
+    def test_the_pinned_node_is_kept_and_an_earlier_pins_and_a_half_made_stage_are_reclaimed(self):
+        for path in ("/cache/agents/claude/2.1.200/claude", "/cache/agents/claude/.stage/claude"):
+            del self.lin.files[HOME + path]
+        self.lin.files.update({HOME + "/cache/node-22.19.0/bin/node": "x", HOME + "/cache/node.stage/node.tar.xz": "x"})
+        r = self.w.wk("gc", "--yes", on="lin")
+        self.assertEqual(r.effects, ["[lin] remove %s/cache/node-22.19.0" % HOME, "[lin] remove %s/cache/node.stage" % HOME])
+        self.assertEqual(sorted(p[len(HOME):] for p in self.lin.files if "/cache/" in p and "node" in p),
+                         ["/cache/agents/pi/node_modules/pi", "/cache/node-%s/bin/node" % VARS["wk_node"]])
+        self.assertEqual(self.w.wk("gc", "--yes", on="lin").out, "nothing to reclaim\n")
 
     def test_the_controller_keeps_xcode_and_each_linux_servers_ubuntu_image(self):
         self.w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))

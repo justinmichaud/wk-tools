@@ -118,7 +118,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
     def setUp(self):
         self.w = World(here="lin")
         self.w.workspace("x")
-        self.w.machines["lin"].files[session.pi_bin(HOME)] = "pi"
+        self.w.machines["lin"].files.update({session.pi_bin(HOME): "pi", session.node_bin(HOME) + "/node": "node"})
 
     def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
