@@ -838,3 +838,123 @@ Typed on alce at 50495113, about 12:30 UTC.
 - `wk machine check moose --from ante` at 50495113, with the new step `claude on the workstation answers through the
   injector`: `ok=23 changed=9 failed=0 skipped=1` (pi's answer, which waits for `litellm_url`).
 
+## A faster JSC build on a Mac, measured outside wk, 2026-11-30
+
+The person's record of a session on a Mac (base M4, 4P + 6E, 32 GB, macOS 27, Xcode clang, CMake 4.1, Ninja 1.13,
+the public SDK), kept as it was written. The injected CMake file it names is `lib/wk/webkit/webkit-fast-build.cmake`.
+PLAN.md, Track B, puts it into `wk build`.
+
+Audience: the agent maintaining wk-tools. Everything here was measured on one
+machine (base M4, 4P + 6E, 32 GB, macOS 27, Xcode clang, CMake 4.1, Ninja
+1.13, public SDK), building the `jsc` target in Debug from a WebKit checkout
+at `5b65d918e3c7`. Nothing was tested on Linux or in a wk workspace.
+
+### Result
+
+| Clean JavaScriptCore debug build | Time |
+|---|---|
+| CMake + Ninja, stock (`mac-dev-debug` preset) | 65-81s |
+| + injected CMake file (below), build dir outside the checkout | 48-52s |
+| Same, warm ccache | 14-16s |
+| Configure | 13-15s |
+
+All of it works against an unmodified WebKit tree.
+
+### The four things that matter
+
+### 1. Use the CMake path on Apple ports, not Xcode
+
+`build-jsc --debug --export-compile-commands` is an `xcodebuild` build, and
+that flag sets `GCC_PRECOMPILE_PREFIX_HEADER=NO` (`Makefile.shared`), so every
+file re-parses its prefix header. wk already documents this under
+`WK_NO_COMPILE_COMMANDS`. The CMake build writes `compile_commands.json`
+itself and keeps precompiled headers:
+
+```
+cmake --preset mac-dev-debug -B <build dir> <options below>
+cmake --build <build dir> --target jsc
+```
+
+The Xcode build was not timed to completion, so there is no measured ratio.
+
+### 2. Pass one injected CMake file
+
+`-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<path>/webkit-fast-build.cmake`
+
+The file is at `~/.local/bin/webkit-fast-build.cmake` on this Mac; copy it
+into wk-tools. It does two things:
+
+- **ccache fix (macOS, public SDK only).** Public-SDK builds add
+  `-ivfsoverlay <availability overlay>` to every compile
+  (`Source/cmake/OptionsCocoa.cmake`, `if (NOT USE_APPLE_INTERNAL_SDK)`).
+  ccache rejects that flag as "unsupported compiler option" unless the
+  `ivfsoverlay` sloppiness is set, and the launcher WebKit generates
+  (`Source/cmake/WebKitCCache.cmake`) does not set it: 0 of 862 calls were
+  cacheable. The file writes its own launcher with that sloppiness added and
+  sets `CMAKE_<LANG>_COMPILER_LAUNCHER`, which makes WebKit skip its own.
+  Result: 431/431 hits on a clean rebuild.
+- **Build-graph fix (Ninja, shared JavaScriptCore).** JavaScriptCore links
+  the `LowLevelInterpreterLib` object-library target, so Ninja orders every
+  JavaScriptCore compile after `LLIntAssembly.h`. That header comes out of a
+  serial chain (two Ruby offlineasm runs plus two small compiles, about 20s)
+  and only `LowLevelInterpreter.cpp` includes it. The file removes the target
+  from `LINK_LIBRARIES` at the end of configure and links the object file via
+  `target_link_options` + `LINK_DEPENDS`. JavaScriptCore compiles then start
+  at about 12s instead of 27s.
+
+Check it took effect: configure prints
+`wk-fast-build: JavaScriptCore compiles no longer wait for LLIntAssembly.h`,
+and `cmake_object_order_depends_target_JavaScriptCore` in `build.ninja` no
+longer mentions `LowLevelInterpreterLib`.
+
+It deliberately does nothing when JavaScriptCore is not a shared library
+(link options do not reach a static archive) or when the tree no longer lists
+the target in `LINK_LIBRARIES`.
+
+### 3. Keep the build directory out of the checkout
+
+With the build in `WebKitBuild/` an editor (Zed here) reran full-tree
+`git status` and `git diff` scans for the whole build, costing more than one
+core between them, and Spotlight workers appeared. With the build in
+`~/Development/WebKitBuild.noindex/<name>` both were gone. The `.noindex`
+suffix is what should keep Spotlight out; that part is inferred from two
+runs, not isolated. `file_scan_exclusions` in the editor and
+`core.fsmonitor` (on or off) made no difference.
+
+A workspace with no editor attached may not see this cost at all.
+
+### 4. ccache size
+
+Default limit is 5 GB. JavaScriptCore debug used 0.1 GB. Full WebKit was not
+built; `Tools/ccache/README.md` suggests 20 GB or more for a debug build.
+
+### Tried, no measurable effect
+
+- Ruby YJIT (`RUBYOPT=--yjit`): the two offlineasm scripts go from 4.3s/4.8s
+  to 2.7s/4.1s alone, invisible in the full build. System Ruby 2.6 and
+  Homebrew 3.4 are about equal.
+- Job counts 8, 10, 16: all slower than Ninja's default (12 on 10 cores).
+  wk derives its own job count from memory; this only says the default was
+  already right here.
+- Seeding `.ninja_log` from a previous build to influence scheduling.
+
+### Known remaining cost
+
+`UnifiedSource-dfg-1.cpp` takes about 22s and starts about 7s after its
+precompiled header is ready, waiting for a job slot. It is the tail of every
+cold build. Not fixed.
+
+### Not found
+
+No EWS-backed remote ccache exists in the open tree (CMake files, build
+scripts, `Tools/CISupport`). If Apple has one it is internal configuration,
+and a public-SDK build would likely miss anyway because its compile commands
+differ (the overlay flag and the SDK).
+
+### Caveats
+
+- Run-to-run noise on this machine was several seconds; it is a fanless
+  laptop that was in use during measurement.
+- No tests were run against binaries built this way beyond `jsc -e`.
+- The ccache half is macOS-only by construction. The graph half is generic
+  to Ninja but was only exercised on the Mac port.

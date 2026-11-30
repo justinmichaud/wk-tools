@@ -291,6 +291,21 @@ Asked for by the person on 2026-11-30 and done that day; STATUS.md has each reco
       person decided "wk gc should cover everything".)** Live: after `wk machine setup ante`, `samply --version` and
       `claude --version` still answer on ante and `wk gc` there prints `nothing to reclaim`.
 
+## Track B: build speed
+
+Asked for by the person on 2026-11-30. The Mac findings are in STATUS.md ("A faster JSC build on a Mac"); the
+injected CMake file is `lib/wk/webkit/webkit-fast-build.cmake`. Every number goes into STATUS.md with the machine,
+the commit of WebKit, and whether the cache was cold or warm; a change that is not measured faster is not made.
+Each change is a line in DESIGN.md's table of departures, with its measurement as the reason.
+
+- [ ] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
+      48-52 s cold, 14-16 s warm ccache): `wk build`, `wk run` and `wk test` of `jsc-debug` and `jsc-release` on a
+      Mac, proven on tolken with a stress test.
+- [ ] **B2. Measure `wk build <ws> jsc-debug` and `jsc-release` on moose, cold and warm,** and where the time goes
+      (configure, the LLInt chain, the longest compiles, the link, ccache's hit rate); then the same build typed
+      directly on ante. Find out from the open tree and the SDK what sccache and remote caches EWS or the SDK offer.
+- [ ] **B3. Make the Linux jsc presets faster by what B2 measured,** each change measured before and after.
+
 ## Track L: the Linux server (moose), live
 
 Needs N1 to N4. Typed on alce unless it says otherwise. Each item: run it, paste the last lines it printed into
