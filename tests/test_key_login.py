@@ -10,7 +10,7 @@ from tests.credsworld import Http, login, world
 from tests.provision import controller
 from wk.agent import session
 from wk.core.machine import Result
-from wk.creds import injector, net
+from wk.creds import injector, net, rules
 from wk.provision import ansible
 
 HOME = "/home/u/wk"
@@ -67,7 +67,7 @@ class TestKeyLogin(unittest.TestCase):
     def test_the_proof_is_the_placeholders_request_through_the_injector_trusting_its_ca_alone(self):
         self.login()
         (_, _, direct, _), (_, url, through, _) = self.http.asked
-        self.assertEqual((direct["Authorization"], self.http.through[0]), ("Bearer access-new", (None, None)))
+        self.assertEqual((direct, self.http.through[0]), (dict(rules.OAUTH_HEADERS, Authorization="Bearer access-new"), (None, None)))
         self.assertEqual((url, through, self.http.through[1]),
                          (MODELS[1], {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20",
                                       "Authorization": "Bearer " + injector.PLACEHOLDER},

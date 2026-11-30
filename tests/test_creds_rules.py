@@ -1,7 +1,11 @@
 import json
+import mmap
+import os
+import pwd
 import unittest
 
 from tests.credsworld import TOKEN, URL, Http, login
+from wk.agent import session
 from wk.core.errors import Refused
 from wk.creds import injector, net, rules
 from wk.creds.rules import BAD, OK, UNKNOWN
@@ -120,7 +124,8 @@ class TestClaudeLogin(Rules):
     def test_anthropic_accepts_refuses_or_does_not_answer_a_live_access_token(self):
         self.assertEqual([self.verdict("claude-login", login(), {ANTHROPIC: a}) for a in ((200, {}), (401, {}), (529, {}), DOWN)],
                          [OK, BAD, UNKNOWN, UNKNOWN])
-        self.assertEqual(self.http.asked[0][2], {"anthropic-version": "2023-06-01", "Authorization": "Bearer access-one"})
+        self.assertEqual(self.http.asked[0][2], {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20",
+                                                 "Authorization": "Bearer access-one"})
 
     def test_an_expired_stored_copy_is_unknown_and_asks_nobody(self):
         got = self.probe("claude-login", login(expires_ms=999000), {}, now=1000.0)
@@ -135,6 +140,18 @@ class TestClaudeLogin(Rules):
                                                         "again: `wk key login`, typed on vault"), []))
         dead["claudeAiOauth"]["refreshTokenExpiresAt"] = 1001000
         self.assertEqual(self.verdict("claude-login", json.dumps(dead), {}, now=1000.0), UNKNOWN)
+
+
+class TestTheOAuthHeaders(unittest.TestCase):
+    def test_live_the_pinned_claude_code_sends_the_same_beta_beside_a_bearer(self):
+        path = session.claude_bin(pwd.getpwuid(os.getuid()).pw_dir + "/wk")
+        if not os.path.exists(path):
+            self.skipTest("live: the pinned Claude Code is not at %s" % path)
+        beta = rules.OAUTH_HEADERS["anthropic-beta"].encode()
+        with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as binary:
+            # The minified name of the value changes with each build; the shape of its use beside a bearer does not.
+            self.assertNotEqual(binary.find(b'="' + beta + b'"'), -1)
+            self.assertNotEqual(binary.find(b'Authorization:`Bearer ${e.accessToken}`,"anthropic-beta":'), -1)
 
 
 class TestTailnet(Rules):

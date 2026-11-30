@@ -23,6 +23,9 @@ GITHUB_API = "https://api.github.com"
 UPSTREAM = PROJECT["upstream"][len("https://github.com/"):-len(".git")]
 BUGZILLA = PROJECT["bugzilla"]
 ANTHROPIC_API = "https://api.anthropic.com"
+# What Claude Code sends beside a claude.ai login's bearer (`"anthropic-beta": "oauth-2025-04-20"`, measured in its
+# binary, 2.1.308): every request wk makes with one, directly or through the injector, sends the same.
+OAUTH_HEADERS = {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20"}
 TAILNET_API = "https://api.tailscale.com/api/v2"
 BMC = re.compile(r"bmc/[a-z0-9][a-z0-9-]*/(user|password)")
 WORD = re.compile(r"[A-Za-z0-9_.-]+")
@@ -162,7 +165,7 @@ def claude_login_probe(value, ctx):
     if oauth["expiresAt"] <= ctx.now * 1000:
         return UNKNOWN, "the stored copy's access token has expired; the injector holds the refreshed one, and `wk doctor` asks it"
     # An accepted bearer answers 200 and a refused one 401; no model is run.
-    status, doc = ask("GET", ANTHROPIC_API + "/v1/models?limit=1", oauth["accessToken"], headers={"anthropic-version": "2023-06-01"})
+    status, doc = ask("GET", ANTHROPIC_API + "/v1/models?limit=1", oauth["accessToken"], headers=OAUTH_HEADERS)
     if status == 200:
         return OK, "Anthropic accepts it; only the injector holds it"
     if status == 401:

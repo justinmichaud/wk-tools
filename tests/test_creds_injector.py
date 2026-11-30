@@ -16,7 +16,7 @@ from unittest import mock
 
 from tests.credsworld import login
 from wk.core.fakes import FakeClock
-from wk.creds import hooks, injector, net
+from wk.creds import injector, net, rules
 from wk.creds.injector import Holder, LoginError
 
 LOG = injector.log
@@ -468,7 +468,7 @@ class TestInjectorEndToEnd(Loopback):
 
     def test_wk_key_logins_proof_asks_through_it_as_an_agent_does_trusting_its_ca_alone(self):
         url, proxy = "https://api.anthropic.com/v1/models?limit=1", "http://%s:%d" % self.server.server_address
-        headers = dict(hooks.OAUTH_HEADERS, Authorization="Bearer " + injector.PLACEHOLDER)
+        headers = dict(rules.OAUTH_HEADERS, Authorization="Bearer " + injector.PLACEHOLDER)
         got = net.request("GET", url, headers, timeout=10, proxy=proxy, ca=os.path.join(self.dir, "ca.pem"))
         head = self.upstream.seen[-1][0]
         self.assertEqual((got, injector.header(head, b"authorization"), injector.header(head, b"anthropic-beta")),

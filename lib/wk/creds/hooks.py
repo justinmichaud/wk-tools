@@ -110,10 +110,6 @@ def through_tunnel(inv, wk, timeout=net.TIMEOUT):
     return good, detail, True
 
 
-# What Claude Code sends with a claude.ai login's bearer (measured in its binary, 2.1.308).
-OAUTH_HEADERS = {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20"}
-
-
 def proven(inv, m):
     """(ok | bad | unknown, one line) of one request through the controller's injector that needs its login: the
     placeholder's request for Anthropic's model list, as an agent's would be, with the injector's CA alone trusted.
@@ -122,7 +118,7 @@ def proven(inv, m):
     if not address:
         return rules.UNKNOWN, why
     proxy = "http://%s:%s" % (address, agent.port(inv))
-    headers = dict(OAUTH_HEADERS, Authorization="Bearer " + injector.PLACEHOLDER)
+    headers = dict(rules.OAUTH_HEADERS, Authorization="Bearer " + injector.PLACEHOLDER)
     try:
         status, body = net.request("GET", rules.ANTHROPIC_API + "/v1/models?limit=1", headers, proxy=proxy,
                                    ca="%s/%s/ca.pem" % (inv.wk_home_on(m), agent.INJECTOR_DIR))
