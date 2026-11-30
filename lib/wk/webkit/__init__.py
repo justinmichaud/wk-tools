@@ -21,6 +21,10 @@ COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swif
 # flags are pinned; WebKitCommon.cmake computes DEBUG_FISSION's default before DEVELOPER_MODE is set, so it is stated.
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"'
            ' -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
+# A Mac's jsc-release keeps them too, by the flags upstream's own `mac-release` CMake preset sets (CMakePresets.json): its
+# Release configuration with -g added. The debug information stays in the object files, which lldb, atos and a profiler
+# read through the debug map the linker writes into the products: no dSYM is made.
+MAC_RELEASE = " ".join('-DCMAKE_%s_FLAGS_RELEASE="-O3 -DNDEBUG -g"' % language for language in ("C", "CXX", "OBJC", "OBJCXX"))
 SLOPPINESS = "pch_defines,time_macros,include_file_mtime,include_file_ctime"
 # A Mac's jsc presets are build-jsc --cmake, with this file of wk's included at the top of the project: it gives ccache
 # the sloppiness a public SDK's -ivfsoverlay needs (none of the compiles was cacheable without it), and stops every
@@ -57,7 +61,7 @@ PRESETS = (
     Preset("jsc-debug", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--debug"), "JSCOnly/Debug", jsc_only=True),
     Preset("jsc-debug", MAC, CMAKE, "build-jsc", ("--debug",), "cmake-mac/Debug", jsc_only=True),
     Preset("jsc-release", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release", RELEASE, jsc_only=True),
-    Preset("jsc-release", MAC, CMAKE, "build-jsc", ("--release",), "cmake-mac/Release", jsc_only=True),
+    Preset("jsc-release", MAC, CMAKE, "build-jsc", ("--release",), "cmake-mac/Release", MAC_RELEASE, jsc_only=True),
     Preset("gtk-debug", LINUX, CMAKE, "build-webkit", ("--gtk", "--debug"), "GTK/Debug"),
     Preset("gtk-release", LINUX, CMAKE, "build-webkit", ("--gtk", "--release"), "GTK/Release", RELEASE),
     Preset("wpe-release", LINUX, CMAKE, "build-webkit", ("--wpe", "--release"), "WPE/Release", RELEASE + " -DENABLE_WPE_PLATFORM=ON"),
@@ -102,7 +106,8 @@ def build_argv(preset, src, out, jobs):
     if preset.kinds == MAC:
         # build-jsc builds jsc-all, which has the test programs run-javascriptcore-tests runs before any stress test.
         return (["env", MAC_PATH, "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out, script, "--cmake"] + list(preset.flags)
-                + ["--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD, "--makeargs=-j%d" % jobs])
+                + ["--cmakeargs=" + " ".join(filter(None, ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD, preset.cmake])),
+                   "--makeargs=-j%d" % jobs])
     # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
     # compile starts until the serial LLInt chain has run (measured on moose, 76 jobs: 121 s into a 267 s debug build;
     # with it 188 s cold, and 392 s for 461 s in release).
@@ -138,11 +143,14 @@ def test_argv(preset, out, jobs, args):
     env = ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out)]
     options = [a for a in args if a.startswith("-")]
     if preset.jsc_only:
-        # run-javascriptcore-tests takes no path: a bare word is ignored, so the tests named become its filter.
+        # run-javascriptcore-tests takes no path: a bare word is ignored, so the tests named become its filter. A filter
+        # reaches the stress and Mozilla collections alone: the test programs (testmasm, testair, testb3, testdfg, testapi
+        # and those after them) would still run first, so with tests named the two collections are asked for by name,
+        # which is how the script is told to run nothing else.
         named = [re.escape(p[len("JSTests/"):] if p.startswith("JSTests/") else p) for p in paths(args)]
         return (env + ["Tools/Scripts/run-javascriptcore-tests"] + list(preset.flags)
                 + ["--no-build", "--no-fail-fast", "--child-processes=%d" % jobs]
-                + (["--filter", "^(%s)(\\..*)?$" % "|".join(named)] if named else []) + options)
+                + (["--jsc-stress", "--mozilla-tests", "--filter", "^(%s)(\\..*)?$" % "|".join(named)] if named else []) + options)
     return (env + (SOFTWARE_GL if preset.system == CMAKE else []) + ["Tools/Scripts/run-webkit-tests"] + list(preset.flags)
             + ["--no-build", "--no-retry-failures", "--child-processes=%d" % jobs] + list(args))
 

@@ -86,6 +86,8 @@
 - name: Keep pueued running as a launchd agent
   when: "'mac' in group_names"
   block:
+    # The agent's ProcessType is Interactive: launchd starts any other agent, and so every build and test pueued
+    # runs, as a daemon at the scheduler's priority 20, where a login shell's processes are at 31 (measured on tolken).
     - name: Write pueued's launchd agent
       ansible.builtin.template:
         src: wk.pueued.plist.j2

@@ -58,7 +58,7 @@ class TestTest(unittest.TestCase):
                                                                         "==> x:test:jsc-release finished\n"))
         self.assertEqual(added(w, "lin")[1], ["fake-exec", "x", SRC, "env", "WEBKIT_OUTPUTDIR=" + OUT + "/JSCOnly/Release",
                                               "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build", "--no-fail-fast",
-                                              "--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$"])
+                                              "--child-processes=16", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
         self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("default", "x:test:jsc-release")])
 
     def test_on_a_mac_the_jsc_tests_are_given_the_cmake_builds_directory(self):
@@ -67,12 +67,18 @@ class TestTest(unittest.TestCase):
             r = w.wk("test", "x", "--detach", "--", "JSTests/stress/a.js")
             self.assertEqual((r.code, added(w, "mac")[1][3:]),
                              (0, ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
-                                  "--no-fail-fast", "--child-processes=10", "--filter", r"^(stress/a\.js)(\..*)?$"]))
+                                  "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"]))
+            w.wk("test", "x", "--detach")
+            self.assertEqual(added(w, "mac")[2][3:], ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag,
+                                                      "--no-build", "--no-fail-fast", "--child-processes=10"])
 
     def test_the_full_suite_runs_unless_a_person_asks_for_the_memory_limited_one_after_the_dash_dash(self):
         w = built()
         w.wk("test", "x", "--detach", "--", "--memory-limited", "stress/a.js")
-        self.assertEqual(added(w, "lin")[1][-4:], ["--child-processes=16", "--filter", r"^(stress/a\.js)(\..*)?$", "--memory-limited"])
+        self.assertEqual(added(w, "lin")[1][-6:], ["--child-processes=16", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$",
+                                                   "--memory-limited"])
+        w.wk("test", "x", "--detach", "--", "--memory-limited")
+        self.assertEqual(added(w, "lin")[2][-4:], ["--no-build", "--no-fail-fast", "--child-processes=16", "--memory-limited"])
 
     def test_failing_tests_exit_1_and_detach_returns_at_once(self):
         w = built()

@@ -11,11 +11,13 @@ and buildbox4 from this tree (STATUS.md has every record, newest last). When it 
 working; their results may not all be written here. For each, look for a dated section at the end of STATUS.md;
 if there is none, the work below was not recorded and is to be redone or read from the logs named.
 
-- **The Mac deep dive on tolken** (B1 follow-up): debug info in a Mac's `jsc-release`, `wk test` with named tests
-  skipping the test binaries (Mac and Linux), and Mac build speed. Its code is on a local branch
-  `worktree-agent-ae8896d127b13f2eb` in this repository's `.claude/worktrees/`: review it, run `./wk selftest`,
-  merge it into `rewrite`, push, and record its measurements. Its workspace on tolken is `bspeed` (`wk rm bspeed
-  --yes` if it is still there).
+- **The Mac deep dive on tolken** is merged (092d47f3, b3ac0482) and recorded in STATUS.md ("A Mac's build speed").
+  Its largest finding needs the Mac's setup to take effect: pueued's launchd agent had no `ProcessType`, so every
+  wk build on a Mac ran at scheduler priority 20, half speed; the plist now says `Interactive`. After `wk machine
+  setup tolken`, check a build's clang with `ps -o pri`: 31, not 20. For the person to decide: `-g` in a Mac's
+  `jsc-release` costs 90 s cold (235 s against 144 s; `-gline-tables-only` 178 s but no variables in lldb), and
+  building `jsc` alone instead of `jsc-all` would save 20 s cold but needs wk to call `cmake --build` itself or an
+  upstream flag on build-jsc.
 - **The Igalia ccache store on buildbox4** (B4): raw logs in `alce:~/wk-op-logs/cache-bb4/`. Its workspace there
   is `cache-test`.
 - **Builds by hand on ante, and the store there** (B7, B4): they wait for R2a: the person's settings deny
@@ -530,6 +532,12 @@ tolken was set up from an old commit (0fbdc627) and never reinstalled; today's t
 `wk machine setup`. What changed today that a Mac's setup must now deliver or meet, each to be proven by an item
 below:
 
+- **pueued's priority.** The setup must load pueued from the new plist (`ProcessType=Interactive`): a build's
+  clang at `ps -o pri` 31, not 20. Without it every `wk build` on the Mac runs at half speed (measured 144 to 168 s
+  against 74 to 75 s, cold `jsc-debug`).
+- **Python.** CMake's FindPython chose Homebrew's `python3.14` on today's tolken; a fresh Mac will use Xcode's
+  3.9.6, untested for this build. `brew install cmake ninja ccache` gives the three tools (today cmake is
+  CMake.app's link in `/usr/local/bin`).
 - **Build tools.** A Mac's `jsc-debug` and `jsc-release` build with `build-jsc --cmake` (PLAN B1), which needs
   `cmake`, `ninja` and `ccache` on the login's `PATH`. No role installs or asserts them yet: do **B1a** before or with
   M2, or the first `wk build` on a fresh Mac fails. On today's tolken they are CMake.app's link in `/usr/local/bin`

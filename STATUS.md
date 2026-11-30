@@ -1088,3 +1088,37 @@ option, then ran `wk build`.
   `python3 nlog.py WebKitBuild/JSCOnly/Release/.ninja_log` gives the first JavaScriptCore compile and the longest
   steps. `~/perf-scratch` is 8.4 GB and is left there.
 
+## A Mac's build speed, debug info and named tests, 2026-11-30
+
+092d47f3 and b3ac0482, measured on tolken at WebKit 8457cc509074, 10 jobs. "Direct" is wk's exact argv typed in a
+shell into a `.noindex` directory.
+
+- **pueued ran every build at half speed.** `wk.pueued.plist` had no `ProcessType`, so launchd ran it as a daemon and
+  each compile at scheduler priority 20 (a shell's is 31). The same cold `jsc-debug` under two agents, alternated:
+  144.3 s and 167.8 s plain, 75.2 s and 74.4 s with `ProcessType=Interactive`. The plist has the key now; tolken's
+  running pueued is still the old one until its setup.
+- **Debug info in a Mac's `jsc-release`: `-g`,** as upstream's `mac-release` CMake preset passes it
+  (`-DCMAKE_<LANG>_FLAGS_RELEASE="-O3 -DNDEBUG -g"`). Cold 234.9 s against 144.4 s without and 177.6 s with
+  `-gline-tables-only`; a warm rebuild 28 to 30 s for all three, 503 of 503 hits; no dSYM is made or needed (the
+  linker's debug map, 359 OSO entries). lldb: a breakpoint at `ArrayPrototype.cpp:566` resolves, `bt` shows
+  arguments and inlined frames; with line tables only there are no arguments, locals or types. samply not tested.
+- **`wk test` with tests named** passes `--jsc-stress --mozilla-tests` before `--filter` (Linux and Mac): the
+  script's own "only these", so no test program runs. One stress test: 708.6 s to 13.3 s debug, 76.4 s to 10.3 s
+  release, exit 0.
+- **Where a direct cold debug build's 74 s goes:** start and configure 10 s; WTF, whose Swift module (10.4 s) gates
+  JavaScriptCore's derived sources, to 16 s; the two PCHs to 25 s; compiles at 10 jobs to 57 s, `UnifiedSource-dfg-1`
+  (21 s) the tail; the link 0.3 s; testb3 and testwasmdebugger to 64 s. Warm, 29 s: configure 10 s, the Swift module
+  9.6 s, the PCHs 5.5 s (upstream's launcher keeps them from ccache on purpose), offlineasm 6 s.
+- The graph fix, alternated, ccache off: 74.4 and 78.5 s against 81.7 and 85.5 s stock (first JavaScriptCore compile
+  at 16.9 s against 25.0 s): 7 s, 9%. Jobs 8, 10, 12: 10 is best. `jsc` alone against `jsc-all` (ninja only): cold
+  57 to 64 s against 79 to 82 s, warm 15 s against 17 s. PCHs through ccache: warm 25 s against 29 s, cold slower, the
+  cache twice the size: not adopted. A ccache shared by two checkouts: 0 of 503 hits.
+- Spotlight: after `wk new` it crawled the checkout's 477,934 files for 55 minutes at 1 to 5 cores;
+  `.metadata_never_index` in a subdirectory does nothing, a `.noindex` suffix works; no measurable effect on a
+  direct build's wall time (74 to 82 s with mds at 100% against 79 to 86 s at 1%): the "Spotlight load" recorded
+  earlier was mostly the priority.
+- Through `./wk build` on tolken today (priority 20): `jsc-debug` 173.6 s cold, 49.7 s warm; `jsc-release` with `-g`
+  370.5 s cold, 38.1 s warm. Expected after the setup: 74 to 79 s and 29 to 30 s; 235 s and 29 s.
+- For upstream: the WTF Swift module on JavaScriptCore's critical path (10 s cold and warm); the PCHs kept out of
+  ccache; `build-jsc --cmake` builds `jsc-all` with no flag for less.
+
