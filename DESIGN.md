@@ -274,6 +274,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `secrets/` | workstation | `env.sh`, mode 0600: the person's GitHub and Bugzilla logins and the same git configuration |
 | `claude-login/` | server, workstation | the placeholder claude.ai login |
 | `injector-ca.pem` | server, workstation | the injector's CA, which an agent session and the person's `claude` trust |
+| `claude-env.sh` | server, workstation | what Claude Code sources before each shell command of a session: it unsets the proxy |
 | `bin/claude` | workstation | the launcher of the person's `claude`: the pinned Claude Code under the injector's environment |
 
 Every mutating command is crash-only: killed at any point and re-run, it
@@ -530,7 +531,11 @@ left at rest, nothing another user of the machine can reach.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
-  host is tunnelled untouched. Nobody logs in to Claude on a server while
+  host is tunnelled untouched. The proxy is Claude Code's own: the shell
+  commands a session runs (a `git fetch`, a download) source `claude-env.sh`
+  first, by Claude Code's `CLAUDE_ENV_FILE`, which unsets it, so they reach
+  the network from the machine itself and not through the controller's
+  uplink. Nobody logs in to Claude on a server while
   the injector serves; when it cannot, `claude` typed by hand is the way
   through (Agent sessions).
 - **The person's `claude` on the workstation** goes through the injector

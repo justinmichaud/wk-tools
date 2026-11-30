@@ -28,11 +28,11 @@ IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     #
 ANSWERS = {("GET", "http://vault:3128/"): injector_says()}
 PLAYBOOK = "[vault] ansible-playbook -i %s/ansible/inventory.py" % ROOT
 SITE = " %s/ansible/site.yml" % ROOT
-CLAUDE_ENV = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
+CLAUDE_ENV = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
               "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = session.claude_bin(HOME)
 PLACEHOLDER, CA = HOME + "/claude-login/.credentials.json", HOME + "/injector-ca.pem"
-DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--",
+DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--", HOME + "/claude-env.sh": "-rw-r--r--",
              "/home/u/.pi/agent/models.json": "-rw-------"}
 
 

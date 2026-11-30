@@ -14,7 +14,7 @@ from wk.creds import human
 
 HOME = "/home/u/wk"
 SRC = HOME + "/ws/x/src"
-INJECTED = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
+INJECTED = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
             "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = [session.claude_bin(HOME), "--dangerously-skip-permissions", "--remote-control", "x"]
 NODE = "%s/cache/node-%s/bin" % (HOME, VARS["wk_node"])

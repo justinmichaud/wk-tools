@@ -67,9 +67,9 @@ class TestInventory(unittest.TestCase):
             "wk_injector_port": "3129", "wk_litellm_url": "https://llm.example/v1",
             "wk_root": ROOT, "wk_commit": SHA, "wk_project": PROJECT, "wk_controller": "vault", "wk_controller_home": home,
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
-            "wk_claude_placeholder": json.loads(injector.placeholder()),
+            "wk_claude_placeholder": json.loads(injector.placeholder()), "wk_claude_shell_env": "unset HTTPS_PROXY https_proxy\n",
             "wk_claude_start": ["env"] + [w for var in human.NAMES for w in ("-u", var)] + [
-                "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
+                "CLAUDE_ENV_FILE={{ wk_home }}/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
                 "NODE_EXTRA_CA_CERTS={{ wk_home }}/injector-ca.pem", "https_proxy=http://vault:3129"],
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
@@ -397,7 +397,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
                 f.write(text)
             os.chmod(path, mode)
         return self.play("claude", *extra, wk_controller="vault", wk_controller_home=self.tmp + "/vault",
-                         **{name: shared[name] for name in ("wk_claude_placeholder", "wk_claude_start")})
+                         **{name: shared[name] for name in ("wk_claude_placeholder", "wk_claude_start", "wk_claude_shell_env")})
 
     def test_live_the_workstations_claude_launcher_starts_the_pinned_claude_code_as_wk_ai_claude_starts_it_on_a_server(self):
         code, out = self.claude()
@@ -437,7 +437,12 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             got.pop(own, None)
         self.assertEqual(got, {"PATH": REAL_PATH, "HOME": self.tmp, "KEPT": "kept", "DISABLE_AUTOUPDATER": "1",
                                "HTTPS_PROXY": "http://vault:3128", "https_proxy": "http://vault:3128",
-                               "NODE_EXTRA_CA_CERTS": home + "/injector-ca.pem", "CLAUDE_SECURESTORAGE_CONFIG_DIR": home + "/claude-login"})
+                               "NODE_EXTRA_CA_CERTS": home + "/injector-ca.pem", "CLAUDE_SECURESTORAGE_CONFIG_DIR": home + "/claude-login",
+                               "CLAUDE_ENV_FILE": home + "/claude-env.sh"})
+        # What Claude Code sources before each shell command takes the proxy out of it, in a real shell.
+        sourced = subprocess.run(["sh", "-c", '. "$CLAUDE_ENV_FILE" && echo "${HTTPS_PROXY-none} ${https_proxy-none} $NODE_EXTRA_CA_CERTS"'],
+                                 env=dict(got, PATH=REAL_PATH), capture_output=True, text=True)
+        self.assertEqual(sourced.stdout, "none none %s/injector-ca.pem\n" % home)
         self.assertEqual([line for line in lines if line.startswith("word: ")], ["word: --settings", "word: " + home + "/claude-settings.json", "word: -p", "word: say OK"])
 
     def test_live_a_workstation_is_given_the_ca_and_the_placeholder_and_nothing_of_a_servers_agents_and_keeps_no_claude_login(self):
@@ -453,7 +458,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             self.assertEqual((ca.read(), json.load(login)), ("the injector's CA\n", json.loads(injector.placeholder())))
         self.assertEqual((os.stat(home + "/claude-login/.credentials.json").st_mode & 0o777, os.path.exists(at_rest)), (0o600, False))
         # Nothing of an agent's on a server: no instructions, no settings, no pi, no env.sh.
-        self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-login", "claude-settings.json", "injector-ca.pem"], []))
+        self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-env.sh", "claude-login", "claude-settings.json", "injector-ca.pem"], []))
         self.assertEqual((os.listdir(home + "/bin"), os.listdir(home + "/cache")), (["claude"], ["agents"]))
 
     def test_live_a_workstations_env_sh_holds_the_logins_the_store_has_and_gits_push_is_answered_with_the_token(self):

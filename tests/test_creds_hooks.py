@@ -17,7 +17,7 @@ STORE_FIX = "mkdir -m 700 %s/secrets, then `wk key set <name>` for each" % HOME
 HELD = injector_says()
 RELOGIN = "log in to Claude again: `wk key login`, typed on vault"
 DELIVERED = {HOME + "/claude-login/.credentials.json": "-rw-------", HOME + "/injector-ca.pem": "-rw-r--r--",
-             HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-r--r--"}
+             HOME + "/claude-env.sh": "-rw-r--r--", HOME + "/secrets": "drwx------", HOME + "/secrets/env.sh": "-rw-r--r--"}
 MODELS = "/home/u/.pi/agent/models.json"
 
 
@@ -123,4 +123,4 @@ class TestWhatASessionTakes(unittest.TestCase):
         w = World()
         self.assertEqual(creds.agent_env(inv(w, "lin")), {
             "HTTPS_PROXY": "http://vault:3128", "https_proxy": "http://vault:3128", "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem",
-            "CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login"})
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "CLAUDE_ENV_FILE": HOME + "/claude-env.sh"})

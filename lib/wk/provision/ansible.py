@@ -15,7 +15,7 @@ from wk.core.act import barrier, die
 from wk.core.errors import NEEDS_PERSON
 from wk.core.machine import ALIVE
 from wk.core.vars import VARS
-from wk.creds import human, injector, store
+from wk.creds import agent, human, injector, store
 from wk.webkit import PROJECT
 from wk.workspace import lifecycle
 
@@ -67,7 +67,7 @@ def inventory(inv):
     groups = {kind: {"hosts": [c.name for c in hosts if c.kind == kind]} for kind in ("workstation", "controller", "linux", "mac")}
     shared = dict(literals(controller), wk_root=inv.root, wk_commit=head(inv), wk_project=PROJECT, wk_controller=controller.name,
                   wk_controller_home=inv.wk_home, wk_store=store.directory(inv.wk_home), wk_websocat=websocat(inv.wk_home),
-                  wk_claude_placeholder=json.loads(injector.placeholder()),
+                  wk_claude_placeholder=json.loads(injector.placeholder()), wk_claude_shell_env=agent.SHELL_ENV_TEXT,
                   wk_claude_start=session.env_line(session.claude_env(inv, "{{ wk_home }}")), ansible_ssh_common_args=shlex.join(ALIVE),
                   ansible_python_interpreter=PYTHON,
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
