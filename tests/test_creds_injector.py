@@ -157,6 +157,19 @@ class TestHolder(Held):
         self.hold(login(0, refresh="refresh-new"))
         self.assertEqual((self.holder.access_token(), self.asked), ("access-three", ["refresh-one", "refresh-new"]))
 
+    def test_a_login_delivered_while_the_endpoint_was_asked_is_kept_and_the_refresh_serves_that_request_alone(self):
+        self.hold(login(0))
+        delivered = login(0, access="access-new", refresh="refresh-new")
+
+        def ask(body):
+            self.asked.append(json.loads(body)["refresh_token"])
+            self.hold(delivered)
+            return {"access_token": "access-two", "refresh_token": "refresh-two"}
+        self.holder.ask = ask
+        self.assertEqual((self.holder.access_token(), self.asked), ("access-two", ["refresh-one"]))
+        with open(self.path) as f:
+            self.assertEqual(f.read(), delivered)
+
     def test_a_request_that_waited_on_the_lock_uses_the_refresh_another_made(self):
         self.hold(login(0))
         compared, got = threading.Event(), []

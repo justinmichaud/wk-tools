@@ -155,13 +155,18 @@ class Holder:
         if self.failed and self.failed[0] == oauth["refreshToken"] and self.clock() < self.failed[1]:
             raise LoginError("%s (not asked again for %ds)" % (self.failed[2], self.failed[1] - self.clock()))
         try:
-            oauth = refreshed(oauth, self.ask(refresh_body(oauth)), self.clock())
+            new = refreshed(oauth, self.ask(refresh_body(oauth)), self.clock())
         except LoginError as e:
             self.failed = (oauth["refreshToken"], self.clock() + BACKOFF_S, str(e))
             raise
         with open(self.path) as f:
             doc = json.load(f)
-        doc["claudeAiOauth"] = oauth
+        # A login delivered while the token endpoint was asked (the controller role's, after `wk key set claude-login`)
+        # is the person's new one: it is kept, and the one refreshed serves this request alone.
+        if (doc.get("claudeAiOauth") or {}).get("refreshToken") != oauth["refreshToken"]:
+            log("a new claude.ai login was delivered during a refresh; it is kept")
+            return new
+        oauth = doc["claudeAiOauth"] = new
         with open(os.open(self.path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             f.write(json.dumps(doc) + "\n")
         os.replace(self.path + ".tmp", self.path)

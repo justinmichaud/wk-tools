@@ -1,0 +1,45 @@
+---
+# The injector's claude.ai login, from the store's claude-login. The controller role runs it, and
+# tests/test_provision_setup.py runs it alone against a scratch directory.
+#
+# The injector rewrites the login at each refresh, and the refresh spends the stored copy's refresh token: delivered
+# again, the stored copy would be refused. So the login is delivered only when it is new to the injector: when the
+# stored one differs from the one delivered last, whose digest the marker keeps (a `wk key set claude-login` since),
+# or when the injector holds none. A setup with neither leaves the refreshed login alone. The injector reads the file
+# at each request, so it takes a new login with no restart, and forgets the refusal of the one before.
+
+- name: Say why the injector holds no login
+  ansible.builtin.debug:
+    msg: "the controller holds no claude-login, so the injector holds no login: wk key set claude-login, then this again"
+  when: "'claude-login' not in wk_store_names"
+
+- name: Deliver the stored claude.ai login
+  when: "'claude-login' in wk_store_names"
+  no_log: true
+  diff: false
+  block:
+    - name: Compare it with the login delivered last
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | hash('sha256') }}"
+        dest: "{{ wk_injector_dir }}/login/delivered"
+        mode: "0600"
+      check_mode: true
+      register: wk_login_marker
+
+    - name: Look for the injector's login
+      ansible.builtin.stat:
+        path: "{{ wk_injector_dir }}/login/.credentials.json"
+      register: wk_login_held
+
+    - name: Deliver the login
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | from_json | to_json }}\n"
+        dest: "{{ wk_injector_dir }}/login/.credentials.json"
+        mode: "0600"
+      when: wk_login_marker is changed or not wk_login_held.stat.exists
+
+    - name: Record the login delivered
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/claude-login') | hash('sha256') }}"
+        dest: "{{ wk_injector_dir }}/login/delivered"
+        mode: "0600"

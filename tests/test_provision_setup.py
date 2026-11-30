@@ -15,7 +15,7 @@ from tests.provision import SHA, checkout, controller
 from tests.world import World
 from wk.core.conf import NAME
 from wk.core.machine import Result
-from wk.creds import human, injector
+from wk.creds import agent, human, injector
 from wk.provision.ansible import LOCALE
 from wk.webkit import PROJECT
 
@@ -281,3 +281,91 @@ class TestAWorkstationNeverSleeps(unittest.TestCase):
                      "sleep-inactive-ac-type='nothing'", "power-button-action='interactive'",
                      "/org/gnome/settings-daemon/plugins/power/power-button-action"):
             self.assertIn(line, tasks)
+
+
+class TestTheInjectorsLoginDelivery(unittest.TestCase):
+    """The controller role's login.yml, run alone by a real Ansible against a scratch store and injector directory: a
+    new `wk key set claude-login` replaces the injector's login, and a setup without one leaves its refresh alone."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.store, self.dir = self.tmp + "/secrets", self.tmp + "/injector"
+        os.makedirs(self.store, mode=0o700)
+        os.makedirs(self.dir + "/login", mode=0o700)
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.import_tasks: %s/ansible/roles/controller/tasks/login.yml\n" % ROOT)
+
+    def setup_(self, names=("claude-login",)):
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump({"wk_store": self.store, "wk_injector_dir": self.dir, "wk_store_names": list(names)}, f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + self.tmp + "/vars.json", "-e",
+                            "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        return r.stdout.decode()
+
+    def key_set(self, access, refresh):
+        with open(self.store + "/claude-login", "w") as f:
+            f.write(json.dumps({"claudeAiOauth": {"accessToken": access, "refreshToken": refresh, "expiresAt": 1}}, indent=2) + "\n")
+
+    def held(self):
+        path = self.dir + "/login/.credentials.json"
+        if not os.path.exists(path):
+            return None
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        with open(path) as f:
+            oauth = json.load(f)["claudeAiOauth"]
+        return oauth["accessToken"], oauth["refreshToken"]
+
+    def refresh(self, access, refresh):
+        """What the injector does at a refresh: the file rewritten whole with the new tokens."""
+        with open(self.dir + "/login/.credentials.json", "w") as f:
+            json.dump({"claudeAiOauth": {"accessToken": access, "refreshToken": refresh, "expiresAt": 2}}, f)
+
+    def test_live_a_new_login_replaces_the_injectors_and_a_setup_without_one_leaves_a_refreshed_login_alone(self):
+        self.setup_(names=())
+        self.assertIsNone(self.held())
+        self.key_set("access-1", "refresh-1")
+        self.setup_()
+        self.assertEqual(self.held(), ("access-1", "refresh-1"))
+        self.refresh("access-1b", "refresh-1b")
+        self.setup_()
+        self.assertEqual(self.held(), ("access-1b", "refresh-1b"))
+        self.key_set("access-2", "refresh-2")
+        self.setup_()
+        self.assertEqual(self.held(), ("access-2", "refresh-2"))
+        self.refresh("access-2b", "refresh-2b")
+        self.assertIn("changed=0", self.setup_())
+        self.assertEqual(self.held(), ("access-2b", "refresh-2b"))
+
+    def test_live_the_credentials_role_names_the_keychain_items_as_wk_doctor_and_claude_do(self):
+        with open(os.path.join(ROOT, "ansible", "roles", "credentials", "tasks", "claude.yml")) as f:
+            expression = re.search(r'- "(Claude Code-credentials-\{\{.*\}\})"', f.read()).group(1)
+        with open(self.tmp + "/play.yml", "w") as f:
+            json.dump([{"hosts": "localhost", "connection": "local", "gather_facts": False, "tasks": [
+                {"ansible.builtin.copy": {"content": "%s\n" % expression, "dest": self.tmp + "/item-{{ item }}"},
+                 "loop": [agent.OWN_LOGIN_DIR, agent.LOGIN_DIR]}]}], f)
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump({"wk_home": "/home/u/wk"}, f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + self.tmp + "/vars.json", "-e",
+                            "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        for name in (agent.OWN_LOGIN_DIR, agent.LOGIN_DIR):
+            with open(self.tmp + "/item-" + name) as f:
+                self.assertEqual(f.read(), agent.keychain_item("/home/u/wk/" + name) + "\n")
+
+    def test_live_an_injector_that_lost_its_login_is_given_the_stored_one_again(self):
+        self.key_set("access-1", "refresh-1")
+        self.setup_()
+        os.remove(self.dir + "/login/.credentials.json")
+        self.setup_()
+        self.assertEqual(self.held(), ("access-1", "refresh-1"))

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import shlex
 import unittest
@@ -131,6 +132,64 @@ class TestRefusals(unittest.TestCase):
             w.machines["lin"].files["/home/u/.claude.json"] = text
             self.refused(w, "/home/u/.claude.json is not the JSON object Claude Code keeps there, so its start-up answers cannot be recorded\n"
                             "    remove it and start again")
+
+
+OWN = HOME + "/claude-own-login"
+OWN_ENV = {"CLAUDE_SECURESTORAGE_CONFIG_DIR": OWN, "DISABLE_AUTOUPDATER": "1"}
+# A login of its own: the injector's variables are unset beside the logins, a person's shell's included.
+OWN_UNSET = [w for var in human.NAMES + ("HTTPS_PROXY", "https_proxy", "NODE_EXTRA_CA_CERTS") for w in ("-u", var)]
+
+
+def own_line(on, tail=(), tty=True):
+    return "[%s] %s" % (on, shlex.join(["fake-enter"] + ["-t"] * tty + ["x", "env"] + OWN_UNSET + ["WK_AGENT=claude", "WK_WORKSPACE=x"]
+                                      + ["%s=%s" % kv for kv in sorted(OWN_ENV.items())] + CLAUDE + list(tail)))
+
+
+def rule(on="lin", where=OWN, remove="rm -rf " + OWN, shared=""):
+    return ("--own-login: Claude logs in on %s itself, not through the injector, and its claude.ai login stays at rest in %s until it is "
+            "removed, where no server holds a credential (DESIGN.md, Trust)%s\n"
+            "    in the session: /login, then /remote-control if Claude says Remote Control needs a login\n"
+            "    to remove it: %s, or `wk machine setup %s --stage credentials`, typed on vault\n"
+            "    the way through without it: log in to Claude again for the injector, `wk key set claude-login` then "
+            "`wk machine setup vault --stage controller`, typed on vault" % (on, where, shared, remove, on))
+
+
+class TestOwnLogin(unittest.TestCase):
+    """The way through when the injector's path is broken: Claude logs in on the server itself. Its login then rests
+    there, so it is a barrier that --force alone crosses, said at start and again at exit."""
+
+    def test_it_is_a_barrier_naming_where_the_login_would_rest_how_to_remove_it_and_the_way_through_without_it(self):
+        r = make().wk("ai", "claude", "x", "--own-login", tty=True)
+        self.assertEqual((r.code, r.calls), (1, []))
+        self.assertEqual(r.err, "error: %s\n    --force crosses this\n" % rule())
+
+    def test_forced_claude_starts_without_the_injector_keeping_its_login_in_a_directory_of_wks_and_says_so_at_start_and_exit(self):
+        w = make()
+        logins = dict({var: "secret-%s" % var for var in human.NAMES}, HTTPS_PROXY="http://vault:3128", NODE_EXTRA_CA_CERTS="/x.pem")
+        r = w.wk("ai", "claude", "x", "--own-login", "--force", tty=True, env=logins)
+        self.assertEqual((r.code, r.effects), (0, ["[lin] mkdir -p -m 700 " + OWN, "[lin] write /home/u/.claude.json", own_line("lin")]))
+        self.assertNotIn("secret-", " ".join(r.calls))
+        self.assertNotIn("vault:3128", r.calls[-1])
+        self.assertEqual(r.err, "warning: forced past: %s\n==> starting claude in x with a login of its own\n"
+                                "warning: this command was forced past: %s\n" % (rule(), rule()))
+
+    def test_a_prompt_runs_without_a_terminal_too(self):
+        r = make().wk("ai", "claude", "x", "--own-login", "--force", "--", "-p", "say OK")
+        self.assertEqual((r.code, r.calls[-1]), (0, own_line("lin", ["-p", "say OK"], tty=False)))
+
+    def test_on_a_mac_the_login_keychains_item_for_that_directory_is_named_and_removed_too(self):
+        item = "Claude Code-credentials-" + hashlib.sha256(OWN.encode()).hexdigest()[:8]
+        r = make("mac").wk("ai", "claude", "x", "--own-login", tty=True)
+        self.assertEqual(r.err, "error: %s\n    --force crosses this\n" % rule(
+            "mac", "%s or the login keychain's item `%s`" % (OWN, item), "rm -rf %s; security delete-generic-password -s '%s'" % (OWN, item)))
+
+    def test_pi_has_no_claude_login(self):
+        r = make().wk("ai", "pi", "x", "--own-login", "--force", tty=True)
+        self.assertEqual((r.code, r.err, r.calls), (1, "error: --own-login is Claude's: pi has no claude.ai login\n", []))
+
+    def test_force_alone_still_starts_claude_through_the_injector(self):
+        r = make().wk("ai", "claude", "x", "--force", tty=True)
+        self.assertEqual(r.calls[-1], line("lin", CLAUDE, INJECTED, tty=True))
 
 
 class TestStartUpAnswers(unittest.TestCase):

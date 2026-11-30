@@ -1,13 +1,14 @@
 """The credentials lane in `wk doctor`, and what it gives an agent session."""
 
+import hashlib
 import unittest
 
-from tests.credsworld import Http
+from tests.credsworld import Http, login
 from tests.world import World
 from tests.ws import inv
 from wk import creds
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
-from wk.creds import hooks, net
+from wk.creds import agent, hooks, injector, net
 from wk.core.machine import Result
 
 HOME = "/home/u/wk"
@@ -29,21 +30,22 @@ class TestDoctor(unittest.TestCase):
         with Http(answers or {}).patch():
             return hooks.doctor(self.inv, self.w.confs[name], None)
 
-    def test_a_server_with_everything_delivered_is_one_ok_row(self):
+    def test_a_server_with_everything_delivered_and_no_login_at_rest_is_two_ok_rows(self):
         for name in ("lin", "mac"):
-            self.assertEqual(self.rows(name, DELIVERED), [DoctorRow("credentials", OK, "", "wk machine setup %s --stage credentials, typed on vault" % name)])
+            fix = "wk machine setup %s --stage credentials, typed on vault" % name
+            self.assertEqual(self.rows(name, DELIVERED), [DoctorRow("credentials", OK, "", fix), DoctorRow("claude login", OK, "", fix)])
 
     def test_what_an_older_wk_left_for_the_push_keys_is_named_and_the_credentials_role_removes_it(self):
         self.w.machines["lin"].files.update({HOME + "/secrets/deploy/o--r": "key", HOME + "/secrets/credentials.sh": "export GH_TOKEN=t\n"})
-        self.assertEqual(self.rows("lin", DELIVERED), [DoctorRow("credentials", MISSING, "left by an older wk: %s/secrets/deploy, "
-                                                                 "%s/secrets/credentials.sh" % (HOME, HOME),
-                                                                 "wk machine setup lin --stage credentials, typed on vault")])
+        self.assertEqual(self.rows("lin", DELIVERED)[0], DoctorRow("credentials", MISSING, "left by an older wk: %s/secrets/deploy, "
+                                                                   "%s/secrets/credentials.sh" % (HOME, HOME),
+                                                                   "wk machine setup lin --stage credentials, typed on vault"))
 
     def test_what_is_absent_or_moded_otherwise_is_named_and_the_credentials_role_is_the_remedy(self):
         modes = dict(DELIVERED, **{HOME + "/secrets": "drwxr-xr-x"})
         del modes[HOME + "/secrets/env.sh"]
-        self.assertEqual(self.rows("lin", modes), [DoctorRow("credentials", MISSING, "absent or wrongly moded: %s/secrets, %s/secrets/env.sh"
-                                                             % (HOME, HOME), "wk machine setup lin --stage credentials, typed on vault")])
+        self.assertEqual(self.rows("lin", modes)[0], DoctorRow("credentials", MISSING, "absent or wrongly moded: %s/secrets, %s/secrets/env.sh"
+                                                               % (HOME, HOME), "wk machine setup lin --stage credentials, typed on vault"))
 
     def test_the_controller_answers_for_its_secrets_directory_and_the_injector_and_is_delivered_nothing(self):
         self.assertEqual(self.rows("vault", {HOME + "/secrets": "drwx------"}, {INJECTOR: HELD}),
@@ -75,6 +77,46 @@ class TestDoctor(unittest.TestCase):
 
     def test_a_workspace_has_no_row_of_its_own(self):
         self.assertEqual(hooks.doctor(self.inv, self.w.confs["lin"], self.w.workspace("x")), [])
+
+
+class TestALoginAtRest(unittest.TestCase):
+    """No server holds a claude.ai login (DESIGN.md, Trust): `wk ai claude --own-login`'s, or one Claude's /login wrote,
+    is named with the setup that removes it."""
+
+    def setUp(self):
+        self.w = World()
+        self.inv = inv(self.w)
+
+    def row(self, name):
+        return hooks.at_rest(self.inv, self.w.confs[name], self.w.machines[name], HOME)
+
+    def found(self, name, said):
+        self.assertEqual(self.row(name), DoctorRow("claude login", MISSING, "a claude.ai login at rest, which no server holds: " + said,
+                                                   "wk machine setup %s --stage credentials, typed on vault" % name))
+
+    def test_none_is_ok_and_the_placeholder_is_none(self):
+        self.w.machines["lin"].files[HOME + "/claude-login/.credentials.json"] = injector.placeholder()
+        self.assertEqual(self.row("lin").status, OK)
+
+    def test_an_own_login_claudes_default_one_and_one_over_the_placeholder_are_named(self):
+        self.w.machines["lin"].files.update({HOME + "/claude-own-login/.credentials.json": login(), "/home/u/.claude/.credentials.json": login(),
+                                             HOME + "/claude-login/.credentials.json": login()})
+        self.found("lin", "%s/claude-own-login/.credentials.json; /home/u/.claude/.credentials.json; "
+                          "%s/claude-login/.credentials.json, in place of the placeholder" % (HOME, HOME))
+
+    def test_on_a_mac_the_login_keychains_items_of_wks_two_directories_are_asked_for_and_named(self):
+        own, placeholder = agent.keychain_item(HOME + "/claude-own-login"), agent.keychain_item(HOME + "/claude-login")
+        self.w.machines["mac"].on(("security", "find-generic-password", "-s", own), "")
+        self.found("mac", "the login keychain's item `%s`" % own)
+        self.assertIn(("security", "find-generic-password", "-s", placeholder), [c.argv for c in self.w.machines["mac"].calls])
+
+    def test_a_keychain_that_cannot_be_asked_is_unknown(self):
+        self.w.machines["mac"].on(("security", "find-generic-password"), Result(36))
+        row = self.row("mac")
+        self.assertEqual((row.status, row.detail.count("exited 36")), (UNKNOWN, 2))
+
+    def test_the_keychain_item_is_claudes_name_for_the_directory(self):
+        self.assertEqual(agent.keychain_item("/a/dir"), "Claude Code-credentials-" + hashlib.sha256(b"/a/dir").hexdigest()[:8])
 
 
 class TestWhatASessionTakes(unittest.TestCase):

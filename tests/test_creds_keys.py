@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 from tests.credsworld import MODELS, TOKEN, Http, login, world
-from wk.creds import net
+from wk.creds import injector, net
 
 GH = "https://api.github.com"
 GOOD = {("GET", GH + "/user"): (200, {"login": "me"}), ("POST", GH + "/repos/WebKit/WebKit/pulls"): (422, {})}
@@ -59,6 +59,19 @@ class TestKeySet(unittest.TestCase):
     def test_a_multi_line_value_is_piped_in(self):
         r = self.set("claude-login", login() + "\n", {("GET", "https://api.anthropic.com/v1/models?limit=1"): (200, {})})
         self.assertEqual((r.code, self.w.secrets.values), (0, {"claude-login": login()}))
+
+    def test_a_new_claude_login_is_said_to_go_to_the_injector_by_the_controllers_own_setup(self):
+        r = self.set("claude-login", login(), {("GET", "https://api.anthropic.com/v1/models?limit=1"): (200, {})})
+        self.assertIn("==> stored claude-login: Anthropic accepts it; only the injector holds it; "
+                      "`wk machine setup vault --stage controller` gives it to the injector\n", r.err)
+
+    def test_the_placeholder_or_a_file_that_is_no_login_is_refused_saying_why(self):
+        for value, why in ((injector.placeholder(), "it is a server's placeholder, not a login"),
+                           ('{"claudeAiOauth": {"accessToken": "a"}}', "its claudeAiOauth has no refreshToken"),
+                           ("{}", "it has no claudeAiOauth object, which the Claude CLI's /login writes")):
+            r = self.set("claude-login", value, {})
+            self.assertEqual((r.code, r.effects), (1, []))
+            self.assertIn(": %s\n    nothing is stored\n" % why, r.err)
 
     def test_the_probe_sees_the_store_the_clock_and_the_controllers_endpoint(self):
         r = self.set("litellm-key", "sk-1", {MODELS: (200, {"data": []})})
