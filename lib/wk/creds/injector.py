@@ -19,6 +19,7 @@ import socketserver
 import ssl
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -40,6 +41,8 @@ BACKOFF_S = 60
 READ_TIMEOUT = 30
 UPSTREAM_TIMEOUT = 12
 IDLE_TIMEOUT = 300
+# Each connection is a thread: past this many at once the next waits for one to end, then is closed.
+MAX_CONNECTIONS = 256
 MAX_HEAD = 65536
 FAULT_HEADER = b"X-Wk-Injector"
 BANNER = b"wk injector"
@@ -341,13 +344,33 @@ def dial(host, port):
 
 
 class Injector(socketserver.ThreadingTCPServer):
+    """A thread per connection, at most `most` at once: the next waits up to `wait` seconds for one to end, and is then
+    closed, so no number of clients (agents, a relay that reconnects) grows the controller's threads past the bound."""
     allow_reuse_address = True
     daemon_threads = True
+    most, wait = MAX_CONNECTIONS, READ_TIMEOUT
 
     def __init__(self, address, directory, holder, trust, dial=dial):
         """`trust` is the SSLContext that verifies Claude's hosts; `dial(host, port)` opens every outgoing connection."""
         self.tls, self.holder, self.trust, self.dial = ensure_certs(directory), holder, trust, dial
+        self.slots = threading.BoundedSemaphore(self.most)
         super().__init__(address, Connection)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(timeout=self.wait):
+            log("closed a connection unanswered: %d are open" % self.most)
+            return self.shutdown_request(request)
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 class Connection(socketserver.BaseRequestHandler):
