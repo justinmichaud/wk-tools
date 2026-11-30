@@ -122,7 +122,8 @@ two is a bug.
   (on a Mac, the open-source `tailscaled`, the one macOS variant that serves
   ssh).
 - Linux build environment: the WebKit container SDK image under rootless
-  podman. Mac: Xcode, and WebKit's own scripts.
+  podman. Mac: Xcode, and WebKit's own scripts; its jsc presets are those
+  scripts' CMake build, which also needs `cmake`, `ninja` and `ccache`.
 
 ## Vocabulary
 
@@ -317,13 +318,20 @@ converges. A half-made workspace is wiped, never repaired.
   slice's `limits` file no container is made.
 - **Job sizing:** jobs = min(cores, available memory / memory per job), with
   the measured figures (1536 MB JSC-only, 4608 MB other CMake ports, 3072 MB
-  Xcode) and a reserve. A reading that cannot be taken is fatal. This is the
+  Xcode) and a reserve. A Mac's jsc presets are sized as JSC-only: ten jobs
+  of `jsc-release` peaked at 10.7 GB together, the largest compiler at 2.9 GB. A reading that cannot be taken is fatal. This is the
   one thing never left to WebKit's scripts.
-- **Release builds keep symbols:** a CMake `*-release` preset is
+- **Release builds keep symbols:** a Linux `*-release` preset is
   `RelWithDebInfo` with `-O3 -g` pinned and `DEBUG_FISSION=ON`. It is wk's
   one deliberate difference from upstream `--release`: the symbols are there
   for profiling and debugging, so the build is not byte-identical to EWS's
-  Release.
+  Release. A Mac's `jsc-release` is upstream's `--release` as it is: CMake's
+  `Release`, `-O3 -DNDEBUG`, with no debug information.
+- **A Mac's jsc presets** are `build-jsc --cmake`: upstream's own CMake and
+  Ninja build of `jsc-all`, in `build/cmake-mac/<configuration>`, which
+  writes `compile_commands.json` and keeps precompiled headers. One file of
+  wk's, `lib/wk/webkit/webkit-fast-build.cmake`, is included at the top of
+  the project. `mac-debug` and `mac-release`, the whole port, stay Xcode's.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the
@@ -339,13 +347,16 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 
 | Departure | Why |
 | --- | --- |
-| Job sizing: `NUMBER_OF_PROCESSORS`, `--makeargs=-j<n>`, `ARGS=-jobs <n>` (build-jsc), `-jobs <n>` (Xcode) | WebKit's scripts size by cores alone, and a build sized so has taken a server down (Tasks) |
+| Job sizing: `NUMBER_OF_PROCESSORS`, `--makeargs=-j<n>`, `-jobs <n>` (Xcode) | WebKit's scripts size by cores alone, and a build sized so has taken a server down (Tasks) |
 | `WEBKIT_NINJA_LINK_MAX=1` | a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB |
 | `-DCMAKE_Swift_NUM_THREADS=1` | one ninja job otherwise runs a swift-frontend per core |
 | Release presets: `RelWithDebInfo`, `-O3 -g`, `DEBUG_FISSION=ON` | symbols for profiling and debugging (Tasks) |
 | `-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF`, `CC=clang`, `--no-fatal-warnings` | a developer's build in the SDK image; each is an upstream option, and one that disappears upstream is removed here |
 | `WEBKIT_OUTPUTDIR` per preset under the workspace's `build/` | the presets of one workspace never share a build directory; the scripts read it (`webkitdirs.pm`) |
-| `--use-ccache` on jsc presets; `CCACHE_DIR`, `CCACHE_SLOPPINESS`, `CCACHE_NOHASHDIR`, `CCACHE_BASEDIR` | a ccache per workspace that hits across rebuilds. build-webkit sets its own `CCACHE_BASEDIR` from its source directory, which the SDK's `/sdk/webkit` re-execution may make other than the checkout: whether wk's is needed, or wrong, is measured on a server (STATUS) |
+| `--use-ccache` on Linux's jsc presets; `CCACHE_DIR`, and on Linux `CCACHE_SLOPPINESS`, `CCACHE_NOHASHDIR`, `CCACHE_BASEDIR` | a ccache per workspace that hits across rebuilds. On a Mac the launcher sets the rest, and ccache is on unless refused. build-webkit sets its own `CCACHE_BASEDIR` from its source directory, which the SDK's `/sdk/webkit` re-execution may make other than the checkout: whether wk's is needed, or wrong, is measured on a server (STATUS) |
+| A Mac's `jsc-debug` and `jsc-release`: `build-jsc --cmake`, not its default Xcode build | upstream's own CMake and Ninja build of the same products (`jsc-all`), measured on tolken at WebKit 8457cc509074, debug, cold, ten jobs, the machine busy: Xcode 467 s, CMake 155 to 174 s (84 s on a quieter run). It writes `compile_commands.json` itself, where xcodebuild's `--export-compile-commands` turns precompiled headers off. `--cmake` is upstream's flag; the tests and `jsc` are given the build's directory as `WEBKIT_OUTPUTDIR`, which the scripts take whole whatever built it |
+| `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on a Mac's jsc presets | the file does two things to an unmodified tree. It writes the ccache launcher with the `ivfsoverlay` sloppiness: a public SDK's compiles pass `-ivfsoverlay`, and with WebKit's own launcher 0 of 503 were cacheable, with this one 503 of 503, all hits on a clean rebuild (29 s where the cold build was 84 s). And it links `LowLevelInterpreter`'s object file instead of its target, so that JavaScriptCore's compiles do not wait about 20 s for `LLIntAssembly.h`. Either is removed when upstream does it |
+| A Mac's jsc build has `/opt/homebrew/bin` and `/usr/local/bin` on its `PATH`, after the system's | `cmake`, `ninja` and `ccache` are not Xcode's, and a task's `PATH` is the system's alone; after it, so that `python3`, `ruby` and `perl` stay the system's |
 | `--validateOptions=1` on every `jsc` that `wk run` starts | a mistyped option is refused instead of ignored |
 | `-DENABLE_WPE_PLATFORM=ON` on `wpe-release` | the WPE platform API, which the port's default leaves off |
 | `wk test` on a jsc preset: `--no-build --no-fail-fast --child-processes=<n>`, and the tests named after `--` made into `--filter` | the build is `wk build`'s, sized; run-javascriptcore-tests takes no path, and ignores a bare word |

@@ -10,7 +10,7 @@ from tests import ROOT, provision
 from tests.credsworld import TOKEN, URL, Http, injector_says, login
 from tests.pueue import LINUX, MAC, FakePueue, added
 from tests.world import CONFS, World
-from wk import tasks, workspace
+from wk import tasks, webkit, workspace
 from wk.agent import session
 from wk.creds import human
 from wk.core.machine import Result
@@ -97,7 +97,7 @@ RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --use
        "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --env HOME=/home/u "
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
-BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release"]}
+BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", webkit.MAC_PATH, "WEBKIT_OUTPUTDIR=" + OUT + "/cmake-mac/Release"]}
 
 
 class EndToEnd(unittest.TestCase):

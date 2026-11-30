@@ -1,5 +1,8 @@
+import os
 import shlex
 import unittest
+
+import wk
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.pueue import added, world
@@ -44,6 +47,16 @@ class TestBuild(unittest.TestCase):
         w = held("mac")
         r = w.wk("build", "x", "mac-release", "--detach")
         self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
+
+    def test_a_macs_jsc_is_a_cmake_build_including_the_file_in_the_servers_tools_sized_as_a_jsc_only_build(self):
+        w = held("mac")
+        r = w.wk("build", "x", "jsc-debug", "--detach")
+        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x:build:jsc-debug: 10 jobs at 1536 MB each"))
+        self.assertEqual(added(w, "mac")[0][3:],
+                         ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "WEBKIT_OUTPUTDIR=" + OUT + "/cmake-mac/Debug",
+                          "CCACHE_DIR=" + OUT + "/ccache", "Tools/Scripts/build-jsc", "--cmake", "--debug",
+                          "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD, "--makeargs=-j10"])
+        self.assertEqual(webkit.FAST_BUILD, os.path.join(os.path.dirname(os.path.abspath(wk.__file__)), "webkit", "webkit-fast-build.cmake"))
 
     def test_with_no_preset_it_repeats_the_workspaces_last_build(self):
         w = held()

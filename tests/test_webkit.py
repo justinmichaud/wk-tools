@@ -23,7 +23,7 @@ class TestPresets(unittest.TestCase):
     def test_the_memory_of_a_job_is_by_build_system_and_port(self):
         self.assertEqual([webkit.resolve(name, kind).mb_per_job for name, kind in (("jsc-release", "linux"), ("gtk-debug", "linux"),
                                                                                   ("jsc-release", "mac"), ("mac-debug", "mac"))],
-                         [1536, 4608, 3072, 3072])
+                         [1536, 4608, 1536, 3072])
 
     def test_an_unknown_preset_is_refused_listing_the_names(self):
         self.assertRaisesRegex(Refused, "no preset named jsc-fast: the presets are jsc-debug, jsc-release, gtk-debug, gtk-release, "
@@ -58,9 +58,21 @@ class TestBuild(unittest.TestCase):
                                     "--makeargs=-j3"])
         self.assertEqual(self.build("gtk-release", "linux")[-2], "--cmakeargs=%s %s" % (COMMON, RELEASE))
 
-    def test_xcode_is_told_its_jobs_through_each_scripts_own_door(self):
+    def test_xcode_is_told_its_jobs(self):
         self.assertEqual(self.build("mac-release", "mac", 6), ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "6"])
-        self.assertEqual(self.build("jsc-debug", "mac", 6), ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Debug", "Tools/Scripts/build-jsc", "--debug", "ARGS=-jobs 6"])
+
+    def test_a_macs_jsc_is_upstreams_cmake_build_with_wks_file_included_and_homebrews_tools_after_the_systems(self):
+        included = os.path.join(os.path.dirname(os.path.abspath(webkit.__file__)), "webkit-fast-build.cmake")
+        for name, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
+            self.assertEqual(self.build(name, "mac", 6),
+                             ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/" + built,
+                              "CCACHE_DIR=/w/x/build/ccache", "Tools/Scripts/build-jsc", "--cmake", flag,
+                              "--cmakeargs=-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included, "--makeargs=-j6"])
+        self.assertTrue(os.path.isfile(included))
+
+    def test_the_included_file_is_in_no_linux_build(self):
+        for name in webkit.names("linux"):
+            self.assertNotIn("webkit-fast-build", " ".join(self.build(name, "linux")))
 
 
 class TestRun(unittest.TestCase):
@@ -68,8 +80,8 @@ class TestRun(unittest.TestCase):
         self.assertEqual(webkit.run_argv(webkit.resolve("jsc-debug", "linux"), OUT, ["-e", "1"]),
                          ["sh", "-c", 'export LD_LIBRARY_PATH="$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" && exec "$0/bin/jsc" "$@"',
                           "/w/x/build/JSCOnly/Debug", "--validateOptions=1", "-e", "1"])
-        self.assertEqual(webkit.run_argv(webkit.resolve("jsc-release", "mac"), OUT, []),
-                         ["env", "DYLD_FRAMEWORK_PATH=/w/x/build/Release/Release", "/w/x/build/Release/Release/jsc", "--validateOptions=1"])
+        self.assertEqual(webkit.run_argv(webkit.resolve("jsc-release", "mac"), OUT, ["-e", "1"]),
+                         ["env", "DYLD_FRAMEWORK_PATH=/w/x/build/cmake-mac/Release", "/w/x/build/cmake-mac/Release/jsc", "--validateOptions=1", "-e", "1"])
 
     def test_the_built_lib_goes_before_the_images_own_and_jsc_gets_its_arguments_and_gives_its_status(self):
         with tempfile.TemporaryDirectory() as out:
@@ -107,10 +119,15 @@ class TestTest(unittest.TestCase):
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Debug/Debug", "Tools/Scripts/run-webkit-tests", "--debug"])
 
     def test_xcode_builds_a_configurations_products_under_the_builds_outputdir_and_the_scripts_are_given_that(self):
-        preset = webkit.resolve("jsc-release", "mac")
+        preset = webkit.resolve("mac-release", "mac")
         self.assertEqual(webkit.build_argv(preset, "/w/x/src", OUT, 6)[1], "WEBKIT_OUTPUTDIR=/w/x/build/Release")
         self.assertEqual(webkit.test_argv(preset, OUT, 2, [])[:3],
-                         ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release/Release", "Tools/Scripts/run-javascriptcore-tests"])
+                         ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release/Release", "Tools/Scripts/run-webkit-tests"])
+
+    def test_a_macs_jsc_tests_are_given_the_cmake_builds_directory_and_no_build_system(self):
+        self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), OUT, 10, ["JSTests/stress/a.js"]),
+                         ["env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/Debug", "Tools/Scripts/run-javascriptcore-tests", "--debug", "--no-build",
+                          "--no-fail-fast", "--child-processes=10", "--filter", r"^(stress/a\.js)(\..*)?$"])
 
     def test_the_words_that_name_tests_are_those_that_are_not_options(self):
         self.assertEqual(webkit.paths(["fast/dom", "--verbose", "a.html?q=1"]), ["fast/dom", "a.html?q=1"])
