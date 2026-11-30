@@ -28,20 +28,12 @@ class TestDoctor(unittest.TestCase):
     def test_a_provisioned_server_is_ok_on_every_row(self):
         self.m.files.update({BIN + "/pueue": "", BIN + "/pueued": ""})
         self.daemon.start()
-        tasks(self.inv, self.m).limit("build", 1)
-        self.assertEqual(self.rows(), [DoctorRow("pueue", "ok", "4.0.5"), DoctorRow("pueued", "ok"), DoctorRow("build group", "ok", "one build at a time")])
+        self.assertEqual(self.rows(), [DoctorRow("pueue", "ok", "4.0.5"), DoctorRow("pueued", "ok")])
 
-    def test_a_bare_server_misses_pueue_and_its_daemon_and_the_group_is_unknown(self):
+    def test_a_bare_server_misses_pueue_and_its_daemon(self):
         remedy = "wk machine setup lin"
         self.assertEqual(self.rows(), [DoctorRow("pueue", "missing", "4.0.5 is not in " + BIN, remedy),
-                                       DoctorRow("pueued", "missing", "the daemon does not answer", remedy),
-                                       DoctorRow("build group", "unknown", "the daemon does not answer", remedy)])
-
-    def test_a_build_group_that_is_absent_or_wide_is_missing(self):
-        self.daemon.start()
-        self.assertEqual(self.rows()[2], DoctorRow("build group", "missing", "its parallel limit is None, not 1", "wk machine setup lin"))
-        tasks(self.inv, self.m).limit("build", 2)
-        self.assertEqual(self.rows()[2].detail, "its parallel limit is 2, not 1")
+                                       DoctorRow("pueued", "missing", "the daemon does not answer", remedy)])
 
     def test_a_server_that_does_not_answer_is_the_collectors_to_report(self):
         self.m.down = True

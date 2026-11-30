@@ -1,9 +1,7 @@
-"""What a server needs for tasks: the pinned pueue, its daemon, and the one-at-a-time build group."""
+"""What a server needs for tasks: the pinned pueue and its daemon."""
 
-import json
-
-from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow, GcRow
-from wk.tasks.pueue import LIMITS, VERSION, Pueue
+from wk.core.hooks import MISSING, OK, DoctorRow, GcRow
+from wk.tasks.pueue import VERSION, Pueue
 
 
 def pins(inv, conf):
@@ -19,11 +17,8 @@ def doctor(inv, conf, ws):
     r = m.run(pueue.argv("status", "--json"))
     rows = [DoctorRow("pueue", OK, VERSION) if installed else DoctorRow("pueue", MISSING, "%s is not in %s" % (VERSION, pueue.bin), remedy)]
     if not r.ok:
-        return rows + [DoctorRow("pueued", MISSING, "the daemon does not answer", remedy),
-                       DoctorRow("build group", UNKNOWN, "the daemon does not answer", remedy)]
-    limit = json.loads(r.out)["groups"].get("build", {}).get("parallel_tasks")
-    return rows + [DoctorRow("pueued", OK), DoctorRow("build group", OK, "one build at a time") if limit == LIMITS["build"]
-                   else DoctorRow("build group", MISSING, "its parallel limit is %s, not %d" % (limit, LIMITS["build"]), remedy)]
+        return rows + [DoctorRow("pueued", MISSING, "the daemon does not answer", remedy)]
+    return rows + [DoctorRow("pueued", OK)]
 
 
 def gc(inv, conf):

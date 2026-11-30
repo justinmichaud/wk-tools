@@ -288,12 +288,10 @@ class TestAStepOnlyAPersonCanTake(unittest.TestCase):
 class TestAWorkstationNeverSleeps(unittest.TestCase):
     """Asleep, a workstation leaves the tailnet: GNOME's settings alone did not hold (STATUS.md, 29 Nov)."""
 
-    def test_logind_refuses_every_sleep_and_the_power_key_asks_instead(self):
+    def test_logind_refuses_every_sleep(self):
         with open(os.path.join(ROOT, "ansible", "roles", "workstation", "tasks", "main.yml")) as f:
             tasks = f.read()
-        for line in ("AllowSuspend=no", "AllowHibernation=no", "AllowHybridSleep=no", "AllowSuspendThenHibernate=no",
-                     "sleep-inactive-ac-type='nothing'", "power-button-action='interactive'",
-                     "/org/gnome/settings-daemon/plugins/power/power-button-action"):
+        for line in ("AllowSuspend=no", "AllowHibernation=no", "AllowHybridSleep=no", "AllowSuspendThenHibernate=no"):
             self.assertIn(line, tasks)
 
 

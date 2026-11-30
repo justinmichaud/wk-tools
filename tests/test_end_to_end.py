@@ -3,7 +3,6 @@ typed over fake machines, for a Linux container server, a Mac, the controller an
 Only the machines as the playbook leaves them, the daemon behind pueue, the credentials and HTTP are
 scripted."""
 
-import json
 import shlex
 import unittest
 

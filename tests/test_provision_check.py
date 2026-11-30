@@ -131,10 +131,8 @@ class TestThePlaybook(unittest.TestCase):
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, ls]""", text)
         self.assertIn("""argv: [sh, -lc, 'exec wk "$@"', wk, --dry-run, zed, "{{ wk_check_ws }}"]""", text)
 
-    def test_the_workstation_never_suspends_by_itself_in_a_session_or_at_the_login_screen(self):
-        text = playbook()
-        self.assertIn("for profile in user /usr/share/dconf/profile/gdm; do", text)
-        self.assertIn("""or wk_check_sleep.stdout_lines[4:] not in [['s "no"'], ['s "na"']]""", text)
+    def test_the_workstation_never_suspends(self):
+        self.assertIn("""wk_check_sleep.stdout_lines not in [['s "no"'], ['s "na"']]""", playbook())
 
     def step(self, name):
         text = playbook()

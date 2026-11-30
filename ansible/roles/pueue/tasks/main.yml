@@ -1,5 +1,5 @@
 ---
-# pueue: the pinned binaries, wk's own config, the daemon kept running, and the one-at-a-time build group.
+# pueue: the pinned binaries, wk's own config, and the daemon kept running.
 
 - name: Assert this platform has a pinned pueue
   ansible.builtin.assert:
@@ -114,26 +114,14 @@
       when: wk_pueued_loaded.rc != 0 or wk_pueued_plist is changed
       changed_when: true
 
-- name: Give the build group one build at a time
+# The build group, one build at a time, is made by `wk build` itself whenever it is absent (wk.tasks.pueue): the role
+# only proves the daemon answers.
+- name: Wait for pueued to answer
+  ansible.builtin.command:
+    argv: "{{ wk_pueue + ['status', '--json'] }}"
   when: not ansible_check_mode
-  block:
-    - name: Wait for pueued to answer
-      ansible.builtin.command:
-        argv: "{{ wk_pueue + ['status', '--json'] }}"
-      register: wk_pueue_status
-      changed_when: false
-      until: wk_pueue_status.rc == 0
-      retries: 10
-      delay: 1
-
-    - name: Add the build group
-      ansible.builtin.command:
-        argv: "{{ wk_pueue + ['group', 'add', 'build', '--parallel', '1'] }}"
-      when: "'build' not in (wk_pueue_status.stdout | from_json)['groups']"
-      changed_when: true
-
-    - name: Limit the build group to one task
-      ansible.builtin.command:
-        argv: "{{ wk_pueue + ['parallel', '1', '--group', 'build'] }}"
-      when: "((wk_pueue_status.stdout | from_json)['groups'].build | default({'parallel_tasks': 1})).parallel_tasks != 1"
-      changed_when: true
+  register: wk_pueue_status
+  changed_when: false
+  until: wk_pueue_status.rc == 0
+  retries: 10
+  delay: 1

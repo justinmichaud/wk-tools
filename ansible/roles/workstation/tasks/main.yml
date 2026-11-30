@@ -93,81 +93,10 @@
     argv: [git, config, --global, --replace-all, include.path, "{{ wk_home }}/tools/ansible/roles/workstation/files/gitconfig"]
   when: wk_git_include.stdout_lines != [wk_home ~ '/tools/ansible/roles/workstation/files/gitconfig']
 
-# A workstation never suspends by itself, in the person's session or at the login screen. Asleep it leaves the tailnet,
-# which nothing can wake, and ante's S3 did not come back from any idle suspend: GNOME's default, suspend after 15 min
-# idle on mains, put it to sleep in the middle of a setup and it was silent until a person restarted it (STATUS.md).
-# The setting is locked, so GNOME's Settings cannot turn it back on; a person may still suspend by hand.
-- name: Make the dconf profile and database directories
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    mode: "0755"
-  loop: [/etc/dconf/profile, /etc/dconf/db/local.d, /etc/dconf/db/local.d/locks]
-  become: true
-
-- name: Read the system's dconf database in every session
-  ansible.builtin.copy:
-    content: |
-      user-db:user
-      system-db:local
-    dest: /etc/dconf/profile/user
-    mode: "0644"
-  become: true
-  register: wk_dconf_profile
-
-- name: Never suspend when idle
-  ansible.builtin.copy:
-    content: |
-      # Written by wk's workstation role: asleep, a workstation leaves the tailnet, and ante's S3 did not wake.
-      [org/gnome/settings-daemon/plugins/power]
-      sleep-inactive-ac-type='nothing'
-      sleep-inactive-battery-type='nothing'
-      power-button-action='interactive'
-    dest: /etc/dconf/db/local.d/00-wk-no-idle-suspend
-    mode: "0644"
-  become: true
-  register: wk_dconf_power
-
-- name: Lock it
-  ansible.builtin.copy:
-    content: |
-      /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type
-      /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-type
-      /org/gnome/settings-daemon/plugins/power/power-button-action
-    dest: /etc/dconf/db/local.d/locks/00-wk-no-idle-suspend
-    mode: "0644"
-  become: true
-  register: wk_dconf_lock
-
-- name: Compile the system's dconf database
-  ansible.builtin.command:
-    argv: [dconf, update]
-  become: true
-  when: wk_dconf_profile is changed or wk_dconf_power is changed or wk_dconf_lock is changed
-
-# GDM's greeter has its own settings, from /etc/gdm3/greeter.dconf-defaults, compiled at each start of gdm.
-- name: Never suspend at the login screen
-  community.general.ini_file:
-    path: /etc/gdm3/greeter.dconf-defaults
-    section: org/gnome/settings-daemon/plugins/power
-    option: "{{ item.key }}"
-    value: "'{{ item.value }}'"
-    no_extra_spaces: true
-    mode: "0644"
-  loop: "{{ {'sleep-inactive-ac-type': 'nothing', 'sleep-inactive-battery-type': 'nothing', 'power-button-action': 'interactive'} | dict2items }}"
-  become: true
-  register: wk_greeter_power
-
-- name: Compile the greeter's settings
-  ansible.builtin.command:
-    argv: [/usr/share/gdm/generate-config]
-  become: true
-  when: wk_greeter_power is changed
-
-# And the system refuses to sleep at all, whoever asks: the dconf setting above reaches a gsd-power started after it,
-# but the one already running on 29 Nov kept its 15 min and suspended ante anyway, and a short press of the power key
-# that woke it suspended it again at once. logind reads this at each request, so it holds from the moment it is written.
-# ante's S3 also once never came back (STATUS.md).
+# A workstation never sleeps, whoever asks. Asleep it leaves the tailnet, which nothing can wake, and ante's S3 did
+# not always come back (STATUS.md). logind reads this at each request, so it holds from the moment it is written, and
+# it is the one mechanism: GNOME's own idle-suspend settings reached only a gsd-power started after them, and failed
+# twice on ante.
 - name: Make the systemd sleep drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/sleep.conf.d
@@ -187,20 +116,3 @@
     dest: /etc/systemd/sleep.conf.d/wk.conf
     mode: "0644"
   become: true
-
-- name: Let no Ethernet controller wake the machine
-  ansible.builtin.copy:
-    content: |
-      # Written by wk's workstation role: with the Ethernet controller's wake on, S3 froze, and s2idle ended at once.
-      ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{class}=="0x020000", ATTR{power/wakeup}="disabled"
-    dest: /etc/udev/rules.d/90-wk-no-ethernet-wake.rules
-    mode: "0644"
-  become: true
-  register: wk_no_ethernet_wake
-
-# udev reads a new rule at its next event; this is that event, for the devices already there.
-- name: Apply it to the controllers already bound
-  ansible.builtin.command:
-    argv: [udevadm, trigger, --subsystem-match=pci, --attr-match=class=0x020000, --action=bind]
-  become: true
-  when: wk_no_ethernet_wake is changed
