@@ -78,6 +78,9 @@ class TestTheShellsStartupFiles(unittest.TestCase):
             open(os.path.join(self.bare, name), "w").close()
         for name, file in LINKS.items():
             os.symlink(os.path.join(FILES, file), os.path.join(self.home, name))
+        # Ubuntu's /etc/bash.bashrc tells an interactive shell of a new home about sudo, until this file is there.
+        for home in (self.home, self.bare):
+            open(os.path.join(home, ".sudo_as_admin_successful"), "w").close()
 
     def env(self, home=None, **more):
         return dict({"HOME": home or self.home, "PATH": SYSTEM, "TERM": "xterm-256color"}, **more)
