@@ -485,6 +485,13 @@ Read from tolken at 07:35 UTC, changing nothing anywhere; alce's own logs are ou
   `sshd-session` (pid 1009042), which left both sockets refusing for the unit's `ExecStartPre` to remove.
 - `wk machine setup buildbox4` had already run on alce twice on 29 Nov (`ok=68 changed=22`, and again after ef42006d),
   and `wk machine check buildbox4 --from ante` once, each without trouble.
+- When alce stopped, read on buildbox4 at 07:48 UTC (its user journal and `~/.ansible/tmp`): the setup's `ssh
+  buildbox4 true` ended at 23:26:11 UTC, the facts were gathered at 23:26:19, the login's `PATH` read at 23:26:23, and
+  at 23:26:26 the next module (`AnsiballZ_command.py`, the linger task's) was copied there and never run: its
+  directory is still there. The ssh connection from the gateway closed at 23:42:14, some 15.8 min later, which is
+  Linux's give-up on a peer that acknowledges nothing (about 15.4 min of retransmissions). So alce went silent at
+  about 23:26:26, 30 s into the setup and in its first, light tasks, not four minutes in; and abruptly: a kernel
+  thrashing its swap still acknowledges TCP, and would have kept that connection open.
 
 What a shared machine's setup puts on the controller, from the code: one `ansible-playbook`, limited to one host, so
 one worker at a time; each task over ssh through the gateway (two ssh processes, kept by ControlPersist), and some
@@ -499,15 +506,18 @@ no workspace) and the API's journal shows a few requests an hour. No log grows f
 
 The hypotheses, most likely first:
 
-1. Something at the box or the site under alce, with alce taken down as one of its guests. For: immich and nextcloud
-   went silent in the same bucket, and the person saw the box down. Against wk as its cause: the same setup ran twice
-   that day on the same 1 GB, and its footprint is modest. Within it, the trigger is unknown: the box's own work, its
-   power or its network; or alce near its 1 GB with the playbook on top (an apt or unattended-upgrades run coinciding
-   would be enough), thrashing swap, whose I/O, or a host that over-commits memory, starved the box. The second is the
-   one wk can prevent, and the one that the box's console and alce's `journalctl -b -1` decide.
-2. The site's uplink or power, with every node there gone. For: the gateway does not answer either. Against: the person
-   says the box went down, and control still calls two of the nodes online.
-3. alce alone, frozen by memory pressure, with the box failing apart from it. Against: the same bucket for three nodes.
+1. The box under alce stopped, abruptly, taking alce, immich and nextcloud with it. For: the three went silent in the
+   same bucket, the person saw the box down, and alce's TCP stopped at once rather than slowing. Against wk as its
+   cause: the same setup ran twice that day on the same 1 GB, and it stopped 30 s in, in tasks that hold little
+   memory on alce. Its trigger is unknown: the box's own work, its hardware or its power; or a box that over-commits
+   memory answering alce's growth as the playbook started (its first ansible-playbook with its inventory and worker,
+   30 s after the API restarted) by killing or stalling its guests. Only the latter is wk's, and the box's own log
+   decides it.
+2. The site's uplink or power, with every node there gone. For: the exit node there does not answer either, and a lost
+   uplink also stops TCP at once. Against: the person says the box went down, and control still calls two of the
+   nodes online.
+3. alce alone, frozen by its own memory pressure, with the box failing apart from it. Against: the same bucket for
+   three nodes, and a thrashing guest would have kept acknowledging TCP.
 4. A flood from wk (the tunnel's restarts, the relay reconnecting, threads without bound) or a full disk. Ruled out by
    the code and the journal above: nothing loops faster than 15 s, nothing was connecting, nothing writes much.
 
