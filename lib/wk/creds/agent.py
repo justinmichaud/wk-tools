@@ -13,7 +13,7 @@ INJECTOR_VARS = ("HTTPS_PROXY", "https_proxy", "NODE_EXTRA_CA_CERTS")
 
 
 def port(inv):
-    return inv.fleet.controller.get("injector_port", VARS["wk_injector_port"])
+    return int(inv.fleet.controller.get("injector_port", VARS["wk_injector_port"]))
 
 
 def injector(inv):

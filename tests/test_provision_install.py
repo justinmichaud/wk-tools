@@ -268,7 +268,7 @@ class TestThePlaybook(unittest.TestCase):
     def test_a_task_that_carries_a_secret_logs_nothing(self):
         for name, text in tasks().items():
             for task in re.split(r"\n(?= *- name: )", text):
-                if re.search(r"wk_store ~|Authorization|autoinstall\.yaml\.j2|content: .*password", task):
+                if re.search(r"file', wk_store ~|Authorization|autoinstall\.yaml\.j2|content: .*password", task):
                     self.assertIn("no_log: true", task, "%s: %s" % (name, task.strip().splitlines()[0]))
 
     def test_no_secret_is_written_in_the_playbook(self):

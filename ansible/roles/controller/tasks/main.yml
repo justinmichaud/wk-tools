@@ -71,11 +71,6 @@
     mode: "0600"
   register: wk_injector_copied
 
-- name: Ask for the credentials' names
-  ansible.builtin.import_role:
-    name: credentials
-    tasks_from: names
-
 # When the injector's login is replaced, and when a refreshed one is left alone: login.yml.
 - name: Deliver the stored claude.ai login
   ansible.builtin.import_tasks: login.yml

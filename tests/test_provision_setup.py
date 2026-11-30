@@ -313,9 +313,9 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
             f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
                     "    - ansible.builtin.import_tasks: %s/ansible/roles/controller/tasks/login.yml\n" % ROOT)
 
-    def setup_(self, names=("claude-login",)):
+    def setup_(self):
         with open(self.tmp + "/vars.json", "w") as f:
-            json.dump({"wk_store": self.store, "wk_injector_dir": self.dir, "wk_store_names": list(names)}, f)
+            json.dump({"wk_store": self.store, "wk_injector_dir": self.dir}, f)
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + self.tmp + "/vars.json", "-e",
                             "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
@@ -342,7 +342,7 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
             json.dump({"claudeAiOauth": {"accessToken": access, "refreshToken": refresh, "expiresAt": 2}}, f)
 
     def test_live_a_new_login_replaces_the_injectors_and_a_setup_without_one_leaves_a_refreshed_login_alone(self):
-        self.setup_(names=())
+        self.setup_()
         self.assertIsNone(self.held())
         self.key_set("access-1", "refresh-1")
         self.setup_()
@@ -358,15 +358,10 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
         self.assertEqual(self.held(), ("access-2b", "refresh-2b"))
 
     def test_live_wk_key_logins_playbook_delivers_the_stored_login_to_the_controller_alone_and_only_when_new(self):
-        bin_ = self.tmp + "/root"
-        os.makedirs(bin_)
-        with open(bin_ + "/wk", "w") as f:
-            f.write("#!/bin/sh\necho claude-login\n")       # what `wk key ls` says
-        os.chmod(bin_ + "/wk", 0o755)
         with open(self.tmp + "/hosts", "w") as f:
             f.write("[controller]\nvault ansible_connection=local\n[linux]\nlin ansible_connection=local\n")
         with open(self.tmp + "/vars.json", "w") as f:
-            json.dump({"wk_store": self.store, "wk_controller_home": self.tmp, "wk_root": bin_}, f)
+            json.dump({"wk_store": self.store, "wk_controller_home": self.tmp}, f)
 
         def play():
             r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "--limit", "vault", "-e", "@" + self.tmp + "/vars.json", "-e",

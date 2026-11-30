@@ -162,14 +162,6 @@ class TestKeyLogin(unittest.TestCase):
 
 
 class TestTheLoginPlaybook(unittest.TestCase):
-    def test_it_runs_the_controller_roles_delivery_alone_after_the_stores_names(self):
-        with open(ROOT + "/ansible/login.yml") as f:
-            text = f.read()
-        self.assertIn("hosts: controller\n", text)
-        self.assertEqual([line.strip() for line in text.splitlines() if line.strip().startswith(("name: credentials", "name: controller",
-                                                                                                  "tasks_from:"))],
-                         ["name: credentials", "tasks_from: names", "name: controller", "tasks_from: login"])
-
     def test_the_controller_role_installs_the_agents_roles_pinned_claude_code(self):
         with open(ROOT + "/ansible/roles/controller/tasks/main.yml") as f:
             self.assertIn("    name: agents\n    tasks_from: claude\n", f.read())

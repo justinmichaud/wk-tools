@@ -31,8 +31,13 @@ class Reading:
     ceiling_cores: Optional[int] = None
 
 
+def fields(text):
+    """The `key value` lines of a text, as a dict."""
+    return dict((line.split(None, 1) + [""])[:2] for line in text.splitlines() if line.strip())
+
+
 def parse(text, who):
-    got = dict((line.split(None, 1) + [""])[:2] for line in text.splitlines() if line.strip())
+    got = fields(text)
 
     def number(key, field=0):
         words = [w for w in got.get(key, "").split() if w not in ("{", "}")]

@@ -11,10 +11,10 @@
 - name: Say why the injector holds no login
   ansible.builtin.debug:
     msg: "the controller holds no claude-login, so the injector holds no login: `wk key login`, typed on {{ inventory_hostname }}"
-  when: "'claude-login' not in wk_store_names"
+  when: (wk_store ~ '/claude-login') is not file
 
 - name: Deliver the stored claude.ai login
-  when: "'claude-login' in wk_store_names"
+  when: (wk_store ~ '/claude-login') is file
   no_log: true
   diff: false
   block:
