@@ -77,6 +77,7 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
         self.assertEqual(doc["permissions"]["allow"][:3], ["Bash(*)", "WebSearch", "WebFetch"])
         self.assertNotIn("deny", doc["permissions"])
         self.assertEqual(doc["skipDangerousModePermissionPrompt"], True)
+        self.assertEqual(doc["remoteControlAtStartup"], True)
 
     def test_the_agents_instructions_name_the_wk_commands(self):
         text = self.read("files", "CLAUDE.md")

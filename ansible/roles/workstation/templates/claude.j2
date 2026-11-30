@@ -5,4 +5,6 @@
 # ~/.claude/settings.json: that file is the person's own, and Claude Code was not shown to take its proxy, its CA and
 # its login's directory from it at start-up. Nothing is exported in the login shell, so no other program's HTTPS goes
 # through the controller.
-exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} "$@"
+# Remote Control starts with every session, by Claude Code's own setting, given in a file of wk's beside the person's own
+# ~/.claude/settings.json, which stays theirs.
+exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"

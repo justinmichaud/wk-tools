@@ -21,6 +21,15 @@
     name: credentials
     tasks_from: claude
 
+# Claude Code's own setting for Remote Control in every session (measured on 2.1.308: `/config` writes this key, and a
+# session given it by --settings starts its bridge; -p and --version are unaffected). A server's is in the agents
+# role's settings.json.
+- name: Write the settings the launcher gives Claude
+  ansible.builtin.copy:
+    content: "{{ {'remoteControlAtStartup': true} | to_nice_json }}\n"
+    dest: "{{ wk_home }}/claude-settings.json"
+    mode: "0644"
+
 - name: Write the launcher
   ansible.builtin.template:
     src: claude.j2

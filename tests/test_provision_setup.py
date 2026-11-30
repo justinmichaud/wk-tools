@@ -433,7 +433,9 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         ran = shlex.split(w.wk("ai", "claude", "x", tty=True).calls[-1])
         self.assertEqual(ran[-3:], session.MODE + ["--remote-control", "x"])
         on_a_server = [word.replace("/home/u/wk", home) for word in ran[ran.index("env"):-3] if not word.startswith(("WK_AGENT=", "WK_WORKSPACE="))]
-        self.assertEqual((launcher[0], launcher[-1]), ("#!/bin/sh", 'exec %s "$@"' % shlex.join(on_a_server)))
+        self.assertEqual((launcher[0], launcher[-1]), ("#!/bin/sh", 'exec %s --settings %s "$@"' % (shlex.join(on_a_server), home + "/claude-settings.json")))
+        with open(home + "/claude-settings.json") as f:
+            self.assertEqual(json.load(f), {"remoteControlAtStartup": True})
         self.assertEqual([line for line in launcher[1:-1] if not line.startswith("# ")], [])
         self.assertEqual(os.stat(home + "/bin/claude").st_mode & 0o777, 0o755)
         code, out = self.claude()
@@ -456,7 +458,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertEqual(got, {"PATH": REAL_PATH, "HOME": self.tmp, "KEPT": "kept", "DISABLE_AUTOUPDATER": "1",
                                "HTTPS_PROXY": "http://vault:3128", "https_proxy": "http://vault:3128",
                                "NODE_EXTRA_CA_CERTS": home + "/injector-ca.pem", "CLAUDE_SECURESTORAGE_CONFIG_DIR": home + "/claude-login"})
-        self.assertEqual([line for line in lines if line.startswith("word: ")], ["word: -p", "word: say OK"])
+        self.assertEqual([line for line in lines if line.startswith("word: ")], ["word: --settings", "word: " + home + "/claude-settings.json", "word: -p", "word: say OK"])
 
     def test_live_a_workstation_is_given_the_ca_and_the_placeholder_and_nothing_of_a_servers_agents_and_keeps_no_claude_login(self):
         at_rest = os.environ["HOME"] + "/.claude/.credentials.json"
@@ -471,7 +473,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             self.assertEqual((ca.read(), json.load(login)), ("the injector's CA\n", json.loads(injector.placeholder())))
         self.assertEqual((os.stat(home + "/claude-login/.credentials.json").st_mode & 0o777, os.path.exists(at_rest)), (0o600, False))
         # Nothing of an agent's on a server: no instructions, no settings, no pi, no env.sh.
-        self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-login", "injector-ca.pem"], []))
+        self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-login", "claude-settings.json", "injector-ca.pem"], []))
         self.assertEqual((os.listdir(home + "/bin"), os.listdir(home + "/cache")), (["claude"], ["agents"]))
 
     def test_live_a_dry_run_on_a_workstation_with_no_wk_home_yet_writes_nothing(self):

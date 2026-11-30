@@ -78,7 +78,10 @@ two is a bug.
 - An agent's session is marked `WK_AGENT`, and `wk enter` under that mark is
   given no credentials. That stops an agent's mistake, not an agent that
   means to: agents are not malicious.
-- Claude runs with `--dangerously-skip-permissions` and Remote Control.
+- Claude runs with `--dangerously-skip-permissions` on a server, and with Remote Control everywhere: Claude Code's
+  own setting `remoteControlAtStartup` is on in a server's `~/.claude/settings.json` and in the file the
+  workstation's launcher gives it (`--settings <wk home>/claude-settings.json`), and `wk ai claude` names the
+  session after the workspace. Remote Control goes through the injector: its bridge is `api.anthropic.com`.
 - A server is fresh-installed often, which is how any drift, an agent's
   included, is removed. `wk machine check` proves the fresh server builds and
   runs WebKit before anyone needs it.
