@@ -78,7 +78,7 @@ These block the tracks named. Nothing in this file works around them.
 
 Do these while the machines are out of reach. Each is small. Order matters only where "Needs" says so.
 
-- [ ] **C1. Crash safety is checked for every mutating command.**
+- [x] **C1. Crash safety is checked for every mutating command.**
       Where: `tests/killpoints.py`, a new `tests/test_crash_safety.py`.
       Do: write one test that lists every command module in `lib/wk/cmd/` whose `COMMAND.readonly` is false, and
       fails unless each is in one of two dicts in that test file: `COVERED` (command -> the test that calls
@@ -88,26 +88,26 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       paths), `ai` (it writes `~/.claude.json`), `build --kill`. Make `converges` also assert the re-run's exit
       code is 0.
       Done when: adding a new non-readonly command without a case fails the suite.
-- [ ] **C2. The API's per-shared-machine socket is tested.**
+- [x] **C2. The API's per-shared-machine socket is tested.**
       Where: `tests/test_api.py`, `lib/wk/api/server.py` `serve()`.
       Do: a test that calls `serve()` in a thread with a conf that has `gateway=`, connects to
       `<wk home>/run/api-<machine>.sock` in a temp dir, and asserts (a) `PUT /ws/x` reserves `x` for that machine
       without any `tailscale whois`, (b) the socket's mode is 0600 and its directory 0700. Split the loop out of
       `serve()` into a function that returns the servers if that is what makes it testable; change nothing else.
       Done when: the lines of `serve()` that make `UnixServer` run under the suite.
-- [ ] **C3. The relay closes what it opens, and its tunnel-down branch is tested.**
+- [x] **C3. The relay closes what it opens, and its tunnel-down branch is tested.**
       Where: `lib/wk/creds/relay.py`, `tests/test_shared.py` `TestTheRelay`.
       Do: in `serve()`, close both sockets when `pump` returns (a `try/finally`). Add a test: relay pointed at a
       socket path that does not exist; a client connects and reads EOF; stderr names the tunnel. In the existing
       test, bind the relay's listener to port 0 and read the port back instead of bind-close-rebind (give
       `relay.main` the listener, or split `listen(port)` from `main`).
       Done when: `python3 -W error::ResourceWarning -m unittest tests.test_shared` passes.
-- [ ] **C4. No warnings in the suite.**
+- [x] **C4. No warnings in the suite.**
       Where: `tests/test_trust.py:32` (files opened and never closed), `tests/test_shared.py` (the API's request
       line on stderr; redirect it as `tests/test_api.py` does).
       Do: fix both; then make `wk selftest` (`lib/wk/cmd/selftest.py`) pass `-W error` to python.
       Needs: C3. Done when: `./wk selftest` prints no warning and passes.
-- [ ] **C5. The fake injector answer is the real one.**
+- [x] **C5. The fake injector answer is the real one.**
       Where: `tests/test_creds_hooks.py:18`, `tests/test_end_to_end.py:29`, `tests/world.py` (three hand-written
       `(200, b"wk injector\n...")`).
       Do: the real injector answers a plain request `400` with `wk injector: a forward proxy, CONNECT only` and its
@@ -130,7 +130,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       `test_env_sh_...`, and every `test_live_*`.
       Done when: the suite passes and no deleted test's behaviour was the only proof of something `wk machine
       check` does not also prove. If unsure about one test, keep it.
-- [ ] **C7. `site.yml` is a play per group, not one play of `when:`s.**
+- [x] **C7. `site.yml` is a play per group, not one play of `when:`s.**
       Where: `ansible/site.yml`.
       Do: one play for `hosts: linux:mac` (roles `wk`, `pueue`, `mirror`, `agents`, `credentials`), one for
       `hosts: linux` (`sdk`), one for `hosts: mac` (`xcode`), one for `hosts: controller`, one for
@@ -139,7 +139,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       `when: "'linux' in group_names ..."` lines this makes redundant. Change no role.
       Done when: syntax check passes; `ansible-playbook -i ansible/inventory.py --list-tasks --limit <each kind of
       host>` lists the same tasks in the same order as before the change (save the before-output first and diff).
-- [ ] **C8. The controller's units restart the ordinary way.**
+- [x] **C8. The controller's units restart the ordinary way.**
       Where: `ansible/roles/controller/tasks/main.yml` (the block that compares `ActiveEnterTimestamp` with file
       mtimes), `ansible/roles/controller/templates/wk-api.service.j2` (the commit in `Description`).
       Do: register the template and copy tasks and restart a unit `when: <that task> is changed`, as the `pueue`
@@ -161,7 +161,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       the controller's conf has `litellm_url`). Add one step to `ansible/check.yml` after Claude's:
       `wk ai pi <ws> -- -p "Reply with exactly: OK"`, run only when `wk_litellm_url` is defined.
       Done when: unit tests cover the session's `PATH`, the pin and the doctor rows; live half is E5 (needs N8).
-- [ ] **C10. Small dead things in Ansible.** One commit.
+- [x] **C10. Small dead things in Ansible.** One commit.
       `ansible/roles/credentials/defaults/main.yml` `wk_delivered` and the "Name what the controller lacks" task
       (it names logins no server is given any more); `env.sh` written `0600` with `no_log` though it holds no
       secret (make it `0644`, drop `no_log` and `diff: false`, and update `lib/wk/creds/hooks.py` `delivered`,
@@ -171,7 +171,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       needs root"), `machines/alce.conf:1` ("rotates"); `backup: true` in `ansible/roles/agents/tasks/main.yml`
       (it leaves timestamped copies in `~/.claude`, against "Nothing accumulates").
       Done when: syntax checks and the suite pass.
-- [ ] **C11. One of each small duplicate.** One commit.
+- [x] **C11. One of each small duplicate.** One commit.
       `lib/wk/workspace/__init__.py` `injector_port` and `lib/wk/creds/agent.py` `port` (keep `agent.port`,
       returning an int); the `key value` line parser in `lib/wk/workspace/drivers.py` `limits` and
       `lib/wk/tasks/sizing.py` `parse` (one function in `sizing`, used by both); `ansible/roles/credentials/tasks/
@@ -256,6 +256,17 @@ The host has no out-of-band access: **never restart its networking, never `ifdow
       `degraded`.
 - [ ] **G6. For the person, not done by an agent:** the host has no watchdog for a hung NIC and no out-of-band
       access; alce, which holds every credential, shares one consumer NIC with everything else on the box.
+
+**Notes on the ticked items above** (2026-11-30), for whoever reads them later:
+- C1: `dry_run_is_the_plan` does not hold for a Linux `machine install`, by design: under `--dry-run` the playbook
+  runs in Ansible's check mode, as a read. The exemptions are in `tests/test_crash_safety.py` `EXEMPT`.
+- C7: `site.yml` is 11 plays, not 6, because the roles' order interleaves the kinds and was kept exactly
+  (`--list-tasks` identical before and after, with and without each `--tags`). An `ansible-playbook` typed by
+  hand with no `--limit` now stops when every host of one play fails; `wk machine setup` always limits to one.
+- C8: the API restarts when `<wk home>/api-commit`, a marker holding wk's commit, changes. Proven in a scratch
+  playbook, not against systemd: L1 and its second run (`changed=0`) are the proof.
+- C11: `~/.ssh` is still made in three places, one per play that needs it; removing one would need a new
+  condition. Left.
 
 ## Track L: the Linux server (moose), live
 
