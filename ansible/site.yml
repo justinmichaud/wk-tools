@@ -4,16 +4,18 @@
 #   ansible-playbook -i ansible/inventory.py --limit <machine> [--tags <role>] ansible/site.yml
 # Nothing here needs root. The credentials are files on the controller, read by the `file` lookup.
 
-- name: Converge a server, the controller or a workstation
+# A play per kind of machine, in the order a machine's roles run. What the first play reads (the facts, the login
+# shell's PATH) a later play reads too.
+- name: Reach every machine and read what the roles need
   hosts: all
   gather_facts: false
-  vars:
+  vars: &vars
     wk_home: "{{ wk_controller_home if 'controller' in group_names else ansible_facts['env']['HOME'] ~ '/wk' }}"
     # A user unit is reached over the user's bus, which an ssh session without a login does not name.
     wk_user_bus:
       XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
 
-  pre_tasks:
+  tasks:
     # A shared machine off the tailnet is reached through its gateway, which the controller is given first.
     - name: Reach a shared machine through its gateway
       ansible.builtin.include_role:
@@ -52,73 +54,98 @@
       when: "'linux' in group_names or 'controller' in group_names"
       tags: [pueue, controller]
 
+# sshd runs a command under a non-login shell: every role runs under the login shell's PATH.
+- name: Install Xcode
+  hosts: mac
+  gather_facts: false
+  vars: *vars
+  environment: &path
+    PATH: "{{ wk_login_path.stdout }}"
+  roles:
+    - role: xcode
+      tags: [xcode]
+
+- name: Set up where the person sits, git first
+  hosts: workstation
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: workstation
+      tags: [workstation]
+
+- name: Install wk itself
+  hosts: all:!controller
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: wk
+      tags: [wk]
+
+- name: Tunnel a shared machine to the API and the injector
+  hosts: all
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: gateway
+      when: wk_gateway is defined
+      tags: [gateway]
+
+- name: Install pueue and keep its daemon running, and make the mirror
+  hosts: linux:mac
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: pueue
+      tags: [pueue]
+    - role: mirror
+      tags: [mirror]
+
+- name: Prepare the SDK container's build environment
+  hosts: linux
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: sdk
+      tags: [sdk]
+
+- name: Install the agents
+  hosts: linux:mac
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: agents
+      tags: [agents]
+
+- name: Install websocat and the injector
+  hosts: controller
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: controller
+      tags: [controller]
+
+- name: Deliver the credentials
+  hosts: linux:mac
+  gather_facts: false
+  vars: *vars
+  environment: *path
+  roles:
+    - role: credentials
+      tags: [credentials]
+
+# Nothing accumulates: what a pin superseded, a half-made workspace. `wk gc` reclaims only what loses no work.
+- name: Reclaim, and name what is left to a person
+  hosts: all
+  gather_facts: false
+  vars: *vars
   tasks:
-    - name: Run the roles under the login shell's PATH
-      environment:
-        PATH: "{{ wk_login_path.stdout }}"
-      block:
-        - name: Install Xcode
-          ansible.builtin.import_role:
-            name: xcode
-          when: "'mac' in group_names"
-          tags: [xcode]
-
-        - name: Set up where the person sits, git first
-          ansible.builtin.import_role:
-            name: workstation
-          when: "'workstation' in group_names"
-          tags: [workstation]
-
-        - name: Install wk itself
-          ansible.builtin.import_role:
-            name: wk
-          when: "'controller' not in group_names"
-          tags: [wk]
-
-        - name: Tunnel a shared machine to the API and the injector
-          ansible.builtin.import_role:
-            name: gateway
-          when: wk_gateway is defined
-          tags: [gateway]
-
-        - name: Install pueue and keep its daemon running
-          ansible.builtin.import_role:
-            name: pueue
-          when: "'linux' in group_names or 'mac' in group_names"
-          tags: [pueue]
-
-        - name: Make the mirror
-          ansible.builtin.import_role:
-            name: mirror
-          when: "'linux' in group_names or 'mac' in group_names"
-          tags: [mirror]
-
-        - name: Prepare the SDK container's build environment
-          ansible.builtin.import_role:
-            name: sdk
-          when: "'linux' in group_names"
-          tags: [sdk]
-
-        - name: Install the agents
-          ansible.builtin.import_role:
-            name: agents
-          when: "'linux' in group_names or 'mac' in group_names"
-          tags: [agents]
-
-        - name: Install websocat and the injector
-          ansible.builtin.import_role:
-            name: controller
-          when: "'controller' in group_names"
-          tags: [controller]
-
-        - name: Deliver the credentials
-          ansible.builtin.import_role:
-            name: credentials
-          when: "'linux' in group_names or 'mac' in group_names"
-          tags: [credentials]
-
-  # Nothing accumulates: what a pin superseded, a half-made workspace. `wk gc` reclaims only what loses no work.
-  post_tasks:
     - name: Reclaim what loses no work
       ansible.builtin.command:
         argv: ["{{ wk_home }}/bin/wk", gc, --yes]

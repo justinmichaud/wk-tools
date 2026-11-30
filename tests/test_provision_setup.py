@@ -158,7 +158,7 @@ class TestMachineSetup(unittest.TestCase):
 class TestThePlaybook(unittest.TestCase):
     def test_the_roles_on_disk_are_the_stages_and_site_yml_tags_each_with_its_own_name(self):
         with open(os.path.join(ROOT, "ansible", "site.yml")) as f:
-            tagged = re.findall(r"import_role:\n +name: (\S+)\n(?: +when: .*\n)? +tags: \[(\S+)\]\n", f.read())
+            tagged = re.findall(r"- role: (\S+)\n(?: +when: .*\n)? +tags: \[(\S+)\]\n", f.read())
         self.assertEqual(sorted(os.listdir(os.path.join(ROOT, "ansible", "roles"))), ROLES)
         self.assertEqual(sorted(tagged), [(role, role) for role in ROLES])
 

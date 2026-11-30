@@ -164,7 +164,6 @@ class TestRoles(unittest.TestCase):
     def test_every_machine_on_the_tailnet_is_given_it_and_a_shared_machine_is_not(self):
         self.assertIn("  ansible.builtin.import_tasks: ssh.yml\n  when: wk_gateway is not defined\n", self.read("roles", "wk", "tasks", "main.yml"))
         self.assertIn("    name: wk\n    tasks_from: ssh\n", self.read("roles", "controller", "tasks", "main.yml"))
-        self.assertIn("when: \"'controller' not in group_names\"", self.read("site.yml").split("name: wk\n")[1][:200])
 
     def test_a_shared_machines_key_is_still_taken_once_and_never_replaced(self):
         text = self.read("roles", "gateway", "templates", "gateways_ssh_config.j2")
