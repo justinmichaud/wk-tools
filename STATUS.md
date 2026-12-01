@@ -1925,3 +1925,31 @@ Built by two agents in worktrees, read and merged by the main session; tolken wa
   nothing of Homebrew's; `changed=0` on the second run.
 - Left as it is: the role is still named `xcode` though it now holds the Mac's tools and state (a role's name is
   its tag and `--stage`'s word).
+
+## Automatic login, the declared PATH, and what was left, 2026-12-01 (nothing run by a real setup)
+
+- **Automatic login is the setup's** (2558979c), at the person's word. The store's `mac/<machine>/password` (set for
+  tolken by the person on alce that afternoon), `lib/wk/provision/kcpassword.py` run on the controller into a
+  scratch directory, root's `copy` to `/etc/kcpassword` (0600) and `autoLoginUser` by `osx_defaults`; skipped where
+  the store holds none. The rule (the password and a zero byte, padded to a multiple of 12, XOR-ed with the 11-byte
+  key) is pycreateuserpkg's and brunerd's `setAutoLogin.sh`; the test's vector was worked by hand from it, no
+  published file's bytes were found. The Mac must show: the file root's and 0600, `changed=0` after, `wk doctor`'s
+  row ok, and the desktop reached by itself after a reboot. `autoLoginUserScreenLocked` is not set.
+- **A6: every setup's `PATH` is declared** (ca220433): `<wk home>/bin:/usr/bin:/bin:/usr/sbin:/sbin`, and
+  `~/.local/bin` after the wk home's on a workstation; the probe and `wk_login_path` are gone. Read on the
+  machines, changing nothing: every program a task runs by bare name is under `/usr/bin` on alce, moose, ante and
+  buildbox4; what their login `PATH`s have beyond it is `/usr/local`, games, `/snap/bin`, and on buildbox4 the
+  person's own `~/.local/bin` (node, npm, claude), none of which a task uses. tolken was not read; Homebrew is left
+  out of it on purpose. `--list-tasks` for each host lost the probe's one task and nothing else. The next setup
+  must show, of every kind: exit 0 and a second run unchanged; on buildbox4, pi and Claude installed with the
+  person's `~/.local/bin` off the `PATH`; on ante, Zed, dconf and git-webkit's steps; on alce the controller role.
+- **Also** (eb2fdfb3): the gateway role's `tailscale ip -4 | head -1` lost its pipe, which hid a failed tailscale.
+  No test runs that task.
+- **A7, left, each for a reason.** The gateway's `authorized_keys` line: the module needs Python and a temp
+  directory on a machine that is not wk's. The install's `websocat` loop: a transient unit would be two units and
+  a bus for one `pkill`, untested and unprovable with no server being installed. The workstation's `ssh | tar`:
+  `synchronize` would have the seed push into the workstation, which the tailnet's policy forbids. Homebrew's,
+  Claude's and Zed's installers are each the one their project documents, and stay at the person's word.
+  `check.yml`'s bounded polling loops were seen and left.
+- **Tested.** alce at eb2fdfb3, from a scratch clone: 861 tests, 3 skipped, the live ones among them; the five
+  playbooks' syntax checks pass.

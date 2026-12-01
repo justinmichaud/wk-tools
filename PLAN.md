@@ -676,18 +676,18 @@ handler) and has a live test that runs the task file twice against shims and rea
       from what the setup itself installs, not read from the login shell before the wk role has linked the profile (a
       fresh Mac's first setup wrote a `PATH` the second rewrote); the agent's reload waits for launchd to have let go
       of the old one before it bootstraps the new.
-- [ ] **A5. Claude Code's installer.** `https://claude.ai/install.sh` is fetched with no checksum and run; the
+- [x] **A5. (Decided by the person 2026-12-01: "Do the best upstream documented thing for claude, no need to do anything special": Anthropic's documented installer stays, and Zed's and Homebrew's by the same rule.) Claude Code's installer.** `https://claude.ai/install.sh` is fetched with no checksum and run; the
       version is pinned, the script and what it fetches are not. Find the versioned binary's own URL and published
       checksums (the installer reads a manifest), and fetch the binary with `get_url` and its sha256 per platform, as
       pueue is. Scouted 2026-12-01 (STATUS.md): `https://downloads.claude.ai/claude-code-releases/<version>/<platform>/claude`
       with a `manifest.json` of checksums per version; wk uses that one file of the staged tree and nothing else, and
       ante's installed 2.1.308 has the manifest's linux-x64 digest. So: one `get_url` with `checksum:` per platform,
       and a live test of the task file, which no test runs today.
-- [ ] **A6. Every setup's `PATH` is declared.** `site.yml` asks a login shell for its `PATH` and runs every role
+- [ ] **A6. (In code 2026-12-01, ca220433; proven by the next setup of each kind of machine: STATUS.md says what each must show.) Every setup's `PATH` is declared.** `site.yml` asks a login shell for its `PATH` and runs every role
       under it; that probe is how the command module's expansion went unseen on every machine until 2026-12-01.
       Declare the `PATH` per kind in `group_vars` from what the setup itself installs, and delete the probe. Needs
       A2 and A4 proven first; do it alone, and run every machine's setup after it.
-- [ ] **A7. For the person to decide (each is delicate, and each has a reason written beside it):** the gateway's
+- [x] **A7. (Looked at 2026-12-01 at the person's word "Finish the undone things": each is left, with its reason in STATUS.md; Homebrew's line is the one docs.brew.sh documents.) Each is delicate, and each has a reason written beside it:** the gateway's
       `authorized_keys` line appended by `ssh ... "grep || echo >>"` (`gateway/tasks/main.yml`; the module needs
       the gateway to be an inventory host); Zed's own `install.sh` on the workstation (Zed updates itself); the
       install's `websocat` loop for a BMC's virtual media; the workstation's `ssh | tar` copy of the seed. And the
@@ -708,10 +708,11 @@ version is not pinned: it is read and recorded with every measurement.
    iCloud, FileVault off, Siri, analytics, Screen Time and Location Services declined. (No Apple Account is what
    keeps `bird`, `cloudd`, the photo and media analysis and the App Store's agents idle: it replaces the previous
    tree's list of 21 agents. FileVault off is what automatic login needs.)
-2. System Settings: Users & Groups, "Automatically log in as" the account; Lock Screen, never require a password and
-   never start the screen saver. (pueued is the login session's launchd agent, and `run-benchmark` needs a window
-   server: both need somebody logged in after a reboot. The switch is the person's because writing it needs the
-   account's password on the controller, and `sysadminctl -autologin set` was seen to exit 0 having failed.)
+2. On alce: `wk key set mac/tolken/password`, the account's password (done 2026-12-01). The setup switches
+   automatic login on with it (`/etc/kcpassword` and the login window's `autoLoginUser`, as Mozilla's macOS 27
+   testers are set): the person said "automatic login should happen; nothing sensitive on the device". pueued is the
+   login session's launchd agent, and `run-benchmark` needs a window server: both need somebody logged in after a
+   reboot. On the Mac, System Settings, Lock Screen: never require a password, never start the screen saver.
 3. Terminal: the one line `wk machine install tolken` prints on alce (A1 makes it: sudo with no password for the
    account, Homebrew for `tailscale` alone, `tailscaled` as the system's daemon, `tailscale up --ssh`).
 4. On alce: `Xcode_27.2.xip` from https://developer.apple.com/download/all/ into `~/wk/cache/` (it is not there
@@ -787,9 +788,8 @@ the logged-in session; A and B interleaved with the order flipped each round; th
       key (pmset applies nothing when one key is unknown to the model; tolken has no `highpowermode`); the system's
       software-update preferences off (`AutomaticCheckEnabled`, `AutomaticDownload`,
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
-      `AutoUpdate`) with `community.general.osx_defaults`. `wk doctor` rows on a Mac: sleep, updates, and automatic
-      login, which names M-P's step 2 (the setup does not assert it: the Mac's role runs first, and a failure there
-      would stop every role after it).
+      `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
+      (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.
 - [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** After M3a, with nobody touching
       it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
       day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
