@@ -16,9 +16,12 @@
     argv: [xcode-select, --switch, /Applications/Xcode.app]
   when: wk_xcode_selected.stdout != '/Applications/Xcode.app/Contents/Developer'
 
+# An Xcode whose licence is not accepted asks its question of whoever is typing and waits for the answer: with nobody
+# to read from it says so and ends.
 - name: Ask whether the licence is accepted
   ansible.builtin.command:
     argv: [xcodebuild, -license, check]
+    stdin: "\n"
   register: wk_xcode_licence
   changed_when: false
   failed_when: false

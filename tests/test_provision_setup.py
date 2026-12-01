@@ -722,7 +722,7 @@ MAC_TOOL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/calls\
             'root() { [ -n "${WK_T_ROOT-}" ] || { echo "$0 $*: not root" >&2; exit 77; }; }\n')
 MAC_TOOLS = {
     "xcode-select": 'case "$1" in\n--print-path) cat $T/state/selected ;;\n--switch) root "$@"; echo "$2/Contents/Developer" > $T/state/selected ;;\nesac\n',
-    "xcodebuild": 'case "$*" in\n"-license check") test -e $T/state/licence ;;\n"-license accept") root "$@"; touch $T/state/licence ;;\n'
+    "xcodebuild": 'case "$*" in\n"-license check") test -e $T/state/licence || { while read -r x; do :; done; exit 69; } ;;\n"-license accept") root "$@"; touch $T/state/licence ;;\n'
                   '-checkFirstLaunchStatus) test -e $T/state/launched ;;\n-runFirstLaunch) root "$@"; touch $T/state/launched ;;\n*) exit 64 ;;\nesac\n',
     "mdutil": 'off() { echo "$T/state/spotlight$(echo "$1" | tr / _)"; }\ncase "$1 $2" in\n'
               '"-s "*) printf "%s:\\n\\tIndexing %s. \\n" "$2" "$(test -e "$(off "$2")" && echo disabled || echo enabled)" ;;\n'
