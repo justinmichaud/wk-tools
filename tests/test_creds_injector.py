@@ -7,7 +7,6 @@ import shutil
 import socket
 import socketserver
 import ssl
-import subprocess
 import stat
 import tempfile
 import threading
@@ -388,7 +387,7 @@ class Loopback(Held):
     def dial(cls, host, port):
         if host in cls.faults:
             raise cls.faults[host]
-        to = cls.upstream if (host, port) in [(h, 443) for h in injector.HOSTS + (injector.BUGZILLA,)] else cls.echo
+        to = cls.upstream if (host, port) in [(h, 443) for h in injector.HOSTS] else cls.echo
         return socket.create_connection(to.server_address, 5)
 
     def setUp(self):
@@ -564,47 +563,6 @@ class TestInjectorEndToEnd(Loopback):
         self.assertLogged("connection failed: SSL")
 
 
-class TestBugzilla(Loopback):
-    """An agent's git-webkit holds the Bugzilla user and a placeholder password; the injector holds the password."""
-
-    ASK = b"GET /rest/user/me%40example.org?login=me%40example.org&password=wk-injects-this&names=x HTTP/1.1\r\nHost: elsewhere\r\n\r\n"
-
-    def setUp(self):
-        super().setUp()
-        self.password = os.path.join(self.dir, injector.BUGZILLA_PASSWORD)
-        with open(self.password, "w") as f:
-            f.write("p&ss word/=?\n")
-        self.addCleanup(lambda: os.path.exists(self.password) and os.remove(self.password))
-
-    def test_the_placeholder_in_a_requests_query_becomes_the_password_for_bugzilla_alone_and_no_log_holds_it(self):
-        got = self.send(self.ASK, injector.BUGZILLA)
-        self.assertTrue(got.startswith(b"HTTP/1.1 200 OK"), got)
-        head = self.upstream.seen[0][0]
-        self.assertEqual(head.split(b"\r\n")[:2], [b"GET /rest/user/me%40example.org?login=me%40example.org&password=p%26ss%20word%2F%3D%3F&names=x HTTP/1.1",
-                                                    b"Host: bugs.webkit.org"])
-        self.assertLogged("bugs.webkit.org GET /rest/user/me%40example.org with the login -> HTTP/1.1 200 OK")
-        self.assertEqual([line for line in self.logged if "ss" in line.split("->")[0].replace("/rest/user", "")], [])
-
-    def test_a_request_with_no_placeholder_passes_as_sent(self):
-        own = self.ASK.replace(b"wk-injects-this", b"their-own")
-        self.send(own, injector.BUGZILLA)
-        self.assertIn(b"password=their-own&names=x", self.upstream.seen[0][0])
-        self.send(b"GET /rest/bug/1 HTTP/1.1\r\n\r\n", injector.BUGZILLA)
-        self.assertEqual(self.upstream.seen[1][0].split(b"\r\n")[0], b"GET /rest/bug/1 HTTP/1.1")
-        self.assertLogged("bugs.webkit.org GET /rest/bug/1 as sent")
-
-    def test_with_no_password_delivered_the_request_is_refused_naming_what_to_type_and_nothing_is_sent(self):
-        os.remove(self.password)
-        got = self.send(self.ASK, injector.BUGZILLA)
-        self.assertTrue(got.startswith(b"HTTP/1.1 401 Unauthorized"), got)
-        self.assertIn(b"`wk key set bugzilla-password`, then `wk machine setup the controller --stage controller`", got)
-        self.assertEqual(self.upstream.seen, [])
-
-    def test_the_placeholder_sent_to_one_of_claudes_hosts_is_left_as_it_is(self):
-        self.send(self.ASK, "claude.ai")
-        self.assertIn(b"password=wk-injects-this", self.upstream.seen[0][0])
-
-
 class TestCerts(Loopback):
     def test_the_keys_are_owner_only_and_a_second_start_keeps_the_ca(self):
         def ca():
@@ -628,29 +586,6 @@ class TestCerts(Loopback):
             ca = old.read()
             self.assertEqual(new.read(), ca)
             self.assertTrue(chain.read().endswith(ca))
-
-    def test_a_leaf_made_for_another_list_of_hosts_is_made_again_under_the_same_ca_and_names_bugzilla(self):
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp)
-        older = os.path.join(tmp, "injector")
-        shutil.copytree(self.dir, older)
-        with open(os.path.join(older, "openssl.cnf")) as f:
-            conf = f.read()
-        with open(os.path.join(older, "openssl.cnf"), "w") as f:
-            f.write(conf.replace(", DNS:" + injector.BUGZILLA, ""))
-
-        def read(name):
-            with open(os.path.join(older, name)) as f:
-                return f.read()
-        ca, leaf = read("ca.pem"), read("leaf.pem")
-        injector.ensure_certs(older)
-        self.assertEqual((read("ca.pem"), read("leaf.pem") != leaf), (ca, True))
-        names = subprocess.run(["openssl", "x509", "-in", os.path.join(older, "leaf.pem"), "-noout", "-ext", "subjectAltName"],
-                               capture_output=True, text=True).stdout
-        self.assertIn("DNS:" + injector.BUGZILLA, names)
-        with mock.patch.object(injector.subprocess, "run") as run:
-            injector.ensure_certs(older)
-        self.assertEqual(run.call_count, 0)
 
     def test_a_new_directory_is_made_owner_only(self):
         tmp = tempfile.mkdtemp()

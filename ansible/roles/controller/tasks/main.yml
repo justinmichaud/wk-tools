@@ -82,23 +82,6 @@
 - name: Deliver the stored claude.ai login
   ansible.builtin.import_tasks: login.yml
 
-# The Bugzilla password an agent's git-webkit is given through the injector (DESIGN.md, Credentials): the injector
-# reads the file at each request, so a new one needs no restart. With none stored, none is held there.
-- name: Deliver the stored Bugzilla password to the injector
-  ansible.builtin.copy:
-    content: "{{ lookup('ansible.builtin.file', wk_store ~ '/bugzilla-password') }}\n"
-    dest: "{{ wk_injector_dir }}/bugzilla-password"
-    mode: "0600"
-  when: (wk_store ~ '/bugzilla-password') is file
-  no_log: true
-  diff: false
-
-- name: Hold no Bugzilla password the store no longer has
-  ansible.builtin.file:
-    path: "{{ wk_injector_dir }}/bugzilla-password"
-    state: absent
-  when: (wk_store ~ '/bugzilla-password') is not file
-
 # The controller runs unbounded: its VM is sized for it, and the host under it protects itself (DESIGN.md, Provisioning).
 - name: Write the units
   ansible.builtin.template:

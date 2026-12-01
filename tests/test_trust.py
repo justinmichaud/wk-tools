@@ -19,10 +19,9 @@ from wk.agent import session
 from wk.api import server
 from wk.creds import human
 
-# Store names a playbook may read for a server: pi's model key is the one an agent may hold, sudo's password is
-# Ansible's to become root with on a Mac, never written there, and the Bugzilla user is a name, whose password the
-# injector alone holds and puts on an agent's requests.
-AGENT_MAY_HOLD = {"litellm-key", "sudo-password", "bugzilla-user"}
+# Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
+# Ansible's to become root with on a Mac, never written there.
+AGENT_MAY_HOLD = {"litellm-key", "sudo-password"}
 HOME = "/home/u/wk"
 
 
@@ -118,12 +117,18 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         self.w.workspace("x")
         self.w.machines["lin"].files.update({session.pi_bin(HOME): "pi", session.node_bin(HOME) + "/node": "node"})
 
-    def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
+    def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_the_bugzilla_login_alone(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
-        self.assertEqual(len(r.effects), 1)
-        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[0])
+        self.assertEqual(r.effects[0], "[vault] POST /logins/agent")
+        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[1])
         self.assertEqual(set(human.NAMES), {var for var, _ in human.ENV})
-        self.assertNotIn("[vault]", " ".join(r.calls))
+        self.assertEqual([c for c in r.calls if c.startswith("[vault]")], ["[vault] POST /logins/agent"])
+
+    def test_what_the_controller_gives_an_agent_is_the_bugzilla_login_and_never_githubs(self):
+        self.w.secrets.values.update({"github-user": "me", "github-token": "ghp_t", "bugzilla-user": "me@example.org", "bugzilla-password": "b pw"})
+        status, doc = server.answer(self.w.inv("vault"), "POST", "/logins/agent", None, self.w.confs["lin"])
+        self.assertEqual((status, doc), (200, {"env": {human.BUGZILLA + "_USERNAME": "me@example.org", human.BUGZILLA + "_PASSWORD": "b pw"}}))
+        self.assertEqual(server.answer(self.w.inv("vault"), "POST", "/logins/agent", None, self.w.confs["desk"])[0], 403)
 
     def test_typed_in_a_persons_shell_it_still_starts_with_none(self):
         logins = {var: "secret" for var in human.NAMES}

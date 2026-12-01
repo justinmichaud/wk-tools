@@ -1,7 +1,8 @@
 """What a person's session holds and an agent's never does (DESIGN.md, Trust): the logins git-webkit and gh read, as
 its process's environment, and git configured to push to GitHub over HTTPS with them.
 
-    logins(inv)             on the controller: {variable: value}, the API's answer to POST /logins
+    logins(inv)             on the controller: {variable: value}, the API's answer to POST /logins; with AGENT_NAMES,
+                            to POST /logins/agent
     ENV                     each variable and the credential it holds: what a workstation's env.sh exports
     NAMES                   those variables: what `wk ai` unsets in an agent's session
     agents(m)               the agent sessions running on a server, which can read whatever a person's session holds
@@ -19,6 +20,9 @@ BUGZILLA = urllib.parse.urlsplit(PROJECT["bugzilla"]).hostname.upper().replace("
 ENV = (("GITHUB_COM_USERNAME", "github-user"), ("GITHUB_COM_TOKEN", "github-token"), ("GH_TOKEN", "github-token"),
        (BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
 NAMES = tuple(sorted({var for var, _ in ENV}))
+# What an agent's session holds of them: the Bugzilla login, as git-webkit reads it, so an agent reads and files bugs
+# as the person. Not GitHub's: agents neither push nor change anything there (DESIGN.md, Trust).
+AGENT_NAMES = tuple(var for var in NAMES if var.startswith(BUGZILLA))
 # A push to GitHub over HTTPS answered with the session's token, read from its environment when git asks, and a refusal
 # when there is none (an agent's session): what every server's and workstation's env.sh configures, so
 # a push and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
@@ -35,10 +39,10 @@ HTTPS_PUSH = (("credential.https://github.com.helper", ""), ("credential.https:/
 AGENT = re.compile(r"\s*(\d+) (\S*/cache/agents/(claude|pi)/\S*)(.*)")
 
 
-def logins(inv):
-    """{variable: value}: the logins git-webkit and gh read, those the controller holds."""
+def logins(inv, names=NAMES):
+    """{variable: value}: the logins git-webkit and gh read, those of `names` the controller holds."""
     store = inv.secrets()
-    env = {var: store.get(name) for var, name in ENV}
+    env = {var: store.get(name) for var, name in ENV if var in names}
     return {var: value for var, value in env.items() if value}
 
 

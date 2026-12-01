@@ -32,7 +32,7 @@ CLAUDE_ENV = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_
               "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = session.claude_bin(HOME)
 PLACEHOLDER, CA = HOME + "/claude-login/.credentials.json", HOME + "/injector-ca.pem"
-DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--", HOME + "/claude-env.sh": "-rw-r--r--", HOME + "/ca-bundle.pem": "-rw-r--r--",
+DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--", HOME + "/claude-env.sh": "-rw-r--r--",
              "/home/u/.pi/agent/models.json": "-rw-------"}
 
 
@@ -138,10 +138,13 @@ class EndToEnd(unittest.TestCase):
     def agent(self, w, name):
         """`wk ai claude x`: started in the login shell `wk enter` opens, with the injector's environment."""
         run = self.ok(w.wk("ai", "claude", "x", tty=True, on=name))
-        inner = ["env"] + [w for var in human.NAMES for w in ("-u", var)] + ["WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
+        # The Bugzilla login the store holds is the session's, by name; every other login variable is unset.
+        held = sorted(var for var, secret in human.ENV if var in human.AGENT_NAMES and w.secrets.values.get(secret))
+        inner = ["env"] + [word for var in human.NAMES if var not in held for word in ("-u", var)] + ["WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
         entered = ["sh", "-c", ENTER, SRC, SECRETS + "/env.sh", "-c", shlex.join(inner)]
-        start = EXEC_TTY[name] + ["env", "SHELL=/bin/bash"] + entered if name == "lin" else entered
-        self.assertEqual(run.effects, ["[%s] write /home/u/.claude.json" % name, "[%s] %s" % (name, shlex.join(start))])
+        by_name = [word for var in held for word in ("--env", var)]
+        start = EXEC_TTY[name][:4] + by_name + EXEC_TTY[name][4:] + ["env", "SHELL=/bin/bash"] + entered if name == "lin" else entered
+        self.assertEqual(run.effects, ["[%s] write /home/u/.claude.json" % name, "[vault] POST /logins/agent", "[%s] %s" % (name, shlex.join(start))])
         return run
 
 
@@ -166,7 +169,7 @@ class TestYourServers(EndToEnd):
     def journey(self, name, removed):
         w = world()
         self.started(w, name)
-        self.assertEqual(self.agent(w, name).err, "==> starting claude in x\n")
+        self.assertRegex(self.agent(w, name).err, r"^==> this session holds the logins \(.*\) in its memory alone\n==> starting claude in x\n$")
         for on in (name, "vault"):
             doctor = self.ok(w.wk("doctor", on=on))
             self.assertEqual([line for line in doctor.out.splitlines() if not line.startswith(" ")], [on])

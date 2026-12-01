@@ -28,7 +28,8 @@ queue behind another.
 
 ## Git
 
-Commit freely in this checkout when the task calls for it. You hold no GitHub or Bugzilla login: `git push`,
+Commit freely in this checkout when the task calls for it. You hold the person's Bugzilla login
+(git-webkit reads it from your environment: reading and filing bugs works) and no GitHub login: `git push`,
 `git-webkit pr` and `gh` are refused in your session, and are the person's to run. Say when a branch is ready to push.
 
 `origin` is WebKit/WebKit on GitHub (the checkout was cloned from the server's mirror); `fork` is the person's fork.

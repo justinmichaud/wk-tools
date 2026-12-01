@@ -9,7 +9,7 @@ from wk.creds import agent, injector, net, rules
 def delivered(inv, conf, m, wk):
     """One row for what delivery leaves on a server: pi's models too, when the controller's conf names their endpoint."""
     want = {"%s/%s/.credentials.json" % (wk, agent.LOGIN_DIR): "600", "%s/%s" % (wk, agent.CA): "644",
-            "%s/%s" % (wk, agent.SHELL_ENV): "644", "%s/%s" % (wk, agent.CA_BUNDLE): "644", wk + "/secrets/env.sh": "644"}
+            "%s/%s" % (wk, agent.SHELL_ENV): "644", wk + "/secrets/env.sh": "644"}
     if inv.fleet.controller.get("litellm_url"):
         want[m.home + "/.pi/agent/models.json"] = "600"
     lacking = hooks.lacking(m, want)

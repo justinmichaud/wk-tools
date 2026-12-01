@@ -5,6 +5,7 @@
     GET /ws             200 {"names": {"<name>": "<server>"}}
     POST /logins        a person's session's on a server, which holds them in memory alone: the logins git-webkit
                         and gh read, 200 {"env": {"<variable>": "<value>"}}
+    POST /logins/agent  an agent's session's: the Bugzilla login alone, in the same shape
 
 The asker is the node `tailscale whois` names for the request's address; a node with no conf is answered 403, only a
 server reserves and releases or asks for the logins. A shared
@@ -50,6 +51,8 @@ def route(inv, method, path, who):
         return 200, {"names": names.holders(inv.here, home)}
     if (method, path) == ("POST", "/logins") and who.holds_workspaces:
         return 200, {"env": human.logins(inv)}
+    if (method, path) == ("POST", "/logins/agent") and who.holds_workspaces:
+        return 200, {"env": human.logins(inv, human.AGENT_NAMES)}
     if method in ("PUT", "DELETE", "POST") and not who.holds_workspaces:
         return 403, {"message": "%s holds no workspace: it is %s" % (who.name, THE[who.kind])}
     name = path[len("/ws/"):]

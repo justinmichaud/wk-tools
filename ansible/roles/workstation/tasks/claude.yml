@@ -20,9 +20,6 @@
   ansible.builtin.import_role:
     name: credentials
     tasks_from: claude
-  vars:
-    # The person's own commands have no proxy: a server's keep the injector, for an agent's Bugzilla login.
-    wk_claude_shell_env: "{{ wk_claude_shell_env_direct }}"
 
 # Claude Code's own setting for Remote Control in every session (measured on 2.1.308: `/config` writes this key, and a
 # session given it by --settings starts its bridge; -p and --version are unaffected). A server's is in the agents

@@ -88,10 +88,10 @@ def holders(inv):
     return doc["names"]
 
 
-def logins(inv, what="this shell"):
+def logins(inv, what="this shell", path="/logins"):
     """The person's logins, {variable: value}, for one session's environment alone: nothing is written. None, said,
-    when they cannot be had."""
-    status, doc = ask(inv, "POST", "/logins", LOGINS_TIMEOUT)
+    when they cannot be had. `path` "/logins/agent" asks for what an agent's session holds: the Bugzilla login."""
+    status, doc = ask(inv, "POST", path, LOGINS_TIMEOUT)
     if act.flags.dry_run:
         return {}
     env = doc.get("env") if status == 200 else None
