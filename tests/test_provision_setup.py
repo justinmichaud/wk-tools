@@ -541,9 +541,10 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             # As `wk new` leaves a workspace's: GitHub's URLs, every remote's branches there, nothing borrowed.
             self.assertEqual({name: said("config", "--get", "remote.%s.url" % name) for name in ("origin", "wpe", "fork", "forkwpe")},
                              dict(mirror.REMOTES, origin=PROJECT["upstream"]))
-            self.assertEqual(said("for-each-ref", "--format=%(refname)", "refs/remotes").split(),
-                             ["refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/origin/HEAD",
-                              "refs/remotes/origin/main", "refs/remotes/wpe/wpe-work"])
+            # (git 2.48 and newer also record each remote's HEAD at the setup's fetch.)
+            self.assertEqual([ref for ref in said("for-each-ref", "--format=%(refname)", "refs/remotes").split() if not ref.endswith("/HEAD")],
+                             ["refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/origin/main",
+                              "refs/remotes/wpe/wpe-work"])
             self.assertEqual((said("log", "-1", "--format=%s", "wpe/wpe-work"), os.path.exists(src + "/.git/objects/info/alternates"),
                               os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), ("of wpe", False, False))
             # git-webkit's setup ran once, in the checkout, with the login this machine holds.
