@@ -532,7 +532,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         git, src, how = self.seed()
         heard = src + "/.git/git-webkit.said"
         with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": self.tmp + "/gitconfig"}):
-            code, out = self.play("checkout", **how)
+            code, out = self.play("checkout", "-e", "ansible_async_dir=" + self.tmp + "/async", **how)
             self.assertEqual(code, 0, out)
 
             def said(*argv):
@@ -555,12 +555,12 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             os.remove(heard)
             with open(src + "/mine.txt", "w") as f:
                 f.write("the person's work\n")
-            code, out = self.play("checkout", **how)
+            code, out = self.play("checkout", "-e", "ansible_async_dir=" + self.tmp + "/async", **how)
             self.assertEqual((code, "changed=0" in out, os.path.exists(heard), os.path.exists(src + "/mine.txt")),
                              (0, True, False, True), out)
             # A setup killed while it made the checkout left the mirror's copy beside it: both are made again.
             os.makedirs(self.tmp + "/wk/git/" + PROJECT["mirror"])
-            code, out = self.play("checkout", **how)
+            code, out = self.play("checkout", "-e", "ansible_async_dir=" + self.tmp + "/async", **how)
             self.assertEqual((code, os.path.exists(src + "/mine.txt"), os.path.exists(src + "/.git/HEAD"),
                               os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), (0, False, True, False), out)
 
