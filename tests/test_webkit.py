@@ -1,5 +1,8 @@
 import os
+import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -12,7 +15,7 @@ RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O
 FAST = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
 COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1"
 CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "CCACHE_DIR=/w/x/build/ccache",
-          "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime", "CCACHE_NOHASHDIR=true"]
+          "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime", "CCACHE_NOHASHDIR=true", "CCACHE_DEPEND=true"]
 
 
 class TestPresets(unittest.TestCase):
@@ -45,19 +48,25 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(self.build("jsc-release", "linux"),
                          ["env"] + CCACHE + ["NUMBER_OF_PROCESSORS=8", "WEBKIT_NINJA_LINK_MAX=1",
                                              "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--use-ccache", "--jsc-only", "--release",
-                                             "--cmakeargs=%s %s %s" % (COMMON, RELEASE, FAST), "--makeargs=-j8"])
+                                             "--cmakeargs=%s %s %s" % (COMMON, RELEASE, FAST), "--makeargs=jsc"])
 
     def test_a_debug_build_pins_no_optimisation(self):
-        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s %s" % (COMMON, FAST), "--makeargs=-j8"])
-        self.assertEqual(self.build("gtk-debug", "linux")[-4:], ["--gtk", "--debug", "--cmakeargs=" + COMMON, "--makeargs=-j8"])
+        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s %s" % (COMMON, FAST), "--makeargs=jsc"])
+        self.assertEqual(self.build("gtk-debug", "linux")[-3:], ["--gtk", "--debug", "--cmakeargs=" + COMMON])
+
+    def test_the_job_count_is_in_the_environment_alone_so_that_another_count_is_the_same_arguments_to_the_script(self):
+        # build-webkit configures again when its arguments differ from the last build's, and takes -j from NUMBER_OF_PROCESSORS.
+        for name in webkit.names("linux"):
+            eight, nine = self.build(name, "linux", 8), self.build(name, "linux", 9)
+            self.assertEqual([(a, b) for a, b in zip(eight, nine) if a != b], [("NUMBER_OF_PROCESSORS=8", "NUMBER_OF_PROCESSORS=9")], name)
+            self.assertNotIn("-j", " ".join(eight[eight.index("Tools/Scripts/build-webkit"):]).replace("--jsc-only", ""), name)
 
     def test_a_full_port_does_not_ask_webkit_for_ccache(self):
         argv = self.build("wpe-release", "linux", 3)
-        self.assertEqual(argv[7:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
+        self.assertEqual(argv[8:], ["NUMBER_OF_PROCESSORS=3", "WEBKIT_NINJA_LINK_MAX=1", "Tools/Scripts/build-webkit",
                                     "--no-fatal-warnings", "--wpe", "--release",
-                                    "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON" % (COMMON, RELEASE),
-                                    "--makeargs=-j3"])
-        self.assertEqual(self.build("gtk-release", "linux")[-2], "--cmakeargs=%s %s" % (COMMON, RELEASE))
+                                    "--cmakeargs=%s %s -DENABLE_WPE_PLATFORM=ON" % (COMMON, RELEASE)])
+        self.assertEqual(self.build("gtk-release", "linux")[-1], "--cmakeargs=%s %s" % (COMMON, RELEASE))
 
     def test_xcode_is_told_its_jobs(self):
         self.assertEqual(self.build("mac-release", "mac", 6), ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "6"])
@@ -93,6 +102,80 @@ class TestBuild(unittest.TestCase):
             self.assertEqual("webkit-fast-build" in " ".join(self.build(name, "linux")), name.startswith("jsc-"), name)
 
 
+# A tree shaped as WebKit's is where the included file acts: WTF an object library, JavaScriptCore a shared library that
+# links it and the LowLevelInterpreterLib object library, a generated table among JavaScriptCore's sources, and the
+# offlineasm header among LowLevelInterpreterLib's.
+TOY = {
+    "CMakeLists.txt": 'cmake_minimum_required(VERSION 3.24)\nproject(Toy C)\n'
+                      'set(JAVASCRIPTCORE_DIR "${CMAKE_SOURCE_DIR}/Source/JavaScriptCore")\n'
+                      'add_subdirectory(Source/WTF)\nadd_subdirectory(Source/JavaScriptCore)\n',
+    "Source/WTF/CMakeLists.txt": 'add_library(WTF OBJECT wtf.c)\n',
+    "Source/WTF/wtf.c": 'int wtf(void) { return 40; }\n',
+    "Source/JavaScriptCore/CMakeLists.txt":
+        'add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Table.lut.h" DEPENDS "${JAVASCRIPTCORE_DIR}/table.in"\n'
+        '    COMMAND ${CMAKE_COMMAND} -E copy "${JAVASCRIPTCORE_DIR}/table.in" "${CMAKE_CURRENT_BINARY_DIR}/Table.lut.h")\n'
+        'add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/LLIntAssembly.h" DEPENDS "${JAVASCRIPTCORE_DIR}/llint.in"\n'
+        '    COMMAND ${CMAKE_COMMAND} -E copy "${JAVASCRIPTCORE_DIR}/llint.in" "${CMAKE_CURRENT_BINARY_DIR}/LLIntAssembly.h")\n'
+        'add_library(LowLevelInterpreterLib OBJECT llint.c "${CMAKE_CURRENT_BINARY_DIR}/LLIntAssembly.h")\n'
+        'target_include_directories(LowLevelInterpreterLib PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")\n'
+        'add_library(JavaScriptCore SHARED jsc.c "${CMAKE_CURRENT_BINARY_DIR}/Table.lut.h")\n'
+        'target_include_directories(JavaScriptCore PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")\n'
+        'target_link_libraries(JavaScriptCore PRIVATE WTF LowLevelInterpreterLib)\n'
+        'target_link_options(JavaScriptCore PRIVATE -Wl,-z,defs)\n',
+    "Source/JavaScriptCore/table.in": '#define TABLE 1\n',
+    "Source/JavaScriptCore/llint.in": '#define LLINT 1\n',
+    "Source/JavaScriptCore/llint.c": '#include "LLIntAssembly.h"\nint llint(void) { return LLINT; }\n',
+    "Source/JavaScriptCore/jsc.c": '#include "Table.lut.h"\nint wtf(void);\nint llint(void);\nint jsc(void) { return wtf() + llint() + TABLE; }\n',
+}
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("cmake") and shutil.which("ninja") and shutil.which("cc"),
+                     "needs Linux, cmake, ninja and a C compiler")
+class TestTheIncludedFile(unittest.TestCase):
+    """CMake itself, on a tree shaped as WebKit's: what Ninja is told to wait for, with the file and without."""
+
+    def configured(self, tmp, name, *args):
+        for path, text in TOY.items():
+            os.makedirs(os.path.dirname(os.path.join(tmp, "src", path)), exist_ok=True)
+            with open(os.path.join(tmp, "src", path), "w") as f:
+                f.write(text)
+        done = subprocess.run(["cmake", "-G", "Ninja", "-S", tmp + "/src", "-B", tmp + "/" + name] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        with open(os.path.join(tmp, name, "build.ninja")) as f:
+            return done.stdout, f.read()
+
+    def statement(self, ninja, output):
+        return re.search(r"^build [^\n]*%s[^\n]*$" % re.escape(output), ninja, re.M).group(0)
+
+    def test_generated_sources_wait_for_no_wtf_object_and_compiles_for_no_offlineasm_header_and_the_library_still_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            said, stock = self.configured(tmp, "stock")
+            self.assertNotIn("wk-fast-build", said)
+            self.assertIn("Source/WTF/WTF", self.statement(stock, "Table.lut.h |").split("||")[1])
+            self.assertRegex(self.statement(stock, "cmake_object_order_depends_target_JavaScriptCore:"), "LLIntAssembly.h|_LowLevelInterpreterLib")
+            said, fast = self.configured(tmp, "fast", FAST)
+            self.assertIn("wk-fast-build: JavaScriptCore's generated sources no longer wait for WTF's objects", said)
+            self.assertIn("wk-fast-build: JavaScriptCore compiles no longer wait for LLIntAssembly.h", said)
+            self.assertNotIn("Source/WTF/WTF", (self.statement(fast, "Table.lut.h |").split("||") + [""])[1])
+            self.assertNotRegex(self.statement(fast, "cmake_object_order_depends_target_JavaScriptCore:"), "LLIntAssembly.h|_LowLevelInterpreterLib")
+            # The library is the same link: WTF's objects and the interpreter's object in it, nothing undefined, and
+            # an edit to either generator's input relinks it.
+            link = self.statement(fast, "libJavaScriptCore.so:")
+            self.assertIn("Source/WTF/CMakeFiles/WTF.dir/wtf.c.o", link)
+            built = subprocess.run(["ninja", "-C", tmp + "/fast", "-v"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout)
+            self.assertRegex(built.stdout, r"LowLevelInterpreterLib\.dir/\S*llint\.c\.o .*-shared .*-o \S*libJavaScriptCore\.so")
+            again = subprocess.run(["ninja", "-C", tmp + "/fast"], stdout=subprocess.PIPE, text=True)
+            self.assertIn("no work to do", again.stdout)
+            for edited in ("llint.in", "table.in"):
+                with open(tmp + "/src/Source/JavaScriptCore/" + edited, "a") as f:
+                    f.write("/* edited */\n")
+                rebuilt = subprocess.run(["ninja", "-C", tmp + "/fast", "-v"], stdout=subprocess.PIPE, text=True)
+                self.assertEqual(rebuilt.returncode, 0, rebuilt.stdout)
+                self.assertIn("libJavaScriptCore.so", rebuilt.stdout, edited)
+
+
 class TestRun(unittest.TestCase):
     def test_a_jsc_preset_runs_the_built_jsc_against_its_own_libraries_validating_options(self):
         self.assertEqual(webkit.run_argv(webkit.resolve("jsc-debug", "linux"), OUT, ["-e", "1"]),
@@ -123,10 +206,30 @@ class TestTest(unittest.TestCase):
         head = ["env", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build",
                 "--no-fail-fast", "--child-processes=4"]
         preset = webkit.resolve("jsc-release", "linux")
-        self.assertEqual(webkit.test_argv(preset, OUT, 4, []), head)
         self.assertEqual(webkit.test_argv(preset, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
                          head + ["--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
-        self.assertEqual(webkit.test_argv(preset, OUT, 4, ["--memory-limited"]), head + ["--memory-limited"])
+        # The whole suite starts with the test programs, which `wk build` does not build: CMake builds upstream's
+        # target for them first, in the build's tree and with its ccache, and the script is still told not to build.
+        whole = ["env"] + CCACHE[3:] + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j4 && exec "$@"', "/w/x/build/JSCOnly/Release"] + head
+        self.assertEqual(webkit.test_argv(preset, OUT, 4, []), whole)
+        self.assertEqual(webkit.test_argv(preset, OUT, 4, ["--memory-limited"]), whole + ["--memory-limited"])
+
+    def test_linuxs_whole_jsc_suite_runs_once_the_test_programs_are_built_and_a_build_that_fails_is_its_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(tmp + "/src/Tools/Scripts")
+            for path, body in ((tmp + "/cmake", '[ -n "$FAIL" ] && exit 7\nexit 0\n'), (tmp + "/src/Tools/Scripts/run-javascriptcore-tests", 'exit 3\n')):
+                with open(path, "w") as f:
+                    f.write('#!/bin/sh\nprintf "%s|%s|%s\\n" "${0##*/}" "$*" "${CCACHE_DIR-} ${WEBKIT_OUTPUTDIR-}" >> "$CALLS"\n' + body)
+                os.chmod(path, 0o755)
+            argv = webkit.test_argv(webkit.resolve("jsc-debug", "linux"), tmp + "/build", 6, ["--quick"])
+            env = {"PATH": tmp + ":" + os.environ["PATH"], "CALLS": tmp + "/calls"}
+            self.assertEqual(subprocess.run(argv, env=dict(env, FAIL="1"), cwd=tmp + "/src").returncode, 7)
+            self.assertEqual(subprocess.run(argv, env=env, cwd=tmp + "/src").returncode, 3)
+            built = "cmake|--build %s/build/JSCOnly/Debug --target jsc-all -j6|%s/build/ccache " % (tmp, tmp)
+            with open(tmp + "/calls") as f:
+                self.assertEqual(f.read().splitlines(),
+                                 [built, built, "run-javascriptcore-tests|--jsc-only --debug --no-build --no-fail-fast --child-processes=6 --quick|"
+                                                "%s/build/ccache %s/build/JSCOnly/Debug" % (tmp, tmp)])
 
     def test_layout_tests_render_in_software_on_a_cmake_port_and_take_their_words_as_they_are(self):
         self.assertEqual(webkit.test_argv(webkit.resolve("wpe-release", "linux"), OUT, 2, ["fast/dom", "--verbose"]),

@@ -108,18 +108,27 @@ def build_argv(preset, src, out, jobs):
                  'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j%d' % jobs,
                  output(preset, out)] + preset.cmake.split() + ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD])
     # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
-    # compile starts until the serial LLInt chain has run (measured on moose, 76 jobs: 121 s into a 267 s debug build;
-    # with it 188 s cold, and 392 s for 461 s in release).
+    # compile starts until the serial LLInt chain has run, nor until every WTF object is compiled (DESIGN.md, Where wk
+    # departs from upstream, has what each measured on moose).
     fast = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD if preset.jsc_only else ""
     cmake = " ".join(filter(None, [COMMON, preset.cmake, fast]))
-    env = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out), "CCACHE_DIR=%s/ccache" % out,
-           "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "NUMBER_OF_PROCESSORS=%d" % jobs,
-           "WEBKIT_NINJA_LINK_MAX=1"]   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3
+    # The job count is NUMBER_OF_PROCESSORS, which build-webkit makes ninja's -j. It is not in --makeargs as well: the
+    # script configures again whenever an argument differs from the last build's (20 s on moose with nothing to
+    # build), and the count differs whenever the free memory does.
+    env = (["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out)] + linux_ccache(out)
+           + ["NUMBER_OF_PROCESSORS=%d" % jobs,
+              "WEBKIT_NINJA_LINK_MAX=1"])   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3
     # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes
-    # cold silently.
-    ccache = ["--use-ccache"] if preset.jsc_only else []
-    return (["env"] + env + [script, "--no-fatal-warnings"] + ccache + list(preset.flags)
-            + ["--cmakeargs=" + cmake, "--makeargs=-j%d" % jobs])
+    # cold silently. A jsc preset builds jsc alone, as a Mac's does: --makeargs is handed to ninja, which takes a target.
+    jsc = ["--makeargs=jsc"] if preset.jsc_only else []
+    return (["env"] + env + [script, "--no-fatal-warnings"] + (["--use-ccache"] if preset.jsc_only else [])
+            + list(preset.flags) + ["--cmakeargs=" + cmake] + jsc)
+
+
+def linux_ccache(out):
+    """What ccache is told on Linux. CCACHE_DEPEND is what upstream's launcher sets on a Mac: a miss costs no second run
+    of the preprocessor."""
+    return ["CCACHE_DIR=%s/ccache" % out, "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "CCACHE_DEPEND=true"]
 
 
 def run_argv(preset, out, args):
@@ -155,8 +164,15 @@ def test_argv(preset, out, jobs, args):
             # system and the job count, with the build's PATH and ccache.
             return (["env", MAC_PATH, "CCACHE_DIR=%s/ccache" % out] + env[1:] + script + ["--cmake", "--makeargs=-j%d" % jobs]
                     + running + options)
+        if not named:
+            # On Linux too the whole suite needs the test programs: jsc-all is upstream's target for jsc and them
+            # (build-jsc's), built here by CMake in the tree `wk build` configured, with the build's ccache. Not by the
+            # script: its build-jsc has other arguments than build-webkit's, so it would configure the tree again
+            # without wk's.
+            return (["env"] + linux_ccache(out) + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j%d && exec "$@"' % jobs,
+                                                   products(preset, out)] + env + script + ["--no-build"] + running + options)
         return (env + script + ["--no-build"] + running
-                + (["--jsc-stress", "--mozilla-tests", "--filter", "^(%s)(\\..*)?$" % "|".join(named)] if named else []) + options)
+                + ["--jsc-stress", "--mozilla-tests", "--filter", "^(%s)(\\..*)?$" % "|".join(named)] + options)
     return (env + (SOFTWARE_GL if preset.system == CMAKE else []) + ["Tools/Scripts/run-webkit-tests"] + list(preset.flags)
             + ["--no-build", "--no-retry-failures", "--child-processes=%d" % jobs] + list(args))
 
