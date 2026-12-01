@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 
 from tests import REAL_PATH, ROOT, agent_toy
@@ -177,9 +178,10 @@ class TestThePlaybook(unittest.TestCase):
             shared = json.load(f)
         self.assertEqual((shared["wk_pueue_version"], shared["wk_websocat_version"], shared["wk_claude_version"], shared["wk_samply_version"],
                           shared["wk_pi_version"]), ("4.0.5", "1.14.0", "2.1.308", "0.13.1", "1.7.0"))
+        self.assertEqual((shared["wk_cmake_version"], shared["wk_ninja_version"], shared["wk_ccache_version"]), ("4.1.6", "1.13.2", "4.12.3"))
         digests = [d for assets in (shared["wk_pueue_assets"], shared["wk_websocat_assets"], shared["wk_samply_assets"]) for asset in assets.values()
-                   for name, d in asset.items() if name != "target"]
-        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (9, []))
+                   for name, d in asset.items() if name != "target"] + [shared["wk_%s_sha256" % name] for name in webkit.MAC_TOOLS]
+        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (12, []))
 
     def test_the_fork_is_pushed_to_over_https_with_the_sessions_token_on_every_server(self):
         self.assertTrue(PROJECT["fork"].startswith("https://github.com/"))
@@ -738,10 +740,16 @@ MAC_TOOLS = {
 UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
 
 
-class TestWhatRootDoesOnAMac(unittest.TestCase):
-    """The xcode role's task files that run root's steps, each played alone by a real Ansible on this machine against
-    shims of a Mac's tools: `become` reaches a `sudo` of the test's, which asks nothing, as a Mac's does once the line a
-    person typed gave its user sudo with no password. Nothing here is a Mac's own answer."""
+# Info-ZIP's unzip as the role calls it, for a machine that has none: `unzip -q <archive> -d <directory>`, modes kept.
+UNZIP = ('#!/usr/bin/env python3\nimport os, sys, zipfile\nwith zipfile.ZipFile(sys.argv[2]) as z:\n    for member in z.infolist():\n'
+         '        os.chmod(z.extract(member, sys.argv[4]), member.external_attr >> 16)\n')
+
+
+class TestWhatAMacIsGiven(unittest.TestCase):
+    """The xcode role's task files, each played alone by a real Ansible on this machine. Root's steps run against shims
+    of a Mac's tools: `become` reaches a `sudo` of the test's, which asks nothing, as a Mac's does once the line a person
+    typed gave its user sudo with no password. The build tools are fetched from releases the test packs as upstream
+    packs them. Nothing here is a Mac's own answer."""
 
     def setUp(self):
         self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
@@ -778,6 +786,66 @@ class TestWhatRootDoesOnAMac(unittest.TestCase):
                            env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
                                     ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
         return r.returncode, r.stdout.decode()
+
+    def releases(self, **scripts):
+        """A release of each build tool as its project packs one for a Mac (read from the real ones, 2026-12-01): cmake's
+        application in a directory in a tar.gz, ninja alone in a zip, ccache in a directory in a tar.gz. Each program
+        says its pinned version, or runs the script given for it. The variables that name each release and its digest."""
+        how = {}
+        for name, under in (("cmake", "cmake-%s-macos-universal/CMake.app/Contents/bin/cmake"), ("ninja", "ninja"), ("ccache", "ccache-%s-darwin/ccache")):
+            version = VARS["wk_%s_version" % name]
+            path = "%s/pack/%s" % (self.tmp, under.replace("%s", version))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write("#!/bin/sh\n%s\n" % scripts.get(name, "echo %s version %s" % (name, version)))
+            os.chmod(path, 0o755)
+            packed = "%s/%s.release" % (self.tmp, name)
+            if name == "ninja":
+                with zipfile.ZipFile(packed, "w") as z:
+                    z.write(path, "ninja")
+            else:
+                with tarfile.open(packed, "w:gz") as tar:
+                    tar.add(os.path.dirname(path) if name == "ccache" else "%s/pack/cmake-%s-macos-universal" % (self.tmp, version),
+                            under.split("/")[0].replace("%s", version))
+            with open(packed, "rb") as f:
+                how.update({"wk_%s_url" % name: "file://" + packed, "wk_%s_sha256" % name: hashlib.sha256(f.read()).hexdigest()})
+        if not shutil.which("unzip", path=REAL_PATH):
+            with open(self.tmp + "/bin/unzip", "w") as f:
+                f.write(UNZIP)
+            os.chmod(self.tmp + "/bin/unzip", 0o755)
+        return how
+
+    def test_live_cmake_ninja_and_ccache_are_fetched_verified_unpacked_under_cache_linked_into_bin_and_asked_their_version_once(self):
+        how, cache = self.releases(), self.tmp + "/wk/cache"
+        self.assertEqual(self.play("tools", "--check", **how)[0], 0)
+        self.assertFalse(os.path.exists(self.tmp + "/wk"))
+        code, out = self.play("tools", **how)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(os.listdir(cache)), ["ccache-4.12.3", "cmake-4.1.6", "ninja-1.13.2"])
+        self.assertEqual({name: program[len(self.tmp):] for name, program in webkit.mac_tools(self.tmp + "/wk").items()},
+                         {"cmake": "/wk/cache/cmake-4.1.6/CMake.app/Contents/bin/cmake", "ninja": "/wk/cache/ninja-1.13.2/ninja",
+                          "ccache": "/wk/cache/ccache-4.12.3/ccache"})
+        for name, program in webkit.mac_tools(self.tmp + "/wk").items():
+            self.assertEqual(os.readlink("%s/wk/bin/%s" % (self.tmp, name)), program)
+            self.assertEqual(subprocess.run(["%s/wk/bin/%s" % (self.tmp, name), "--version"], stdout=subprocess.PIPE).stdout.decode(),
+                             "%s version %s\n" % (name, VARS["wk_%s_version" % name]))
+        code, out = self.play("tools", **how)
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+        # A new pin is fetched beside the old one, which `wk gc` then reclaims; the others are left as they are.
+        shutil.rmtree(cache + "/ninja-1.13.2")
+        code, out = self.play("tools", **how)
+        self.assertEqual((code, sorted(os.listdir(cache))), (0, ["ccache-4.12.3", "cmake-4.1.6", "ninja-1.13.2"]), out)
+
+    def test_live_a_release_of_another_digest_is_refused_and_a_tool_that_does_not_run_or_says_another_version_fails_the_setup(self):
+        how = self.releases()
+        code, out = self.play("tools", **dict(how, wk_ccache_sha256="0" * 64))
+        self.assertEqual((code, how["wk_ccache_sha256"] in out, os.path.lexists(self.tmp + "/wk/bin/ccache")), (2, True, False), out)
+        for script in ("echo killed >&2; exit 137", "echo ccache version 4.12.30"):
+            shutil.rmtree(self.tmp + "/wk")
+            shutil.rmtree(self.tmp + "/pack")
+            code, out = self.play("tools", **self.releases(ccache=script))
+            self.assertEqual((code, "failed=1" in out), (2, True), out)
+            self.assertRegex(out, r"failed: \[localhost\] \(item=ccache 4\.12\.3\)")
 
     def calls(self, who="root"):
         """What `who` ran since the last asking."""

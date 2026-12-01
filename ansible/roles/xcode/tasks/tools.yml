@@ -1,27 +1,86 @@
 ---
-# cmake, ninja and ccache, which a Mac's jsc presets build with and Xcode does not hold. They are asserted, not
-# installed, as the wk role asserts python3 and git: a person installs them with Homebrew, which the line they typed
-# to join the tailnet installed (lib/wk/provision/join.py). A file of its own in this role, not a role: the role is the
-# one a Mac alone runs, and it runs first, so a Mac without them is refused before the xip is copied.
+# cmake, ninja and ccache, which a Mac's jsc presets build with and Xcode does not hold: each project's own release,
+# pinned and checksummed, unpacked once under cache/, so `wk gc` keeps it and reclaims an earlier pin's, as node's is
+# (the agents role's node.yml). A build finds each by its pinned directory (lib/wk/webkit, mac_path); a person's shell
+# by its link in bin, which is on the login's PATH. Homebrew builds nothing.
 
-- name: Ask cmake, ninja and ccache for their versions
+- name: Look for each pinned build tool
+  ansible.builtin.stat:
+    path: "{{ item.dir }}/{{ item.program }}"
+  loop: "{{ wk_tools }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: wk_tools_found
+
+# Unpacked in a staging directory, each then moved into place whole, so a pinned tool is never half of one. The wk
+# role, which runs after this one, makes cache and bin too.
+- name: Install the pinned build tools that are absent
+  when: wk_tools_absent | length > 0 and not ansible_check_mode
+  vars:
+    wk_tools_absent: "{{ wk_tools_found.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+  block:
+    - name: Clear the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_tools_stage }}"
+        state: absent
+
+    - name: Make the staging directory and bin
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ wk_tools_stage }}", "{{ wk_home }}/bin"]
+
+    - name: Fetch the pinned release
+      ansible.builtin.get_url:
+        url: "{{ item.url }}"
+        dest: "{{ wk_tools_stage }}/{{ item.name }}.archive"
+        checksum: "sha256:{{ item.sha256 }}"
+        mode: "0644"
+      loop: "{{ wk_tools_absent }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+    # tar and unzip themselves: Ansible's unarchive refuses a Mac's own tar (node.yml).
+    - name: Unpack it
+      ansible.builtin.command:
+        argv: "{{ item.unpack }}"
+        creates: "{{ wk_tools_stage }}/{{ item.unpacked }}/{{ item.program }}"
+      loop: "{{ wk_tools_absent }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+    - name: Move the unpacked tool into place
+      ansible.builtin.command:
+        argv: [mv, "{{ wk_tools_stage }}/{{ item.unpacked }}", "{{ item.dir }}"]
+        creates: "{{ item.dir }}"
+      loop: "{{ wk_tools_absent }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+    - name: Remove the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_tools_stage }}"
+        state: absent
+
+- name: Link each into bin
+  ansible.builtin.file:
+    src: "{{ item.item.dir }}/{{ item.item.program }}"
+    dest: "{{ wk_home }}/bin/{{ item.item.name }}"
+    state: link
+  loop: "{{ wk_tools_found.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: item.stat.exists or not ansible_check_mode
+
+# The proof that the Mac runs what was fetched: a program it refused to start (Gatekeeper, a wrong architecture) fails
+# the setup here, before anything builds with it.
+- name: Ask each for its version
   ansible.builtin.command:
-    argv: ["{{ item }}", --version]
-  loop: [cmake, ninja, ccache]
-  # Where a build looks (lib/wk/webkit, MAC_PATH): a fresh Mac's login PATH has no Homebrew until the wk role, which
-  # runs after this one, links the profile that adds it.
-  environment:
-    PATH: "{{ wk_login_path.stdout }}:/opt/homebrew/bin:/usr/local/bin"
-  register: wk_build_tools
+    argv: ["{{ item.dir }}/{{ item.program }}", --version]
+  loop: "{{ wk_tools }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: wk_tools_version
   changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Assert each is where a build finds it
-  ansible.builtin.assert:
-    that: wk_build_tools.results | rejectattr('rc', 'eq', 0) | list | length == 0
-    fail_msg: >-
-      {{ inventory_hostname }} has no {{ wk_build_tools.results | rejectattr('rc', 'eq', 0) | map(attribute='item') | join(', ') }}
-      on its login shell's PATH or in Homebrew's bin, and a jsc build needs it: type on it `brew install cmake ninja ccache`,
-      then wk machine setup {{ inventory_hostname }} again
-    quiet: true
+  failed_when: wk_tools_version.rc != 0 or item.version not in wk_tools_version.stdout.split()

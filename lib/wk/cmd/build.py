@@ -35,4 +35,4 @@ def main(args, inv):
     if building:
         info("%s is building %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     return launch.start(inv, ws, preset, "build", "build", args.detach,
-                        lambda jobs: webkit.build_argv(preset, ws.path + "/src", ws.path + "/build", jobs))
+                        lambda jobs: webkit.build_argv(preset, inv.wk_home, ws.path + "/build", jobs))

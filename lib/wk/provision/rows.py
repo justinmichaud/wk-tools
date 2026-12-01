@@ -9,6 +9,7 @@ from wk.agent import session
 from wk.core.machine import TIMED_OUT
 from wk.core.vars import VARS
 from wk.provision import ansible
+from wk import webkit
 
 PYTHON = (3, 9)
 OPENSSH = (8, 5)            # the first with KnownHostsCommand
@@ -16,7 +17,6 @@ KNOWN_HOSTS = "lib/wk/core/known_hosts.py"
 LAYOUT = {"bin": "d755", "cache": "d755", "git": "d755", "ws": "d755", "secrets": "d700"}
 DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
-BREW = "brew install cmake ninja ccache"
 XCODE = "/Applications/Xcode.app/Contents/Developer"
 LOGIN = "/Library/Preferences/com.apple.loginwindow"
 TAILSCALE_TIMEOUT = 4       # `tailscale status` hangs while its daemon is wedged
@@ -40,9 +40,16 @@ def prerequisites(m):
     return [python, tool(m, "git", ["git", "--version"], remedy)]
 
 
-def build_tools(m):
-    """What a Mac's jsc presets build with and Xcode does not hold; the playbook asserts each and installs none."""
-    return [tool(m, name, [name, "--version"], BREW) for name in ("cmake", "ninja", "ccache")]
+def build_tools(m, home, remedy):
+    """What a Mac's jsc presets build with and Xcode does not hold: each pinned in the cache, where a build looks, and
+    answering with its pinned version."""
+    rows = []
+    for name, program in webkit.mac_tools(home).items():
+        row, version = tool(m, name, [program, "--version"], remedy), VARS["wk_%s_version" % name]
+        if row.status == OK and version not in row.detail.split():
+            row = DoctorRow(name, MISSING, "%s is not the pinned %s" % (row.detail, version), remedy)
+        rows.append(row)
+    return rows
 
 
 def sudo(m):
@@ -170,7 +177,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m)]
+    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m)]
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

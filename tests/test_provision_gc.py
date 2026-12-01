@@ -5,6 +5,7 @@ from wk.core.vars import VARS
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.provision import HOME, lanes, server
 from tests.world import World
+from wk import webkit
 from wk.core import hooks
 from wk.core.machine import Result
 
@@ -127,6 +128,18 @@ class TestPinnedPaths(unittest.TestCase):
         self.assertEqual(sorted(p[len(HOME):] for p in self.lin.files if "/cache/agents/pi/" in p),
                          ["/cache/agents/pi/%s/node_modules/pi" % VARS["wk_pi_version"]])
 
+    def test_a_mac_keeps_its_pinned_build_tools_and_an_earlier_pins_and_a_half_made_stage_are_reclaimed(self):
+        self.w = World(confs=SMALL, here="mac")
+        mac = self.w.machines["mac"]
+        server(mac)
+        mac.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
+        kept = dict.fromkeys(list(webkit.mac_tools(HOME).values()) + [HOME + "/cache/pueue-4.0.5/pueue"], "x")
+        mac.files.update(dict(kept, **{HOME + "/cache/cmake-4.1.2/CMake.app/Contents/bin/cmake": "x", HOME + "/cache/ninja-1.13.1/ninja": "x",
+                                       HOME + "/cache/tools.stage/cmake.archive": "x"}))
+        r = self.w.wk("gc", "--yes", on="mac")
+        self.assertEqual(r.effects, ["[mac] remove %s/cache/%s" % (HOME, name) for name in ("cmake-4.1.2", "ninja-1.13.1", "tools.stage")])
+        self.assertEqual({path: text for path, text in mac.files.items() if "/cache/" in path}, kept)
+
     def test_the_controller_keeps_xcode_and_each_linux_servers_ubuntu_image(self):
         self.w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))
         vault = self.w.machines["vault"]
@@ -146,7 +159,7 @@ SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"
 INSTALLED = {
     "desk": [CLAUDE, SAMPLY],
     "lin": SERVER,
-    "mac": SERVER,
+    "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"]] + SERVER[-1:],
     "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
               VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],
 }

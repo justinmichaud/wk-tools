@@ -10,7 +10,7 @@ from wk import webkit
 from wk.tasks import sizing
 
 PUEUE = "/home/u/wk/cache/pueue-4.0.5/pueue --config /home/u/wk/pueue/pueue.yml"
-SRC, OUT = "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
+HOME, SRC, OUT = "/home/u/wk", "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 
 
 def held(on="lin", **how):
@@ -32,7 +32,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(r.err, "==> x:build:jsc-release: 16 jobs at 1536 MB each\n==> x:build:jsc-release finished\n")
         self.assertEqual(effects(r), ["[lin] pueue group add build --parallel 1",
                                       "[lin] pueue add --print-task-id --group build --label x:build:jsc-release --working-directory /home/u"])
-        line = webkit.build_argv(webkit.resolve("jsc-release", "linux"), SRC, OUT, 16)
+        line = webkit.build_argv(webkit.resolve("jsc-release", "linux"), HOME, OUT, 16)
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC] + line])
         self.assertEqual([c for c in r.calls if c.startswith("[lin] fake-exec ")], ["[lin] fake-exec x %s %s" % (SRC, shlex.join(sizing.PROBE))])
 
@@ -54,7 +54,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x:build:jsc-debug: 10 jobs at 1536 MB each"))
         script = 'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j10'
         self.assertEqual(added(w, "mac")[0][3:],
-                         ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
+                         ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
                           OUT + "/cmake-mac/Debug", "--preset", "mac-dev-debug", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD])
         w.pueue["mac"].finish(0)
         w.wk("build", "x", "jsc-release", "--detach")

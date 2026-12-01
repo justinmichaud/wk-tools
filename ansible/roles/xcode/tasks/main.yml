@@ -3,9 +3,9 @@
 # Account. It is installed where /Applications/Xcode.app is absent; then root selects it, accepts its licence and runs
 # its first launch (select.yml) and declares the Mac's own state (quiet.yml). Root's steps are plain tasks: the line
 # a person typed to join the tailnet gave the user sudo with no password (lib/wk/provision/join.py), as a Linux
-# server's install does. Before any of it, the build tools Xcode does not hold are asserted (tools.yml).
+# server's install does. Before any of it, the build tools Xcode does not hold are installed (tools.yml).
 
-- name: Assert the build tools Xcode does not hold
+- name: Install the build tools Xcode does not hold
   ansible.builtin.import_tasks: tools.yml
 
 - name: Look for Xcode

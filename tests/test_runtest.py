@@ -2,9 +2,10 @@ import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.pueue import added, world
+from wk import webkit
 from wk.core.machine import Result
 
-SRC, OUT = "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
+HOME, SRC, OUT = "/home/u/wk", "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 EXEC = "[lin] fake-exec x %s " % SRC
 JSC = EXEC + "sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && exec \"$0/bin/jsc\" \"$@\"' %s/JSCOnly/Release --validateOptions=1" % OUT
 
@@ -69,7 +70,7 @@ class TestTest(unittest.TestCase):
                              (0, ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
                                   "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"]))
             w.wk("test", "x", "--detach")
-            self.assertEqual(added(w, "mac")[2][3:], ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=%s/ccache" % OUT, "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built),
+            self.assertEqual(added(w, "mac")[2][3:], ["env", webkit.mac_path(HOME), "CCACHE_DIR=%s/ccache" % OUT, "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built),
                                                       "Tools/Scripts/run-javascriptcore-tests", flag, "--cmake", "--makeargs=-j10", "--no-fail-fast",
                                                       "--child-processes=10"])
 

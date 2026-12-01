@@ -9,7 +9,7 @@ import unittest
 from wk import webkit
 from wk.core.errors import Refused
 
-SRC, OUT = "/w/x/src", "/w/x/build"
+HOME, OUT = "/h/wk", "/w/x/build"
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" '
            '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
 FAST = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
@@ -42,7 +42,7 @@ class TestPresets(unittest.TestCase):
 
 class TestBuild(unittest.TestCase):
     def build(self, name, kind, jobs=8):
-        return webkit.build_argv(webkit.resolve(name, kind), SRC, OUT, jobs)
+        return webkit.build_argv(webkit.resolve(name, kind), HOME, OUT, jobs)
 
     def test_a_cmake_jsc_build(self):
         self.assertEqual(self.build("jsc-release", "linux"),
@@ -71,11 +71,16 @@ class TestBuild(unittest.TestCase):
     def test_xcode_is_told_its_jobs(self):
         self.assertEqual(self.build("mac-release", "mac", 6), ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "6"])
 
+    def test_a_macs_jsc_build_finds_the_pinned_cmake_ninja_and_ccache_after_the_systems_own_and_nothing_of_homebrews(self):
+        self.assertEqual(webkit.mac_path("/h/wk"), "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/h/wk/cache/cmake-4.1.6/CMake.app/Contents/bin:"
+                                                   "/h/wk/cache/ninja-1.13.2:/h/wk/cache/ccache-4.12.3")
+        self.assertEqual(self.build("jsc-debug", "mac", 6)[1], webkit.mac_path(HOME))
+
     def test_a_macs_jsc_is_cmake_by_upstreams_preset_with_wks_file_included_building_jsc_alone(self):
         included = os.path.join(os.path.dirname(os.path.abspath(webkit.__file__)), "webkit-fast-build.cmake")
         for name, upstream, built in (("jsc-debug", "mac-dev-debug", "Debug"), ("jsc-release", "mac-dev-release", "Release")):
             self.assertEqual(self.build(name, "mac", 6),
-                             ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=/w/x/build/ccache", "sh", "-c",
+                             ["env", webkit.mac_path(HOME), "CCACHE_DIR=/w/x/build/ccache", "sh", "-c",
                               'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j6',
                               "/w/x/build/cmake-mac/" + built, "--preset", upstream, "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included])
         self.assertTrue(os.path.isfile(included))
@@ -87,7 +92,7 @@ class TestBuild(unittest.TestCase):
                 f.write('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n[ "$1" = --build ] && exit 0\n[ -n "$FAIL" ] && exit 7\n'
                         'mkdir -p "$2" && touch "$2/build.ninja"\n')
             os.chmod(tmp + "/cmake", 0o755)
-            argv = webkit.build_argv(webkit.resolve("jsc-debug", "mac"), SRC, out, 6)[3:]     # after env and its two settings
+            argv = webkit.build_argv(webkit.resolve("jsc-debug", "mac"), HOME, out, 6)[3:]     # after env and its two settings
             configure = "-B %s/cmake-mac/Debug --preset mac-dev-debug -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=%s" % (out, webkit.FAST_BUILD)
             build = "--build %s/cmake-mac/Debug --target jsc -j6" % out
             env = {"PATH": tmp + ":" + os.environ["PATH"], "CALLS": calls}
@@ -206,13 +211,13 @@ class TestTest(unittest.TestCase):
         head = ["env", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build",
                 "--no-fail-fast", "--child-processes=4"]
         preset = webkit.resolve("jsc-release", "linux")
-        self.assertEqual(webkit.test_argv(preset, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
+        self.assertEqual(webkit.test_argv(preset, HOME, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
                          head + ["--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
         # The whole suite starts with the test programs, which `wk build` does not build: CMake builds upstream's
         # target for them first, in the build's tree and with its ccache, and the script is still told not to build.
         whole = ["env"] + CCACHE[3:] + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j4 && exec "$@"', "/w/x/build/JSCOnly/Release"] + head
-        self.assertEqual(webkit.test_argv(preset, OUT, 4, []), whole)
-        self.assertEqual(webkit.test_argv(preset, OUT, 4, ["--memory-limited"]), whole + ["--memory-limited"])
+        self.assertEqual(webkit.test_argv(preset, HOME, OUT, 4, []), whole)
+        self.assertEqual(webkit.test_argv(preset, HOME, OUT, 4, ["--memory-limited"]), whole + ["--memory-limited"])
 
     def test_linuxs_whole_jsc_suite_runs_once_the_test_programs_are_built_and_a_build_that_fails_is_its_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -221,7 +226,7 @@ class TestTest(unittest.TestCase):
                 with open(path, "w") as f:
                     f.write('#!/bin/sh\nprintf "%s|%s|%s\\n" "${0##*/}" "$*" "${CCACHE_DIR-} ${WEBKIT_OUTPUTDIR-}" >> "$CALLS"\n' + body)
                 os.chmod(path, 0o755)
-            argv = webkit.test_argv(webkit.resolve("jsc-debug", "linux"), tmp + "/build", 6, ["--quick"])
+            argv = webkit.test_argv(webkit.resolve("jsc-debug", "linux"), HOME, tmp + "/build", 6, ["--quick"])
             env = {"PATH": tmp + ":" + os.environ["PATH"], "CALLS": tmp + "/calls"}
             self.assertEqual(subprocess.run(argv, env=dict(env, FAIL="1"), cwd=tmp + "/src").returncode, 7)
             self.assertEqual(subprocess.run(argv, env=env, cwd=tmp + "/src").returncode, 3)
@@ -232,26 +237,26 @@ class TestTest(unittest.TestCase):
                                                 "%s/build/ccache %s/build/JSCOnly/Debug" % (tmp, tmp)])
 
     def test_layout_tests_render_in_software_on_a_cmake_port_and_take_their_words_as_they_are(self):
-        self.assertEqual(webkit.test_argv(webkit.resolve("wpe-release", "linux"), OUT, 2, ["fast/dom", "--verbose"]),
+        self.assertEqual(webkit.test_argv(webkit.resolve("wpe-release", "linux"), HOME, OUT, 2, ["fast/dom", "--verbose"]),
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/WPE/Release", "LIBGL_ALWAYS_SOFTWARE=1", "GALLIUM_DRIVER=llvmpipe", "WEBKIT_DISABLE_DMABUF_RENDERER=1",
                           "Tools/Scripts/run-webkit-tests", "--wpe", "--release", "--no-build", "--no-retry-failures", "--child-processes=2",
                           "fast/dom", "--verbose"])
-        self.assertEqual(webkit.test_argv(webkit.resolve("mac-debug", "mac"), OUT, 2, [])[:4],
+        self.assertEqual(webkit.test_argv(webkit.resolve("mac-debug", "mac"), HOME, OUT, 2, [])[:4],
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Debug/Debug", "Tools/Scripts/run-webkit-tests", "--debug"])
 
     def test_xcode_builds_a_configurations_products_under_the_builds_outputdir_and_the_scripts_are_given_that(self):
         preset = webkit.resolve("mac-release", "mac")
-        self.assertEqual(webkit.build_argv(preset, "/w/x/src", OUT, 6)[1], "WEBKIT_OUTPUTDIR=/w/x/build/Release")
-        self.assertEqual(webkit.test_argv(preset, OUT, 2, [])[:3],
+        self.assertEqual(webkit.build_argv(preset, HOME, OUT, 6)[1], "WEBKIT_OUTPUTDIR=/w/x/build/Release")
+        self.assertEqual(webkit.test_argv(preset, HOME, OUT, 2, [])[:3],
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/Release/Release", "Tools/Scripts/run-webkit-tests"])
 
     def test_a_macs_named_jsc_tests_need_jsc_alone_and_its_whole_suite_has_upstreams_script_build_the_test_programs_sized(self):
-        self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), OUT, 10, ["JSTests/stress/a.js"]),
+        self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), HOME, OUT, 10, ["JSTests/stress/a.js"]),
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/Debug", "Tools/Scripts/run-javascriptcore-tests", "--debug", "--no-build",
                           "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
         for name, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
-            self.assertEqual(webkit.test_argv(webkit.resolve(name, "mac"), OUT, 10, ["--memory-limited"]),
-                             ["env", "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin", "CCACHE_DIR=/w/x/build/ccache",
+            self.assertEqual(webkit.test_argv(webkit.resolve(name, "mac"), HOME, OUT, 10, ["--memory-limited"]),
+                             ["env", webkit.mac_path(HOME), "CCACHE_DIR=/w/x/build/ccache",
                               "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/" + built, "Tools/Scripts/run-javascriptcore-tests", flag, "--cmake",
                               "--makeargs=-j10", "--no-fail-fast", "--child-processes=10", "--memory-limited"])
 

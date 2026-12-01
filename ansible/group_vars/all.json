@@ -29,6 +29,12 @@
   "wk_api_port": 3129,
   "wk_claude_version": "2.1.308",
   "wk_xcode_xip": "Xcode_27.2.xip",
+  "wk_cmake_version": "4.1.6",
+  "wk_cmake_sha256": "7a91286ce968455d5121d566b2c7f9f30e9f384d3fd4f0a07032e38c3198d744",
+  "wk_ninja_version": "1.13.2",
+  "wk_ninja_sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+  "wk_ccache_version": "4.12.3",
+  "wk_ccache_sha256": "4803a2e888ead60296ba4690f9ba68823a2eda66e8d8aaf216e007bdfa1b3ffb",
   "wk_spotlight_volumes": ["/", "/System/Volumes/Data"],
   "wk_pmset": {"sleep": 0, "displaysleep": 0, "disksleep": 0, "powernap": 0, "lowpowermode": 0},
   "wk_updates_off": {

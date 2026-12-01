@@ -1,0 +1,33 @@
+---
+wk_cmake_url: "https://github.com/Kitware/CMake/releases/download/v{{ wk_cmake_version }}/cmake-{{ wk_cmake_version }}-macos-universal.tar.gz"
+wk_ninja_url: "https://github.com/ninja-build/ninja/releases/download/v{{ wk_ninja_version }}/ninja-mac.zip"
+wk_ccache_url: "https://github.com/ccache/ccache/releases/download/v{{ wk_ccache_version }}/ccache-{{ wk_ccache_version }}-darwin.tar.gz"
+wk_tools_stage: "{{ wk_home }}/cache/tools.stage"
+# Each pinned build tool: its release, the command that unpacks it in the staging directory, the directory that
+# leaves there, which is moved into the cache whole as `dir`, and its program under it (lib/wk/webkit, MAC_TOOLS).
+# Ninja's release is the program alone, so it is unpacked into a directory.
+wk_tools:
+  - name: cmake
+    version: "{{ wk_cmake_version }}"
+    url: "{{ wk_cmake_url }}"
+    sha256: "{{ wk_cmake_sha256 }}"
+    unpack: [tar, -xf, "{{ wk_tools_stage }}/cmake.archive", -C, "{{ wk_tools_stage }}"]
+    unpacked: "cmake-{{ wk_cmake_version }}-macos-universal"
+    dir: "{{ wk_home }}/cache/cmake-{{ wk_cmake_version }}"
+    program: CMake.app/Contents/bin/cmake
+  - name: ninja
+    version: "{{ wk_ninja_version }}"
+    url: "{{ wk_ninja_url }}"
+    sha256: "{{ wk_ninja_sha256 }}"
+    unpack: [unzip, -q, "{{ wk_tools_stage }}/ninja.archive", -d, "{{ wk_tools_stage }}/ninja-{{ wk_ninja_version }}"]
+    unpacked: "ninja-{{ wk_ninja_version }}"
+    dir: "{{ wk_home }}/cache/ninja-{{ wk_ninja_version }}"
+    program: ninja
+  - name: ccache
+    version: "{{ wk_ccache_version }}"
+    url: "{{ wk_ccache_url }}"
+    sha256: "{{ wk_ccache_sha256 }}"
+    unpack: [tar, -xf, "{{ wk_tools_stage }}/ccache.archive", -C, "{{ wk_tools_stage }}"]
+    unpacked: "ccache-{{ wk_ccache_version }}-darwin"
+    dir: "{{ wk_home }}/cache/ccache-{{ wk_ccache_version }}"
+    program: ccache

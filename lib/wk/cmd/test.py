@@ -31,4 +31,4 @@ def main(args, inv):
         elif r.out.strip():
             die("no such layout test in %s: %s\n    a test is named relative to LayoutTests/ or to the checkout" % (ws.name, ", ".join(r.out.split())))
     return launch.start(inv, ws, preset, "test", "default", args.detach,
-                        lambda jobs: webkit.test_argv(preset, ws.path + "/build", jobs, args.tail))
+                        lambda jobs: webkit.test_argv(preset, inv.wk_home, ws.path + "/build", jobs, args.tail))

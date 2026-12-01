@@ -137,7 +137,8 @@ two is a bug.
   ssh).
 - Linux build environment: the WebKit container SDK image under rootless
   podman. Mac: Xcode, and WebKit's own scripts; its jsc presets are those
-  scripts' CMake build, which also needs `cmake`, `ninja` and `ccache`.
+  scripts' CMake build, which also needs `cmake`, `ninja` and `ccache`: each
+  project's own release for a Mac, pinned.
 - Every build is CMake and Ninja, on every platform: one build system to
   measure, cache and bound. A Mac's full-port presets are the last on Xcode's
   own build (PLAN.md, R0).
@@ -437,7 +438,7 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | `-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=<tools>/lib/wk/webkit/webkit-fast-build.cmake` on a Mac's jsc presets | the file does two things to an unmodified tree. It writes the ccache launcher with the `ivfsoverlay` sloppiness: a public SDK's compiles pass `-ivfsoverlay`, and with WebKit's own launcher 0 of 503 were cacheable, with this one 503 of 503, all hits on a clean rebuild (measured building `jsc-all`; `jsc` alone is 431 of 431, and 27 s where the cold build is 66 s). And it links `LowLevelInterpreter`'s object file instead of its target, so that JavaScriptCore's compiles do not wait for `LLIntAssembly.h`: its first compile starts 17 s into ninja's run instead of 25 s, and a cold debug build with ccache disabled took 74.4 and 78.5 s with the file against 81.7 and 85.5 s without, run alternately (7 s, 9%). Either is removed when upstream does it |
 | Linux's `jsc-debug` and `jsc-release` build `jsc` alone: `--makeargs=jsc` | as a Mac's do, and for the same reason. `--makeargs` is what build-webkit hands to ninja, which takes a target; without one the script builds everything: the test programs, TestWebKitAPI's two, MallocBench. Measured on moose at WebKit e2b43476ec88, 76 jobs, cold, the rest of the line the same: `jsc-debug` 158.5 and 159.8 s for `jsc`, 166.1 to 169.4 s (four runs) for `jsc-all`, which is `jsc` and the seven test programs, 174.4 s for everything; `jsc-release` 329.1 to 331.5 s against 348.8 s for `jsc-all`. 541 compiles in place of 779, and an edit relinks one program, not eight |
 | `wk test` on Linux's jsc preset with no test named: `cmake --build <the build's directory> --target jsc-all -j<n>` first, with the build's ccache settings, then the script with `--no-build` as before | the whole suite starts with the test programs, which `wk build` no longer builds; `jsc-all` is upstream's own target for `jsc` and them (what `build-jsc` builds). CMake is called directly, in the tree build-webkit configured, as build-webkit itself calls it: the script's own build step is `build-jsc`, whose arguments are not build-webkit's, so it would configure the tree again without wk's CMake arguments (read in `webkitdirs.pm`, `shouldRemoveCMakeCache`; not measured). With tests named `jsc` is all that is needed and nothing is built |
-| A Mac's jsc build, and its whole test suite, which builds, have `/opt/homebrew/bin` and `/usr/local/bin` on their `PATH`, after the system's | `cmake`, `ninja` and `ccache` are not Xcode's, and a task's `PATH` is the system's alone; after it, so that `python3`, `ruby` and `perl` stay the system's |
+| A Mac's jsc build, and its whole test suite, which builds, have the directories of the pinned `cmake`, `ninja` and `ccache` (`<wk home>/cache/cmake-<version>/CMake.app/Contents/bin`, `cache/ninja-<version>`, `cache/ccache-<version>`) on their `PATH`, after the system's | the three are not Xcode's, and a task's `PATH` is the system's alone. They are each project's own release at the version and sha256 in `group_vars/all.json`, not Homebrew's of the day: a build's tools do not change under a benchmark machine. Homebrew's bin and `/usr/local/bin` are no longer there, so `python3`, `ruby` and `perl` are the system's whatever Homebrew holds. In code, unproven on a Mac: the old tolken's builds were measured with Homebrew's cmake 4.1.2, ninja 1.13.1 and ccache 4.12.1, and CMake chose Homebrew's python3 there |
 | A Mac's pueued is a launchd agent with `ProcessType` `Interactive` | a task is to run as the same command typed in a terminal does: under a plain agent every compile of a build ran at priority 20 and took about twice as long (Tasks) |
 | `--validateOptions=1` on every `jsc` that `wk run` starts | a mistyped option is refused instead of ignored |
 | `-DENABLE_WPE_PLATFORM=ON` on `wpe-release` | the WPE platform API, which the port's default leaves off |
@@ -652,7 +653,8 @@ All of it runs on the controller, typed by the person.
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
   when the controller's conf has `litellm_url`, and no claude.ai login at
   rest),
-  `xcode` (Mac: Xcode, and the Mac's own state), `controller` (websocat, the agents role's pinned Claude Code
+  `xcode` (Mac: the pinned cmake, ninja and ccache, Xcode, and the Mac's
+  own state), `controller` (websocat, the agents role's pinned Claude Code
   for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
@@ -736,7 +738,7 @@ All of it runs on the controller, typed by the person.
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, pi, node,
-  websocat, samply, Ubuntu image or Xcode). Each lane pins what its roles
+  websocat, samply, Ubuntu image, Xcode or a Mac's cmake, ninja or ccache). Each lane pins what its roles
   install on that kind of machine and nothing else. `wk machine setup` ends
   with `wk gc --yes` on every machine it sets up: the controller, a server
   and a workstation. `wk rm` removes the workspace's ended tasks
@@ -838,10 +840,18 @@ out of reach.
    the controller made for it (`tailscale up --ssh --auth-key ...`), naming
    the machine after its conf. A conf with no `user` is refused.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
-   <mac>` asserts `cmake`, `ninja` and `ccache` on the login shell's `PATH`
-   (it installs none, as it installs no python3 or git, and names
-   `brew install cmake ninja ccache` where one is absent; `wk doctor` on a
-   Mac has a row for each), installs Xcode from the `.xip` kept in the
+   <mac>` fetches `cmake`, `ninja` and `ccache`, which Xcode does not hold,
+   as it fetches pueue and node: each project's own release for a Mac
+   (Kitware's `cmake-<v>-macos-universal.tar.gz`, Ninja's `ninja-mac.zip`,
+   ccache's `ccache-<v>-darwin.tar.gz`), its version and sha256 pinned in
+   `group_vars/all.json`, unpacked under `cache/<tool>-<version>/`, linked
+   into the wk home's `bin` for a person's shell, and asked its version,
+   which fails the setup where the Mac will not run it (a fetched file
+   carries no quarantine, so Gatekeeper is not expected to object: unproven).
+   A build finds each by its pinned directory (Where wk departs from
+   upstream), and `wk doctor` on a Mac has a row for each: there, at the
+   pinned version. Homebrew holds `tailscale` and builds nothing. The setup
+   then installs Xcode from the `.xip` kept in the
    controller's `cache/` (downloaded once by the person: Apple's download
    needs an Apple Account), and as root selects it, accepts its licence and
    runs its first launch, each a task of its own that runs only while what

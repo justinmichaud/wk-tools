@@ -7,6 +7,7 @@ import os
 import re
 
 from wk.core.act import die
+from wk.core.vars import VARS
 
 with open(os.path.join(os.path.dirname(__file__), "project.json")) as _f:
     PROJECT = json.load(_f)
@@ -27,9 +28,9 @@ SLOPPINESS = "pch_defines,time_macros,include_file_mtime,include_file_ctime"
 # sloppiness a public SDK's -ivfsoverlay needs (none of the compiles was cacheable without it), and stops every
 # JavaScriptCore compile waiting for LLIntAssembly.h. It is beside this module, so in the server's tools checkout.
 FAST_BUILD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "webkit-fast-build.cmake")
-# cmake, ninja and ccache are not Xcode's, and a task's PATH is the system's alone: where a Mac has them goes after it,
-# so that python3, ruby and perl stay the system's.
-MAC_PATH = "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+# cmake, ninja and ccache are not Xcode's: a Mac's setup fetches each project's own release, pinned, into the cache (the
+# xcode role's tools.yml). Each one's program under its directory there, cmake's inside its application.
+MAC_TOOLS = {"cmake": "CMake.app/Contents/bin/cmake", "ninja": "ninja", "ccache": "ccache"}
 SOFTWARE_GL = ["LIBGL_ALWAYS_SOFTWARE=1", "GALLIUM_DRIVER=llvmpipe", "WEBKIT_DISABLE_DMABUF_RENDERER=1"]
 
 
@@ -82,6 +83,16 @@ def resolve(name, kind):
     return here[0]
 
 
+def mac_tools(home):
+    """{name: its program} of a Mac's pinned build tools, in the wk home's cache."""
+    return {name: "%s/cache/%s-%s/%s" % (home, name, VARS["wk_%s_version" % name], under) for name, under in MAC_TOOLS.items()}
+
+
+def mac_path(home):
+    """The PATH of a Mac's jsc build: a task's is the system's alone, and the pinned tools' directories go after it."""
+    return "PATH=" + ":".join(["/usr/bin", "/bin", "/usr/sbin", "/sbin"] + [os.path.dirname(tool) for tool in mac_tools(home).values()])
+
+
 def output(preset, out):
     """The build's WEBKIT_OUTPUTDIR, under the workspace's build directory: each CMake preset has its own."""
     return "%s/%s" % (out, preset.products)
@@ -96,7 +107,7 @@ def products(preset, out):
     return output(preset, out)
 
 
-def build_argv(preset, src, out, jobs):
+def build_argv(preset, home, out, jobs):
     script = "Tools/Scripts/" + preset.script
     if preset.system == XCODE:
         return ["env", "WEBKIT_OUTPUTDIR=" + output(preset, out), script] + list(preset.flags) + ["-jobs", str(jobs)]
@@ -104,7 +115,7 @@ def build_argv(preset, src, out, jobs):
         # CMake itself, as CMakePresets.json has it: build-jsc --cmake builds jsc-all, the test programs too, and takes no
         # target (13 s of a cold debug build, measured). Configured once, as build-jsc does: ninja reruns CMake when
         # its files change.
-        return (["env", MAC_PATH, "CCACHE_DIR=%s/ccache" % out, "sh", "-c",
+        return (["env", mac_path(home), "CCACHE_DIR=%s/ccache" % out, "sh", "-c",
                  'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j%d' % jobs,
                  output(preset, out)] + preset.cmake.split() + ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD])
     # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
@@ -147,7 +158,7 @@ def paths(args):
     return [a for a in args if not a.startswith("-")]
 
 
-def test_argv(preset, out, jobs, args):
+def test_argv(preset, home, out, jobs, args):
     env = ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out)]
     options = [a for a in args if a.startswith("-")]
     if preset.jsc_only:
@@ -162,7 +173,7 @@ def test_argv(preset, out, jobs, args):
             # The whole suite starts with the test programs, which a Mac's `wk build` does not build: without --no-build
             # the script builds what is missing itself (build-jsc: jsc-all, in the same CMake tree), told the build
             # system and the job count, with the build's PATH and ccache.
-            return (["env", MAC_PATH, "CCACHE_DIR=%s/ccache" % out] + env[1:] + script + ["--cmake", "--makeargs=-j%d" % jobs]
+            return (["env", mac_path(home), "CCACHE_DIR=%s/ccache" % out] + env[1:] + script + ["--cmake", "--makeargs=-j%d" % jobs]
                     + running + options)
         if not named:
             # On Linux too the whole suite needs the test programs: jsc-all is upstream's target for jsc and them

@@ -7,6 +7,7 @@ from wk.agent import session
 from wk.core.machine import Result
 from wk.core.vars import VARS
 from wk.provision import ansible
+from wk import webkit
 
 SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "vault": "kind=controller"}
 CONTROLLER = ("vault\n  ok       ssh            OpenSSH_9.6\n"
@@ -208,8 +209,8 @@ class TestMacRows(unittest.TestCase):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
         self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n"
-                      "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.2\n"
-                      "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n"
+                      "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.6\n"
+                      "  ok       ninja          1.13.2\n  ok       ccache         ccache version 4.12.3\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
                       "  ok       updates        automatic updates are off\n  ok       automatic login u\n  ok       wk commit ", r.out)
 
@@ -227,11 +228,16 @@ class TestMacRows(unittest.TestCase):
             self.assertEqual(self.rows()[1]["xcode"], ("missing", "the developer directory is %s, not /Applications/Xcode.app/Contents/Developer"
                                                        % said, MAC_SETUP))
 
-    def test_each_build_tool_that_is_absent_is_missing_and_homebrew_installs_it(self):
-        for tool in ("cmake", "ninja", "ccache"):
-            self.mac.on((tool, "--version"), Result(127, "", "sh: %s: command not found\n" % tool))
+    def test_each_build_tool_is_asked_where_a_build_looks_and_one_absent_or_of_another_version_is_missing_and_setup_installs_it(self):
+        self.w.wk("doctor")
+        self.assertEqual([c.argv[0] for c in self.mac.calls if c.argv[1:] == ("--version",) and c.argv[0] != "git"],
+                         [HOME + "/cache/cmake-4.1.6/CMake.app/Contents/bin/cmake", HOME + "/cache/ninja-1.13.2/ninja", HOME + "/cache/ccache-4.12.3/ccache"])
+        for tool, program in webkit.mac_tools(HOME).items():
+            self.mac.on((program, "--version"), Result(127, "", "sh: %s: No such file or directory\n" % program))
             code, found = self.rows()
-            self.assertEqual((code, found[tool]), (1, ("missing", "sh: %s: command not found" % tool, "brew install cmake ninja ccache")))
+            self.assertEqual((code, found[tool]), (1, ("missing", "sh: %s: No such file or directory" % program, MAC_SETUP)))
+        self.mac.on((HOME + "/cache/ninja-1.13.2/ninja", "--version"), "1.13.20\n")
+        self.assertEqual(self.rows()[1]["ninja"], ("missing", "1.13.20 is not the pinned 1.13.2", MAC_SETUP))
 
     def test_spotlight_indexing_a_volume_is_missing_naming_it_and_setup_turns_it_off(self):
         spotlight(self.mac, **{"/System/Volumes/Data": "Indexing enabled. "})
@@ -281,7 +287,7 @@ class TestMacRows(unittest.TestCase):
         server(w.machines["lin"])
         w.wk("doctor")
         self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
-                          if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults")], [])
+                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults")], [])
 
 
 class TestControllerRows(Own):

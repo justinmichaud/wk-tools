@@ -99,7 +99,7 @@ RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --use
        "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --env HOME=/home/u "
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
-BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", webkit.MAC_PATH, "CCACHE_DIR=" + OUT + "/ccache"]}
+BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]}
 
 
 class EndToEnd(unittest.TestCase):

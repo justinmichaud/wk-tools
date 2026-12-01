@@ -23,8 +23,9 @@ _wk_path_add() {
     unset _wk_pa_kept _wk_pa_rest _wk_pa_head
 }
 
-# Last is first: Homebrew on a Mac (git, node and python3 there), ~/.local/bin (a workstation's Zed), and wk's bin
-# ahead of both (a workstation's `claude` is wk's launcher, not one in ~/.local/bin).
+# Last is first: Homebrew on a Mac (tailscale there), ~/.local/bin (a workstation's Zed), and wk's bin ahead of both
+# (a workstation's `claude` is wk's launcher, not one in ~/.local/bin; a Mac's cmake, ninja and ccache are the pinned
+# ones, linked there).
 _wk_path_add /opt/homebrew/sbin
 _wk_path_add /opt/homebrew/bin
 _wk_path_add "${HOME-}/.local/bin"

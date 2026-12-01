@@ -21,6 +21,7 @@ from wk.agent import session
 from wk.core import hooks
 from wk.core.machine import Result
 from wk.provision import ansible
+from wk import webkit
 
 SHA = "5e1f" * 10
 HOME = "/home/u/wk"
@@ -101,9 +102,10 @@ def mac(m):
     m.on(("sudo", "-n", "true"), "")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
     m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")
-    m.on(("cmake", "--version"), "cmake version 4.1.2\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n")
-    m.on(("ninja", "--version"), "1.13.1\n")
-    m.on(("ccache", "--version"), "ccache version 4.12.1\nFeatures: file-storage http-storage redis+unix-storage redis-storage\n")
+    cmake, ninja, ccache = webkit.mac_tools(HOME).values()
+    m.on((cmake, "--version"), "cmake version 4.1.6\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n")
+    m.on((ninja, "--version"), "1.13.2\n")
+    m.on((ccache, "--version"), "ccache version 4.12.3\nFeatures: file-storage http-storage redis+unix-storage redis-storage\n")
 
 
 def provisioned(m, home=HOME, sha=SHA):
