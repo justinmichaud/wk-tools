@@ -1953,3 +1953,14 @@ Built by two agents in worktrees, read and merged by the main session; tolken wa
   `check.yml`'s bounded polling loops were seen and left.
 - **Tested.** alce at eb2fdfb3, from a scratch clone: 861 tests, 3 skipped, the live ones among them; the five
   playbooks' syntax checks pass.
+
+## `wk machine install <mac>` is the whole instruction, 2026-12-01 (f1228b92; no real run yet)
+
+At the person's word. It checks at once what the controller must hold (the `.xip`, `mac/<machine>/password`,
+`tailnet-api-key`), asks once, retires the tailnet's node of the Mac's name when it is offline (`GET
+/tailnet/-/devices`, the name up to the first dot, `connectedToControl` false, `DELETE /device/<nodeId>`; online or
+unreadable is a barrier), makes the one-off key and prints the person's seven steps, the line alone on stdout. 865
+tests on ante and alce. On alce `--dry-run` refused, rightly: `Xcode_27.2.xip` is not in `~/wk/cache/`. So the retire
+has not met the real tailnet: `tailnet-api-key` must be allowed to delete a device, and `wk key check` asks only the
+listing. Earlier that afternoon the main session ran the previous form once for the person and a one-off key was
+made and never used; the old `tolken` node (100.112.56.33, offline) is still in the tailnet.

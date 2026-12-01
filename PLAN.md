@@ -702,7 +702,11 @@ run changes nothing. What a build or a benchmark depends on is pinned in `ansibl
 cmake, ninja, ccache, pueue, node), so two installs of tolken a month apart are the same machine. macOS's own
 version is not pinned: it is read and recorded with every measurement.
 
-**M-P. What the person does on the fresh Mac, in order.** Nothing else on it is typed by hand.
+**M-P. What the person does on the fresh Mac, in order.** Nothing else on it is typed by hand. Since f1228b92
+`wk machine install tolken` on alce is the instruction itself, at the person's word ("wk should instruct me on these
+things and handle generating the key, this should all be repeatable"): it refuses naming all the controller lacks
+(the `.xip`, `mac/tolken/password`, `tailnet-api-key`), retires the tailnet's offline node of that name (a node
+online is a barrier), makes the key and prints these steps with the line. The list below is its reasons.
 
 1. Setup Assistant: the account is the conf's `user` (`justinmichaud`), an administrator. No Apple Account, no
    iCloud, FileVault off, Siri, analytics, Screen Time and Location Services declined. (No Apple Account is what
