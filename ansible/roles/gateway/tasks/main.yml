@@ -6,7 +6,7 @@
 
 - name: Read the controller's user and tailnet address
   ansible.builtin.command:
-    argv: [sh, -c, 'id -u && tailscale ip -4 | head -1']
+    argv: [sh, -c, 'id -u && tailscale ip -4']
   delegate_to: "{{ wk_controller }}"
   register: wk_controller_ids
   changed_when: false
