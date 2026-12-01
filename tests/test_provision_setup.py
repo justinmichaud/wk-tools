@@ -1,6 +1,5 @@
 """`wk machine setup` is a front to Ansible: the inventory made of the confs, and the one command line."""
 
-import getpass
 import hashlib
 import json
 import os
@@ -765,11 +764,9 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                 f.write(MAC_TOOL % self.tmp + script if script else SUDO)
             os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
         os.makedirs(self.tmp + "/state/pmset")
-        os.makedirs(self.tmp + "/state/defaults/.Library.Preferences.com.apple.loginwindow")
-        # A fresh Mac whose person has taken their steps: it sleeps, and it logs the user in.
+        # A fresh Mac: it sleeps.
         for path, text in (("selected", "/Library/Developer/CommandLineTools"), ("pmset/SleepDisabled", "0"), ("pmset/sleep", "1"),
-                           ("pmset/displaysleep", "10"), ("pmset/disksleep", "10"), ("pmset/lowpowermode", "0"),
-                           ("defaults/.Library.Preferences.com.apple.loginwindow/autoLoginUser", getpass.getuser())):
+                           ("pmset/displaysleep", "10"), ("pmset/disksleep", "10"), ("pmset/lowpowermode", "0")):
             with open("%s/state/%s" % (self.tmp, path), "w") as f:
                 f.write(text + "\n")
 
@@ -886,17 +883,8 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual(code, 0, out)
         with open(self.tmp + "/calls") as f:
             asked = [line for line in f.read().splitlines() if line.startswith("user ")]
-        self.assertEqual(asked, ["user mdutil -s /", "user mdutil -s /System/Volumes/Data", "user pmset -g custom", "user pmset -g",
-                                 "user defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser"])
+        self.assertEqual(asked, ["user mdutil -s /", "user mdutil -s /System/Volumes/Data", "user pmset -g custom", "user pmset -g"])
         self.assertEqual(self.changes(), ["mdutil -i off /System/Volumes/Data", "pmset -a sleep 0", "pmset -a displaysleep 0",
                                           "pmset -a disksleep 0", "pmset -a disablesleep 1"] + UPDATES)
         code, out = self.play("quiet")
         self.assertEqual((code, "changed=0" in out, self.changes()), (0, True, []), out)
-
-    def test_live_a_mac_that_logs_nobody_in_fails_last_naming_the_persons_step_with_everything_else_done(self):
-        os.remove(self.tmp + "/state/defaults/.Library.Preferences.com.apple.loginwindow/autoLoginUser")
-        code, out = self.play("quiet")
-        self.assertEqual((code, self.changes()[-1]), (2, UPDATES[-1]), out)
-        self.assertIn("localhost does not log %s in by itself, and its tasks and benchmarks run in that login's session: on it, System Settings, "
-                      "Users & Groups, 'Automatically log in as' %s" % (getpass.getuser(), getpass.getuser()),
-                      " ".join(out.replace('\\"', "'").split()))

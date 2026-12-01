@@ -1,6 +1,7 @@
 ---
 # The Mac's own state, which root declares, each setting read first: Spotlight off, no sleep, no automatic software
-# update; and, asserted last, automatic login, which is a person's to switch on.
+# update. Automatic login is a person's to switch on, and `wk doctor`'s to ask after: an assertion here, in the
+# first role a Mac runs, would stop every role after it.
 
 # A Mac server needs no Spotlight, and its indexing of what a build writes took 180% of a core (mds_stores, measured
 # on tolken). It is asked and switched a volume at a time, for the two a build reads and writes (wk_spotlight_volumes):
@@ -65,23 +66,3 @@
   loop: "{{ wk_updates_off | dict2items | subelements('value') }}"
   loop_control:
     label: "{{ item.0.key }} {{ item.1 }}"
-
-# pueued is the login session's launchd agent and a benchmark's browser needs a window server, so somebody is to be
-# logged in after a reboot. The switch is a person's (it takes the account's password), so this asserts and changes
-# nothing. It is this file's last task, and the file the role's last: everything before it has run.
-- name: Read who is logged in automatically
-  ansible.builtin.command:
-    argv: [defaults, read, /Library/Preferences/com.apple.loginwindow, autoLoginUser]
-  register: wk_autologin
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Assert the Mac logs its user in by itself
-  ansible.builtin.assert:
-    that: wk_autologin.stdout | trim == ansible_facts['user_id']
-    fail_msg: >-
-      {{ inventory_hostname }} does not log {{ ansible_facts['user_id'] }} in by itself, and its tasks and benchmarks run
-      in that login's session: on it, System Settings, Users & Groups, "Automatically log in as"
-      {{ ansible_facts['user_id'] }} (FileVault must be off), then wk machine setup {{ inventory_hostname }} again
-    quiet: true

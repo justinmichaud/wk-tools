@@ -1877,3 +1877,50 @@ nothing; what each claim rests on is said, since none was tested on a Mac.
   run on thermal throttling (`pmset -g therm`), a busy CPU, a short uptime, battery power, a varying brightness.
 - Not confirmed for macOS 27: Developer Tools over ssh, `pmset -g therm`'s output on Apple silicon, Homebrew's
   support, the Xcode WebKit's main needs, whether an app started from ssh takes the front of the session.
+
+## Tracks A and Q in code, 2026-12-01 (nothing run on a Mac or by a real setup)
+
+Built by two agents in worktrees, read and merged by the main session; tolken was out of reach, and no
+`wk machine setup` of any machine has run at this tree.
+
+- **A1** (19aa4b0e). The join line gives the conf's user sudo with no password (`/etc/sudoers.d/wk`, root's, 0440,
+  checked by `visudo -cf` before root puts it in place) and installs Homebrew for `tailscale` alone; a Mac's conf
+  with no `user` is refused. The xcode role's root steps are `become` tasks, each with its own question
+  (`select.yml`); the rescue, `wk_person_steps`, the store's `sudo-password` for a Mac and site.yml's last task are
+  gone. Spotlight is asked and switched for `/` and `/System/Volumes/Data`.
+- **Q1** (e16ce034, and the commit of this section). `quiet.yml`: pmset one key a call and only a key the model
+  lists with another value, `disablesleep 1`, the software-update preferences off with
+  `community.general.osx_defaults` (in alce's community.general 12.1.0). The agent's assertion of automatic login
+  was taken out by the main session: the xcode role is the first a Mac runs, and its failure stopped every role
+  after it; `wk doctor`'s row asks instead.
+- **A2** (the commit after). cmake 4.1.6 (sha256 equal to Kitware's `cmake-4.1.6-SHA-256.txt`), ninja 1.13.2 and
+  ccache 4.12.3 (equal to GitHub's asset digests; no upstream checksum file, ccache's `.minisig` not verified; 4.12
+  is the series the old tolken measured, 4.14.4 came out the day before) under `cache/<tool>-<version>/`, linked
+  into `~/wk/bin`, on a Mac build's `PATH` after the system's; Homebrew's bin and `/usr/local/bin` are no longer on
+  it. `wk gc` keeps them.
+- **A3** (5ab27fc2 on the agent's branch). pi 1.7.0 (the registry's `latest`) under `cache/agents/pi/<version>/`;
+  its dependencies still float (no lockfile). The next setup of a Linux server must show "Install pi 1.7.0" changed
+  once, `wk gc` removing `cache/agents/pi/node_modules`, `package.json` and `package-lock.json`, `wk ai pi <ws> --
+  --version` printing 1.7.0, and `changed=0` after.
+- **A4**. The plist's `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`: pueue 4.0.5 starts a task in the environment
+  `pueue add` ran in and wk then runs it under `env -i PATH=...`, so no task sees the daemon's. A changed plist:
+  bootout, `launchctl print` asked until it fails (10 times, 1 s), bootstrap. That bootstrap fails right after a
+  bootout is launchd's reputation, not measured here. The setup makes `~/Library/LaunchAgents`, which a fresh
+  account may lack.
+- **A5, read only.** `install.sh` fetches the latest Claude Code, checks it against its manifest, and has it
+  install the pin. `https://downloads.claude.ai/claude-code-releases/2.1.308/<platform>/claude` answers for
+  linux-x64 (`356733f1...92ad58`, equal to ante's installed file), linux-arm64 (`fdd22e6c...396ee1`) and
+  darwin-arm64 (`ca923c86...e4dd37`); the full digests are in that version's `manifest.json`.
+- **Tested.** ante: `./wk selftest`, live tests skipped (no Ansible). alce, from scratch clones of each agent's
+  branch: every test but three (zsh and cmake are not installed there), the live tests of `select.yml`, `quiet.yml`,
+  `tools.yml`, the pi install and the launchd reload among them, each played twice by Ansible 2.20.1 against shims
+  with `changed=0` the second time; `--syntax-check` of site.yml. The merged tree's run on alce is the line below.
+- **The first setup of the real Mac must show** (M2, M3, M3a): the line pasted into zsh, and Homebrew's installer
+  content with sudo that asks nothing; `become` with no password; `xcodebuild -license check` and
+  `-checkFirstLaunchStatus` exit codes as the tasks read them; `mdutil -s <volume>`'s wording and a volume staying
+  off; `pmset -g custom`'s format and `SleepDisabled 1`; `osx_defaults` under become, and which update keys
+  `softwareupdated` writes back; the three fetched binaries starting (Gatekeeper), cmake through its link, the
+  Mac's `tar` and `unzip` (alce has no unzip: a stand-in ran); the jsc build content with Xcode's python3 and
+  nothing of Homebrew's; `changed=0` on the second run.
+- Left as it is: the role is still named `xcode` though it now holds the Mac's tools and state (a role's name is
+  its tag and `--stage`'s word).

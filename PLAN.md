@@ -666,9 +666,11 @@ handler) and has a live test that runs the task file twice against shims and rea
       package manager and pins what it fetches, and because a benchmark machine's compiler launcher and build tool
       should not change under it: Kitware's `cmake-<v>-macos-universal.tar.gz`, Ninja's `ninja-mac.zip`, ccache's
       `ccache-<v>-darwin.tar.gz`, each with its sha256 in `all.json`, under `~/wk/cache/<tool>-<version>/`, kept
-      by `wk gc`'s pins, first on a Mac build's `PATH` (`lib/wk/webkit`, `MAC_PATH`) and in the profile. The
+      by `wk gc`'s pins, on a Mac build's `PATH` after the system's, where Homebrew's bin was (`lib/wk/webkit`), and
+      linked into `~/wk/bin` for a person's shell. As built: cmake 4.1.6 (Kitware's own checksum file), ninja 1.13.2
+      and ccache 4.12.3 (GitHub's asset digests; neither project publishes a checksum file). The
       assertion that named `brew install` and its doctor rows' remedy become the setup's.
-- [ ] **A3. (In code 2026-12-01.) pi is installed at a pinned version** (`wk_pi_version` in `all.json`): today
+- [ ] **A3. (In code 2026-12-01; proven by the next setup of any server: STATUS.md says what it must show.) pi is installed at a pinned version** (`wk_pi_version` in `all.json`): today
       `npm install <package>` takes whatever is current on the day a server is first set up, and `creates` keeps it.
 - [ ] **A4. (In code 2026-12-01; proven by M2 and M5.) pueued's launchd agent on a Mac:** its `PATH` is declared
       from what the setup itself installs, not read from the login shell before the wk role has linked the profile (a
@@ -677,7 +679,10 @@ handler) and has a live test that runs the task file twice against shims and rea
 - [ ] **A5. Claude Code's installer.** `https://claude.ai/install.sh` is fetched with no checksum and run; the
       version is pinned, the script and what it fetches are not. Find the versioned binary's own URL and published
       checksums (the installer reads a manifest), and fetch the binary with `get_url` and its sha256 per platform, as
-      pueue is. If there is no stable URL, record that and leave it: it is Anthropic's documented installer.
+      pueue is. Scouted 2026-12-01 (STATUS.md): `https://downloads.claude.ai/claude-code-releases/<version>/<platform>/claude`
+      with a `manifest.json` of checksums per version; wk uses that one file of the staged tree and nothing else, and
+      ante's installed 2.1.308 has the manifest's linux-x64 digest. So: one `get_url` with `checksum:` per platform,
+      and a live test of the task file, which no test runs today.
 - [ ] **A6. Every setup's `PATH` is declared.** `site.yml` asks a login shell for its `PATH` and runs every role
       under it; that probe is how the command module's expansion went unseen on every machine until 2026-12-01.
       Declare the `PATH` per kind in `group_vars` from what the setup itself installs, and delete the probe. Needs
@@ -782,8 +787,9 @@ the logged-in session; A and B interleaved with the order flipped each round; th
       key (pmset applies nothing when one key is unknown to the model; tolken has no `highpowermode`); the system's
       software-update preferences off (`AutomaticCheckEnabled`, `AutomaticDownload`,
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
-      `AutoUpdate`) with `community.general.osx_defaults`; an assertion that automatic login names the conf's user,
-      naming M-P's step 2 where it does not. `wk doctor` rows on a Mac: sleep, updates, automatic login.
+      `AutoUpdate`) with `community.general.osx_defaults`. `wk doctor` rows on a Mac: sleep, updates, and automatic
+      login, which names M-P's step 2 (the setup does not assert it: the Mac's role runs first, and a failure there
+      would stop every role after it).
 - [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** After M3a, with nobody touching
       it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
       day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the

@@ -88,6 +88,13 @@
   block:
     # The agent's ProcessType is Interactive: launchd starts any other agent, and so every build and test pueued
     # runs, as a daemon at the scheduler's priority 20, where a login shell's processes are at 31 (measured on tolken).
+    # A fresh account has no LaunchAgents of its own until something of its session makes the directory.
+    - name: Make the user's LaunchAgents directory
+      ansible.builtin.file:
+        path: "{{ wk_pueue_agent | dirname }}"
+        state: directory
+        mode: "0755"
+
     - name: Write pueued's launchd agent
       ansible.builtin.template:
         src: wk.pueued.plist.j2

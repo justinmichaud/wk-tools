@@ -871,15 +871,15 @@ out of reach.
    `AutomaticDownload`, `AutomaticallyInstallMacOSUpdates`,
    `ConfigDataInstall` and `CriticalUpdateInstall` and `com.apple.commerce`'s
    `AutoUpdate` are false (`community.general.osx_defaults`). The lists are
-   in `group_vars/all.json`. Last of the Mac's own tasks, the setup asserts
-   that `com.apple.loginwindow`'s `autoLoginUser` is the user it logs in as,
-   and names the person's step where it is not: it changes nothing, and
-   fails with everything before it done. Then every role runs as on any
+   in `group_vars/all.json`. Automatic login is not the setup's to ask
+   after (an assertion in the first role a Mac runs would stop every role
+   after it): it is a row of `wk doctor`. Then every role runs as on any
    server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
    line `wk machine install` prints is what makes it so), `xcode` (the
    selected developer directory is Xcode's, and its first launch has run),
    `spotlight` (the same two volumes), `sleep`, `updates` and
-   `automatic login` (the same readings as the setup's).
+   `automatic login` (`com.apple.loginwindow`'s `autoLoginUser` is the user;
+   the others are the same readings as the setup's).
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 
