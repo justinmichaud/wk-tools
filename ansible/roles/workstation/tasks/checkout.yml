@@ -69,7 +69,7 @@
 
 - name: Set the checkout up for git-webkit
   ansible.builtin.command:
-    argv: "{{ ['sh', '-c', '. \"$0\" && cd \"$1\" && shift 2 && exec \"$@\"', wk_home ~ '/secrets/env.sh', wk_workstation_src] + wk_git_webkit_setup }}"
+    argv: "{{ ['sh', '-c', '. \"$0\" && cd \"$1\" && shift && exec \"$@\"', wk_home ~ '/secrets/env.sh', wk_workstation_src] + wk_git_webkit_setup }}"
   when: wk_checkout_set_up.stdout != 'true' and not ansible_check_mode
   no_log: true
 
