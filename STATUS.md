@@ -1914,7 +1914,8 @@ Built by two agents in worktrees, read and merged by the main session; tolken wa
 - **Tested.** ante: `./wk selftest`, live tests skipped (no Ansible). alce, from scratch clones of each agent's
   branch: every test but three (zsh and cmake are not installed there), the live tests of `select.yml`, `quiet.yml`,
   `tools.yml`, the pi install and the launchd reload among them, each played twice by Ansible 2.20.1 against shims
-  with `changed=0` the second time; `--syntax-check` of site.yml. The merged tree's run on alce is the line below.
+  with `changed=0` the second time; `--syntax-check` of site.yml. The merged tree (0a179b9) on alce: 854 tests, 3 skipped, OK in 365 s;
+  site.yml's syntax check passes and `--list-tasks --limit tolken` lists 206 tasks.
 - **The first setup of the real Mac must show** (M2, M3, M3a): the line pasted into zsh, and Homebrew's installer
   content with sudo that asks nothing; `become` with no password; `xcodebuild -license check` and
   `-checkFirstLaunchStatus` exit codes as the tasks read them; `mdutil -s <volume>`'s wording and a volume staying
