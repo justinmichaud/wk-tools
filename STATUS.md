@@ -1743,7 +1743,7 @@ Typed on ante, 07:50 to 08:30 local.
   command). `wk machine setup ante` at that tree: `ok=47 changed=0`, the setup skipped as the checkout is set up.
 - `wk machine check --from` gains the workstation's step: its checkout set up, the four remotes each fetched, and
   `git push --dry-run fork origin/main:refs/heads/wk-check` accepted with the logins at rest. Typed by hand on ante:
-  exit 0. In a real check: __CHECK__
+  exit 0. In a real check: `wk machine check buildbox4 --from ante`, exit 0 in 778 s, `ok=30 failed=0 skipped=1`.
 - **The whole JSC suite through a bare `wk test`, on moose** (the first run of B8's path to its end): `wk build
   suite jsc-release` 338 s; `wk test suite` built the test programs, ran them (`Results for JSC test binaries: 0
   failures found`), then the stress tests: exit 1 after 3169 s, `3 failures found`, `0 tests failed to complete`:
@@ -1751,3 +1751,33 @@ Typed on ante, 07:50 to 08:30 local.
   `stress/temporal-invalid-calendar-identifier-huge-string.js` under `ftl-no-cjit-no-inline-validate` and
   `no-llint`. Not looked into: whether upstream's own line fails them on this machine at 76 jobs (wk passes
   `--memory-limited` only when asked, and both names are about large allocations).
+
+## Bugzilla: not verified before, and an agent's login through the injector, 2026-12-01
+
+The person asked how Bugzilla had been verified with no password stored. It had not: alce's store holds
+`bugzilla-user` and no `bugzilla-password`, and what was shown on ante that morning was GitHub's half alone.
+
+- Built at the person's word: the injector ends TLS for `bugs.webkit.org` as it does for Claude's hosts and
+  replaces `password=wk-injects-this` in a request's query, where git-webkit's library sends its login, with the
+  password the controller's setup delivers to it from the store. An agent's session holds the user (a file the
+  setup writes, `bugzilla-user`), that placeholder, and `REQUESTS_CA_BUNDLE` naming the machine's authorities with
+  the injector's CA. An agent's shell keeps the injector as its proxy again, but for GitHub (`NO_PROXY`): the
+  evening's "no proxy in an agent's shell" holds for GitHub alone on a server now, and whole on a workstation.
+- Tests: the injector on loopback (the placeholder replaced for Bugzilla alone and quoted, no log holding it, a
+  request without it passing as sent, a refusal naming what to type when no password is held, the placeholder left
+  alone toward Claude's hosts, an older leaf made again under the same CA and naming Bugzilla); the session's
+  environment; a workstation's `env.sh` exporting the Bugzilla password when the store has one (live). 841 tests,
+  OK on alce.
+- Live, with no password stored. `wk machine setup alce`: `changed=3`; the injector restarted and says `listening
+  ... for api.anthropic.com, claude.ai, platform.claude.com, bugs.webkit.org`; its new leaf names all four; this
+  session went on through it. `wk machine setup moose`: `changed=4` (`claude-env.sh`, `ca-bundle.pem` with 121
+  certificates, `bugzilla-user`). In `wk ai claude bz -- -p <five commands>` on moose: an anonymous read of Bugzilla
+  through the injector answered by Bugzilla itself (HTTP 404 for bug 1, by curl and by Python's requests trusting
+  the bundle; the injector's log `bugs.webkit.org GET /rest/bug/1 as sent`); the login check with the placeholder
+  refused by the injector, HTTP 401, `the wk injector holds no Bugzilla password to put on this request: wk key set
+  bugzilla-password, then wk machine setup alce --stage controller`; GitHub reached directly (`git ls-remote`, and
+  HTTP 200 from GitHub's own address).
+- **Not verified, and not verifiable until the person stores the password:** that Bugzilla accepts a login the
+  injector completed; `git-webkit pr` anywhere; ante's copy of the password (its `env.sh` exports what the store
+  holds, tested, but the store holds none). buildbox4 is not yet set up with this (its sessions reach the injector
+  through the relay). The check has no Bugzilla step yet.

@@ -468,7 +468,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
 
     def test_live_a_workstations_env_sh_holds_the_logins_the_store_has_and_gits_push_is_answered_with_the_token(self):
         os.makedirs(self.tmp + "/store")
-        for name, value in (("github-user", "me"), ("github-token", "ghp_t 'q'")):
+        for name, value in (("github-user", "me"), ("github-token", "ghp_t 'q'"), ("bugzilla-password", "b pw")):
             with open(self.tmp + "/store/" + name, "w") as f:
                 f.write(value + "\n")
         how = {"wk_store": self.tmp + "/store", "wk_logins": [list(pair) for pair in human.ENV],
@@ -479,11 +479,12 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         path = self.tmp + "/wk/secrets/env.sh"
         self.assertEqual((os.stat(path).st_mode & 0o777, os.stat(os.path.dirname(path)).st_mode & 0o777), (0o600, 0o700))
         # A shell that has sourced it, as an interactive shell's rc does: the variables, and the real git answered.
-        script = '. "$1" && printf "%s|%s|%s|%s\\n" "$GITHUB_COM_USERNAME" "$GITHUB_COM_TOKEN" "$GH_TOKEN" "${' + human.BUGZILLA + '_USERNAME-unset}" && git credential fill'
+        script = '. "$1" && printf "%s|%s|%s|%s\\n" "$GITHUB_COM_USERNAME" "$GITHUB_COM_TOKEN" "$GH_TOKEN" "${' + human.BUGZILLA + '_USERNAME-unset} ${' + human.BUGZILLA + '_PASSWORD-unset}" && git credential fill'
         r = subprocess.run(["sh", "-c", script, "sh", path], input="protocol=https\nhost=github.com\n\n", capture_output=True, text=True,
                            env={"PATH": REAL_PATH, "HOME": self.tmp, "GIT_CONFIG_NOSYSTEM": "1"}, timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout.splitlines()[0], "me|ghp_t 'q'|ghp_t 'q'|unset")
+        # Each login the store holds, the Bugzilla password among them, and none it does not.
+        self.assertEqual(r.stdout.splitlines()[0], "me|ghp_t 'q'|ghp_t 'q'|unset b pw")
         self.assertIn("username=me\npassword=ghp_t 'q'\n", r.stdout)
         self.assertEqual(self.play("logins", **how)[0], 0)
         self.assertIn("changed=0", self.play("logins", **how)[1])
