@@ -1713,3 +1713,41 @@ Typed on ante and alce, 06:55 to 07:25 local, in a workspace `e2e` on moose, sin
 `wk ai claude px -- -p <one command>` in a new workspace on buildbox4, where a session's proxy is the relay in its
 container: the shell printed `proxy=[none]` and fetched 90 MB from a CDN at 70 MB/s; Claude answered through the
 relay and the tunnel. With moose (above) and ante, every machine that runs sessions has it.
+
+## Three confirmations the person asked for, and the whole JSC suite, 2026-12-01
+
+Typed on ante, 07:50 to 08:30 local.
+
+- **A corrupt workspace is removed, by nothing made for it.** `wk rm` reads nothing of what it removes: `.ready`,
+  the driver's part, the directory, then the name. On buildbox4, each made by `wk new` and then spoiled: the
+  checkout removed (`wk ls` there still `ready`), `.git/objects` and `HEAD` removed (`ready`), the container removed
+  (`broken`), `.ready` and half the tree removed (`broken`): `wk rm <ws> --yes` typed on ante, each exit 0, and after
+  each no directory, no container, and no name with the controller. A directory no server reserved (only a
+  `.making` in it) lists as `broken`; typed on ante `wk rm` finds no holder and refuses (exit 1), `wk rm <ws> --on
+  buildbox4 --yes` removes it, and so does `wk gc --yes` there ("half-made"). A test now removes a workspace
+  spoiled in each of five ways in the fake world.
+- **`wk new` is quick and the remotes come fetched.** `wk new fast --on buildbox4` 19.8 s; `--on moose` 15.7 s with
+  the whole JSC suite running there. Read on the server before anything else touched the checkout: `origin`, `wpe`,
+  `fork`, `forkwpe` at GitHub's URLs with 2, 247, 136 and 229 refs, no `alternates`, no `FETCH_HEAD` (nothing was
+  fetched into it), and `main` at 630fffcc3b01, which `git ls-remote origin` gave for GitHub's main that minute.
+- **ante's fallback.** In `~/src/WebKit`, in an interactive shell (the logins from `secrets/env.sh`): `git-webkit
+  setup --defaults` exit 0, `Successfully installed 3 of 3 repository hooks`, `Setup succeeded!`; git-webkit's own
+  library reads the GitHub user and a 40-character token and lists WebKit/WebKit's open pull requests with it; a
+  commit on a scratch branch passes the hooks and `git push --dry-run fork HEAD:refs/heads/wk-ante-check` answers
+  `* [new branch]`; the branch was then deleted. No pull request was opened; alce holds no Bugzilla password, where
+  `git-webkit pr` would stop.
+- A workstation's setup now runs git-webkit's setup in the checkout once itself. A live test on alce makes a
+  checkout from a seed (ssh a script of the test's, GitHub's URLs repositories of the test's): the four remotes and
+  their branches, no copy left, git-webkit's setup run once with the login, a second run `changed=0` with the
+  person's file kept, a killed run remade. It caught the task's own first error (it dropped a word too many of the
+  command). `wk machine setup ante` at that tree: `ok=47 changed=0`, the setup skipped as the checkout is set up.
+- `wk machine check --from` gains the workstation's step: its checkout set up, the four remotes each fetched, and
+  `git push --dry-run fork origin/main:refs/heads/wk-check` accepted with the logins at rest. Typed by hand on ante:
+  exit 0. In a real check: __CHECK__
+- **The whole JSC suite through a bare `wk test`, on moose** (the first run of B8's path to its end): `wk build
+  suite jsc-release` 338 s; `wk test suite` built the test programs, ran them (`Results for JSC test binaries: 0
+  failures found`), then the stress tests: exit 1 after 3169 s, `3 failures found`, `0 tests failed to complete`:
+  `stress/many-substrings-of-rope-shouldnt-use-excessive-memory.js.default` and
+  `stress/temporal-invalid-calendar-identifier-huge-string.js` under `ftl-no-cjit-no-inline-validate` and
+  `no-llint`. Not looked into: whether upstream's own line fails them on this machine at 76 jobs (wk passes
+  `--memory-limited` only when asked, and both names are about large allocations).
