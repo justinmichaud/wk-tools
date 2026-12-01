@@ -1672,3 +1672,29 @@ Typed on alce, 06:05 to 06:52 local, every setup exit 0.
   with ccache's depend mode, the four by-hand steps, and a workspace's command typed on the workstation.
 - So the build line B8 measured on moose also builds and passes a stress test on x86_64; it was not timed there.
 - alce's tests at that tree: OK, the live ones among them.
+
+## By hand on moose, Ansible by hand, and an agent's day in one command, 2026-12-01
+
+Typed on ante and alce, 06:55 to 07:25 local, in a workspace `e2e` on moose, since removed.
+
+- F2 on moose. `wk build e2e jsc-release`: exit 0 in 336 s. The line it queued, read from `pueue status --json` and
+  typed as `wk enter e2e -- <line>`: `ninja: no work to do.`, `WebKit is now built (00m:01s).`, exit 0 in 11 s. The
+  line: `env CC=clang CXX=clang++ WEBKIT_OUTPUTDIR=/home/jmichaud/wk/ws/e2e/build/JSCOnly/Release
+  CCACHE_DIR=/home/jmichaud/wk/ws/e2e/build/ccache CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,
+  include_file_ctime CCACHE_NOHASHDIR=true CCACHE_DEPEND=true NUMBER_OF_PROCESSORS=76 WEBKIT_NINJA_LINK_MAX=1
+  Tools/Scripts/build-webkit --no-fatal-warnings --use-ccache --jsc-only --release '--cmakeargs=-DDEVELOPER_MODE=ON
+  -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+  -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"
+  -DDEBUG_FISSION=ON -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/home/jmichaud/wk/tools/lib/wk/webkit/webkit-fast-build.cmake'
+  --makeargs=jsc`.
+- F5. On alce, `ansible-playbook -i ansible/inventory.py --limit moose ansible/site.yml` typed by hand: `ok=46
+  changed=0 failed=0` in 327 s.
+- E1's work and E3, without a terminal: `wk ai claude e2e -- -p <six steps>` typed on ante, exit 0 in 96 s. The
+  agent's own report: its shell has `proxy=[none] agent=[claude]` (the first agent session on a server since
+  `claude-env.sh`); it added a comment line to `runtime/JSObject.cpp`; `wk build e2e jsc-release --detach` then `wk
+  status e2e --wait` exit 0; `wk test e2e -- stress/array-push.js` exit 0, 17 variants, no failure; `git commit`
+  exit 0; `git push --dry-run fork` refused, exit 128, `credential helper ... told us to quit`. It also loaded a
+  `jsc` skill first, which the person's own instructions on moose require for an edit under `Source/`. Then, as a
+  person, `wk enter e2e -- git push --dry-run fork HEAD:refs/heads/wk-e2e-check`: `* [new branch]`, exit 0.
+- Not done of E1: Zed's own terminal, Remote Control named for the workspace seen in claude.ai. Not done at all,
+  on purpose, with nobody awake to mend it: a reboot of moose (L5) or of alce (E8), and the reinstall (L4).

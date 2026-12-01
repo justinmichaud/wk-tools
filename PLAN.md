@@ -662,7 +662,7 @@ proves it on every fresh server) unless it says it is done once by hand. Needs L
       `WEBKIT_OUTPUTDIR=<ws>/build/JSCOnly/Release` (Linux) or `<ws>/build/Release` (Mac) set by hand, run
       `Tools/Scripts/run-javascriptcore-tests --jsc-only --release --no-build --filter=<the check's stress test>`
       (drop `--jsc-only` on a Mac): exit 0. Nothing of `wk test` is used.
-- [ ] **F2. (Done on buildbox4 2026-11-30, the line in STATUS.md; the line is in `pueue status` and the head of `pueue log <id>`, not in `wk status --log`, which prints the last lines; moose and tolken are left) An incremental upstream build by hand.** Once, by hand, on moose and tolken: in `wk enter <ws>`,
+- [ ] **F2. (Done on moose 2026-12-01 too; tolken is left. Done on buildbox4 2026-11-30, the line in STATUS.md; the line is in `pueue status` and the head of `pueue log <id>`, not in `wk status --log`, which prints the last lines; moose and tolken are left) An incremental upstream build by hand.** Once, by hand, on moose and tolken: in `wk enter <ws>`,
       type the build line `wk build` queued (it is in `wk status <ws> --log`'s first lines and in `pueue status`)
       directly, without pueue: it finishes as a no-op build. Record the line in STATUS.md. Not a check step: it
       would double the check's time.
@@ -675,7 +675,7 @@ proves it on every fresh server) unless it says it is done once by hand. Needs L
       --stage credentials` removes it. Record what was typed in STATUS.md, and put those two lines in DESIGN.md,
       Agent sessions, as the documented way through. Add to the check only: the pinned `claude --version` runs
       by hand in `wk enter <ws> --`.
-- [ ] **F5. Ansible by hand.** Already unit-tested (`wk machine setup` prints and runs the line a person would
+- [x] **F5. (Done 2026-12-01: `changed=0` in 327 s.) Ansible by hand.** Already unit-tested (`wk machine setup` prints and runs the line a person would
       type). Once, by hand, on alce: type that `ansible-playbook` line for moose yourself: `changed=0`.
 - [ ] **F6. (Check steps, typed on buildbox4 2026-11-30; a Mac's pueue step is left) pueue and podman by hand.** Add a check step: `~/wk/cache/pueue-<version>/pueue --config
       ~/wk/pueue/pueue.yml status` exits 0 on the server; on Linux `podman exec wk-<ws> true` exits 0.
@@ -685,12 +685,12 @@ proves it on every fresh server) unless it says it is done once by hand. Needs L
 Needs L3, M4 and N7. Typed by the person's side: ante and Zed. This is the acceptance test of the rewrite; when
 every item is ticked, pass 1 of DESIGN.md's Plan is done.
 
-- [ ] **E1. A day's work on Linux, from ante:** `wk new e2e --on moose`; `wk zed e2e` on ante opens the checkout
+- [ ] **E1. (The work itself done without a terminal 2026-12-01, STATUS.md; left for the person: Zed's terminal and the session seen in claude.ai.) A day's work on Linux, from ante:** `wk new e2e --on moose`; `wk zed e2e` on ante opens the checkout
       in Zed; in Zed's terminal `wk ai claude e2e` starts Claude with Remote Control named `e2e`; ask it to
       change one line of JSC and build and test it (it uses `wk build e2e jsc-release --detach`, `wk status e2e
       --wait`, `wk test e2e -- <a stress test>`); it commits.
 - [ ] **E2. The same on tolken** with `mac-release`.
-- [ ] **E3. The agent cannot push, the person can:** in the agent's session `git push fork` is refused at once
+- [x] **E3. (Done on moose 2026-12-01, and in every check.) The agent cannot push, the person can:** in the agent's session `git push fork` is refused at once
       with no prompt; in `wk enter e2e`, `git push fork HEAD:refs/heads/e2e-test` succeeds; delete the branch
       after (`git push fork :e2e-test`).
 - [ ] **E4. A pull request, for real, once:** in `wk enter e2e`, `git-webkit pr --draft` against a throwaway
