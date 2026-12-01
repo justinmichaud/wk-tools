@@ -28,7 +28,7 @@
     wk_check_push: [git, push, --dry-run, fork, "HEAD:refs/heads/{{ wk_check_ws }}"]
     # Upstream's test script typed by hand in the checkout: its $0 is where the products are under the workspace's
     # build/, then the port and configuration. A Mac's are the whole port's, which Xcode built with the test programs.
-    wk_check_tests: 'WEBKIT_OUTPUTDIR="$PWD/../build/$0" exec Tools/Scripts/run-javascriptcore-tests "$@" --no-build --filter=stress/array-push.js'
+    wk_check_tests: 'WEBKIT_OUTPUTDIR="$PWD/../build/$0" exec Tools/Scripts/run-javascriptcore-tests "$@" --no-build --jsc-stress --mozilla-tests --filter=stress/array-push.js'
     wk_check_by_hand: "{{ ['Release/Release', '--release'] if 'mac' in group_names else ['JSCOnly/Release', '--jsc-only', '--release'] }}"
 
   tasks:
@@ -234,7 +234,8 @@
 
         # A way through (DESIGN.md): with wk out of the way the upstream tools, typed by hand, work in the workspace and
         # against wk's build. Upstream's script is told where the products are and nothing more: nothing of `wk test`
-        # is used. It runs the test programs first, then the test (82 s on buildbox4).
+        # is used. `--jsc-stress --mozilla-tests` are the script's own "the stress tests alone": a jsc preset builds `jsc` and
+        # none of the test programs the script otherwise runs first.
         - name: By hand, upstream's script runs the stress test against wk's build
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"

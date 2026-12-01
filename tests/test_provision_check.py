@@ -144,7 +144,7 @@ class TestThePlaybook(unittest.TestCase):
 
             answering(0)
             for words, products in ((ast.literal_eval(by_hand.group(1)), "Release/Release"), (ast.literal_eval(by_hand.group(2)), "JSCOnly/Release")):
-                self.assertEqual(typed(tests, words, src), (0, "Tools/Scripts/run-javascriptcore-tests %s --no-build --filter=stress/array-push.js %s/../build/%s\n"
+                self.assertEqual(typed(tests, words, src), (0, "Tools/Scripts/run-javascriptcore-tests %s --no-build --jsc-stress --mozilla-tests --filter=stress/array-push.js %s/../build/%s\n"
                                                              % (" ".join(words[1:]), src, products)))
             self.assertEqual(typed(pueue, ["9.9"], home), (0, "%s/pueue --config %s/wk/pueue/pueue.yml status \n" % (cache, home)))
             answering(3)
