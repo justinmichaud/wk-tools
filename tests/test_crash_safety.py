@@ -2,6 +2,7 @@
 (tests/killpoints.py), or is said here to have no half-state to be killed in. A new command in neither dict fails."""
 
 import importlib
+import json
 import unittest
 from unittest import mock
 
@@ -88,9 +89,8 @@ class TestKilledAndTypedAgain(unittest.TestCase):
             converges(self, make, "key", "login", tty=True)
 
     def held(self, server):
-        """The controller, where `server` holds the names x and y."""
-        w = test_provision_install.make()
-        w.secrets.values["tailnet-api-key"] = "tskey-api-k2-API"
+        """The controller, holding all a Mac's install needs, where `server` holds the names x and y."""
+        w = test_provision_install.mac_world()
         w.reserve("x", server)
         w.reserve("y", server)
         return w
@@ -100,15 +100,22 @@ class TestKilledAndTypedAgain(unittest.TestCase):
         converges(self, lambda: self.held("lin"), "machine", "install", "lin", "--yes", "--force")
 
     def test_machine_install_of_a_mac(self):
-        made = []
+        made, nodes = [], []
 
         def tailnet(method, url, headers=None, body=None, timeout=None, **how):
-            # The tailnet's API, where a key made is an effect as a request to the controller's API is.
+            # The tailnet's API, where a node retired or a key made is an effect as a request to the controller's API is.
+            if method == "GET":
+                return 200, json.dumps({"devices": nodes}).encode()
+            if method == "DELETE":
+                made[-1].journal.effect("tailscale", "DELETE /device/nOLD, the node of mac as it was")
+                del nodes[:]
+                return 200, b"{}"
             made[-1].journal.effect("tailscale", "POST /tailnet/-/keys for mac")
             return 200, b'{"id": "k1", "key": "%s"}' % test_provision_install.AUTH_KEY.encode()
 
         def make():
             made.append(self.held("mac"))
+            nodes[:] = [{"name": "mac.tail1.ts.net", "nodeId": "nOLD", "connectedToControl": False}]
             return made[-1]
         with mock.patch.object(net, "request", tailnet):
             converges(self, make, "machine", "install", "mac", "--yes", "--force")

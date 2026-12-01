@@ -832,17 +832,30 @@ holds no personal data, and root's steps of its setup are plain tasks. All of
 this section is in code and unproven on a Mac: the Mac it was written for was
 out of reach.
 
-1. The person: Erase All Content and Settings (or a recovery reinstall),
-   Setup Assistant creating the conf's `user` as an administrator with
-   FileVault off (with it on, no Mac logs its user in by itself), then one
-   line in Terminal, which `wk machine install <mac>` prints on the
-   controller: it gives the conf's `user` sudo with no password (a line in
-   `/etc/sudoers.d/wk`, root's and mode 0440, which `visudo -cf` checks
-   before root puts it in place; this is the one time the password is asked
-   for), installs Homebrew and its `tailscale` formula and nothing else, runs
-   `sudo tailscaled install-system-daemon`, and joins with a one-off auth key
-   the controller made for it (`tailscale up --ssh --auth-key ...`), naming
-   the machine after its conf. A conf with no `user` is refused.
+1. `wk machine install <mac>`, typed on the controller, is the whole
+   instruction, and is typed again for every install. It refuses, naming all
+   that is missing and what mends each, unless the controller holds
+   `tailnet-api-key`, `mac/<mac>/password` (the account's password: the setup
+   switches automatic login on with it) and the pinned Xcode's `.xip` in its
+   cache. Asked once, it retires the tailnet's node named exactly for the Mac,
+   the erased system's, as a Linux server's install retires the one it
+   replaces: left there, the new node would be `<mac>-1`. A node of that name
+   still connected is a barrier: that Mac is not erased, or has joined
+   already. It makes a one-off auth key, good for 24 hours, and prints what
+   the person does, in order: Erase All Content and Settings (or a recovery
+   reinstall); Setup Assistant creating the conf's `user` as an administrator
+   with that password, no Apple Account, FileVault off (with it on, no Mac
+   logs its user in by itself), Siri, analytics, Screen Time and Location
+   Services declined; the lock screen never asking for a password; on its
+   charger, lid open; then one line in Terminal, which is all the command
+   writes to its standard output: it gives the conf's `user` sudo with no
+   password (a line in `/etc/sudoers.d/wk`, root's and mode 0440, which
+   `visudo -cf` checks before root puts it in place; this is the one time
+   the password is asked for), installs Homebrew and its `tailscale` formula
+   and nothing else, runs `sudo tailscaled install-system-daemon`, and joins
+   with the key (`tailscale up --ssh --auth-key ...`), naming the machine
+   after its conf. A conf with no `user` is refused. `--dry-run` reads the
+   store and the tailnet, prints what it would retire and changes nothing.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
    <mac>` fetches `cmake`, `ninja` and `ccache`, which Xcode does not hold,
    as it fetches pueue and node: each project's own release for a Mac

@@ -10,9 +10,14 @@ bmc/<server>/password, tailnet-auth-key and tailnet-api-key, wifi-ssid and wifi-
 sudo-password while the system being replaced asks for one. While it runs, the server's serial console is
 `ssh -p 2200 <BMC login>@<bmc>`. `--dry-run` reads the credentials, asks the BMC and changes nothing.
 
-Mac: it erases nothing. It prints the one line a person types in Terminal on the Mac once it is erased and set up with
-its conf's user: sudo with no password for that user, Homebrew, Tailscale and a one-off auth key that joins it to the
-tailnet under its name. Then `wk machine setup <mac>`.
+Mac: it erases nothing, and it is the whole instruction. It refuses, naming all that is missing, unless the controller
+holds tailnet-api-key, mac/<mac>/password (the account's password, which the setup switches automatic login on with)
+and the pinned Xcode's .xip in its cache. Asked once, it retires the tailnet's node of the Mac's name, the erased
+system's, so the new one is not <mac>-1 (one still connected is a barrier: that Mac is not erased), makes a one-off
+auth key good for 24 hours, and prints what a person does, in order: the erase, Setup Assistant with the conf's user,
+the lock screen, then the one line typed in Terminal there, which is all of its standard output (sudo with no
+password for that user, Homebrew, Tailscale, the join under its name), then `wk machine setup <mac>`. Typed again it
+makes another key. `--dry-run` reads the store and the tailnet and changes nothing.
 
 A server holding workspace names is a barrier: forced, its names are released, since its disk is gone. A rehearsal
 erases nothing and leaves them."""
@@ -21,6 +26,7 @@ from wk.api import names
 from wk.core import act
 from wk.core.act import barrier, confirm, die, info
 from wk.core.decl import CONTROLLER, Command, Opt
+from wk.core.vars import VARS
 from wk.provision import ansible, join
 
 COMMAND = Command(on=CONTROLLER, takes=("server",), destructive=True,
@@ -42,16 +48,44 @@ def release(inv, found):
         names.release(inv.here, inv.wk_home, ws)
 
 
+STEPS = """installing %(name)s, in order (the line's key is good once, for %(hours)d hours; this again makes another):
+    1. On %(name)s: Erase All Content and Settings (or a recovery reinstall).
+    2. Setup Assistant: the account %(user)s, an administrator, its password the one given to `wk key set mac/%(name)s/password`;
+       no Apple Account, FileVault off; Siri, analytics, Screen Time and Location Services declined.
+    3. System Settings, Lock Screen: never require a password, never start the screen saver.
+    4. On its charger, lid open.
+    5. In Terminal there: the line below (it asks for the password once).
+    6. Here, twice (the second changes nothing): wk machine setup %(name)s
+    7. Here: wk machine check %(name)s, and again with --from <a workstation>; on %(name)s: wk doctor"""
+
+
+def lacking(inv, name):
+    """Refuse unless the controller holds all a Mac's install and first setup need. It returns the tailnet's API key."""
+    secrets, cache = inv.secrets(), inv.wk_home + "/cache/"
+    wants = (("tailnet-api-key", "the old node is retired and the join key made with it"),
+             ("mac/%s/password" % name, "the account's password, which the setup switches automatic login on with"))
+    missing = ["%s (%s): `wk key set %s`" % (key, why, key) for key, why in wants if not secrets.get(key)]
+    if not inv.here.exists(cache + VARS["wk_xcode_xip"]):
+        missing.append("%s (the setup installs Xcode from it): download it from https://developer.apple.com/download/all/ into %s"
+                       % (VARS["wk_xcode_xip"], cache))
+    if missing:
+        die("the controller does not hold what installing %s needs:\n    %s" % (name, "\n    ".join(missing)))
+    return secrets.get("tailnet-api-key")
+
+
 def mac(inv, conf):
     name, user = conf.name, conf.get("user")
     if not user:
         die("%s's conf names no user for the line to give sudo to: set user=<the Mac's account> in machines/%s.conf" % (name, name))
-    api_key, found = join.token(inv), held(inv, name)
-    confirm("make a one-off key that joins %s to the tailnet once a person has erased it?" % name)
+    api_key, found = lacking(inv, name), held(inv, name)
+    nodes = join.old_nodes(name, api_key)
+    confirm("%smake a one-off key that joins %s to the tailnet once a person has erased it?"
+            % ("retire the tailnet's node of %s as it was, and " % name if nodes else "", name))
     release(inv, found)
+    join.retire(name, api_key, nodes)
     auth_key = join.key(inv, name, api_key)
     if auth_key:
-        info("on %s, erased and set up with its conf's user, type this in Terminal; then: wk machine setup %s" % (name, name))
+        info(STEPS % {"name": name, "user": user, "hours": join.EXPIRY // 3600})
         print(join.line(auth_key, name, user))
 
 

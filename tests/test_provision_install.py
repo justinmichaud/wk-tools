@@ -137,20 +137,52 @@ JOINS = ('f=$(mktemp) && echo \'jm ALL=(ALL) NOPASSWD: ALL\' > "$f" && visudo -c
          '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%s --hostname=mac\n' % (VARS["wk_homebrew_install"], AUTH_KEY))
 
 
+DEVICES = ("GET", VARS["wk_tailnet_api"] + "/tailnet/-/devices")
+GONE = ("DELETE", VARS["wk_tailnet_api"] + "/device/nOLD")
+XIP = "/home/u/wk/cache/" + VARS["wk_xcode_xip"]
+# The tailnet with the erased Mac's node on it, beside two of other names that are never touched.
+OLD = {"devices": [{"name": "mac.tail1.ts.net", "nodeId": "nOLD", "connectedToControl": False},
+                   {"name": "mac-bench.tail1.ts.net", "nodeId": "nBENCH", "connectedToControl": False},
+                   {"name": "lin.tail1.ts.net", "nodeId": "nLIN", "connectedToControl": True}]}
+STEPS = """==> installing mac, in order (the line's key is good once, for 24 hours; this again makes another):
+    1. On mac: Erase All Content and Settings (or a recovery reinstall).
+    2. Setup Assistant: the account jm, an administrator, its password the one given to `wk key set mac/mac/password`;
+       no Apple Account, FileVault off; Siri, analytics, Screen Time and Location Services declined.
+    3. System Settings, Lock Screen: never require a password, never start the screen saver.
+    4. On its charger, lid open.
+    5. In Terminal there: the line below (it asks for the password once).
+    6. Here, twice (the second changes nothing): wk machine setup mac
+    7. Here: wk machine check mac, and again with --from <a workstation>; on mac: wk doctor
+"""
+LACKS = ("tailnet-api-key (the old node is retired and the join key made with it): `wk key set tailnet-api-key`",
+         "mac/mac/password (the account's password, which the setup switches automatic login on with): `wk key set mac/mac/password`",
+         "%s (the setup installs Xcode from it): download it from https://developer.apple.com/download/all/ into /home/u/wk/cache/"
+         % VARS["wk_xcode_xip"])
+
+
+def mac_world():
+    """The controller holding all a Mac's install needs: the tailnet's API key, the account's password, Xcode's xip."""
+    w = make()
+    w.secrets.values.update({"tailnet-api-key": "tskey-api-k2-API", "mac/mac/password": "hunter2"})
+    w.machines["vault"].files[XIP] = "xip"
+    return w
+
+
 class TestMacInstall(unittest.TestCase):
     def setUp(self):
-        self.w = make()
-        self.w.secrets.values["tailnet-api-key"] = "tskey-api-k2-API"
-        self.http = Http({KEYS: (200, {"id": "k1", "key": AUTH_KEY})})
+        self.w = mac_world()
+        self.http = Http({KEYS: (200, {"id": "k1", "key": AUTH_KEY}), DEVICES: (200, {"devices": []}), GONE: (200, {})})
         patch = self.http.patch()
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_it_prints_the_line_that_joins_the_mac_with_a_one_off_pre_approved_tagged_key_and_erases_nothing(self):
+    def asked(self):
+        return [(method, url) for method, url, _, _ in self.http.asked]
+
+    def test_it_prints_what_a_person_does_then_alone_on_stdout_the_line_with_a_one_off_pre_approved_tagged_key(self):
         r = self.w.wk("machine", "install", "mac", "--yes")
-        self.assertEqual((r.code, r.out, played(r)), (0, JOINS, []))
-        self.assertIn("==> on mac, erased and set up with its conf's user, type this in Terminal; then: wk machine setup mac\n", r.err)
-        method, url, headers, body = self.http.asked[0]
+        self.assertEqual((r.code, r.out, r.err, played(r), self.asked()), (0, JOINS, STEPS, [], [DEVICES, KEYS]))
+        method, url, headers, body = self.http.asked[1]
         self.assertEqual(headers["Authorization"], "Bearer tskey-api-k2-API")
         self.assertEqual(json.loads(body), {"capabilities": {"devices": {"create": {"reusable": False, "ephemeral": False, "preauthorized": True,
                                                                                     "tags": VARS["wk_server_tags"]}}},
@@ -158,13 +190,71 @@ class TestMacInstall(unittest.TestCase):
 
     def test_it_asks_before_it_makes_a_key(self):
         r = self.w.wk("machine", "install", "mac", stdin="n\n", tty=True)
-        self.assertEqual((r.code, r.out, self.http.asked), (1, "", []))
+        self.assertEqual((r.code, r.out, self.asked()), (1, "", [DEVICES]))
         self.assertIn("make a one-off key that joins mac to the tailnet once a person has erased it? [y/N]", r.err)
 
     def test_a_dry_run_makes_no_key_and_prints_no_line(self):
         r = self.w.wk("machine", "install", "mac", "--dry-run")
-        self.assertEqual((r.code, r.out, self.http.asked), (0, "", []))
+        self.assertEqual((r.code, r.out, self.asked()), (0, "", [DEVICES]))
         self.assertIn("would: [tailscale] POST /tailnet/-/keys for mac\n", r.err)
+
+    def test_the_erased_macs_node_is_retired_before_the_key_is_made_and_no_node_of_another_name_is(self):
+        self.http.answers[DEVICES] = (200, OLD)
+        declined = self.w.wk("machine", "install", "mac", stdin="n\n", tty=True)
+        self.assertEqual((declined.code, self.asked()), (1, [DEVICES]))
+        self.assertIn("retire the tailnet's node of mac as it was, and make a one-off key that joins mac to the tailnet once a person "
+                      "has erased it? [y/N]", declined.err)
+        del self.http.asked[:]
+        r = self.w.wk("machine", "install", "mac", "--yes")
+        self.assertEqual((r.code, r.out, r.err, self.asked()), (0, JOINS, STEPS, [DEVICES, GONE, KEYS]))
+        self.assertEqual(self.http.asked[1][2]["Authorization"], "Bearer tskey-api-k2-API")
+
+    def test_a_dry_run_names_the_node_it_would_retire_and_retires_nothing(self):
+        self.http.answers[DEVICES] = (200, OLD)
+        r = self.w.wk("machine", "install", "mac", "--dry-run")
+        self.assertEqual((r.code, r.out, self.asked()), (0, "", [DEVICES]))
+        self.assertIn("would: [tailscale] DELETE /device/nOLD, the node of mac as it was\nwould: [tailscale] POST /tailnet/-/keys for mac\n", r.err)
+
+    def test_a_mac_on_the_tailnet_now_is_a_barrier_since_it_is_not_erased_and_forced_its_node_is_retired(self):
+        """So is one whose node does not say: an answer without the field retires nothing."""
+        for node in ({"connectedToControl": True}, {}):
+            self.http.answers[DEVICES] = (200, {"devices": [dict(node, name="mac.tail1.ts.net", nodeId="nOLD")]})
+            del self.http.asked[:]
+            r = self.w.wk("machine", "install", "mac", "--yes")
+            self.assertEqual((r.code, r.out, self.asked()), (1, "", [DEVICES]))
+            self.assertEqual(r.err, "error: mac is on the tailnet now, so it is not erased, or it has joined already: erase it and type "
+                                    "this again, or go on with `wk machine setup mac`; forced, its node is retired\n    --force crosses this\n")
+        del self.http.asked[:]
+        forced = self.w.wk("machine", "install", "mac", "--yes", "--force")
+        self.assertEqual((forced.code, forced.out, self.asked()), (0, JOINS, [DEVICES, GONE, KEYS]))
+
+    def test_a_tailnet_that_lists_no_devices_or_retires_no_node_needs_a_person_and_no_key_is_made(self):
+        self.http.answers[DEVICES] = (403, {"message": "no"})
+        r = self.w.wk("machine", "install", "mac", "--yes")
+        self.assertEqual((r.code, r.out, self.asked()), (4, "", [DEVICES]))
+        self.assertIn("error: the tailnet's API listed no devices: it answered HTTP 403: no\n    tailnet-api-key must be allowed to read "
+                      "devices: `wk key check`\n", r.err)
+        self.http.answers.update({DEVICES: (200, OLD), GONE: net.NoAnswer("timed out")})
+        del self.http.asked[:]
+        r = self.w.wk("machine", "install", "mac", "--yes")
+        self.assertEqual((r.code, r.out, self.asked()), (4, "", [DEVICES, GONE]))
+        self.assertIn("error: the tailnet's API retired no node of mac: it did not answer (timed out)\n    tailnet-api-key must be allowed "
+                      "to delete devices, or delete mac at https://login.tailscale.com/admin/machines; then this again\n", r.err)
+
+    def test_each_thing_the_controller_must_hold_is_named_with_what_mends_it_and_all_at_once_before_anything_is_asked(self):
+        def without(*lacks):
+            w = mac_world()
+            for lack in lacks:
+                if lack == 2:
+                    del w.machines["vault"].files[XIP]
+                else:
+                    del w.secrets.values[("tailnet-api-key", "mac/mac/password")[lack]]
+            return w.wk("machine", "install", "mac", "--yes", "--force")
+        for lacks in ((0,), (1,), (2,), (0, 1, 2)):
+            r = without(*lacks)
+            self.assertEqual((r.code, r.out, self.http.asked), (1, "", []))
+            self.assertEqual(r.err, "error: the controller does not hold what installing mac needs:\n%s"
+                             % "".join("    %s\n" % LACKS[lack] for lack in lacks))
 
     def test_names_the_mac_holds_are_a_barrier_and_forced_they_are_released(self):
         self.w.reserve("x", "mac")
@@ -173,12 +263,6 @@ class TestMacInstall(unittest.TestCase):
         self.assertIn("error: mac holds x, and its disk is erased", r.err)
         forced = self.w.wk("machine", "install", "mac", "--yes", "--force")
         self.assertEqual((forced.code, forced.out, forced.effects), (0, JOINS, ["[vault] remove /home/u/wk/ws/x"]))
-
-    def test_no_api_key_is_refused_before_the_question(self):
-        del self.w.secrets.values["tailnet-api-key"]
-        r = self.w.wk("machine", "install", "mac", "--yes")
-        self.assertEqual((r.code, r.err), (1, "error: the join key is made with tailnet-api-key, and the controller holds none: "
-                                              "`wk key set tailnet-api-key`\n"))
 
     def test_a_key_the_api_does_not_make_needs_a_person_naming_the_tags(self):
         for answer, said in (((403, {"message": "tags not permitted"}), "answered HTTP 403: tags not permitted"),

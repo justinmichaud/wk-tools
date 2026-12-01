@@ -1,13 +1,14 @@
 """A Mac server joins the tailnet by one line a person types in Terminal on the freshly installed Mac: sudo with no
 password for the conf's user, as a Linux server's install gives (the setup's root steps are plain tasks), Homebrew
 and its `tailscale` formula, the open-source tailscaled as the system's daemon, then `tailscale up --ssh` under a
-one-off, pre-approved, tagged auth key the controller makes through the tailnet's API, named for the Mac's conf."""
+one-off, pre-approved, tagged auth key the controller makes through the tailnet's API, named for the Mac's conf. The
+node the erased system left is retired first, as a Linux server's install retires the one it replaces."""
 
 import json
 import shlex
 
 from wk.core import act
-from wk.core.act import die
+from wk.core.act import barrier, die
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
 from wk.creds import rules
@@ -22,11 +23,31 @@ LINE = ('f=$(mktemp) && echo %(sudoers)s > "$f" && visudo -cf "$f" && sudo insta
         '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%(key)s --hostname=%(name)s')
 
 
-def token(inv):
-    value = inv.secrets().get("tailnet-api-key")
-    if not value:
-        die("the join key is made with tailnet-api-key, and the controller holds none: `wk key set tailnet-api-key`")
-    return value
+def old_nodes(name, api_key):
+    """The tailnet's nodes named exactly for the machine, which a new join would be numbered after (<name>-1): the
+    erased system's, to retire. One still connected is a barrier: its system is not erased."""
+    status, doc = rules.ask("GET", VARS["wk_tailnet_api"] + "/tailnet/-/devices", api_key)
+    if status != 200:
+        die("the tailnet's API listed no devices: it %s\n    tailnet-api-key must be allowed to read devices: `wk key check`"
+            % said(status, doc), NEEDS_PERSON)
+    found = [d for d in doc.get("devices") or [] if str(d.get("name", "")).split(".")[0] == name]
+    if any(d.get("connectedToControl", True) for d in found):
+        barrier("%s is on the tailnet now, so it is not erased, or it has joined already: erase it and type this again, or go on "
+                "with `wk machine setup %s`; forced, its node is retired" % (name, name))
+    return found
+
+
+def retire(name, api_key, nodes):
+    for node in nodes:
+        status, doc = act.act("tailscale", "DELETE /device/%s, the node of %s as it was" % (node["nodeId"], name),
+                              lambda: rules.ask("DELETE", "%s/device/%s" % (VARS["wk_tailnet_api"], node["nodeId"]), api_key), (200, {}))
+        if status != 200:
+            die("the tailnet's API retired no node of %s: it %s\n    tailnet-api-key must be allowed to delete devices, or delete "
+                "%s at https://login.tailscale.com/admin/machines; then this again" % (name, said(status, doc), name), NEEDS_PERSON)
+
+
+def said(status, doc):
+    return "answered HTTP %s: %s" % (status, doc.get("message", "")) if status else "did not answer (%s)" % doc["message"]
 
 
 def key(inv, name, api_key):
@@ -40,9 +61,8 @@ def key(inv, name, api_key):
     if act.flags.dry_run:
         return None
     if status != 200 or rules.tailnet_key_check(str(doc.get("key", ""))):
-        said = "answered HTTP %s: %s" % (status, doc.get("message", "")) if status else "did not answer (%s)" % doc["message"]
         die("the tailnet's API made no auth key: it %s\n    tailnet-api-key must be allowed to make keys tagged %s: `wk key check`"
-            % (said, ", ".join(VARS["wk_server_tags"])), NEEDS_PERSON)
+            % (said(status, doc), ", ".join(VARS["wk_server_tags"])), NEEDS_PERSON)
     return doc["key"]
 
 
