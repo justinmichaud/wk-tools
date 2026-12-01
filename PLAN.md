@@ -4,7 +4,33 @@ What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
 round). Read "Rules for whoever works on this" before touching anything.
 
-## Handover, 2026-12-01 (read first)
+## Handover, 2026-12-01 afternoon: tolken is freshly installed (read first)
+
+The person erased tolken and asked for "a good, repeatable plan to initialize it for benchmarking and webkit
+development", taking the lessons of the previous tree's quiescing and benchmarking, optimised for build speed and
+repeatable quiet benchmarks, with the setup "something stable like ansible, not a bunch of delicate install
+scripts (that's a general principle, fix anything you find)". The Mac holds no personal data and is for development
+and benchmarking alone. Three agents read the previous tree (origin/main), audited this one, and read what Mozilla,
+Chromium and WebKit publish; STATUS.md, "The Mac's initialisation, 2026-12-01", has what each found, with sources.
+tolken did not answer ssh from ante when this was written (it is not yet on the tailnet).
+
+The plan is Track M below, rewritten, with two new tracks: **Track A** (every delicate installer the audit found,
+on any machine) and **Track Q** (quiet, repeatable benchmarks on the Mac). The decisions in them were made by the
+agent from the person's words above, and each is the person's to overrule: they are marked **Decided here**.
+
+What the lessons were, in one paragraph. The previous tree's quieting was mostly machinery with no measured
+benefit: SIGSTOP of daemons deadlocked `mdutil`, `pgrep` and `tmutil` (one hang of 37 minutes) and SIP exempts the
+worst (XProtect); `launchctl disable` of 21 user agents left 17 running within the second; the software-update
+preferences were rewritten by `softwareupdated`; Do Not Disturb and Reduce Motion cannot be written at all; the
+separate bench volume cost a second tailnet identity, a second macOS to keep level, and a planted agent that was
+already owed a replacement. What was seen to matter: nothing on the screen but the browser, the browser in front
+(an unfocused MiniBrowser draws at 1 Hz), no panel asking for anything, a discarded warmup leg, A and B interleaved
+with the order flipped each round, a rest after login, and enough rounds (run-to-run sd was already about 1%; 8
+rounds resolved 0.57% on Speedometer). tolken is a fanless laptop: throttling is detected (`pmset -g therm`), not
+prevented. So the machine's part is small and declared once in Ansible; the rest is method, and every further
+quieting measure is adopted only when a measurement on the fresh Mac says it lowers the spread (Track Q).
+
+## Handover, 2026-12-01 morning (superseded by the one above for tolken)
 
 One night's session, 30 Nov 19:00 to 1 Dec 09:00 local, typed on ante. Every record is a dated section at the end
 of STATUS.md. Where things are now:
@@ -50,8 +76,8 @@ of STATUS.md. Where things are now:
 - **Not done on purpose, with nobody awake to mend it:** a reboot of moose (L5) or alce (E8), the reinstall (L4),
   the governor on moose (root). alce's upload is 2.1 MB/s, which now matters only to what Claude Code itself sends.
 
-Next, in order: tolken's reinstall and Track M (B1a and M0 are in code, unproven); the decisions above; Track R;
-then what is unticked in Tracks L, F and E.
+Next, in order: Track A's items in code, the person's M-P, then Track M and Track Q on the Mac; the decisions
+above; Track R; then what is unticked in Tracks L, F and E.
 
 ## Handover, 2026-11-30 (superseded by the one above)
 
@@ -180,11 +206,10 @@ These block the tracks named. Nothing in this file works around them.
 - [ ] **N4. (Not blocking until about 2026-12-16.)** The injector still holds a login whose refresh token ends on
       2026-12-19 (`wk doctor` on alce, 2026-11-30), so Claude works now. **`wk key login` on alce** (a browser sign-in with the account kept for the injector). Blocks every
       step that starts Claude.
-- [ ] **N5. tolken: erase and reinstall macOS**, then type the line `wk machine install tolken` prints on alce
-      (it installs the open-source `tailscaled` with `--ssh`). Remove the GitHub login from its login keychain if it
-      should hold none. Blocks track M.
-- [ ] **N6. tolken, after N5:** `sudo /usr/bin/xcodebuild -runFirstLaunch` when `wk machine setup tolken` asks for
-      it (it needs sudo's password). Blocks M3 onward.
+- [ ] **N5. tolken, by hand, once** (erased 2026-12-01; the list is Track M's M-P, and is all a person does on the
+      Mac): Setup Assistant, automatic login, the join line, and the `.xip` on alce. Blocks track M.
+- [x] **N6. (Gone 2026-12-01.)** Xcode's first launch is the setup's, as root: a Mac server's user has sudo with no
+      password, as a Linux server's has (A1).
 - [x] **N7. `wk key set bugzilla-password` on alce.** Done by the person 2026-12-01; Bugzilla accepts the login from alce, from a person's session on moose and from ante (STATUS.md). Agents are given no login. Left for the person: one real `git-webkit pr` (E4, E6).
 - [ ] **N8. pi:** give the LiteLLM endpoint's URL (it becomes `litellm_url=` in `machines/alce.conf`) and
       `wk key set litellm-key` on alce. Blocks C9's live half and E5.
@@ -439,7 +464,7 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [x] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
       48-52 s cold, 14-16 s warm ccache): `wk build`, `wk run` and `wk test` of `jsc-debug` and `jsc-release` on a
       Mac, proven on tolken with a stress test.
-- [ ] **B1a. (In code 2026-11-30; the proof on a fresh Mac is M2 and M3.) A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
+- [ ] **B1a. (Superseded 2026-12-01 by A2: the setup installs them, pinned.) A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
       (on tolken they are CMake.app's link in `/usr/local/bin` and Homebrew's). In the `xcode` role or a task file
       beside it: assert each is on the login's `PATH` and name `brew install cmake ninja ccache` when one is not, as
       the wk role asserts python3 and git; add them to the Mac's join line (`lib/wk/provision/join.py`), which
@@ -622,54 +647,110 @@ STATUS.md, tick it. If a step fails, stop the track, record what it printed, and
 - [x] **L10. (Done on buildbox4 2026-12-01 on `wpe-release`, with tests that exist.) A layout test:** after L7's `gtk-release`, `wk test <ws> -- fast/dom/Window/window-properties.html`
       (or any one test that exists): exit 0.
 
+## Track A: nothing is installed by a delicate script
+
+The person's principle, 2026-12-01: "setup should be something stable like ansible, not a bunch of delicate install
+scripts (that's a general principle, fix anything you find)". The audit of that day (STATUS.md) found these, on
+every kind of machine. Each fix keeps the rules of DESIGN.md's Provisioning (idempotent, pinned in `all.json`, no
+handler) and has a live test that runs the task file twice against shims and reads `changed=0` the second time.
+
+- [ ] **A1. (In code 2026-12-01; proven by M2.) A Mac's root steps are plain tasks.** **Decided here:** the join
+      line gives the conf's user sudo with no password (`/etc/sudoers.d/wk`), as a Linux server's install does: the
+      Mac holds no personal data, and without it nothing of the system's can be declared. The line shrinks to that,
+      Homebrew, `brew install tailscale` and the tailnet (no build tools). The `xcode` role's root steps become
+      `become: true` tasks each with its own condition; the store's `sudo-password` is no longer read for a Mac; the
+      rescue, `wk_person_steps` and `site.yml`'s last task are deleted. `xip --expand` is not run where its product
+      already is. Spotlight is asked and switched per volume that exists.
+- [ ] **A2. (In code 2026-12-01; proven by M3a.) A Mac's cmake, ninja and ccache are pinned downloads,** not
+      Homebrew's version of the day. **Decided here**, because DESIGN.md already says a setup installs nothing with a
+      package manager and pins what it fetches, and because a benchmark machine's compiler launcher and build tool
+      should not change under it: Kitware's `cmake-<v>-macos-universal.tar.gz`, Ninja's `ninja-mac.zip`, ccache's
+      `ccache-<v>-darwin.tar.gz`, each with its sha256 in `all.json`, under `~/wk/cache/<tool>-<version>/`, kept
+      by `wk gc`'s pins, first on a Mac build's `PATH` (`lib/wk/webkit`, `MAC_PATH`) and in the profile. The
+      assertion that named `brew install` and its doctor rows' remedy become the setup's.
+- [ ] **A3. (In code 2026-12-01.) pi is installed at a pinned version** (`wk_pi_version` in `all.json`): today
+      `npm install <package>` takes whatever is current on the day a server is first set up, and `creates` keeps it.
+- [ ] **A4. (In code 2026-12-01; proven by M2 and M5.) pueued's launchd agent on a Mac:** its `PATH` is declared
+      from what the setup itself installs, not read from the login shell before the wk role has linked the profile (a
+      fresh Mac's first setup wrote a `PATH` the second rewrote); the agent's reload waits for launchd to have let go
+      of the old one before it bootstraps the new.
+- [ ] **A5. Claude Code's installer.** `https://claude.ai/install.sh` is fetched with no checksum and run; the
+      version is pinned, the script and what it fetches are not. Find the versioned binary's own URL and published
+      checksums (the installer reads a manifest), and fetch the binary with `get_url` and its sha256 per platform, as
+      pueue is. If there is no stable URL, record that and leave it: it is Anthropic's documented installer.
+- [ ] **A6. Every setup's `PATH` is declared.** `site.yml` asks a login shell for its `PATH` and runs every role
+      under it; that probe is how the command module's expansion went unseen on every machine until 2026-12-01.
+      Declare the `PATH` per kind in `group_vars` from what the setup itself installs, and delete the probe. Needs
+      A2 and A4 proven first; do it alone, and run every machine's setup after it.
+- [ ] **A7. For the person to decide (each is delicate, and each has a reason written beside it):** the gateway's
+      `authorized_keys` line appended by `ssh ... "grep || echo >>"` (`gateway/tasks/main.yml`; the module needs
+      the gateway to be an inventory host); Zed's own `install.sh` on the workstation (Zed updates itself); the
+      install's `websocat` loop for a BMC's virtual media; the workstation's `ssh | tar` copy of the seed. And the
+      Mac's Homebrew, which the join line still installs by its own script for `tailscale` alone: Homebrew publishes
+      a signed `.pkg`, which would pin it.
+
 ## Track M: the Mac server (tolken), live
 
-**Read this before setting the Mac up (written 2026-11-30; the Mac's setup is the next thing the person does).**
-tolken was set up from an old commit (0fbdc627) and never reinstalled; today's tree has not been applied to it by
-`wk machine setup`. What changed today that a Mac's setup must now deliver or meet, each to be proven by an item
-below:
+Rewritten 2026-12-01 for the freshly erased tolken. The shape: a person does five things once (M-P), every one
+needing a screen or an Apple Account; everything else is `wk machine setup tolken`, declared in Ansible, and a second
+run changes nothing. What a build or a benchmark depends on is pinned in `ansible/group_vars/all.json` (Xcode,
+cmake, ninja, ccache, pueue, node), so two installs of tolken a month apart are the same machine. macOS's own
+version is not pinned: it is read and recorded with every measurement.
 
-- **pueued's priority.** The setup must load pueued from the new plist (`ProcessType=Interactive`): a build's
-  clang at `ps -o pri` 31, not 20. Without it every `wk build` on the Mac runs at half speed (measured 144 to 168 s
-  against 74 to 75 s, cold `jsc-debug`).
-- **Python.** CMake's FindPython chose Homebrew's `python3.14` on today's tolken; a fresh Mac will use Xcode's
-  3.9.6, untested for this build. `brew install cmake ninja ccache` gives the three tools (today cmake is
-  CMake.app's link in `/usr/local/bin`).
-- **Build tools.** A Mac's `jsc-debug` and `jsc-release` build with `build-jsc --cmake` (PLAN B1), which needs
-  `cmake`, `ninja` and `ccache` on the login's `PATH`. No role installs or asserts them yet: do **B1a** before or with
-  M2, or the first `wk build` on a fresh Mac fails. On today's tolken they are CMake.app's link in `/usr/local/bin`
-  and Homebrew's `ninja` and `ccache`.
-- **The shell's startup files** become links into the checkout (PLAN H3): `~/.zshrc`, `~/.zprofile`, `~/.bashrc`,
-  `~/.bash_profile`, `~/.profile`. Whatever the Mac's own files held (nvm, `brew shellenv`) goes; the profile puts
-  `/opt/homebrew/bin` on `PATH` itself. Copy the five files to `~/dotfiles-before-<date>` first if the Mac is not
-  freshly installed.
-- **Tailscale.** The Mac must run the open-source `tailscaled` with `--ssh` (the line `wk machine install tolken`
-  prints), not the GUI app: until it does it has no Tailscale SSH, publishes no host keys, and ante cannot reach it
-  (N5, M1). Its tag becomes `tag:wk-server`.
-- **Claude.** Remote Control is on by a key in `~/.claude/settings.json` (the agents role writes it); pi runs on a
-  pinned node under `~/wk/cache` (no nvm, no Homebrew node needed). `wk doctor` on today's tolken shows node, pi,
-  credentials, `wk on PATH` and host keys MISSING: all five are what a setup from today's tree gives.
-- **Xcode's first launch** needs sudo once (N6).
-- **Spotlight is turned off on a Mac server** (M0 below). The person said on 2026-11-30: "spotlight will not be
-  needed when the mac is wiped". So the fix for the indexing measured during builds (`mds_stores` at 180% CPU) is
-  the machine's own switch, not a marker file per build directory: B1c is answered by M0.
-- After the setup: M2 to M8 below, then `wk machine check tolken --from ante`.
+**M-P. What the person does on the fresh Mac, in order.** Nothing else on it is typed by hand.
 
-Needs N1 to N6.
+1. Setup Assistant: the account is the conf's `user` (`justinmichaud`), an administrator. No Apple Account, no
+   iCloud, FileVault off, Siri, analytics, Screen Time and Location Services declined. (No Apple Account is what
+   keeps `bird`, `cloudd`, the photo and media analysis and the App Store's agents idle: it replaces the previous
+   tree's list of 21 agents. FileVault off is what automatic login needs.)
+2. System Settings: Users & Groups, "Automatically log in as" the account; Lock Screen, never require a password and
+   never start the screen saver. (pueued is the login session's launchd agent, and `run-benchmark` needs a window
+   server: both need somebody logged in after a reboot. The switch is the person's because writing it needs the
+   account's password on the controller, and `sysadminctl -autologin set` was seen to exit 0 having failed.)
+3. Terminal: the one line `wk machine install tolken` prints on alce (A1 makes it: sudo with no password for the
+   account, Homebrew for `tailscale` alone, `tailscaled` as the system's daemon, `tailscale up --ssh`).
+4. On alce: `Xcode_27.2.xip` from https://developer.apple.com/download/all/ into `~/wk/cache/` (it is not there
+   today; Apple's download needs an Apple Account).
+5. Power and place: on its charger, lid open, on a hard surface, the same place every time (it has no fan). Wi-Fi or
+   Ethernet is the person's choice; say which in STATUS.md, since it is part of every benchmark's conditions.
 
-- [ ] **M0. (In code 2026-11-30; unproven until the fresh tolken: whether every volume then reports disabled.) The Mac's install turns Spotlight off.** A wiped Mac server needs no Spotlight. Do it where the Mac's
-      root steps already are: the `xcode` role's root steps (they use `become`, and name what a person types when
-      sudo refuses) gain `mdutil -a -i off` (indexing off on every volume), made idempotent by reading `mdutil -a -s`
-      first; a `wk doctor` row on a Mac says whether indexing is off. Not in the join line a person types, which
-      stays the tailnet's alone. Prove on the fresh tolken: `mdutil -a -s` says indexing is disabled, no `mds_stores`
-      CPU during a `wk build`, and a cold `jsc-debug` timed beside today's 84 s (quiet) and 155 s (indexing).
+**What the setup then makes true** (each proven by an item below, each a `wk doctor` row on a Mac):
+
+- **Xcode** at the pin, selected, licence accepted, first launch run: plain root tasks (A1), no step left to a person.
+- **cmake, ninja and ccache at pinned versions** under `~/wk/cache`, from each project's own release with its
+  sha256, as pueue and node are (A2). Homebrew builds nothing: it holds `tailscale` and no more.
+- **pueued** as the session's agent with `ProcessType=Interactive` (a build's clang at `ps -o pri` 31, not 20:
+  half the build time), its `PATH` declared, not read from a login shell (A4).
+- **It never sleeps** (`pmset`, one key a call, each only where the Mac lists the key), **Spotlight off** on the
+  volumes that exist, **automatic software updates off** (Q1).
+- **The shell's startup files** are links into the checkout (H3); a fresh Mac has none of its own to keep.
+- **Python:** a fresh Mac has Xcode's python3 (3.9) alone; whether the jsc build's FindPython is content with it is
+  M3a's to find out before any timing is trusted.
+
+Not done, on purpose (the previous tree did each, and none was measured to help or each broke something): pausing
+or disabling Apple's daemons, a hosts-file block of Apple's update servers, a second "bench" volume, SIP off,
+writes to Do Not Disturb or Accessibility preferences, display modes and brightness through private frameworks.
+
+Needs N1 to N5, and A1, A2 and Q1 in code.
+
+- [ ] **M0. (In code 2026-11-30; A1 makes it a plain root task per volume.) Spotlight is off.** Prove on the fresh
+      tolken: `mdutil -s /` and `mdutil -s /System/Volumes/Data` say indexing is disabled, a second setup changes
+      nothing, no `mds_stores` CPU during a `wk build`, and a cold `jsc-debug` timed beside the old tolken's 84 s
+      (quiet) and 155 s (indexing).
 - [ ] **M1.** After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
       `ssh tolken true` from alce and from ante works with no key and no `known_hosts` edit. Remove from
       STATUS.md's "Needs a person" the lines the reinstall settled (the `authorized_keys` key, the
       `tag:workstation` exception, the old tree on `PATH`).
-- [ ] **M2.** `wk machine setup tolken`: every role runs; it ends naming N6 until the person has typed it, then
-      exit 0. Again: `changed=0`.
-- [ ] **M3.** `wk doctor` on tolken: every row `ok`.
+- [ ] **M2.** `wk machine setup tolken`: every role runs, exit 0, and nothing is left to a person. Again:
+      `changed=0`. A setting macOS itself writes back between two runs (the previous tree saw `softwareupdated` erase
+      `AutomaticCheckEnabled`) is recorded in STATUS.md and taken out of the list, not papered over.
+- [ ] **M3.** `wk doctor` on tolken: every row `ok`, the Mac's own among them (Xcode, cmake, ninja, ccache, sudo,
+      automatic login, sleep, Spotlight, updates).
+- [ ] **M3a. The first builds, and their record.** `wk build <ws> jsc-debug` and `jsc-release`, cold and warm, with
+      a 60 s rest before each cold run, beside the old tolken's (66 s and 172 s cold, 27 s warm; STATUS.md, "A Mac's
+      build speed"). With each: `sw_vers`, Xcode's build, the three tools' versions, which python3 CMake found,
+      `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
+      looked into before anything else is measured on the Mac.
 - [ ] **M4.** `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
 - [ ] **M5. With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
       from ante `ssh tolken wk status` answers (pueued's launchd agent). If it does not, the agent needs a
@@ -683,6 +764,52 @@ Needs N1 to N6.
       -e 'print(1)'` on `jsc-release` prints 1.
 - [ ] **M8. A person's push from tolken:** in `wk enter <ws>` there, `git push --dry-run fork HEAD:refs/heads/x`
       succeeds with the session's token and never asks the keychain (ec41b147).
+
+
+## Track Q: quiet, repeatable benchmarks on the Mac
+
+Asked for by the person on 2026-12-01. This is not Pass 2's bench lab (no boards, no pipeline, no `wk bench`): it
+is the Mac's own state, and the measurements that say what that state is worth. The method is the one that worked
+before, and is typed by hand with upstream's tools until a measurement asks for more:
+`Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
+<speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release` in
+the logged-in session; A and B interleaved with the order flipped each round; the first leg of each arm thrown away;
+60 s of rest before a leg; a leg is void if `pmset -g therm` shows a `CPU_Speed_Limit` under 100 before or after it.
+
+- [ ] **Q1. (In code 2026-12-01; proven by M2 and M3.) The Mac's state, declared.** A task file of the Mac's
+      role, root's steps by `become`, each read first: `pmset -a` `sleep 0`, `displaysleep 0`, `disksleep 0`,
+      `powernap 0`, `lowpowermode 0` and `disablesleep 1`, one key a call and only where `pmset -g custom` lists the
+      key (pmset applies nothing when one key is unknown to the model; tolken has no `highpowermode`); the system's
+      software-update preferences off (`AutomaticCheckEnabled`, `AutomaticDownload`,
+      `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
+      `AutoUpdate`) with `community.general.osx_defaults`; an assertion that automatic login names the conf's user,
+      naming M-P's step 2 where it does not. `wk doctor` rows on a Mac: sleep, updates, automatic login.
+- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** After M3a, with nobody touching
+      it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
+      day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
+      same build as A and as B. Record for each the per-round spread, the difference A against A that the rounds
+      resolve, `pmset -g therm` and `uptime`'s load around every leg, and `top -l 1 -o cpu` at the start of each
+      round (what else ran). The previous tree's figures to stand beside: Speedometer 3 per-round spread 0.36 to
+      0.40%, 0.57% resolved at 8 rounds; run-to-run sd 1.4% (Speedometer), 0.97% (JetStream), 3.5% (MotionMark).
+- [ ] **Q3. What `run-benchmark` asks of the session.** In Q2(b), write down every panel, prompt or refusal:
+      Screen Recording's consent (its `screencapture` on a failure raised one that sat over the browser for four
+      hours before: find its option that takes no screenshot, or do not pass `--diagnose-directory`), MiniBrowser in
+      front for the whole leg (started from ssh: does it take the front, or does it need to be started by the
+      session, as a launchd agent's job?), notifications drawn over it. Each one is settled by not causing it or by
+      one more line in M-P, never by a script that clicks.
+- [ ] **Q4. One measure at a time, against Q2's floor, adopted only if the spread falls** (each is "measure before
+      adopting" in STATUS.md's record, with its source): `sshd-keygen-wrapper` under Privacy's Developer Tools
+      (a GUI step; time the first run of a freshly linked `jsc` and a cold build before and after); Wi-Fi off with
+      Ethernet; Bluetooth off; the display's brightness fixed and automatic brightness off (MotionMark); `kern.maxvnodes`
+      raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
+      line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
+      STATUS.md as measured and left.
+- [ ] **Q5. Heat.** tolken has no fan. Measure how long after a cold `jsc-release` build `pmset -g therm` and a
+      short `jsc` benchmark's score return to rest, and how many Speedometer legs in a row run before the score
+      drifts. The rest between legs and the rule "no build while a benchmark runs" (pueue runs one task at a time:
+      a benchmark typed as a task is that rule already) come from this.
+- [ ] **Q6. For the person, after Q2 to Q5:** whether the by-hand method stays by hand, or Pass 2's pipeline begins
+      with the Mac. Not started without that word.
 
 ## Track S: the shared machine (buildbox4), live
 
@@ -761,7 +888,7 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
 
 Left out on purpose; do not start these without the person asking.
 
-- Pass 2 of DESIGN.md (the bench lab).
+- Pass 2 of DESIGN.md (the bench lab). Track Q is the Mac's own quiet state and its measurements, by hand; Q6 asks.
 - Any change to the injector's design. It is the largest thing kept here and depends on Claude Code's internals,
   which is why Claude Code is pinned (`wk_claude_version`). When a new pin breaks it, the way through is F4, and
   the fix is in `lib/wk/creds/injector.py` alone.
