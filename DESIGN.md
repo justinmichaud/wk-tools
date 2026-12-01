@@ -72,9 +72,9 @@ two is a bug.
   keys, the BMCs' logins) never leave the controller.
 - Any process on the workstation can use the claude.ai login through the
   injector, as any on a server can; none can read it.
-- Agents neither push nor change anything on GitHub. On Bugzilla an agent
-  acts as the person: its session holds the Bugzilla login, as git-webkit
-  reads it, in its memory alone. No server holds a
+- Agents neither push nor change anything on GitHub or Bugzilla: pushing,
+  commenting and posting in public are the person's. An agent is given no
+  login of either. No server holds a
   credential at rest. A person's session on a server asks the controller for
   the GitHub and Bugzilla logins (`wk enter`) and holds them in its memory
   alone, as its process's environment: nothing is written, and they leave
@@ -193,7 +193,6 @@ HTTP on the tailnet address):
 | `DELETE /ws/<name>` | releases it, when the asking server holds it |
 | `GET /ws` | every name and its server |
 | `POST /logins` | a person's session's on a server: the GitHub and Bugzilla logins, which it holds in memory alone |
-| `POST /logins/agent` | an agent's session's: the Bugzilla login alone |
 
 The caller is the tailnet node `tailscale whois` names for the request's
 address; a node with no conf is refused. A shared machine off the tailnet is
@@ -524,12 +523,7 @@ left at rest, nothing another user of the machine can reach.
   and gives the shell the logins (`github-token` and the Bugzilla login, as
   `git-webkit` and `gh` read them) as its environment, which `podman exec`
   takes by name. Nothing is written: they leave with the shell. An agent's
-  session is given the Bugzilla login alone, the same way: `wk ai` asks
-  `POST /logins/agent` and the session's environment holds
-  `BUGS_WEBKIT_ORG_USERNAME` and `_PASSWORD`, the variables git-webkit's own
-  library reads; a shell opened by `wk enter` under `WK_AGENT` is given
-  nothing more. No proxy completes a login but Claude's own: every other
-  tool is given its credentials the way it documents. A running agent could read the shell's
+  session (`WK_AGENT`) is given none. A running agent could read the shell's
   environment, so `wk enter` says so and goes on.
 - **The workstation** holds the same logins at rest: its setup writes
   `secrets/env.sh` (0600, in a 0700 directory) with each login the controller

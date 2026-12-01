@@ -14,7 +14,6 @@ from wk.creds import human
 
 HOME = "/home/u/wk"
 SRC = HOME + "/ws/x/src"
-ASK = "[vault] POST /logins/agent"
 INJECTED = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR": HOME + "/claude-login", "DISABLE_AUTOUPDATER": "1", "HTTPS_PROXY": "http://vault:3128",
             "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = [session.claude_bin(HOME), "--dangerously-skip-permissions", "--remote-control", "x"]
@@ -43,21 +42,21 @@ class TestStart(unittest.TestCase):
     def test_claude_is_started_in_the_login_shell_on_the_terminal_through_the_injector_with_remote_control_named_for_the_workspace(self):
         w = make()
         r = w.wk("ai", "claude", "x", tty=True)
-        self.assertEqual(r.effects, ["[lin] write /home/u/.claude.json", ASK, line("lin", CLAUDE, INJECTED, tty=True)])
-        self.assertEqual(r.code, 0)
+        self.assertEqual(r.calls, ["[lin] write /home/u/.claude.json", line("lin", CLAUDE, INJECTED, tty=True)])
+        self.assertEqual((r.code, r.effects), (0, r.calls))
         self.assertEqual((w.machines["lin"].read("/home/u/.claude.json"), w.machines["lin"].modes["/home/u/.claude.json"]), (ANSWERED, "600"))
-        self.assertEqual(r.err, "==> this session holds the logins (none) in its memory alone\n==> starting claude in x\n")
+        self.assertEqual(r.err, "==> starting claude in x\n")
 
     def test_pi_gets_no_proxy_no_ca_and_no_claude_state(self):
         r = make().wk("ai", "pi", "x", tty=True)
-        self.assertEqual(r.effects, [ASK, line("lin", PI, {}, tty=True)])
+        self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
         self.assertNotIn("PROXY", "".join(r.calls).upper())
 
     def test_pi_is_started_with_the_pinned_nodes_bin_first_on_the_sessions_path_and_given_the_words_after_the_dashes(self):
         for on in ("lin", "mac"):
             r = make(on).wk("ai", "pi", "x", "--", "-p", "say OK")
-            self.assertEqual((r.code, r.err), (0, "==> this session holds the logins (none) in its memory alone\n==> starting pi in x\n"))
-            self.assertEqual(r.effects, [ASK, "[%s] fake-enter x env %s WK_AGENT=pi WK_WORKSPACE=x sh -c 'PATH=\"$0:$PATH\" exec \"$@\"' "
+            self.assertEqual((r.code, r.err), (0, "==> starting pi in x\n"))
+            self.assertEqual(r.effects, ["[%s] fake-enter x env %s WK_AGENT=pi WK_WORKSPACE=x sh -c 'PATH=\"$0:$PATH\" exec \"$@\"' "
                                          "%s/cache/node-%s/bin %s/cache/agents/pi/node_modules/.bin/pi -p 'say OK'"
                                          % (on, " ".join(UNSET), HOME, VARS["wk_node"], HOME)])
 
@@ -109,11 +108,11 @@ class TestStart(unittest.TestCase):
     def test_answers_claude_already_holds_are_not_written_again(self):
         w = make()
         w.machines["lin"].files["/home/u/.claude.json"] = ANSWERED
-        self.assertEqual(w.wk("ai", "claude", "x", tty=True).effects, [ASK, line("lin", CLAUDE, INJECTED, tty=True)])
+        self.assertEqual(w.wk("ai", "claude", "x", tty=True).effects, [line("lin", CLAUDE, INJECTED, tty=True)])
 
     def test_a_dry_run_writes_nothing_and_starts_nothing(self):
         r = make().wk("--dry-run", "ai", "claude", "x", tty=True)
-        self.assertEqual((r.code, r.effects, r.plan), (0, [], ["[lin] write /home/u/.claude.json", ASK, line("lin", CLAUDE, INJECTED, tty=True)]))
+        self.assertEqual((r.code, r.effects, r.plan), (0, [], ["[lin] write /home/u/.claude.json", line("lin", CLAUDE, INJECTED, tty=True)]))
 
 
 class TestNoCredentials(unittest.TestCase):
@@ -123,32 +122,15 @@ class TestNoCredentials(unittest.TestCase):
     def test_typed_in_a_persons_shell_the_agent_inherits_no_login(self):
         logins = {var: "secret-%s" % var for var in human.NAMES}
         r = make().wk("ai", "pi", "x", tty=True, env=logins)
-        self.assertEqual(r.effects, [ASK, line("lin", PI, {}, tty=True)])
+        self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
         self.assertNotIn("secret-", " ".join(r.calls))
 
-    def test_it_asks_the_controller_for_the_bugzilla_login_alone_and_holds_it_in_the_sessions_environment(self):
-        w = make()
-        w.secrets.values.update({"github-user": "me", "github-token": "ghp_t", "bugzilla-user": "me@example.org", "bugzilla-password": "b pw"})
-        seen = []
-        w.machines["lin"].on(("fake-enter",), lambda call: seen.append(call) and None)
-        r = w.wk("ai", "pi", "x", tty=True)
-        held = [human.BUGZILLA + "_PASSWORD", human.BUGZILLA + "_USERNAME"]
-        self.assertEqual((r.code, r.effects[0]), (0, ASK))
-        # The two names are given to the session by name and are the only login variables not unset; no value is on
-        # the command line, and nothing of GitHub's is anywhere.
-        self.assertIn("fake-enter -t --env=%s --env=%s x env -u GH_TOKEN -u GITHUB_COM_TOKEN -u GITHUB_COM_USERNAME WK_AGENT=pi" % tuple(held), r.effects[1])
-        self.assertEqual(seen[0].env, {held[0]: "b pw", held[1]: "me@example.org"})
-        self.assertNotIn("b pw", " ".join(r.calls))
-        self.assertNotIn("ghp_t", " ".join(r.calls) + repr(seen[0].env))
-        self.assertIn("==> this session holds the logins (%s) in its memory alone\n" % ", ".join(held), r.err)
-
-    def test_with_the_controller_down_it_says_so_and_starts_with_no_login(self):
+    def test_it_asks_the_controller_for_nothing_and_starts_when_the_controller_is_down(self):
         w = make()
         w.machines["vault"].down = True
         r = w.wk("ai", "pi", "x", tty=True)
         self.assertEqual((r.code, r.effects), (0, [line("lin", PI, {}, tty=True)]))
-        self.assertIn("warning: the controller, vault, did not answer", r.err)
-        self.assertIn("so the agent's session has no GitHub or Bugzilla login", r.err)
+        self.assertNotIn("vault", " ".join(r.calls))
 
 
 class TestRefusals(unittest.TestCase):

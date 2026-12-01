@@ -117,18 +117,24 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         self.w.workspace("x")
         self.w.machines["lin"].files.update({session.pi_bin(HOME): "pi", session.node_bin(HOME) + "/node": "node"})
 
-    def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_the_bugzilla_login_alone(self):
+    def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
-        self.assertEqual(r.effects[0], "[vault] POST /logins/agent")
-        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[1])
+        self.assertEqual(len(r.effects), 1)
+        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[0])
         self.assertEqual(set(human.NAMES), {var for var, _ in human.ENV})
-        self.assertEqual([c for c in r.calls if c.startswith("[vault]")], ["[vault] POST /logins/agent"])
+        self.assertNotIn("[vault]", " ".join(r.calls))
 
-    def test_what_the_controller_gives_an_agent_is_the_bugzilla_login_and_never_githubs(self):
+    def test_no_request_gives_an_agent_a_login_and_a_session_with_the_whole_store_behind_it_holds_none(self):
+        """Pushing, commenting and posting in public are the person's: an agent is given no GitHub and no Bugzilla login."""
         self.w.secrets.values.update({"github-user": "me", "github-token": "ghp_t", "bugzilla-user": "me@example.org", "bugzilla-password": "b pw"})
-        status, doc = server.answer(self.w.inv("vault"), "POST", "/logins/agent", None, self.w.confs["lin"])
-        self.assertEqual((status, doc), (200, {"env": {human.BUGZILLA + "_USERNAME": "me@example.org", human.BUGZILLA + "_PASSWORD": "b pw"}}))
-        self.assertEqual(server.answer(self.w.inv("vault"), "POST", "/logins/agent", None, self.w.confs["desk"])[0], 403)
+        self.assertEqual(server.answer(self.w.inv("vault"), "POST", "/logins/agent", None, self.w.confs["lin"])[0], 404)
+        seen = []
+        self.w.machines["lin"].on(("fake-enter",), lambda call: seen.append(call) and None)
+        r = self.w.wk("ai", "pi", "x", tty=True)
+        self.assertEqual((r.code, seen[0].env), (0, None))
+        for word in ("ghp_t", "b pw", "me@example.org", "[vault]"):
+            self.assertNotIn(word, " ".join(r.calls))
+        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[-1])
 
     def test_typed_in_a_persons_shell_it_still_starts_with_none(self):
         logins = {var: "secret" for var in human.NAMES}

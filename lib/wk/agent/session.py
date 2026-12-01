@@ -1,7 +1,7 @@
 """`wk ai`: one agent session in a workspace, started as `wk enter` starts a command: the login's own shell, in the
-checkout, inside the container on Linux, marked WK_AGENT and with every login variable unset but the Bugzilla login it is
-given, so an agent started from a person's shell inherits none: an agent holds no GitHub login, and the Bugzilla one
-in its memory alone (DESIGN.md, Trust). No server holds one at rest, so there is nothing to take away first. The agents themselves are the playbook's agents role's to install, under
+checkout, inside the container on Linux, marked WK_AGENT and with every login variable unset, so an agent started from
+a person's shell inherits none: an agent holds no credential (DESIGN.md, Trust). No server holds one at rest, so there
+is nothing to take away first. The agents themselves are the playbook's agents role's to install, under
 <wk_home>/cache/agents."""
 
 import json
@@ -44,11 +44,10 @@ def claude_env(inv, home):
     return dict(creds.agent_env(inv, home), DISABLE_AUTOUPDATER="1")
 
 
-def env_line(extra, marks=(), held=()):
-    """`env` with every login variable unset but those `held`, then `marks` and `extra` set: what an agent is started
-    under, by `wk ai` on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
-    return (["env"] + [w for var in human.NAMES if var not in held for w in ("-u", var)] + list(marks)
-            + ["%s=%s" % kv for kv in sorted(extra.items())])
+def env_line(extra, marks=()):
+    """`env` with every login variable unset, then `marks` and `extra` set: what an agent is started under, by `wk ai`
+    on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
+    return ["env"] + [w for var in human.NAMES for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
 
 
 def claude(inv, ws, home):
@@ -80,13 +79,9 @@ def start(inv, agent, name, tail):
         through_tunnel(inv, agent)
     if agent == "claude":
         trust(m, ws.path + "/src")
-    # The Bugzilla login, as git-webkit reads it, is the session's environment alone, as a person's logins are their
-    # shell's: nothing is written, and podman exec takes it by name. No GitHub login: an agent's is never asked for.
-    logins = client.logins(inv, "the agent's session", "/logins/agent") or {}
     info("starting %s in %s" % (agent, name))
-    env = env_line(extra, ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name], logins)
-    return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty, inherit=logins), stream=True, tty=tty,
-                 env=logins or None).rc
+    env = env_line(extra, ["WK_AGENT=" + agent, "WK_WORKSPACE=" + ws.name])
+    return m.act(inv.driver(ws.driver, m).enter_argv(ws, env + argv + tail, tty=tty), stream=True, tty=tty).rc
 
 
 def through_tunnel(inv, agent):
