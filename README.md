@@ -17,7 +17,7 @@ The workstation holds no workspace, and drives every server's. A command that na
 server the controller says holds it; `--on <machine>` names the machine for one that names none:
 
 ```
-wk new fix --on moose        # made on moose
+wk new fix --on moose        # made on moose in seconds: today's main; origin, wpe, fork and forkwpe fetched
 wk build fix jsc-release     # the controller says moose holds fix: typed there through ssh
 wk status fix --follow
 wk enter fix                 # a shell in its container, with your logins
