@@ -1752,7 +1752,7 @@ Typed on ante, 07:50 to 08:30 local.
   `no-llint`. Not looked into: whether upstream's own line fails them on this machine at 76 jobs (wk passes
   `--memory-limited` only when asked, and both names are about large allocations).
 
-## Bugzilla: not verified before, and an agent's login through the injector, 2026-12-01
+## Bugzilla: not verified before, and an agent's login through the injector, 2026-12-01 (withdrawn the same morning: the next section)
 
 The person asked how Bugzilla had been verified with no password stored. It had not: alce's store holds
 `bugzilla-user` and no `bugzilla-password`, and what was shown on ante that morning was GitHub's half alone.
@@ -1783,3 +1783,31 @@ The person asked how Bugzilla had been verified with no password stored. It had 
 - Then `wk machine setup ante` (`changed=2`: its `ca-bundle.pem`; its `claude-env.sh` still unsets the proxy) and
   `wk machine setup buildbox4` (`changed=4`), both exit 0. No agent session was started on buildbox4 after it,
   where the proxy is the relay.
+
+## Bugzilla is a person's alone, and verified, 2026-12-01
+
+The section above was built on a misreading and is withdrawn: the person's words were that no proxy completes a
+login but Claude's, and then that agents have no access to Bugzilla at all: pushing, commenting and posting in
+public are a person's. Between the two the main session had also given an agent's session the Bugzilla login as
+variables (`POST /logins/agent`); that was live on alce for some minutes with no agent session started, and is gone.
+
+- The tree: `lib/` and `ansible/` are what they were before any of it (compared file by file with the commit
+  before): the injector serves Claude's three hosts alone, an agent's session asks the controller nothing and is
+  given no login, and its shell has no proxy on any machine. Kept from the morning: a workstation's `env.sh` test
+  covers the Bugzilla password; a new test puts the whole store behind an agent's session and finds none of it there.
+- The person stored the password. `wk key check` on alce: `bugzilla-user` and `bugzilla-password` `ok`,
+  `https://bugs.webkit.org accepts it as jmichaud@igalia.com`: the first proof of any kind that Bugzilla works.
+- Setups at 5b1e3a3e: alce `changed=2`, moose `changed=2`, ante `changed=1`, buildbox4 `changed=2`, all exit 0;
+  alce's tests OK. Removed by hand, left by the withdrawn designs: `~/wk/ca-bundle.pem` and `~/wk/bugzilla-user` on
+  moose and buildbox4, `~/wk/ca-bundle.pem` on ante. The injector's program on alce names Bugzilla nowhere. The API
+  answers `POST /logins/agent` from moose 404.
+- **A person's session on moose** (`wk enter hum -- python3 <a script>`): both Bugzilla variables set; git-webkit's
+  own library (`webkitbugspy.bugzilla.Tracker.credentials(validate=True)`) has the login validated by Bugzilla, `as
+  jmichaud@igalia.com`, and reads a bug's title with it.
+- **An agent's session there** (`wk ai claude hum -- -p <one command>`): `bugzilla_user=[none]
+  bugzilla_password=[] github=[] proxy=[none]`.
+- **ante**: `~/wk/secrets/env.sh`, mode 600, exports the password; in an interactive shell in `~/src/WebKit` the
+  same script: both variables set, the login validated by Bugzilla, the bug read.
+- Not done: a comment, a bug filed or `git-webkit pr`: each posts in public, and is the person's to do once (PLAN
+  E4, E6). ante's own `claude` is started with the login variables unset, but it runs as the person on their
+  machine and can read `env.sh`: on ante nothing keeps Claude from the logins but its own permission prompts.

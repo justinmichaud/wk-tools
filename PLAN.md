@@ -185,7 +185,7 @@ These block the tracks named. Nothing in this file works around them.
       should hold none. Blocks track M.
 - [ ] **N6. tolken, after N5:** `sudo /usr/bin/xcodebuild -runFirstLaunch` when `wk machine setup tolken` asks for
       it (it needs sudo's password). Blocks M3 onward.
-- [ ] **N7. `wk key set bugzilla-password` on alce, then `wk machine setup alce --stage controller` (the injector gets it, for agents) and `wk machine setup ante` (its own copy at rest).** Blocks E4 and E6 (`git-webkit pr`) and every proof that Bugzilla works: none exists yet (STATUS.md, 2026-12-01). After it: a login check from an agent's session on moose answers 200; add a step for it to `ansible/check.yml`, skipped while the store holds no password, as pi's is; set buildbox4 up.
+- [x] **N7. `wk key set bugzilla-password` on alce.** Done by the person 2026-12-01; Bugzilla accepts the login from alce, from a person's session on moose and from ante (STATUS.md). Agents are given no login. Left for the person: one real `git-webkit pr` (E4, E6).
 - [ ] **N8. pi:** give the LiteLLM endpoint's URL (it becomes `litellm_url=` in `machines/alce.conf`) and
       `wk key set litellm-key` on alce. Blocks C9's live half and E5.
 - [x] **N9. Decided** (2026-11-30): the Igalia hosts live in conf files in this repository, as machines of a
