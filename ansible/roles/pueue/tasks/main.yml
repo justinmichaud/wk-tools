@@ -110,6 +110,18 @@
       when: wk_pueued_loaded.rc == 0 and wk_pueued_plist is changed
       changed_when: true
 
+    # bootout returns before launchd has let go of the agent, and launchd refuses to bootstrap one it still holds.
+    - name: Wait for launchd to have let go of it
+      ansible.builtin.command:
+        argv: [launchctl, print, "{{ wk_launchd_domain }}/wk.pueued"]
+      when: wk_pueued_loaded.rc == 0 and wk_pueued_plist is changed and not ansible_check_mode
+      register: wk_pueued_held
+      changed_when: false
+      failed_when: false
+      until: wk_pueued_held.rc != 0
+      retries: 10
+      delay: 1
+
     - name: Load the agent
       ansible.builtin.command:
         argv: [launchctl, bootstrap, "{{ wk_launchd_domain }}", "{{ wk_pueue_agent }}"]

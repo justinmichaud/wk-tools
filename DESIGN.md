@@ -356,7 +356,11 @@ converges. A half-made workspace is wiped, never repaired.
   what pueued runs then has the scheduler's priority 20 where a login
   shell's processes have 31. Measured on tolken with two temporary agents,
   the same cold `jsc-debug` build run alternately: 144 and 168 s under the
-  plain agent, 75 s under the interactive one.
+  plain agent, 75 s under the interactive one. The agent's `PATH` is the
+  system's, declared in its plist: no task is given the daemon's
+  environment. A changed plist is booted out, launchd is asked until it no
+  longer holds the agent, and the new one is bootstrapped (in code, unproven
+  on a Mac).
 - A task starts from an empty environment: the system's `PATH`
   (`/usr/bin:/bin:/usr/sbin:/sbin`) and the login's `HOME`, `USER`,
   `LOGNAME`, `SHELL`, `TMPDIR`, `LANG` and `XDG_RUNTIME_DIR`. pueue would give

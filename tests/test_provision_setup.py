@@ -21,6 +21,7 @@ from tests.world import World
 from wk.agent import session
 from wk.core.conf import NAME
 from wk.core.machine import Result
+from wk.core.vars import VARS
 from wk.creds import human, injector
 from wk.provision.ansible import LOCALE
 from wk import webkit
@@ -259,31 +260,80 @@ class TestTheInventoryScript(unittest.TestCase):
 
 
 class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
-    """pueued's launchd agent, written by a real Ansible from the role's template: launchd starts an agent of any other
-    ProcessType as a daemon, and every build and test under it then runs at a lower scheduler priority than a login shell's
-    (measured on tolken: 20 against 31)."""
+    """pueued's launchd agent, as the pueue role run by a real Ansible on this machine as a Mac leaves it: the pinned
+    binaries are scripts of the test's already in the cache, and `launchctl` is a script of the test's that holds an
+    agent it is told to boot out until it is next asked about it. launchd starts an agent of any other ProcessType as a
+    daemon, and every build and test under it then runs at a lower scheduler priority than a login shell's (measured on
+    tolken: 20 against 31)."""
 
-    def test_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_logins_path(self):
-        ansible = shutil.which("ansible-playbook", path=REAL_PATH)
-        if not ansible:
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
             self.skipTest("live: ansible-playbook is not installed on this machine")
-        with tempfile.TemporaryDirectory() as tmp:
-            with open(tmp + "/play.yml", "w") as f:
-                f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
-                        "    - ansible.builtin.template:\n        src: %s/ansible/roles/pueue/templates/wk.pueued.plist.j2\n"
-                        "        dest: %s/wk.pueued.plist\n" % (ROOT, tmp))
-            with open(tmp + "/vars.json", "w") as f:
-                json.dump({"wk_pueued": ["/h/cache/pueue/pueued", "--config", "/h/pueue/pueue.yml"], "wk_login_path": {"stdout": "/usr/bin:/bin"}}, f)
-            r = subprocess.run([ansible, "-i", "localhost,", "-e", "@" + tmp + "/vars.json", "-e",
-                                "ansible_python_interpreter={{ ansible_playbook_python }}", tmp + "/play.yml"],
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=tmp,
-                               env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_LOCAL_TEMP=tmp + "/local", ANSIBLE_REMOTE_TEMP=tmp + "/remote"))
-            self.assertEqual(r.returncode, 0, r.stdout.decode())
-            with open(tmp + "/wk.pueued.plist", "rb") as f:
-                agent = plistlib.load(f)
-        self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": ["/h/cache/pueue/pueued", "--config", "/h/pueue/pueue.yml"],
-                                 "EnvironmentVariables": {"PATH": "/usr/bin:/bin"}, "ProcessType": "Interactive",
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp, self.agents = tmp.name, os.environ["HOME"] + "/Library/LaunchAgents"
+        self.addCleanup(shutil.rmtree, os.environ["HOME"] + "/Library")
+        os.makedirs(self.agents)
+        self.bin = "%s/wk/cache/pueue-%s" % (self.tmp, VARS["wk_pueue_version"])
+        t = self.tmp
+        for path, text in ((self.bin + "/pueue", "#!/bin/sh\necho '{}'\n"), (self.bin + "/pueued", "#!/bin/sh\n"),
+                           (t + "/bin/launchctl", '#!/bin/sh\necho "$*" >> %s/asked\ncase "$1" in\n'
+                                                  'print) if [ -e %s/going ]; then rm %s/going; else [ -e %s/loaded ]; fi ;;\n'
+                                                  'bootout) mv %s/loaded %s/going ;;\n'
+                                                  'bootstrap) if [ -e %s/loaded ] || [ -e %s/going ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi\n'
+                                                  '    cp "$3" %s/loaded ;;\nesac\n' % ((t,) * 9))):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        with open(self.bin + "/pueue", "rb") as f, open(self.bin + "/pueued", "rb") as d:
+            assets = {"toy": {"target": "toy", "pueue": hashlib.sha256(f.read()).hexdigest(), "pueued": hashlib.sha256(d.read()).hexdigest()}}
+        with open(t + "/hosts", "w") as f:
+            f.write("[mac]\nlocalhost ansible_connection=local\n")
+        with open(t + "/play.yml", "w") as f:
+            f.write("- hosts: mac\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
+                    "    - ansible.builtin.include_role:\n        name: pueue\n")
+        with open(t + "/vars.json", "w") as f:
+            json.dump({"wk_home": t + "/wk", "wk_pueue_platform": "toy", "wk_pueue_assets": assets}, f)
+
+    def play(self, *extra):
+        """(what Ansible printed, what launchctl was asked since the last play)."""
+        r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        with open(self.tmp + "/asked") as f:
+            asked = f.read().splitlines()
+        os.remove(self.tmp + "/asked")
+        return r.stdout.decode(), asked
+
+    def test_live_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_systems_path_whatever_the_logins_is(self):
+        self.play("-e", '{"wk_login_path": {"stdout": "/opt/homebrew/bin:/usr/bin:/bin"}}')
+        with open(self.agents + "/wk.pueued.plist", "rb") as f:
+            agent = plistlib.load(f)
+        self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": [self.bin + "/pueued", "--config", self.tmp + "/wk/pueue/pueue.yml"],
+                                 "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}, "ProcessType": "Interactive",
                                  "RunAtLoad": True, "KeepAlive": True})
+
+    def test_live_the_agent_is_loaded_once_and_a_changed_plist_is_booted_out_waited_for_and_loaded(self):
+        service, plist = "gui/%d/wk.pueued" % os.getuid(), self.agents + "/wk.pueued.plist"
+        self.assertEqual(self.play()[1], ["print " + service, "bootstrap gui/%d %s" % (os.getuid(), plist)])
+        out, asked = self.play()
+        self.assertEqual(("changed=0" in out, asked), (True, ["print " + service]), out)
+        moved = ["-e", '{"wk_pueued": ["/elsewhere/pueued"]}']
+        # A dry run asks and changes nothing.
+        self.assertEqual(self.play("--check", *moved)[1], ["print " + service])
+        # launchd still holds the agent at the first question after the bootout, and refuses a bootstrap until it does not.
+        self.assertEqual(self.play(*moved)[1], ["print " + service, "bootout " + service, "print " + service, "print " + service,
+                                                "bootstrap gui/%d %s" % (os.getuid(), plist)])
+        with open(self.tmp + "/loaded", "rb") as f:
+            self.assertEqual(plistlib.load(f)["ProgramArguments"], ["/elsewhere/pueued"])
+        out, asked = self.play(*moved)
+        self.assertEqual(("changed=0" in out, asked), (True, ["print " + service]), out)
 
 
 class TestWhatAWorkstationIsGiven(unittest.TestCase):

@@ -10,10 +10,13 @@
         <string>{{ word }}</string>
 {% endfor %}
     </array>
+{# Declared, not a login shell's of the day of a setup: no task is given the daemon's environment (pueue starts one in
+   the environment `pueue add` ran in, and wk starts it again from the system's PATH: wk.tasks.pueue), so the daemon's
+   PATH is the system's too, which is where the `sh` it runs a task with is. #}
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>{{ wk_login_path.stdout }}</string>
+        <string>/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
     <key>ProcessType</key>
     <string>Interactive</string>
