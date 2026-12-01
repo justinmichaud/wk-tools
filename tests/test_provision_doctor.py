@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import DF, HOME, SHA, SPOTLIGHT, TOOLS, controller, lanes, mac, provisioned, server
+from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -203,12 +203,27 @@ class TestMacRows(unittest.TestCase):
         r = self.w.wk("doctor")
         return r.code, rows(r.out)
 
-    def test_a_mac_has_a_row_for_each_build_tool_xcode_does_not_hold_after_python_and_git(self):
+    def test_a_mac_has_its_own_rows_after_python_and_git(self):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
-        self.assertIn("  ok       git            git version 2.43.0\n  ok       cmake          cmake version 4.1.2\n"
+        self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n"
+                      "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.2\n"
                       "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       wk commit ", r.out)
+
+    def test_a_sudo_that_asks_for_a_password_is_missing_and_the_join_line_is_what_ends_it(self):
+        self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], sudo=("missing", "sudo: a password is required",
+                                                                     "the line `wk machine install mac` prints, typed on mac"))))
+
+    def test_an_xcode_that_is_not_selected_or_not_launched_is_missing_and_setup_does_both(self):
+        self.mac.on(("xcodebuild", "-checkFirstLaunchStatus"), Result(69))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], xcode=("missing", "its first launch has not run", MAC_SETUP))))
+        for selected, said in (("/Library/Developer/CommandLineTools\n", "/Library/Developer/CommandLineTools"),
+                               (Result(2, "", "xcode-select: error: unable to get active developer directory\n"), "not selected")):
+            self.mac.on(("xcode-select", "--print-path"), selected)
+            self.assertEqual(self.rows()[1]["xcode"], ("missing", "the developer directory is %s, not /Applications/Xcode.app/Contents/Developer"
+                                                       % said, MAC_SETUP))
 
     def test_each_build_tool_that_is_absent_is_missing_and_homebrew_installs_it(self):
         for tool in ("cmake", "ninja", "ccache"):
@@ -217,28 +232,30 @@ class TestMacRows(unittest.TestCase):
             self.assertEqual((code, found[tool]), (1, ("missing", "sh: %s: command not found" % tool, "brew install cmake ninja ccache")))
 
     def test_spotlight_indexing_a_volume_is_missing_naming_it_and_setup_turns_it_off(self):
-        self.mac.on(("mdutil", "-a", "-s"), SPOTLIGHT % ("disabled", "enabled"))
+        spotlight(self.mac, **{"/System/Volumes/Data": "Indexing enabled. "})
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], spotlight=("missing", "indexing is on for /System/Volumes/Data", MAC_SETUP))))
         self.assertEqual(self.w.wk("doctor").effects, [])
 
-    def test_spotlight_that_does_not_say_is_unknown(self):
-        # tolken's own words on 2026-11-30, macOS 27.0.1: three volumes indexed, three not.
-        self.mac.on(("mdutil", "-a", "-s"), "/:\n\tIndexing enabled. \n/System/Volumes/Data:\n\tIndexing enabled. \n/System/Volumes/Preboot:\n"
-                    "\tIndexing enabled. \n/Users/u/Library/Developer/CoreDevice/DeviceFS:\n\tIndexing and searching disabled.\n"
-                    "/Volumes/WK Bench:\n\tIndexing disabled.\n")
-        self.assertEqual(self.rows()[1]["spotlight"][:2], ("missing", "indexing is on for /, /System/Volumes/Data, /System/Volumes/Preboot"))
-        self.mac.on(("mdutil", "-a", "-s"), "/:\n\tError: unknown indexing state.\n")
-        self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "/: Error: unknown indexing state.", ""))
-        self.mac.on(("mdutil", "-a", "-s"), Result(127, "", "sh: mdutil: command not found\n"))
-        self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "sh: mdutil: command not found", ""))
-        self.mac.on(("mdutil", "-a", "-s"), "")
-        self.assertEqual(self.rows()[1]["spotlight"][:2], ("unknown", "`mdutil -a -s` named no volume"))
+    def test_spotlight_is_asked_of_the_two_volumes_the_setup_switches_each_by_itself(self):
+        self.w.wk("doctor")
+        self.assertEqual([c.argv for c in self.mac.calls if c.argv[0] == "mdutil"],
+                         [("mdutil", "-s", "/"), ("mdutil", "-s", "/System/Volumes/Data")])
 
-    def test_a_linux_server_is_asked_about_neither(self):
+    def test_spotlight_that_does_not_say_is_unknown(self):
+        spotlight(self.mac, **{"/": "Error: unknown indexing state."})
+        self.assertEqual(self.rows()[1]["spotlight"],
+                         ("unknown", "/: Error: unknown indexing state. /System/Volumes/Data: Indexing disabled.", ""))
+        self.mac.on(("mdutil", "-s"), Result(127, "", "sh: mdutil: command not found\n"))
+        self.assertEqual(self.rows()[1]["spotlight"], ("unknown", "sh: mdutil: command not found sh: mdutil: command not found", ""))
+        self.mac.on(("mdutil", "-s"), "")
+        self.assertEqual(self.rows()[1]["spotlight"][:2], ("unknown", "`mdutil -s` named no volume"))
+
+    def test_a_linux_server_is_asked_about_none_of_them(self):
         w = World(confs=SMALL, here="lin")
         server(w.machines["lin"])
         w.wk("doctor")
-        self.assertEqual([c.argv[0] for c in w.machines["lin"].calls if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil")], [])
+        self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
+                          if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil", "sudo", "xcode-select", "xcodebuild")], [])
 
 
 class TestControllerRows(Own):

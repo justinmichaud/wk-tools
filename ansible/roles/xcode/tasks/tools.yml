@@ -1,8 +1,8 @@
 ---
 # cmake, ninja and ccache, which a Mac's jsc presets build with and Xcode does not hold. They are asserted, not
-# installed, as the wk role asserts python3 and git: Homebrew installs them in the line a person types to join the
-# tailnet (lib/wk/provision/join.py). A file of its own in this role, not a role: the role is the one a Mac alone
-# runs, and it runs first, so a Mac without them is refused before the xip is copied; Xcode's own steps stay main.yml's.
+# installed, as the wk role asserts python3 and git: a person installs them with Homebrew, which the line they typed
+# to join the tailnet installed (lib/wk/provision/join.py). A file of its own in this role, not a role: the role is the
+# one a Mac alone runs, and it runs first, so a Mac without them is refused before the xip is copied.
 
 - name: Ask cmake, ninja and ccache for their versions
   ansible.builtin.command:

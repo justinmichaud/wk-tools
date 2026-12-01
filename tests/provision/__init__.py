@@ -6,7 +6,8 @@
                                           # its ssh config asks the tailnet for host keys
     server(w.machines["lin"])             # git, ls, the profile, df and date answer from the fake's files; ssh asks no tailnet
     provisioned(w.machines["lin"])        # the files the playbook's wk role leaves, and its ssh config
-    mac(w.machines["mac"])                # what a Mac has beside: cmake, ninja and ccache answer, and Spotlight indexes nothing
+    mac(w.machines["mac"])                # what a Mac has beside: sudo asks nothing, Xcode is selected and launched, cmake,
+                                          # ninja and ccache answer, and Spotlight indexes nothing
 
 toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane
 alone, with one lane that pins a download."""
@@ -74,11 +75,16 @@ def server(m, home=HOME):
     m.on(("ssh", "-G"), "user u\nhostname lin\n")
 
 
-SPOTLIGHT = "/:\n\tIndexing %s. \n/System/Volumes/Data:\n\tIndexing %s. \n"
+def spotlight(m, **said):
+    """`mdutil -s <volume>` answers a volume's line and its state under it; `said` is {volume: state} for those not off."""
+    m.on(("mdutil", "-s"), lambda c: "%s:\n\t%s\n" % (c.argv[2], said.get(c.argv[2], "Indexing disabled. ")))
 
 
 def mac(m):
-    m.on(("mdutil", "-a", "-s"), SPOTLIGHT % ("disabled", "disabled"))
+    spotlight(m)
+    m.on(("sudo", "-n", "true"), "")
+    m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
+    m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")
     m.on(("cmake", "--version"), "cmake version 4.1.2\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n")
     m.on(("ninja", "--version"), "1.13.1\n")
     m.on(("ccache", "--version"), "ccache version 4.12.1\nFeatures: file-storage http-storage redis+unix-storage redis-storage\n")

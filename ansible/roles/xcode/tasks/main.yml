@@ -1,8 +1,9 @@
 ---
 # Xcode on a Mac, from the .xip a person downloads once into the controller's cache: Apple's download needs an Apple
-# Account. It is installed where /Applications/Xcode.app is absent; then, as root, it is selected, its licence accepted
-# and its first launch run, each only while it is not yet so. Before any of it, the build tools Xcode does not hold are
-# asserted (tools.yml). Root's other step on a Mac is here too: Spotlight's indexing is turned off.
+# Account. It is installed where /Applications/Xcode.app is absent; then root selects it, accepts its licence and runs
+# its first launch (select.yml) and turns Spotlight's indexing off (quiet.yml). Root's steps are plain tasks: the line
+# a person typed to join the tailnet gave the user sudo with no password (lib/wk/provision/join.py), as a Linux
+# server's install does. Before any of it, the build tools Xcode does not hold are asserted (tools.yml).
 
 - name: Assert the build tools Xcode does not hold
   ansible.builtin.import_tasks: tools.yml
@@ -44,6 +45,7 @@
       ansible.builtin.command:
         argv: [xip, --expand, "{{ wk_xcode_scratch.path }}/{{ wk_xcode_xip }}"]
         chdir: "{{ wk_xcode_scratch.path }}"
+        creates: "{{ wk_xcode_scratch.path }}/Xcode.app"
 
     - name: Move it into /Applications
       ansible.builtin.command:
@@ -57,62 +59,8 @@
         state: absent
       when: wk_xcode_scratch.path is defined
 
-- name: Ask which developer directory is selected
-  ansible.builtin.command:
-    argv: [/usr/bin/xcode-select, --print-path]
-  register: wk_xcode_selected
-  changed_when: false
-  failed_when: false
-  check_mode: false
+- name: Select Xcode, accept its licence and run its first launch
+  ansible.builtin.import_tasks: select.yml
 
-- name: Ask whether the licence is accepted and the first launch run
-  ansible.builtin.command:
-    argv: "{{ item }}"
-  loop:
-    - [/usr/bin/xcodebuild, -license, check]
-    - [/usr/bin/xcodebuild, -checkFirstLaunchStatus]
-  environment:
-    DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
-  register: wk_xcode_ready
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-# A Mac server needs no Spotlight, and its indexing of what a build writes took 180% of a core (mds_stores, measured
-# on tolken). The switch is the machine's own, for every volume.
-- name: Ask whether Spotlight indexes a volume
-  ansible.builtin.command:
-    argv: [/usr/bin/mdutil, -a, -s]
-  register: wk_spotlight
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: What root must run, each only while it is not yet so
-  ansible.builtin.set_fact:
-    wk_xcode_root: >-
-      {{ ([['/usr/bin/xcode-select', '--switch', '/Applications/Xcode.app']] if wk_xcode_selected.stdout != wk_xcode_developer else [])
-         + ([['/usr/bin/xcodebuild', '-license', 'accept']] if wk_xcode_ready.results[0].rc != 0 else [])
-         + ([['/usr/bin/xcodebuild', '-runFirstLaunch']] if wk_xcode_ready.results[1].rc != 0 else [])
-         + ([['/usr/bin/mdutil', '-a', '-i', 'off']] if 'Indexing enabled' in wk_spotlight.stdout else []) }}
-  vars:
-    wk_xcode_developer: /Applications/Xcode.app/Contents/Developer
-
-# The store's sudo-password is the password of a system being replaced, which is seldom this Mac's. When sudo refuses,
-# the rest of the setup still runs, and its last task names what a person types on the Mac (site.yml's post_tasks).
-- name: Select Xcode, accept its licence, run its first launch and turn Spotlight off
-  when: wk_xcode_root | length > 0
-  block:
-    - name: Run them as root
-      become: true
-      vars:
-        ansible_become_password: "{{ lookup('ansible.builtin.file', wk_store ~ '/sudo-password') if (wk_store ~ '/sudo-password') is file else '' }}"
-      ansible.builtin.command:
-        argv: "{{ item }}"
-      loop: "{{ wk_xcode_root }}"
-      loop_control:
-        label: "{{ item | join(' ') }}"
-  rescue:
-    - name: Leave them to a person
-      ansible.builtin.set_fact:
-        wk_person_steps: "{{ wk_person_steps | default([]) + wk_xcode_root | map('join', ' ') | map('regex_replace', '^', 'sudo ') | list }}"
+- name: Turn Spotlight off
+  ansible.builtin.import_tasks: quiet.yml

@@ -21,7 +21,7 @@ from wk.creds import net
 
 BMC = "bmc=10.0.0.2\narch=arm64\nos=24.04"
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm\nwifi=wlp1s0\nconsole=ttyAMA0,115200\n" + BMC, "bare": "kind=linux",
-         "mac": "kind=mac\n" + BMC, "vault": "kind=controller\n" + BMC}
+         "mac": "kind=mac\nuser=jm\n" + BMC, "vault": "kind=controller\n" + BMC}
 PLAYBOOK = ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "lin"]
 INSTALL = [ROOT + "/ansible/install.yml"]
 ASKED = "ERASE lin's disk and install Ubuntu on it, through its BMC at 10.0.0.2? [y/N]"
@@ -130,8 +130,10 @@ class TestMachineInstall(unittest.TestCase):
 
 KEYS = ("POST", VARS["wk_tailnet_api"] + "/tailnet/-/keys")
 AUTH_KEY = "tskey-auth-k1-SECRET"
-JOINS = ('sudo -v && NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
-         '&& brew install tailscale cmake ninja ccache && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
+JOINS = ('f=$(mktemp) && echo \'jm ALL=(ALL) NOPASSWD: ALL\' > "$f" && visudo -cf "$f" '
+         '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" '
+         '&& NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
+         '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
          '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%s --hostname=mac\n' % (VARS["wk_homebrew_install"], AUTH_KEY))
 
 
@@ -186,6 +188,32 @@ class TestMacInstall(unittest.TestCase):
             self.assertEqual((r.code, r.out), (4, ""))
             self.assertIn("error: the tailnet's API made no auth key: it %s\n    tailnet-api-key must be allowed to make keys tagged %s"
                           % (said, ", ".join(VARS["wk_server_tags"])), r.err)
+
+    def test_a_conf_with_no_user_is_refused_naming_the_key_before_a_key_is_made(self):
+        self.w = World(here="vault", confs=dict(CONFS, mac="kind=mac"))
+        r = self.w.wk("machine", "install", "mac", "--yes")
+        self.assertEqual((r.code, r.out, self.http.asked), (1, "", []))
+        self.assertEqual(r.err, "error: mac's conf names no user for the line to give sudo to: set user=<the Mac's account> in machines/mac.conf\n")
+
+    def test_the_lines_start_typed_into_bash_and_zsh_checks_the_sudoers_file_then_has_root_install_it(self):
+        """The line as far as Homebrew, by the real shells of this machine: visudo, sudo and install are the test's."""
+        start, cut, _ = self.w.wk("machine", "install", "mac", "--yes").out.partition(" && NONINTERACTIVE=1 ")
+        self.assertTrue(cut)
+        shells = [s for s in (shutil.which("bash", path=REAL_PATH), shutil.which("zsh", path=REAL_PATH)) if s]
+        for shell in shells:
+            for parses, said in ((0, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL", "sudo install -o root -g wheel -m 0440 /etc/sudoers.d/wk"]),
+                                 (1, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL"])):
+                with tempfile.TemporaryDirectory() as tmp:
+                    for name, script in (("visudo", 'echo "visudo $1: $(cat "$2")" >> "$LOG"; exit %d' % parses),
+                                         ("sudo", 'echo "sudo $(echo "$*" | sed "s| $TMPDIR/[^ ]*||")" >> "$LOG"')):
+                        with open(os.path.join(tmp, name), "w") as f:
+                            f.write("#!/bin/sh\n%s\n" % script)
+                        os.chmod(os.path.join(tmp, name), 0o755)
+                    os.mkdir(tmp + "/tmp")
+                    r = subprocess.run([shell, "-c", start + ' && test ! -e "$f"'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       env={"PATH": tmp + ":/usr/bin:/bin", "LOG": tmp + "/log", "TMPDIR": tmp + "/tmp", "HOME": tmp})
+                    with open(tmp + "/log") as f:
+                        self.assertEqual((r.returncode, f.read().splitlines()), (parses, said), (shell, r.stdout))
 
     def test_there_is_nothing_to_rehearse(self):
         r = self.w.wk("machine", "install", "mac", "--rehearse", "--yes")

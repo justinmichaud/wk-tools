@@ -819,30 +819,39 @@ controller. The BMC is OpenBMC.
 ## Installing a Mac server
 
 A person reinstalls macOS; the controller does everything after the tailnet.
+A Mac server's user has sudo with no password, as a Linux server's has: it
+holds no personal data, and root's steps of its setup are plain tasks. All of
+this section is in code and unproven on a Mac: the Mac it was written for was
+out of reach.
 
 1. The person: Erase All Content and Settings (or a recovery reinstall),
    Setup Assistant creating the conf's `user` as an administrator, then one
    line in Terminal, which `wk machine install <mac>` prints on the
-   controller: it installs Homebrew, its `tailscale` formula and the build
-   tools Xcode does not hold (`brew install tailscale cmake ninja ccache`),
-   runs `sudo tailscaled install-system-daemon`, and joins with a one-off auth
-   key the controller made for it (`tailscale up --ssh --auth-key ...`),
-   naming the machine after its conf.
+   controller: it gives the conf's `user` sudo with no password (a line in
+   `/etc/sudoers.d/wk`, root's and mode 0440, which `visudo -cf` checks
+   before root puts it in place; this is the one time the password is asked
+   for), installs Homebrew and its `tailscale` formula and nothing else, runs
+   `sudo tailscaled install-system-daemon`, and joins with a one-off auth key
+   the controller made for it (`tailscale up --ssh --auth-key ...`), naming
+   the machine after its conf. A conf with no `user` is refused.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
    <mac>` asserts `cmake`, `ninja` and `ccache` on the login shell's `PATH`
    (it installs none, as it installs no python3 or git, and names
    `brew install cmake ninja ccache` where one is absent; `wk doctor` on a
    Mac has a row for each), installs Xcode from the `.xip` kept in the
    controller's `cache/` (downloaded once by the person: Apple's download
-   needs an Apple Account), accepts its licence, turns Spotlight's indexing
-   off on every volume (`mdutil -a -i off`, where `mdutil -a -s` names a
-   volume indexed: a server needs no Spotlight, and `mds_stores` took 180% of
-   a core during builds; `wk doctor`'s `spotlight` row says whether it is
-   off), and runs every role as on any server. Selecting Xcode, its licence,
-   its first launch and Spotlight's switch need root; where sudo refuses,
-   every other role still runs and the setup fails last, naming what a person
-   types on the Mac. The line the person typed to join stays the tailnet's
-   and Homebrew's alone.
+   needs an Apple Account), and as root selects it, accepts its licence and
+   runs its first launch, each a task of its own that runs only while what
+   it asked first says it is not yet so. Root then turns Spotlight's
+   indexing off for `/` and `/System/Volumes/Data`, each asked
+   (`mdutil -s <volume>`) and switched (`mdutil -i off <volume>`) by itself:
+   a server needs no Spotlight, and `mds_stores` took 180% of a core during
+   builds; `mdutil -a` also names volumes that never say they are disabled,
+   and every setup would report a change. Then every role runs as on any
+   server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
+   line `wk machine install` prints is what makes it so), `xcode` (the
+   selected developer directory is Xcode's, and its first launch has run)
+   and `spotlight` (the same two volumes).
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 

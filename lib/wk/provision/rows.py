@@ -17,6 +17,7 @@ LAYOUT = {"bin": "d755", "cache": "d755", "git": "d755", "ws": "d755", "secrets"
 DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
 BREW = "brew install cmake ninja ccache"
+XCODE = "/Applications/Xcode.app/Contents/Developer"
 TAILSCALE_TIMEOUT = 4       # `tailscale status` hangs while its daemon is wedged
 
 
@@ -43,16 +44,34 @@ def build_tools(m):
     return [tool(m, name, [name, "--version"], BREW) for name in ("cmake", "ninja", "ccache")]
 
 
+def sudo(m):
+    """A Mac's setup runs root's steps as plain tasks, so its user's sudo asks nothing: the join line's sudoers file."""
+    r = m.run(["sudo", "-n", "true"])
+    return DoctorRow("sudo", OK if r.ok else MISSING, "without a password" if r.ok else r.err.strip().split("\n")[0],
+                     "the line `wk machine install %s` prints, typed on %s" % (m.name, m.name))
+
+
+def xcode(m, remedy):
+    """Xcode is the selected developer directory, and its first launch has run: what the setup's root steps leave."""
+    selected = m.run(["xcode-select", "--print-path"]).out.strip()
+    if selected != XCODE:
+        return DoctorRow("xcode", MISSING, "the developer directory is %s, not %s" % (selected or "not selected", XCODE), remedy)
+    r = m.run(["xcodebuild", "-checkFirstLaunchStatus"])
+    return DoctorRow("xcode", OK if r.ok else MISSING, XCODE if r.ok else "its first launch has not run", remedy)
+
+
 def spotlight(m, remedy):
-    """A Mac server indexes no volume: mds_stores otherwise reads what a build writes, at the build's cost."""
-    r = m.run(["mdutil", "-a", "-s"])
+    """A Mac server indexes neither volume a build reads and writes: mds_stores otherwise reads what a build writes, at
+    the build's cost. The volumes are the setup's (the xcode role's quiet.yml), each asked by itself as it asks."""
+    asked = [m.run(["mdutil", "-s", volume]) for volume in VARS["wk_spotlight_volumes"]]
     # A volume's line, then its state indented under it.
-    volumes = re.findall(r"^(\S.*):\n\s+(.*\S)", r.out, re.M)
+    volumes = re.findall(r"^(\S.*):\n\s+(.*\S)", "".join(r.out for r in asked), re.M)
     on = [volume for volume, state in volumes if "enabled" in state]
     if on:
         return DoctorRow("spotlight", MISSING, "indexing is on for %s" % ", ".join(on), remedy)
-    if not r.ok or not volumes or not all("disabled" in state for _, state in volumes):
-        return DoctorRow("spotlight", UNKNOWN, " ".join((r.out or r.err).split()) or "`mdutil -a -s` named no volume")
+    if len(volumes) != len(asked) or not all(r.ok and "disabled" in state for r, (_, state) in zip(asked, volumes)):
+        return DoctorRow("spotlight", UNKNOWN, " ".join(word for r in asked for word in (r.out or r.err).split())
+                         or "`mdutil -s` named no volume")
     return DoctorRow("spotlight", OK, "indexing is off for %s" % ", ".join(volume for volume, _ in volumes))
 
 
@@ -122,7 +141,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = build_tools(m) + [spotlight(m, remedy)] if conf.kind == "mac" else []
+    mac = [sudo(m), xcode(m, remedy)] + build_tools(m) + [spotlight(m, remedy)] if conf.kind == "mac" else []
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 
 

@@ -1,0 +1,23 @@
+---
+# The Mac's own state, which root declares. A Mac server needs no Spotlight, and its indexing of what a build writes
+# took 180% of a core (mds_stores, measured on tolken). It is asked and switched a volume at a time, for the two a
+# build reads and writes (wk_spotlight_volumes): `mdutil -a` also names volumes that never say they are disabled, and
+# every run would then report a change.
+
+- name: Ask whether Spotlight indexes a volume
+  ansible.builtin.command:
+    argv: [mdutil, -s, "{{ item }}"]
+  loop: "{{ wk_spotlight_volumes }}"
+  register: wk_spotlight
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Turn Spotlight off for a volume it indexes
+  become: true
+  ansible.builtin.command:
+    argv: [mdutil, -i, "off", "{{ item.item }}"]
+  loop: "{{ wk_spotlight.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: "'Indexing enabled' in item.stdout"

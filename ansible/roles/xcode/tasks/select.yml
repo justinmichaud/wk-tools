@@ -1,0 +1,45 @@
+---
+# What root does to an installed Xcode, each step asked first and run only while it is not yet so: it is selected, its
+# licence accepted and its first launch run.
+
+- name: Ask which developer directory is selected
+  ansible.builtin.command:
+    argv: [xcode-select, --print-path]
+  register: wk_xcode_selected
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Select Xcode
+  become: true
+  ansible.builtin.command:
+    argv: [xcode-select, --switch, /Applications/Xcode.app]
+  when: wk_xcode_selected.stdout != '/Applications/Xcode.app/Contents/Developer'
+
+- name: Ask whether the licence is accepted
+  ansible.builtin.command:
+    argv: [xcodebuild, -license, check]
+  register: wk_xcode_licence
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Accept the licence
+  become: true
+  ansible.builtin.command:
+    argv: [xcodebuild, -license, accept]
+  when: wk_xcode_licence.rc != 0
+
+- name: Ask whether the first launch has run
+  ansible.builtin.command:
+    argv: [xcodebuild, -checkFirstLaunchStatus]
+  register: wk_xcode_launched
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Run the first launch
+  become: true
+  ansible.builtin.command:
+    argv: [xcodebuild, -runFirstLaunch]
+  when: wk_xcode_launched.rc != 0

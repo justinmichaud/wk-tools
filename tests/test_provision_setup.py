@@ -709,3 +709,90 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
         os.remove(self.dir + "/login/.credentials.json")
         self.setup_()
         self.assertEqual(self.held(), ("access-1", "refresh-1"))
+
+
+SUDO = '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -u) shift 2 ;; -*) shift ;; *) break ;; esac; done\nWK_T_ROOT=root exec "$@"\n'
+# Each of a Mac's tools the role runs, as a shim: it writes who ran it and its words to `calls`, keeps what it was told
+# under `state`, and refuses to change anything unless root runs it.
+MAC_TOOL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/calls\n'
+            'root() { [ -n "${WK_T_ROOT-}" ] || { echo "$0 $*: not root" >&2; exit 77; }; }\n')
+MAC_TOOLS = {
+    "xcode-select": 'case "$1" in\n--print-path) cat $T/state/selected ;;\n--switch) root "$@"; echo "$2/Contents/Developer" > $T/state/selected ;;\nesac\n',
+    "xcodebuild": 'case "$*" in\n"-license check") test -e $T/state/licence ;;\n"-license accept") root "$@"; touch $T/state/licence ;;\n'
+                  '-checkFirstLaunchStatus) test -e $T/state/launched ;;\n-runFirstLaunch) root "$@"; touch $T/state/launched ;;\n*) exit 64 ;;\nesac\n',
+    "mdutil": 'off() { echo "$T/state/spotlight$(echo "$1" | tr / _)"; }\ncase "$1 $2" in\n'
+              '"-s "*) printf "%s:\\n\\tIndexing %s. \\n" "$2" "$(test -e "$(off "$2")" && echo disabled || echo enabled)" ;;\n'
+              '"-i off") root "$@"; touch "$(off "$3")" ;;\n*) exit 64 ;;\nesac\n',
+}
+
+
+class TestWhatRootDoesOnAMac(unittest.TestCase):
+    """The xcode role's task files that run root's steps, each played alone by a real Ansible on this machine against
+    shims of a Mac's tools: `become` reaches a `sudo` of the test's, which asks nothing, as a Mac's does once the line a
+    person typed gave its user sudo with no password. Nothing here is a Mac's own answer."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        os.makedirs(self.tmp + "/bin")
+        os.makedirs(self.tmp + "/state")
+        for name, script in dict(MAC_TOOLS, sudo=None).items():
+            with open("%s/bin/%s" % (self.tmp, name), "w") as f:
+                f.write(MAC_TOOL % self.tmp + script if script else SUDO)
+            os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
+        with open(self.tmp + "/state/selected", "w") as f:
+            f.write("/Library/Developer/CommandLineTools\n")
+
+    def play(self, tasks, *extra, **more):
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
+                    "    - ansible.builtin.include_role:\n        name: xcode\n        tasks_from: %s\n" % tasks)
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump(dict({"wk_home": self.tmp + "/wk"}, **more), f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        return r.returncode, r.stdout.decode()
+
+    def calls(self, who="root"):
+        """What `who` ran since the last asking."""
+        if not os.path.exists(self.tmp + "/calls"):
+            return []
+        with open(self.tmp + "/calls") as f:
+            lines = f.read().splitlines()
+        os.remove(self.tmp + "/calls")
+        return [line[len(who) + 1:] for line in lines if line.startswith(who + " ")]
+
+    def test_live_xcode_is_selected_its_licence_accepted_and_its_first_launch_run_by_root_each_once(self):
+        code, out = self.play("select", "--check")
+        self.assertEqual((code, self.calls()), (0, []), out)
+        code, out = self.play("select")
+        self.assertEqual((code, "changed=3" in out), (0, True), out)
+        self.assertEqual(self.calls(), ["xcode-select --switch /Applications/Xcode.app", "xcodebuild -license accept", "xcodebuild -runFirstLaunch"])
+        code, out = self.play("select")
+        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, []), out)
+
+    def test_live_a_step_already_taken_is_not_taken_again(self):
+        for name in ("licence", "launched"):
+            with open("%s/state/%s" % (self.tmp, name), "w") as f:
+                f.write("")
+        code, out = self.play("select")
+        self.assertEqual((code, "changed=1" in out, self.calls()), (0, True, ["xcode-select --switch /Applications/Xcode.app"]), out)
+
+    def test_live_spotlight_is_asked_and_turned_off_a_volume_at_a_time_and_only_where_it_indexes(self):
+        with open(self.tmp + "/state/spotlight_", "w") as f:
+            f.write("")
+        code, out = self.play("quiet")
+        self.assertEqual((code, "changed=1" in out), (0, True), out)
+        with open(self.tmp + "/calls") as f:
+            self.assertEqual(f.read().splitlines(), ["user mdutil -s /", "user mdutil -s /System/Volumes/Data", "root mdutil -i off /System/Volumes/Data"])
+        self.calls()
+        code, out = self.play("quiet")
+        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, []), out)

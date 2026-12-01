@@ -156,7 +156,7 @@
       tags: [credentials]
 
 # Nothing accumulates: what a pin superseded, a half-made workspace. `wk gc` reclaims only what loses no work.
-- name: Reclaim, and name what is left to a person
+- name: Reclaim
   hosts: all
   gather_facts: false
   module_defaults: *defaults
@@ -170,14 +170,4 @@
       register: wk_gc
       changed_when: wk_gc.stdout | trim != 'nothing to reclaim'
       when: not ansible_check_mode
-      tags: [always]
-
-    # A step only a person can take (Xcode's first launch as root, when sudo refuses) leaves the rest of the setup run,
-    # and fails it here, naming what to type on the machine.
-    - name: Name what a person must type
-      ansible.builtin.fail:
-        msg: >-
-          {{ inventory_hostname }} needs a person: type on it {{ wk_person_steps | map('regex_replace', '^(.*)$', '`\1`') | join(', then ') }},
-          then wk machine setup {{ inventory_hostname }} again
-      when: wk_person_steps is defined
       tags: [always]

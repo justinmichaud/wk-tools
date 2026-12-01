@@ -29,6 +29,7 @@
   "wk_api_port": 3129,
   "wk_claude_version": "2.1.308",
   "wk_xcode_xip": "Xcode_27.2.xip",
+  "wk_spotlight_volumes": ["/", "/System/Volumes/Data"],
   "wk_pi_package": "@earendil-works/pi-coding-agent",
   "wk_pi_version": "1.7.0",
   "wk_node": "22.23.5",

@@ -11,8 +11,8 @@ sudo-password while the system being replaced asks for one. While it runs, the s
 `ssh -p 2200 <BMC login>@<bmc>`. `--dry-run` reads the credentials, asks the BMC and changes nothing.
 
 Mac: it erases nothing. It prints the one line a person types in Terminal on the Mac once it is erased and set up with
-its conf's user: Homebrew, Tailscale and a one-off auth key that joins it to the tailnet under its name. Then
-`wk machine setup <mac>`.
+its conf's user: sudo with no password for that user, Homebrew, Tailscale and a one-off auth key that joins it to the
+tailnet under its name. Then `wk machine setup <mac>`.
 
 A server holding workspace names is a barrier: forced, its names are released, since its disk is gone. A rehearsal
 erases nothing and leaves them."""
@@ -42,14 +42,17 @@ def release(inv, found):
         names.release(inv.here, inv.wk_home, ws)
 
 
-def mac(inv, name):
+def mac(inv, conf):
+    name, user = conf.name, conf.get("user")
+    if not user:
+        die("%s's conf names no user for the line to give sudo to: set user=<the Mac's account> in machines/%s.conf" % (name, name))
     api_key, found = join.token(inv), held(inv, name)
     confirm("make a one-off key that joins %s to the tailnet once a person has erased it?" % name)
     release(inv, found)
     auth_key = join.key(inv, name, api_key)
     if auth_key:
         info("on %s, erased and set up with its conf's user, type this in Terminal; then: wk machine setup %s" % (name, name))
-        print(join.line(auth_key, name))
+        print(join.line(auth_key, name, user))
 
 
 def main(args, inv):
@@ -60,7 +63,7 @@ def main(args, inv):
     if conf.kind == "mac":
         if args.rehearse:
             die("a Mac is installed by a person, so there is nothing to rehearse: `wk machine install %s` prints its line" % name)
-        return mac(inv, name)
+        return mac(inv, conf)
     if not conf.get("bmc"):
         die("%s has no BMC to be installed through: set bmc=<its BMC's address> in machines/%s.conf (`wk machine install -h` "
             "lists the other keys)" % (name, name))
