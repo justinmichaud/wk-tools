@@ -74,6 +74,16 @@ class TestStart(unittest.TestCase):
                                  env={"PATH": "%s/other:%s" % (d, os.environ["PATH"])})
             self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "pinned node runs %s/pi -p say OK\n" % d, ""))
 
+    def test_where_the_setup_wrote_the_bugzilla_user_down_the_session_holds_it_a_placeholder_for_its_password_and_the_bundle(self):
+        w = make()
+        w.machines["lin"].files[HOME + "/bugzilla-user"] = "me@example.org\n"
+        r = w.wk("ai", "claude", "x", tty=True)
+        bugzilla = {"BUGS_WEBKIT_ORG_USERNAME": "me@example.org", "BUGS_WEBKIT_ORG_PASSWORD": "wk-injects-this",
+                    "REQUESTS_CA_BUNDLE": HOME + "/ca-bundle.pem"}
+        self.assertEqual(r.calls[-1], line("lin", CLAUDE, dict(INJECTED, **bugzilla), tty=True))
+        # The variables a person's session would hold are still unset first: the placeholder is all an agent has.
+        self.assertLess(r.calls[-1].index("-u BUGS_WEBKIT_ORG_PASSWORD"), r.calls[-1].index("BUGS_WEBKIT_ORG_PASSWORD=wk-injects-this"))
+
     def test_a_mac_starts_it_the_same_way(self):
         r = make("mac").wk("ai", "claude", "x", tty=True)
         self.assertEqual(r.calls[-1], line("mac", CLAUDE, INJECTED, tty=True))

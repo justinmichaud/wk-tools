@@ -12,7 +12,7 @@ from wk.api import client
 from wk.core.act import barrier, die, info, warn
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
-from wk.creds import hooks as creds_hooks, human
+from wk.creds import agent, hooks as creds_hooks, human
 from wk.workspace import lifecycle
 
 # On a server of the owner's an agent asks permission for nothing (DESIGN.md, Trust).
@@ -52,7 +52,8 @@ def env_line(extra, marks=()):
 
 def claude(inv, ws, home):
     """(the files the agent is, the start line, what the session's environment adds)."""
-    return [claude_bin(home)], [claude_bin(home)] + MODE + ["--remote-control", ws.name], claude_env(inv, home)
+    return ([claude_bin(home)], [claude_bin(home)] + MODE + ["--remote-control", ws.name],
+            dict(claude_env(inv, home), **agent.bugzilla_env(inv.here, home)))
 
 
 def pi(inv, ws, home):

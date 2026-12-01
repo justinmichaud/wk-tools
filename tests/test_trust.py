@@ -19,9 +19,10 @@ from wk.agent import session
 from wk.api import server
 from wk.creds import human
 
-# Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
-# Ansible's to become root with on a Mac, never written there.
-AGENT_MAY_HOLD = {"litellm-key", "sudo-password"}
+# Store names a playbook may read for a server: pi's model key is the one an agent may hold, sudo's password is
+# Ansible's to become root with on a Mac, never written there, and the Bugzilla user is a name, whose password the
+# injector alone holds and puts on an agent's requests.
+AGENT_MAY_HOLD = {"litellm-key", "sudo-password", "bugzilla-user"}
 HOME = "/home/u/wk"
 
 

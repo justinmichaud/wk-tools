@@ -3,11 +3,13 @@
     python3 -I injector.py <directory> <port> [<controller>]
 
 It listens on this machine's tailnet address. `CONNECT` to one of Claude's three hosts ends TLS here, with a leaf of
-the CA in <directory>, and each request's placeholder bearer becomes the real access token; any other host is
-tunnelled untouched. A plain request is answered with the injector's own state, which is what `wk doctor` reads.
+the CA in <directory>, and each request's placeholder bearer becomes the real access token. `CONNECT` to WebKit's
+Bugzilla ends TLS here too, and the placeholder password in a request's query, where git-webkit sends its login,
+becomes the real one. Any other host is tunnelled untouched. A plain request is answered with the injector's own
+state, which is what `wk doctor` reads.
 
-<directory> holds ca.key, ca.pem (what every agent session trusts), the leaf, and login/.credentials.json, which
-this process alone refreshes. <controller> is this machine's conf name, which what it says to a person names. The file
+<directory> holds ca.key, ca.pem (what every agent session trusts), the leaf, login/.credentials.json, which
+this process alone refreshes, and bugzilla-password, when the controller's store has one. <controller> is this machine's conf name, which what it says to a person names. The file
 imports nothing of wk's: the playbook's controller role copies it there alone."""
 
 import errno
@@ -22,9 +24,14 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HOSTS = ("api.anthropic.com", "claude.ai", "platform.claude.com")
+# WebKit's Bugzilla. git-webkit's library sends its login in each request's query, `login=<user>&password=<password>`
+# (webkitbugspy/bugzilla.py): an agent's session holds the user and the placeholder for a password.
+BUGZILLA = "bugs.webkit.org"
+BUGZILLA_PASSWORD = "bugzilla-password"
 PLACEHOLDER = "wk-injects-this"
 SCOPES = ("user:inference", "user:profile", "user:sessions:claude_code")
 NEVER_MS = 4102444800000
@@ -144,7 +151,7 @@ class Holder:
 
     def __init__(self, path, clock=time.time, ask=ask_token_endpoint, controller="the controller"):
         self.path, self.clock, self.ask, self.failed = path, clock, ask, None
-        self.relogin = relogin(controller)
+        self.relogin, self.controller = relogin(controller), controller
 
     def read(self):
         try:
@@ -259,6 +266,31 @@ def wants_token(head):
     return header(head, b"authorization") == b"Bearer " + PLACEHOLDER.encode()
 
 
+PLACEHOLDER_PASSWORD = b"password=" + PLACEHOLDER.encode()
+
+
+def query_words(head):
+    """(the request line's words, its target's path, the words of its query), or None for a line that is not three words."""
+    words = head.split(b"\r\n", 1)[0].split(b" ")
+    if len(words) != 3:
+        return None
+    path, _, query = words[1].partition(b"?")
+    return words, path, query.split(b"&") if query else []
+
+
+def wants_password(head):
+    found = query_words(head)
+    return bool(found) and PLACEHOLDER_PASSWORD in found[2]
+
+
+def with_password(head, password):
+    """The head with the placeholder password in its query replaced by the real one, quoted as a query's word is."""
+    words, path, query = query_words(head)
+    real = b"password=" + urllib.parse.quote(password, safe="").encode("latin-1")
+    target = path + b"?" + b"&".join(real if word == PLACEHOLDER_PASSWORD else word for word in query)
+    return b" ".join((words[0], target, words[2])) + head[len(head.split(b"\r\n", 1)[0]):]
+
+
 def rewrite_head(head, host, token, length, upgrade):
     """The head sent upstream. Host and Content-Length are written here: a client's Host spends the token on another
     name, and a length the far end reads differently smuggles a second head. Without `token` the request's own
@@ -344,9 +376,13 @@ def ensure_certs(directory):
     def openssl(*args):
         subprocess.run(("openssl",) + args, check=True, cwd=directory, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     os.makedirs(directory, mode=0o700, exist_ok=True)
-    made = set(os.listdir(directory))
+    made, conf = set(os.listdir(directory)), CERT_CONF % (HOSTS[0], ", ".join("DNS:" + h for h in HOSTS + (BUGZILLA,)))
+    if "openssl.cnf" in made:
+        with open(os.path.join(directory, "openssl.cnf")) as f:
+            if f.read() != conf:
+                made -= {"leaf.key", "chain.pem"}       # the leaf names the hosts: one that names others is made again
     with open(os.open(os.path.join(directory, "openssl.cnf"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        f.write(CERT_CONF % (HOSTS[0], ", ".join("DNS:" + h for h in HOSTS)))
+        f.write(conf)
     if not {"ca.key", "ca.pem"} <= made:
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "3650",
                 "-config", "openssl.cnf", "-extensions", "ca_ext", "-subj", "/CN=wk injector CA")
@@ -375,8 +411,10 @@ class Injector(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
     def __init__(self, address, directory, holder, trust, dial=dial):
-        """`trust` is the SSLContext that verifies Claude's hosts; `dial(host, port)` opens every outgoing connection."""
+        """`trust` is the SSLContext that verifies Claude's hosts and Bugzilla; `dial(host, port)` opens every outgoing
+        connection."""
         self.tls, self.holder, self.trust, self.dial = ensure_certs(directory), holder, trust, dial
+        self.bugzilla, self.controller = os.path.join(directory, BUGZILLA_PASSWORD), holder.controller
         super().__init__(address, Connection)
 
 
@@ -401,10 +439,10 @@ class Connection(socketserver.BaseRequestHandler):
             return client.sendall(answer(b"400 Bad Request", BANNER + b": a forward proxy, CONNECT only\r\n"
                                          + self.server.holder.state().encode() + b"\r\n"))
         host, port = connect_host(target)
-        if host in HOSTS:
+        if host in HOSTS or host == BUGZILLA:
             client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
             opened.append(self.server.tls.wrap_socket(client, server_side=True))
-            return self.claude(opened[-1], host, opened)
+            return self.intercepted(opened[-1], host, opened)
         try:
             opened.append(self.server.dial(host, port))
         except OSError as e:
@@ -413,7 +451,15 @@ class Connection(socketserver.BaseRequestHandler):
         opened[-1].sendall(rest)
         pipe(client, opened[-1])
 
-    def claude(self, client, host, opened):
+    def bugzilla_password(self):
+        """The password the controller's setup delivered, or None: read at each request, so a new one needs no restart."""
+        try:
+            with open(self.server.bugzilla) as f:
+                return f.read().strip() or None
+        except FileNotFoundError:
+            return None
+
+    def intercepted(self, client, host, opened):
         head, body = read_until(client, b"\r\n\r\n")
         if head is None:
             return
@@ -430,12 +476,22 @@ class Connection(socketserver.BaseRequestHandler):
         body, early = body[:length], body[length:]
         method, target = request_line(head)
         said = "%s %s %s" % (host, method, target.split("?", 1)[0][:200])
-        if is_oauth(target):
+        token = ""
+        if host == BUGZILLA:
+            if wants_password(head):
+                password = self.bugzilla_password()
+                if password is None:
+                    log("%s refused: no Bugzilla password here" % said)
+                    return client.sendall(answer(b"401 Unauthorized", (
+                        "the wk injector holds no Bugzilla password to put on this request: `wk key set bugzilla-password`, "
+                        "then `wk machine setup %s --stage controller`, both typed on %s\r\n"
+                        % (self.server.controller, self.server.controller)).encode()))
+                head, token = with_password(head, password), None
+        elif is_oauth(target):
             log("%s refused: an OAuth endpoint" % said)
             return client.sendall(answer(b"403 Forbidden", b"the wk injector refuses the claude.ai OAuth endpoints: the login is its "
                                          b"alone, and a server holds a placeholder that never needs refreshing\r\n"))
-        token = ""
-        if wants_token(head):
+        elif wants_token(head):
             try:
                 token = self.server.holder.access_token()
             except LoginError as e:
@@ -450,7 +506,7 @@ class Connection(socketserver.BaseRequestHandler):
             return client.sendall(upstream_fault(host, e))
         upstream = opened[-1]
         upstream.settimeout(READ_TIMEOUT)
-        upstream.sendall(rewrite_head(head, host, token, len(body), upgrade) + body)
+        upstream.sendall(rewrite_head(head, host, token or "", len(body), upgrade) + body)
         try:
             status, rest = read_until(upstream, b"\n")
         except socket.timeout:
@@ -459,7 +515,7 @@ class Connection(socketserver.BaseRequestHandler):
                                          b"been applied); the wk injector is up, the upstream is not\r\n" % (host.encode(), READ_TIMEOUT)))
         if status is None:
             return
-        log("%s %s -> %s" % (said, "with the login" if token else "as sent", status.decode("latin-1").strip()))
+        log("%s %s -> %s" % (said, "as sent" if token == "" else "with the login", status.decode("latin-1").strip()))
         client.sendall(status + b"\n" + rest)
         if upgrade and status.split(b" ")[1:2] == [b"101"]:
             upstream.sendall(early)
@@ -471,7 +527,7 @@ def main(argv):
     address = subprocess.run(["tailscale", "ip", "-4"], check=True, stdout=subprocess.PIPE).stdout.decode().split()[0]
     holder = Holder(os.path.join(directory, "login", ".credentials.json"), controller=controller)
     with Injector((address, int(port)), directory, holder, ssl.create_default_context()) as server:
-        log("listening on %s:%s for %s; every other host is tunnelled" % (address, port, ", ".join(HOSTS)))
+        log("listening on %s:%s for %s; every other host is tunnelled" % (address, port, ", ".join(HOSTS + (BUGZILLA,))))
         server.serve_forever()
 
 

@@ -32,7 +32,7 @@ CLAUDE_ENV = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_
               "NODE_EXTRA_CA_CERTS": HOME + "/injector-ca.pem", "https_proxy": "http://vault:3128"}
 CLAUDE = session.claude_bin(HOME)
 PLACEHOLDER, CA = HOME + "/claude-login/.credentials.json", HOME + "/injector-ca.pem"
-DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--", HOME + "/claude-env.sh": "-rw-r--r--",
+DELIVERED = {SECRETS + "/env.sh": "-rw-r--r--", HOME + "/claude-env.sh": "-rw-r--r--", HOME + "/ca-bundle.pem": "-rw-r--r--",
              "/home/u/.pi/agent/models.json": "-rw-------"}
 
 

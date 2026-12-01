@@ -72,7 +72,8 @@ two is a bug.
   keys, the BMCs' logins) never leave the controller.
 - Any process on the workstation can use the claude.ai login through the
   injector, as any on a server can; none can read it.
-- Agents neither push nor change anything on GitHub. No server holds a
+- Agents neither push nor change anything on GitHub; on Bugzilla they act as
+  the person, through the injector (Credentials). No server holds a
   credential at rest. A person's session on a server asks the controller for
   the GitHub and Bugzilla logins (`wk enter`) and holds them in its memory
   alone, as its process's environment: nothing is written, and they leave
@@ -274,7 +275,10 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `secrets/` | workstation | `env.sh`, mode 0600: the person's GitHub and Bugzilla logins and the same git configuration |
 | `claude-login/` | server, workstation | the placeholder claude.ai login |
 | `injector-ca.pem` | server, workstation | the injector's CA, which an agent session and the person's `claude` trust |
-| `claude-env.sh` | server, workstation | what Claude Code sources before each shell command of a session: it unsets the proxy |
+| `claude-env.sh` | server, workstation | what Claude Code sources before each shell command of a session: on a server it exempts GitHub from the proxy, on a workstation it unsets the proxy |
+| `ca-bundle.pem` | server, workstation | the machine's own authorities and the injector's CA, which an agent's git-webkit trusts |
+| `bugzilla-user` | server | the Bugzilla user an agent's session names; its password is the injector's alone |
+| `injector/bugzilla-password` | controller | the Bugzilla password the injector puts on an agent's requests |
 | `bin/claude` | workstation | the launcher of the person's `claude`: the pinned Claude Code under the injector's environment |
 
 Every mutating command is crash-only: killed at any point and re-run, it
@@ -534,11 +538,24 @@ left at rest, nothing another user of the machine can reach.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
-  host is tunnelled untouched. The proxy is Claude Code's own: the shell
-  commands a session runs (a `git fetch`, a download) source `claude-env.sh`
-  first, by Claude Code's `CLAUDE_ENV_FILE`, which unsets it, so they reach
-  the network from the machine itself and not through the controller's
-  uplink. Nobody logs in to Claude on a server while
+  host is tunnelled untouched, but WebKit's Bugzilla (below). The shell
+  commands a session runs source `claude-env.sh` first, by Claude Code's
+  `CLAUDE_ENV_FILE`: on a server it exempts GitHub from the proxy
+  (`NO_PROXY`), so a `git fetch` reaches GitHub from the machine itself and
+  not through the controller's uplink; on a workstation it unsets the proxy.
+- **An agent's Bugzilla login** is completed by the injector, as its
+  claude.ai login is. git-webkit sends `login=<user>&password=<password>` in
+  each request's query. An agent's session holds the user (`bugzilla-user`,
+  which the setup writes on a server: a name, no secret) and the placeholder
+  for the password; its requests to `bugs.webkit.org` go through the
+  injector, which ends their TLS with its CA (Python's requests is told to
+  trust `ca-bundle.pem`) and replaces the placeholder in the query with the
+  password, which the controller's setup delivers to it from the store. The
+  password is put on requests to that one host, whatever `Host` a request
+  names. So `git-webkit` reads and files bugs in an agent's session, and no
+  server holds the password. A person's session on a server holds the real
+  one in memory (`POST /logins`), and the workstation its own copy at rest.
+  Nobody logs in to Claude on a server while
   the injector serves; when it cannot, `claude` typed by hand is the way
   through (Agent sessions).
 - **The person's `claude` on the workstation** goes through the injector
