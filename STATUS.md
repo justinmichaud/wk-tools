@@ -1779,5 +1779,7 @@ The person asked how Bugzilla had been verified with no password stored. It had 
   HTTP 200 from GitHub's own address).
 - **Not verified, and not verifiable until the person stores the password:** that Bugzilla accepts a login the
   injector completed; `git-webkit pr` anywhere; ante's copy of the password (its `env.sh` exports what the store
-  holds, tested, but the store holds none). buildbox4 is not yet set up with this (its sessions reach the injector
-  through the relay). The check has no Bugzilla step yet.
+  holds, tested, but the store holds none). The check has no Bugzilla step yet.
+- Then `wk machine setup ante` (`changed=2`: its `ca-bundle.pem`; its `claude-env.sh` still unsets the proxy) and
+  `wk machine setup buildbox4` (`changed=4`), both exit 0. No agent session was started on buildbox4 after it,
+  where the proxy is the relay.
