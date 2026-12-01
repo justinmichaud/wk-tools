@@ -43,12 +43,13 @@ class TestFind(Rules):
 
     def test_an_unknown_name_is_refused_naming_the_names(self):
         for name in ("bogus", "deploy-key/o/r", "rotate-key"):
-            with self.assertRaisesRegex(Refused, "no credential is named %s: the names are github-user, .*, sudo-password and "
-                                                 r"bmc/<machine>/user\|password" % name):
+            with self.assertRaisesRegex(Refused, "no credential is named %s: the names are github-user, .*, sudo-password, "
+                                                 r"bmc/<machine>/user\|password and mac/<machine>/password" % name):
                 rules.find(name)
 
     def test_the_named_credentials_in_the_store_are_those_of_a_machine(self):
-        self.assertEqual(rules.named(["github-token", "deploy-key/o/r", "bmc/lin/user", "bmc/lin/pin", "bmc/Lin/user"]), ["bmc/lin/user"])
+        self.assertEqual(rules.named(["github-token", "deploy-key/o/r", "bmc/lin/user", "bmc/lin/pin", "bmc/Lin/user", "mac/mac/password",
+                                      "mac/mac/user"]), ["bmc/lin/user", "mac/mac/password"])
 
 
 class TestGithub(Rules):
@@ -185,6 +186,17 @@ class TestInstall(Rules):
         self.assertEqual((rules.find("bmc/lin/password").name, rules.find("bmc/lin/user").what),
                          ("bmc/lin/password", "one half of the login of a server's BMC, which `wk machine install` installs it through"))
         for name in ("bmc/lin", "bmc/lin/pin", "bmc/Lin/user", "bmc//user"):
+            with self.assertRaises(Refused):
+                rules.find(name)
+
+    def test_a_macs_accounts_password_is_named_for_its_machine_checked_by_shape_and_never_probed(self):
+        self.assertEqual((rules.find("mac/mac/password").name, rules.find("mac/mac/password").what),
+                         ("mac/mac/password", "the password of a Mac server's account, which `wk machine setup` has the Mac log in with by itself"))
+        self.checks("mac/mac/password", ["two words"], ["", "a\nb"])
+        self.assertEqual(self.probe("mac/mac/password", "any value", {}),
+                         (UNKNOWN, "it is first used by `wk machine setup`, and `wk doctor` on the Mac says whether it logs its user in"))
+        self.assertEqual(self.http.asked, [])
+        for name in ("mac/mac", "mac/mac/user", "mac/Mac/password", "mac//password"):
             with self.assertRaises(Refused):
                 rules.find(name)
 

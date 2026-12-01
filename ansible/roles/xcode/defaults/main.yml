@@ -31,3 +31,5 @@ wk_tools:
     unpacked: "ccache-{{ wk_ccache_version }}-darwin"
     dir: "{{ wk_home }}/cache/ccache-{{ wk_ccache_version }}"
     program: ccache
+# Where loginwindow reads the password of the user it logs in by itself (quiet.yml).
+wk_kcpassword: /etc/kcpassword

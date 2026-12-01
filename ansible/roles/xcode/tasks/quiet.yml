@@ -1,7 +1,8 @@
 ---
 # The Mac's own state, which root declares, each setting read first: Spotlight off, no sleep, no automatic software
-# update. Automatic login is a person's to switch on, and `wk doctor`'s to ask after: an assertion here, in the
-# first role a Mac runs, would stop every role after it.
+# update, and its user logged in by itself where the controller holds the account's password. Where it holds none
+# nothing here fails, and `wk doctor`'s row says so: a failure in the first role a Mac runs would stop every role
+# after it.
 
 # A Mac server needs no Spotlight, and its indexing of what a build writes took 180% of a core (mds_stores, measured
 # on tolken). It is asked and switched a volume at a time, for the two a build reads and writes (wk_spotlight_volumes):
@@ -66,3 +67,55 @@
   loop: "{{ wk_updates_off | dict2items | subelements('value') }}"
   loop_control:
     label: "{{ item.0.key }} {{ item.1 }}"
+
+# The Mac logs its user in by itself: pueued is that session's agent, and a benchmark's browser needs its window
+# server. loginwindow reads the user's name from its preferences and the password from /etc/kcpassword, as Mozilla's
+# macOS testers are given both (ronin_puppet, modules/macos_utils/manifests/autologin_user.pp). The file is bytes no
+# template can carry, so the controller's checkout encodes it (lib/wk/provision/kcpassword.py) into a scratch
+# directory of its own, which is removed whatever happens. FileVault must be off, which `wk doctor`'s row asks.
+- name: Log the user in automatically
+  when: (wk_store ~ '/mac/' ~ inventory_hostname ~ '/password') is file
+  block:
+    - name: Make a scratch directory on the controller
+      ansible.builtin.tempfile:
+        state: directory
+      delegate_to: localhost
+      register: wk_kcpassword_scratch
+      changed_when: false
+      check_mode: false
+
+    - name: Encode the account's password as loginwindow reads it
+      ansible.builtin.command:
+        argv:
+          - "{{ wk_root }}/lib/wk/provision/kcpassword.py"
+          - "{{ wk_store }}/mac/{{ inventory_hostname }}/password"
+          - "{{ wk_kcpassword_scratch.path }}/kcpassword"
+      delegate_to: localhost
+      changed_when: false
+      check_mode: false
+
+    - name: Write the password loginwindow reads
+      become: true
+      ansible.builtin.copy:
+        src: "{{ wk_kcpassword_scratch.path }}/kcpassword"
+        dest: "{{ wk_kcpassword }}"
+        mode: "0600"
+      no_log: true
+
+    - name: Name the user loginwindow logs in
+      become: true
+      community.general.osx_defaults:
+        domain: /Library/Preferences/com.apple.loginwindow
+        key: autoLoginUser
+        type: string
+        value: "{{ ansible_facts['user_id'] }}"
+
+  always:
+    - name: Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ wk_kcpassword_scratch.path }}"
+        state: absent
+      delegate_to: localhost
+      changed_when: false
+      check_mode: false
+      when: wk_kcpassword_scratch.path is defined

@@ -7,7 +7,8 @@ unless its shape is wrong or its issuer refuses it (`--force` stores what an iss
 answer is said so.
 
 The names: github-user, github-token, bugzilla-user, bugzilla-password, litellm-key, claude-login, tailnet-auth-key,
-tailnet-api-key, wifi-ssid, wifi-psk, sudo-password and bmc/<machine>/user, bmc/<machine>/password.
+tailnet-api-key, wifi-ssid, wifi-psk, sudo-password, bmc/<machine>/user, bmc/<machine>/password and
+mac/<machine>/password.
 `wk key check` says what each is for. litellm-key is the one an agent session can read."""
 
 import getpass

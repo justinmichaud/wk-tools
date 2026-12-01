@@ -103,12 +103,16 @@ def updates(m, remedy):
     return DoctorRow("updates", MISSING if on else OK, "not off: %s" % ", ".join(on) if on else "automatic updates are off", remedy)
 
 
-def login(m):
+def login(m, remedy):
     """A Mac logs its user in by itself: pueued is that session's agent, and a benchmark's browser needs its window
-    server. The switch is a person's."""
+    server. The setup switches it on with the account's password, where the controller holds it; FileVault, which
+    asks for a password before the system starts, leaves the switch without effect."""
+    if "FileVault is On" in m.run(["fdesetup", "status"]).out:
+        return DoctorRow("automatic login", MISSING, "FileVault is on, and a Mac with it logs nobody in by itself",
+                         "System Settings on %s: Privacy & Security, FileVault, Turn Off" % m.name)
     user, auto = (m.run(argv).out.strip() for argv in (["id", "-un"], ["defaults", "read", LOGIN, "autoLoginUser"]))
     return DoctorRow("automatic login", OK if user and auto == user else MISSING, auto or "nobody is logged in automatically",
-                     'System Settings on %s: Users & Groups, "Automatically log in as" %s' % (m.name, user))
+                     "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
 
 
 def commit(m, home, remedy):
@@ -177,7 +181,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m)]
+    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)]
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

@@ -274,20 +274,27 @@ class TestMacRows(unittest.TestCase):
         self.assertEqual([c.argv[2:] for c in self.mac.calls if c.argv[:2] == ("defaults", "read")][:6],
                          [(domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys])
 
-    def test_a_mac_that_logs_nobody_or_somebody_else_in_is_missing_and_the_switch_is_a_persons(self):
-        fix = 'System Settings on mac: Users & Groups, "Automatically log in as" u'
+    def test_a_mac_that_logs_nobody_or_somebody_else_in_is_missing_and_setup_switches_it_on_once_the_controller_holds_the_password(self):
+        fix = "`wk key set mac/mac/password`, then " + MAC_SETUP
         for said, detail in ((Result(1, "", "The domain/default pair does not exist\n"), "nobody is logged in automatically"), ("guest\n", "guest")):
             self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), said)
             r = self.w.wk("doctor")
             self.assertEqual(r.code, 1)
             self.assertIn("  MISSING  automatic login %s\n           fix: %s\n" % (detail, fix), r.out)
 
+    def test_a_mac_with_filevault_on_logs_nobody_in_whatever_the_setup_wrote_and_turning_it_off_is_a_persons(self):
+        self.mac.on(("fdesetup", "status"), "FileVault is On.\n")
+        r = self.w.wk("doctor")
+        self.assertEqual(r.code, 1)
+        self.assertIn("  MISSING  automatic login FileVault is on, and a Mac with it logs nobody in by itself\n"
+                      "           fix: System Settings on mac: Privacy & Security, FileVault, Turn Off\n", r.out)
+
     def test_a_linux_server_is_asked_about_none_of_them(self):
         w = World(confs=SMALL, here="lin")
         server(w.machines["lin"])
         w.wk("doctor")
         self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
-                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults")], [])
+                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults", "fdesetup")], [])
 
 
 class TestControllerRows(Own):

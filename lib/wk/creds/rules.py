@@ -28,6 +28,7 @@ ANTHROPIC_API = "https://api.anthropic.com"
 OAUTH_HEADERS = {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20"}
 TAILNET_API = "https://api.tailscale.com/api/v2"
 BMC = re.compile(r"bmc/[a-z0-9][a-z0-9-]*/(user|password)")
+MAC = re.compile(r"mac/[a-z0-9][a-z0-9-]*/password")
 WORD = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -227,6 +228,8 @@ RULES = (
          one_line, unasked(INSTALL_ASKS)),
 )
 BMC_WHAT = "one half of the login of a server's BMC, which `wk machine install` installs it through"
+MAC_WHAT = "the password of a Mac server's account, which `wk machine setup` has the Mac log in with by itself"
+SETUP_ASKS = "it is first used by `wk machine setup`, and `wk doctor` on the Mac says whether it logs its user in"
 
 
 def context(inv):
@@ -257,10 +260,13 @@ def find(name):
             return rule
     if BMC.fullmatch(name):
         return Rule(name, BMC_WHAT, one_line, unasked(INSTALL_ASKS))
-    die("no credential is named %s: the names are %s and bmc/<machine>/user|password" % (name, ", ".join(r.name for r in RULES)))
+    if MAC.fullmatch(name):
+        return Rule(name, MAC_WHAT, one_line, unasked(SETUP_ASKS))
+    die("no credential is named %s: the names are %s, bmc/<machine>/user|password and mac/<machine>/password"
+        % (name, ", ".join(r.name for r in RULES)))
 
 
 def named(names):
     """The credentials among the store's `names` that are named for a machine."""
-    return [name for name in names if BMC.fullmatch(name)]
+    return [name for name in names if BMC.fullmatch(name) or MAC.fullmatch(name)]
 

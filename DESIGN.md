@@ -515,8 +515,9 @@ left at rest, nothing another user of the machine can reach.
   `bugzilla-user`,
   `bugzilla-password`, `litellm-key`, `claude-login`, `tailnet-auth-key`,
   `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `bmc/<machine>/user` and
-  `bmc/<machine>/password`, and `sudo-password` while a system being replaced
-  asks for one.
+  `bmc/<machine>/password`, `mac/<machine>/password` (a Mac server's
+  account's, which its setup has it log in with by itself: Installing a Mac
+  server), and `sudo-password` while a system being replaced asks for one.
 - What a server holds, under `secrets/`: `env.sh` alone, which holds no
   secret. It configures git to push to GitHub over HTTPS (`pushInsteadOf` for
   `git@github.com:` and `ssh://git@github.com/`) through a credential helper
@@ -524,6 +525,9 @@ left at rest, nothing another user of the machine can reach.
   none (an agent's). An interactive shell's rc sources it, and the rc is a
   link into the checkout (Provisioning): no line in a dotfile names it.
   pi's `litellm-key` sits in `~/.pi/agent/models.json`.
+  A Mac server also holds its own account's password, in root's
+  `/etc/kcpassword`, which logs it in by itself: the person decided so, and
+  it holds nothing sensitive.
 - **A person's credentials.** Every `wk enter` asks the API's `POST /logins`
   and gives the shell the logins (`github-token` and the Bugzilla login, as
   `git-webkit` and `gh` read them) as its environment, which `podman exec`
@@ -828,10 +832,8 @@ out of reach.
 
 1. The person: Erase All Content and Settings (or a recovery reinstall),
    Setup Assistant creating the conf's `user` as an administrator with
-   FileVault off, System Settings' "Automatically log in as" that user
-   (pueued is the login session's launchd agent, and a benchmark's browser
-   needs its window server; the switch takes the account's password, so it
-   is a person's), then one line in Terminal, which `wk machine install <mac>` prints on the
+   FileVault off (with it on, no Mac logs its user in by itself), then one
+   line in Terminal, which `wk machine install <mac>` prints on the
    controller: it gives the conf's `user` sudo with no password (a line in
    `/etc/sudoers.d/wk`, root's and mode 0440, which `visudo -cf` checks
    before root puts it in place; this is the one time the password is asked
@@ -871,15 +873,28 @@ out of reach.
    `AutomaticDownload`, `AutomaticallyInstallMacOSUpdates`,
    `ConfigDataInstall` and `CriticalUpdateInstall` and `com.apple.commerce`'s
    `AutoUpdate` are false (`community.general.osx_defaults`). The lists are
-   in `group_vars/all.json`. Automatic login is not the setup's to ask
-   after (an assertion in the first role a Mac runs would stop every role
-   after it): it is a row of `wk doctor`. Then every role runs as on any
-   server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
+   in `group_vars/all.json`. Last, the Mac logs its user in by itself:
+   pueued is the login session's launchd agent, and a benchmark's browser
+   needs its window server. The switch takes the account's password, which
+   the controller holds as `mac/<machine>/password` (`wk key set`): the
+   controller's checkout encodes it as loginwindow reads it
+   (`lib/wk/provision/kcpassword.py`: the password and a zero byte, padded
+   to a multiple of 12 bytes, XOR-ed with a fixed key of 11) into a scratch
+   directory that is removed whatever happens, root copies that to
+   `/etc/kcpassword`, mode 0600, and sets `com.apple.loginwindow`'s
+   `autoLoginUser` to the login's name, as Mozilla's macOS testers are
+   given both (ronin_puppet). The encoding hides nothing: the Mac holds
+   nothing of a person's. Where the controller holds no password these
+   steps are skipped and nothing fails (a failure in the first role a Mac
+   runs would stop every role after it): `wk doctor`'s row says so. Then
+   every role runs as on any server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
    line `wk machine install` prints is what makes it so), `xcode` (the
    selected developer directory is Xcode's, and its first launch has run),
    `spotlight` (the same two volumes), `sleep`, `updates` and
-   `automatic login` (`com.apple.loginwindow`'s `autoLoginUser` is the user;
-   the others are the same readings as the setup's).
+   `automatic login` (`fdesetup status` does not say FileVault is on, and
+   `com.apple.loginwindow`'s `autoLoginUser` is the user; its remedy is
+   `wk key set mac/<machine>/password` and the setup; the others are the
+   same readings as the setup's).
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 

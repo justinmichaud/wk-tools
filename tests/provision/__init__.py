@@ -99,6 +99,7 @@ def mac(m):
     m.on(("defaults", "read"), "0\n")
     m.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), "u\n")
     m.on(("id", "-un"), "u\n")
+    m.on(("fdesetup", "status"), "FileVault is Off.\n")
     m.on(("sudo", "-n", "true"), "")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
     m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")

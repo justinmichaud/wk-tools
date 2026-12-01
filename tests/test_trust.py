@@ -19,9 +19,10 @@ from wk.agent import session
 from wk.api import server
 from wk.creds import human
 
-# Store names a playbook may read for a server: pi's model key is the one an agent may hold, and sudo's password is
-# Ansible's to become root with on a Mac, never written there.
-AGENT_MAY_HOLD = {"litellm-key", "sudo-password"}
+# Store names a playbook may read for a server: pi's model key is the one an agent may hold, sudo's password is
+# Ansible's to become root with on a Mac, never written there, and a Mac's own account's password (mac/<machine>/password)
+# is what its loginwindow logs the user in with, in root's /etc/kcpassword: the Mac holds nothing of a person's.
+AGENT_MAY_HOLD = {"litellm-key", "sudo-password", "mac/"}
 HOME = "/home/u/wk"
 
 

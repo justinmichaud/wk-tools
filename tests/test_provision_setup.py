@@ -1,5 +1,6 @@
 """`wk machine setup` is a front to Ansible: the inventory made of the confs, and the one command line."""
 
+import getpass
 import hashlib
 import json
 import os
@@ -24,6 +25,7 @@ from wk.core.conf import NAME
 from wk.core.machine import Result
 from wk.core.vars import VARS
 from wk.creds import human, injector
+from wk.provision import kcpassword
 from wk.provision.ansible import LOCALE
 from wk import webkit
 from wk.webkit import PROJECT
@@ -731,17 +733,51 @@ MAC_TOOLS = {
              '-g) echo "System-wide power settings:"; echo " SleepDisabled		$(cat SleepDisabled)"; echo "Currently in use:" ;;\n'
              '"-a disablesleep 1") root "$@"; echo 1 > SleepDisabled ;;\n'
              '"-a "*) root "$@"; [ -e "$2" ] || { echo "Usage: pmset" >&2; exit 64; }; echo "$3" > "$2" ;;\n*) exit 64 ;;\nesac\n',
-    # A preference is a file under state/defaults, its domain's slashes dots; a boolean reads 1 or 0.
+    # A preference is a file under state/defaults, its domain's slashes dots; a boolean reads 1 or 0, and the one
+    # string is the user loginwindow logs in.
     "defaults": 'at="$T/state/defaults/$(echo "$2" | tr / .)/$3"\ncase "$1" in\nread) cat "$at" 2>/dev/null || exit 1 ;;\n'
-                'read-type) [ -e "$at" ] || exit 1; echo "Type is boolean" ;;\n'
-                'write) root "$@"; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; *) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
+                'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; *) echo "Type is boolean" ;; esac ;;\n'
+                'write) root "$@"; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*) echo "$5" > "$at" ;; '
+                '*) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
 }
+LOGIN_WRITE = "defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string %s"
 UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
 
 
 # Info-ZIP's unzip as the role calls it, for a machine that has none: `unzip -q <archive> -d <directory>`, modes kept.
 UNZIP = ('#!/usr/bin/env python3\nimport os, sys, zipfile\nwith zipfile.ZipFile(sys.argv[2]) as z:\n    for member in z.infolist():\n'
          '        os.chmod(z.extract(member, sys.argv[4]), member.external_attr >> 16)\n')
+
+
+class TestThePasswordLoginwindowReads(unittest.TestCase):
+    """/etc/kcpassword as lib/wk/provision/kcpassword.py makes it. The expected bytes are worked by hand from the rule
+    its sources publish (a zero byte after the password, zero bytes to a multiple of 12, each XOR-ed with the key's
+    next byte): none of them publishes a file's bytes."""
+
+    def test_a_password_is_xored_with_the_key_after_a_zero_byte_and_padded_to_twelve(self):
+        self.assertEqual(kcpassword.encode("password").hex(), "0de82150a5d3af8ea3b91f7d")
+        self.assertEqual(kcpassword.KEY.hex(), "7d895223d2bcddeaa3b91f")
+
+    def test_every_length_ends_in_a_zero_byte_so_a_password_of_twelve_is_twenty_four_bytes(self):
+        cycle = kcpassword.KEY * 4
+        for length, size in ((0, 12), (11, 12), (12, 24), (13, 24), (23, 24), (24, 36)):
+            made = kcpassword.encode("x" * length)
+            self.assertEqual(len(made), size, length)
+            self.assertEqual(bytes(a ^ b for a, b in zip(made, cycle)), b"x" * length + b"\0" * (size - length), length)
+        self.assertEqual(kcpassword.encode(""), kcpassword.KEY + kcpassword.KEY[:1])
+
+    def test_a_password_is_its_utf8_bytes(self):
+        self.assertEqual(kcpassword.encode("\u00e9")[:3], bytes((0xc3 ^ 0x7d, 0xa9 ^ 0x89, 0x52)))
+
+    def test_the_stores_file_is_read_without_its_newline_and_the_file_written_is_the_owners_alone(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for text, password in (("password\n", "password"), ("two words \n", "two words "), ("bare", "bare")):
+                with open(tmp + "/stored", "w") as f:
+                    f.write(text)
+                self.assertEqual(kcpassword.main(["kcpassword.py", tmp + "/stored", tmp + "/made"]), 0)
+                with open(tmp + "/made", "rb") as f:
+                    self.assertEqual(f.read(), kcpassword.encode(password))
+                self.assertEqual(os.stat(tmp + "/made").st_mode & 0o777, 0o600)
 
 
 class TestWhatAMacIsGiven(unittest.TestCase):
@@ -776,7 +812,8 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                     "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
                     "    - ansible.builtin.include_role:\n        name: xcode\n        tasks_from: %s\n" % tasks)
         with open(self.tmp + "/vars.json", "w") as f:
-            json.dump(dict({"wk_home": self.tmp + "/wk"}, **more), f)
+            json.dump(dict({"wk_home": self.tmp + "/wk", "wk_root": ROOT, "wk_store": self.tmp + "/store",
+                            "wk_kcpassword": self.tmp + "/state/kcpassword"}, **more), f)
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
                             "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
@@ -888,3 +925,31 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                                           "pmset -a disksleep 0", "pmset -a disablesleep 1"] + UPDATES)
         code, out = self.play("quiet")
         self.assertEqual((code, "changed=0" in out, self.changes()), (0, True, []), out)
+        # The controller holds no password for this Mac: nothing of automatic login is written, and nothing failed.
+        self.assertEqual((os.path.exists(self.tmp + "/state/kcpassword"), "autoLoginUser" in out), (False, False))
+
+    def test_live_a_mac_whose_password_the_controller_holds_is_given_it_as_loginwindow_reads_it_and_logs_its_user_in_once(self):
+        """The password has a byte of the key's in the key's place, which is a zero byte of the file, and is 12 long."""
+        password, made, login = "}pass wo\u00e9rd", self.tmp + "/state/kcpassword", LOGIN_WRITE % getpass.getuser()
+        os.makedirs(self.tmp + "/store/mac/localhost")
+        with open(self.tmp + "/store/mac/localhost/password", "w") as f:
+            f.write(password + "\n")
+        code, out = self.play("quiet", "--check")
+        self.assertEqual((code, self.changes(), os.path.exists(made)), (0, [], False), out)
+        code, out = self.play("quiet")
+        self.assertEqual((code, self.changes()[-1]), (0, login), out)
+        with open(made, "rb") as f:
+            self.assertEqual(f.read(), kcpassword.encode(password))
+        self.assertEqual((len(kcpassword.encode(password)), kcpassword.encode(password)[0], os.stat(made).st_mode & 0o777), (24, 0, 0o600))
+        # No copy of it is left on the controller, and none of its text is printed.
+        self.assertEqual([name for name in os.listdir(self.tmp + "/local") if not name.startswith("ansible-")], [])
+        self.assertNotIn(password, out)
+        code, out = self.play("quiet")
+        self.assertEqual((code, "changed=0" in out, self.changes()), (0, True, []), out)
+        # A new password in the store is the next setup's to write; the user is named already.
+        with open(self.tmp + "/store/mac/localhost/password", "w") as f:
+            f.write("another\n")
+        code, out = self.play("quiet")
+        self.assertEqual((code, "changed=1" in out, self.changes()), (0, True, []), out)
+        with open(made, "rb") as f:
+            self.assertEqual(f.read(), kcpassword.encode("another"))
