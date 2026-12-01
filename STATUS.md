@@ -1655,3 +1655,20 @@ typed again from ante by the main session, in the same workspace `l7`.
   --detach` queues `62 jobs at 1536 MB each`; `wk status l7 --wait` exit 0 after 448 s; `wk run l7 -- -e 'print(1)'`
   prints 1.
 - After: `l7` removed, `no tasks`, `nothing to reclaim`, the sampler and its files gone.
+
+## moose and buildbox4 checked from ante at the night's tree, 2026-12-01
+
+Typed on alce, 06:05 to 06:52 local, every setup exit 0.
+
+- `wk machine setup moose` at cc805459 and later: 331 s, `changed=2`; again 327 s, `changed=1` (wk's checkout).
+  `wk machine check moose --from ante` then failed, exit 2 after 594 s, at `By hand, upstream's script runs the
+  stress test against wk's build`: `FAIL: testmasm executable not found at .../build/JSCOnly/Release/bin/testmasm`.
+  The cause is the night's own: a jsc preset now builds `jsc` alone (B8), and the step ran upstream's script as it
+  runs by default, the test programs first. The step now passes the script's `--jsc-stress --mozilla-tests`.
+- With that: `wk machine check moose --from ante` exit 0 in 638 s, `ok=29 changed=9 failed=0 skipped=1` (pi).
+  `wk machine setup buildbox4` 358 s, `changed=1`; `wk machine check buildbox4 --from ante` exit 0 in 728 s (910 s
+  the evening before, with the old build line), `ok=29 failed=0 skipped=1`. Both ran every step the night added:
+  `wk new` under its lock with the mirror fetched first, the four remotes each fetched, the build of `jsc` alone
+  with ccache's depend mode, the four by-hand steps, and a workspace's command typed on the workstation.
+- So the build line B8 measured on moose also builds and passes a stress test on x86_64; it was not timed there.
+- alce's tests at that tree: OK, the live ones among them.
