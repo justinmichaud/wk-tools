@@ -1,5 +1,7 @@
 """The doctor rows that belong to no other lane: wk itself on a server, and what the controller needs."""
 
+import base64
+import plistlib
 import re
 import shlex
 
@@ -19,6 +21,7 @@ DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
 XCODE = "/Applications/Xcode.app/Contents/Developer"
 LOGIN = "/Library/Preferences/com.apple.loginwindow"
+CHARGING = "/Library/Preferences/com.apple.powerd.charging.plist"
 TAILSCALE_TIMEOUT = 4       # `tailscale status` hangs while its daemon is wedged
 
 
@@ -124,6 +127,27 @@ def login(m, remedy):
                      "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
 
 
+def charge(m):
+    """A Mac with a battery is on its charger for good, and holds its charge at the pinned limit to spare the battery.
+    macOS has no command that sets the limit, so it is a person's, in System Settings; powerd keeps it as the
+    `manualChargeLimit` policy of its preferences, an archive Apple documents nowhere: one that cannot be read is
+    unknown, never missing. A Mac with no battery has no row."""
+    if "InternalBattery" not in m.run(["pmset", "-g", "batt"]).out:
+        return []
+    limit, fix = VARS["wk_charge_limit"], "System Settings on %s: Battery, Charging, Charge Limit %d%%" % (m.name, VARS["wk_charge_limit"])
+    r = m.run(["sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", CHARGING])
+    if not r.ok:
+        return [DoctorRow("charge limit", MISSING, "powerd holds no charging policy: the battery is held at 100%", fix)]
+    try:
+        objects = plistlib.loads(base64.b64decode(r.out))["$objects"]
+        limits = [o["soclimit"] for o in objects if isinstance(o, dict) and "soclimit" in o and objects[o["reason"].data] == "manualChargeLimit"]
+    except Exception as e:
+        return [DoctorRow("charge limit", UNKNOWN, "powerd's charging policy is not read: %s" % e, fix)]
+    if limits != [limit]:
+        return [DoctorRow("charge limit", MISSING, "%s, not %d%%" % (", ".join("%d%%" % l for l in limits) or "no limit is set", limit), fix)]
+    return [DoctorRow("charge limit", OK, "%d%%" % limit)]
+
+
 def commit(m, home, remedy):
     """tools/ is a checkout of a commit, with no change to its tree: what the controller gave it."""
     sha = m.run(["git", "-C", home + "/tools", "rev-parse", "HEAD"])
@@ -190,7 +214,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)]
+    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)] + charge(m)
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

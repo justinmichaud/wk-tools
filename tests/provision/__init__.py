@@ -13,6 +13,8 @@
 toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane
 alone, with one lane that pins a download."""
 
+import base64
+import plistlib
 import functools
 from unittest import mock
 
@@ -93,8 +95,24 @@ QUIET = {"lowpowermode": 0, "sleep": 0, "displaysleep": 0, "disksleep": 0}
 SLEEP_DISABLED = "System-wide power settings:\n SleepDisabled\t\t%d\nCurrently in use:\n standby              1\n"
 
 
+BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
+CHARGING = ("sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", "/Library/Preferences/com.apple.powerd.charging.plist")
+
+
+def charging(*policies):
+    """powerd's charging policies as `plutil -extract policies raw` prints them: a keyed archive, in base64. A policy
+    is (its reason, its limit)."""
+    objects = ["$null", {"NS.objects": []}]
+    for reason, limit in policies:
+        objects += [{"soclimit": limit, "drain": True, "reason": plistlib.UID(len(objects) + 1)}, reason]
+    return base64.b64encode(plistlib.dumps({"$archiver": "NSKeyedArchiver", "$objects": objects, "$top": {"root": plistlib.UID(1)}},
+                                           fmt=plistlib.FMT_BINARY)).decode() + "\n"
+
+
 def mac(m):
     spotlight(m)
+    m.on(("pmset", "-g", "batt"), BATTERY)
+    m.on(CHARGING, charging(("manualChargeLimit", VARS["wk_charge_limit"])))
     m.on(("pmset", "-g", "custom"), PMSET % QUIET)
     m.on(("pmset", "-g"), SLEEP_DISABLED % 1)
     m.on(("defaults", "read"), "0\n")

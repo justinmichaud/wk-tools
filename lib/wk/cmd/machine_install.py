@@ -53,6 +53,7 @@ STEPS = """installing %(name)s, in order (the line's key is good once, for %(hou
     2. Setup Assistant: the account %(user)s, an administrator, its password the one given to `wk key set mac/%(name)s/password`;
        no Apple Account, FileVault off; Siri, analytics, Screen Time and Location Services declined.
     3. System Settings, Lock Screen: never require a password, never start the screen saver.
+       System Settings, Battery, Charging: Charge Limit 80%% (it is on its charger for good; macOS has no command for it).
     4. On its charger, lid open.
     5. In Terminal there: the line below (it asks for the password once).
     6. Here, twice (the second changes nothing): wk machine setup %(name)s

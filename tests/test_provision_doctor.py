@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import DF, HOME, PMSET, QUIET, SHA, SLEEP_DISABLED, TOOLS, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import CHARGING, DF, HOME, PMSET, QUIET, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -212,7 +212,7 @@ class TestMacRows(unittest.TestCase):
                       "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.6\n"
                       "  ok       ninja          1.13.2\n  ok       ccache         ccache version 4.12.3\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
-                      "  ok       updates        automatic updates are off\n  ok       automatic login u\n  ok       wk commit ", r.out)
+                      "  ok       updates        automatic updates are off\n  ok       automatic login u\n  ok       charge limit   80%\n  ok       wk commit ", r.out)
 
     def test_a_sudo_that_asks_for_a_password_is_missing_and_the_join_line_is_what_ends_it(self):
         self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
@@ -295,6 +295,22 @@ class TestMacRows(unittest.TestCase):
         self.assertEqual(r.code, 1)
         self.assertIn("  MISSING  automatic login FileVault is on, and a Mac with it logs nobody in by itself\n"
                       "           fix: System Settings on mac: Privacy & Security, FileVault, Turn Off\n", r.out)
+
+    def test_a_macs_battery_held_at_another_limit_or_none_is_missing_and_the_limit_is_a_persons_in_system_settings(self):
+        fix = "System Settings on mac: Battery, Charging, Charge Limit 80%"
+        for said, detail in ((charging(("manualChargeLimit", 90)), "90%, not 80%"), (charging(("optimizedCharging", 80)), "no limit is set, not 80%"),
+                             (charging(), "no limit is set, not 80%"),
+                             (Result(1, "", "Could not extract value\n"), "powerd holds no charging policy: the battery is held at 100%")):
+            self.mac.on(CHARGING, said)
+            r = self.w.wk("doctor")
+            self.assertEqual(r.code, 1)
+            self.assertIn("  MISSING  charge limit   %s\n           fix: %s\n" % (detail, fix), r.out)
+
+    def test_a_charging_policy_that_is_not_the_archive_it_was_is_unknown_and_a_mac_with_no_battery_has_no_row(self):
+        self.mac.on(CHARGING, "bm90IGEgcGxpc3Q=\n")
+        self.assertEqual(self.rows()[1]["charge limit"][0], "unknown")
+        self.mac.on(("pmset", "-g", "batt"), "Now drawing from 'AC Power'\n")
+        self.assertNotIn("charge limit", self.rows()[1])
 
     def test_a_linux_server_is_asked_about_none_of_them(self):
         w = World(confs=SMALL, here="lin")

@@ -38,6 +38,7 @@
   "wk_ccache_version": "4.12.3",
   "wk_ccache_sha256": "4803a2e888ead60296ba4690f9ba68823a2eda66e8d8aaf216e007bdfa1b3ffb",
   "wk_spotlight_volumes": ["/", "/System/Volumes/Data"],
+  "wk_charge_limit": 80,
   "wk_pmset": {"sleep": 0, "displaysleep": 0, "disksleep": 0, "powernap": 0, "lowpowermode": 0},
   "wk_updates_off": {
     "/Library/Preferences/com.apple.SoftwareUpdate": ["AutomaticCheckEnabled", "AutomaticDownload", "AutomaticallyInstallMacOSUpdates",
