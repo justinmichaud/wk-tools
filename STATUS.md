@@ -1893,16 +1893,16 @@ Built by two agents in worktrees, read and merged by the main session; tolken wa
   `community.general.osx_defaults` (in alce's community.general 12.1.0). The agent's assertion of automatic login
   was taken out by the main session: the xcode role is the first a Mac runs, and its failure stopped every role
   after it; `wk doctor`'s row asks instead.
-- **A2** (the commit after). cmake 4.1.6 (sha256 equal to Kitware's `cmake-4.1.6-SHA-256.txt`), ninja 1.13.2 and
+- **A2** (db0aaebc). cmake 4.1.6 (sha256 equal to Kitware's `cmake-4.1.6-SHA-256.txt`), ninja 1.13.2 and
   ccache 4.12.3 (equal to GitHub's asset digests; no upstream checksum file, ccache's `.minisig` not verified; 4.12
   is the series the old tolken measured, 4.14.4 came out the day before) under `cache/<tool>-<version>/`, linked
   into `~/wk/bin`, on a Mac build's `PATH` after the system's; Homebrew's bin and `/usr/local/bin` are no longer on
   it. `wk gc` keeps them.
-- **A3** (5ab27fc2 on the agent's branch). pi 1.7.0 (the registry's `latest`) under `cache/agents/pi/<version>/`;
+- **A3** (cf7ba80f). pi 1.7.0 (the registry's `latest`) under `cache/agents/pi/<version>/`;
   its dependencies still float (no lockfile). The next setup of a Linux server must show "Install pi 1.7.0" changed
   once, `wk gc` removing `cache/agents/pi/node_modules`, `package.json` and `package-lock.json`, `wk ai pi <ws> --
   --version` printing 1.7.0, and `changed=0` after.
-- **A4**. The plist's `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`: pueue 4.0.5 starts a task in the environment
+- **A4** (d2887801). The plist's `PATH` is `/usr/bin:/bin:/usr/sbin:/sbin`: pueue 4.0.5 starts a task in the environment
   `pueue add` ran in and wk then runs it under `env -i PATH=...`, so no task sees the daemon's. A changed plist:
   bootout, `launchctl print` asked until it fails (10 times, 1 s), bootstrap. That bootstrap fails right after a
   bootout is launchd's reputation, not measured here. The setup makes `~/Library/LaunchAgents`, which a fresh
