@@ -315,8 +315,8 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
         os.remove(self.tmp + "/asked")
         return r.stdout.decode(), asked
 
-    def test_live_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_systems_path_whatever_the_logins_is(self):
-        self.play("-e", '{"wk_login_path": {"stdout": "/opt/homebrew/bin:/usr/bin:/bin"}}')
+    def test_live_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_systems_path(self):
+        self.play()
         with open(self.agents + "/wk.pueued.plist", "rb") as f:
             agent = plistlib.load(f)
         self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": [self.bin + "/pueued", "--config", self.tmp + "/wk/pueue/pueue.yml"],

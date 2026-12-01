@@ -16,7 +16,7 @@
     argv: ["{{ wk_node_dir }}/bin/npm", install, --ignore-scripts, --prefix, "{{ wk_pi_dir }}", "{{ wk_pi_package }}@{{ wk_pi_version }}"]
     creates: "{{ wk_pi_dir }}/node_modules/.bin/pi"
   environment:
-    PATH: "{{ wk_node_dir }}/bin:{{ wk_login_path.stdout }}"
+    PATH: "{{ wk_node_dir }}/bin:{{ wk_path }}"
 
 - name: Make Claude's configuration directory
   ansible.builtin.file:

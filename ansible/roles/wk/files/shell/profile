@@ -1,7 +1,8 @@
 # Every login shell's profile, on every machine: ~/.profile, ~/.bash_profile and ~/.zprofile are links to this file in
 # the checkout (DESIGN.md, Provisioning), so a setup's new commit is the next login's profile. POSIX sh: dash reads it
-# as ~/.profile. wk runs every remote command in a login shell and Ansible reads a login shell's PATH, so nothing here
-# prints, fails, or needs a terminal.
+# as ~/.profile. wk runs every remote command in a login shell, so nothing here prints, fails, or needs a terminal. A
+# setup's own PATH is not read from here: it is declared (wk_path in ansible/site.yml), the directories below that a
+# setup installs into, in this order, before the system's.
 
 # An entry already on PATH is moved to the front: a Mac's /etc/zprofile puts the system's directories first again in
 # every nested login shell. A directory that is not there is left out.

@@ -4,14 +4,13 @@
 #   ansible-playbook -i ansible/inventory.py --limit <machine> [--tags <role>] ansible/site.yml
 # The credentials are files on the controller, read by the `file` lookup.
 
-# A play per kind of machine, in the order a machine's roles run. What the first play reads (the facts, the login
-# shell's PATH) a later play reads too.
+# A play per kind of machine, in the order a machine's roles run. What the first play reads (the facts) a later play
+# reads too.
 - name: Reach every machine and read what the roles need
   hosts: all
   gather_facts: false
   # A command's words reach the machine as written: by default the module first replaces each $NAME its own
-  # environment holds, so the login shell asked for "$PATH" printed the PATH of Ansible's non-login session instead of
-  # its own (measured on ante and buildbox4, STATUS.md), and a check step's "$PWD" was the workstation's.
+  # environment holds, so a check step's "$PWD" was the workstation's (STATUS.md).
   module_defaults: &defaults
     ansible.builtin.command:
       expand_argument_vars: false
@@ -20,6 +19,15 @@
     # A user unit is reached over the user's bus, which an ssh session without a login does not name.
     wk_user_bus:
       XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
+    # Every role's PATH, declared: what a setup itself installs, then the system's own directories, where a task of
+    # wk's finds its programs too (wk.tasks.pueue). A login shell is not asked for its own: a fresh machine's is not
+    # yet the one its first setup leaves. The order is that of roles/wk/files/shell/profile, which adds the same
+    # directories to a login's: wk's bin on every kind of machine (the controller's and a shared machine's among them;
+    # a Mac's pinned cmake, ninja and ccache are linked there), then ~/.local/bin on a workstation, where its role
+    # installs Zed. What the profile adds beside them no setup installs, and no task runs a program from: a server's
+    # ~/.local/bin is its person's, and a Mac's Homebrew is the join line's, for tailscale.
+    wk_path: "{{ ([wk_home ~ '/bin'] + ([ansible_facts['env']['HOME'] ~ '/.local/bin'] if 'workstation' in group_names else [])
+                  + ['/usr/bin', '/bin', '/usr/sbin', '/sbin']) | join(':') }}"
 
   tasks:
     # A shared machine off the tailnet is reached through its gateway, which the controller is given first.
@@ -33,15 +41,6 @@
     - name: Gather the facts the roles read
       ansible.builtin.setup:
         gather_subset: [min]
-      tags: [always]
-
-    # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
-    - name: Read the PATH of a login shell
-      ansible.builtin.command:
-        argv: ["{{ ansible_facts['user_shell'] }}", "-lc", 'printf %s "$PATH"']
-      register: wk_login_path
-      changed_when: false
-      check_mode: false
       tags: [always]
 
     # A user unit runs without a login session only while the user lingers.
@@ -60,14 +59,14 @@
       when: "'linux' in group_names or 'controller' in group_names"
       tags: [pueue, controller]
 
-# sshd runs a command under a non-login shell: every role runs under the login shell's PATH.
+# Every role runs under the declared PATH, whatever sshd gives the session of the day.
 - name: Install Xcode
   hosts: mac
   gather_facts: false
   module_defaults: *defaults
   vars: *vars
   environment: &path
-    PATH: "{{ wk_login_path.stdout }}"
+    PATH: "{{ wk_path }}"
   roles:
     - role: xcode
       tags: [xcode]
@@ -161,12 +160,11 @@
   gather_facts: false
   module_defaults: *defaults
   vars: *vars
+  environment: *path
   tasks:
     - name: Reclaim what loses no work
       ansible.builtin.command:
         argv: ["{{ wk_home }}/bin/wk", gc, --yes]
-      environment:
-        PATH: "{{ wk_login_path.stdout }}"
       register: wk_gc
       changed_when: wk_gc.stdout | trim != 'nothing to reclaim'
       when: not ansible_check_mode

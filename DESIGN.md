@@ -694,8 +694,10 @@ All of it runs on the controller, typed by the person.
   (Credentials), a `TERM` the machine knows, zsh in place of an interactive
   bash where there is one (`NO_ZSH=1` stays in bash), history, keys and the
   prompt. In a shell that is not interactive neither prints, fails or changes
-  a status: wk runs every remote command in a login shell, Ansible reads
-  one's `PATH`, and `wk enter <ws> -- <command>` is one. While a checkout is
+  a status: wk runs every remote command in a login shell, and
+  `wk enter <ws> -- <command>` is one. A setup asks no login shell for its
+  `PATH`: every role runs under one declared in `site.yml`, the wk home's
+  `bin`, a workstation's `~/.local/bin`, then the system's directories. While a checkout is
   missing the links dangle, and every shell starts without them, silently.
 - `wk machine save <workstation>` runs `ansible/save.yml`, which fetches the
   person's Zed settings and keymap and their GNOME settings (`dconf dump /`,

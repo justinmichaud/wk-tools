@@ -102,7 +102,7 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
                         "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
                         "    - ansible.builtin.include_role:\n        name: agents\n")
             with open(tmp + "/vars.json", "w") as f:
-                json.dump({"wk_home": home, "wk_login_path": {"stdout": REAL_PATH}}, f)
+                json.dump({"wk_home": home, "wk_path": REAL_PATH}, f)
 
             def play(*extra):
                 r = subprocess.run([ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + tmp + "/vars.json",
