@@ -1,8 +1,11 @@
 import os
 import json
+import shutil
+import subprocess
+import tempfile
 import unittest
 
-from tests import ROOT, agent_toy
+from tests import REAL_PATH, ROOT, agent_toy
 from tests.world import World
 from wk.agent import hooks, session
 from wk.core.vars import VARS
@@ -33,7 +36,7 @@ class TestDoctor(unittest.TestCase):
         self.assertEqual(self.rows(make(), "lin"), [
             ["claude", "missing", "no Claude Code 2.1.308 in the cache", FIX],
             ["node", "missing", "no node %s in the cache" % VARS["wk_node"], FIX],
-            ["pi", "missing", "no pi in the cache", FIX],
+            ["pi", "missing", "no pi %s in the cache" % VARS["wk_pi_version"], FIX],
             ["agent config", "missing", "CLAUDE.md or settings.json is absent from ~/.claude", FIX]])
 
     def test_after_the_agents_role_every_row_is_ok(self):
@@ -62,7 +65,7 @@ class TestDoctor(unittest.TestCase):
 
     def test_gc_keeps_the_pinned_claude_on_every_kind_of_machine_and_node_and_pi_on_a_server(self):
         w = make()
-        self.assertEqual([hooks.pins(None, w.confs[name]) for name in ("lin", "mac")], [["agents/claude/2.1.308", "agents/pi", "node-" + VARS["wk_node"]]] * 2)
+        self.assertEqual([hooks.pins(None, w.confs[name]) for name in ("lin", "mac")], [["agents/claude/2.1.308", "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"]]] * 2)
         self.assertEqual([hooks.pins(None, w.confs[name]) for name in ("desk", "vault")], [["agents/claude/2.1.308"]] * 2)
 
 
@@ -77,6 +80,47 @@ class TestWhatTheRoleInstalls(unittest.TestCase):
         self.assertNotIn("deny", doc["permissions"])
         self.assertEqual(doc["skipDangerousModePermissionPrompt"], True)
         self.assertEqual(doc["remoteControlAtStartup"], True)
+
+    def test_live_pi_is_installed_at_its_pin_by_the_pinned_npm_once_and_a_new_pin_is_installed_beside_it(self):
+        """The role's main.yml, run by a real Ansible on this machine, where the pinned Claude Code and node already are
+        and the pinned node's `npm` is a script of the test's, which says what it was asked and leaves pi's launcher."""
+        ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        with tempfile.TemporaryDirectory() as tmp:
+            self.addCleanup(shutil.rmtree, os.environ["HOME"] + "/.claude", True)
+            home = tmp + "/wk"
+            for path, text in ((session.claude_bin(home), ""), (session.node_bin(home) + "/node", ""),
+                               (session.node_bin(home) + "/npm", '#!/bin/sh\necho "$(command -v node): $*" >> %s/asked\n'
+                                                                 'mkdir -p "$4/node_modules/.bin" && touch "$4/node_modules/.bin/pi"\n' % tmp)):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w") as f:
+                    f.write(text)
+                os.chmod(path, 0o755)
+            with open(tmp + "/play.yml", "w") as f:
+                f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                        "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
+                        "    - ansible.builtin.include_role:\n        name: agents\n")
+            with open(tmp + "/vars.json", "w") as f:
+                json.dump({"wk_home": home, "wk_login_path": {"stdout": REAL_PATH}}, f)
+
+            def play(*extra):
+                r = subprocess.run([ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + tmp + "/vars.json",
+                                    "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, tmp + "/play.yml"],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=tmp,
+                                   env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                            ANSIBLE_LOCAL_TEMP=tmp + "/local", ANSIBLE_REMOTE_TEMP=tmp + "/remote"))
+                self.assertEqual(r.returncode, 0, r.stdout.decode())
+                with open(tmp + "/asked") as f:
+                    return r.stdout.decode(), f.read().splitlines()
+
+            asked = "%s/node: install --ignore-scripts --prefix %s/cache/agents/pi/%%s %s@%%s" % (session.node_bin(home), home, VARS["wk_pi_package"])
+            pinned = asked % ((VARS["wk_pi_version"],) * 2)
+            self.assertEqual((play()[1], os.path.exists(session.pi_bin(home))), ([pinned], True))
+            out, said = play()
+            self.assertEqual(("changed=0" in out, said), (True, [pinned]), out)
+            self.assertEqual(play("-e", "wk_pi_version=9.9.9")[1], [pinned, asked % ("9.9.9", "9.9.9")])
+            self.assertEqual(sorted(os.listdir(home + "/cache/agents/pi")), sorted([VARS["wk_pi_version"], "9.9.9"]))
 
 class TestGc(unittest.TestCase):
     """Claude Code's sessions and answers of a workspace that is gone are reclaimed; a present one's are kept."""

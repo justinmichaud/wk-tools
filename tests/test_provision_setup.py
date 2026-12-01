@@ -173,8 +173,8 @@ class TestThePlaybook(unittest.TestCase):
     def test_the_shared_variables_are_one_json_file_that_pins_every_download(self):
         with open(os.path.join(ROOT, "ansible", "group_vars", "all.json")) as f:
             shared = json.load(f)
-        self.assertEqual((shared["wk_pueue_version"], shared["wk_websocat_version"], shared["wk_claude_version"], shared["wk_samply_version"]),
-                         ("4.0.5", "1.14.0", "2.1.308", "0.13.1"))
+        self.assertEqual((shared["wk_pueue_version"], shared["wk_websocat_version"], shared["wk_claude_version"], shared["wk_samply_version"],
+                          shared["wk_pi_version"]), ("4.0.5", "1.14.0", "2.1.308", "0.13.1", "1.7.0"))
         digests = [d for assets in (shared["wk_pueue_assets"], shared["wk_websocat_assets"], shared["wk_samply_assets"]) for asset in assets.values()
                    for name, d in asset.items() if name != "target"]
         self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (9, []))

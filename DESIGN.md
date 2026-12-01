@@ -612,7 +612,9 @@ left at rest, nothing another user of the machine can reach.
   server too, with no package of a package manager's: node is nodejs.org's
   official tarball, pinned and checksummed like pueue's binaries and
   unpacked under `cache/node-<version>/`; pi is installed from npm by that
-  node, and `wk ai pi` runs it with that node's `bin` first on the session's
+  node at its pinned version, under `cache/agents/pi/<version>/`, so a new
+  pin is installed at the next setup and `wk gc` reclaims the earlier one;
+  `wk ai pi` runs it with that node's `bin` first on the session's
   `PATH` (in the container too, where the wk home is at the same path). pi
   answers once the controller's conf has `litellm_url` and the controller
   holds `litellm-key`: its `models.json` is delivered then, and expected by
@@ -641,7 +643,7 @@ All of it runs on the controller, typed by the person.
 - Roles: `wk` (with the shell's startup files, on every machine, and the ssh
   config that asks the tailnet for host keys, on every machine on the
   tailnet; the controller is given both), `pueue`, `mirror` (`wk sync`, at
-  every setup), `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, pi and
+  every setup), `sdk` (Linux), `agents` (the pinned Claude Code, the pinned node, the pinned pi and
   Claude's configuration), `credentials`
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
   when the controller's conf has `litellm_url`, and no claude.ai login at
@@ -729,7 +731,7 @@ All of it runs on the controller, typed by the person.
   tailnet, `host keys`: an OpenSSH of 8.5 or newer whose config asks this
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
-  every entry beside one, at any depth (an earlier Claude Code, node,
+  every entry beside one, at any depth (an earlier Claude Code, pi, node,
   websocat, samply, Ubuntu image or Xcode). Each lane pins what its roles
   install on that kind of machine and nothing else. `wk machine setup` ends
   with `wk gc --yes` on every machine it sets up: the controller, a server

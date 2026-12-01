@@ -1,6 +1,6 @@
 ---
-# The agents: Claude Code pinned and fetched once (claude.yml), pi from npm by a pinned node (node.yml), and Claude's
-# configuration.
+# The agents: Claude Code pinned and fetched once (claude.yml), the pinned pi from npm by a pinned node (node.yml), and
+# Claude's configuration.
 
 - name: Install the pinned Claude Code
   ansible.builtin.import_tasks: claude.yml
@@ -8,11 +8,12 @@
 - name: Install the pinned node
   ansible.builtin.import_tasks: node.yml
 
-# --prefix: without it npm installs into the nearest directory above that holds a package.json. npm, and pi's launcher
-# after it, is a script `env` finds node for: the pinned node is first on its PATH.
-- name: Install pi
+# --prefix: without it npm installs into the nearest directory above that holds a package.json; the prefix is the
+# pin's own, so a new pin is installed beside the earlier one, which `wk gc` reclaims. npm, and pi's launcher after it,
+# is a script `env` finds node for: the pinned node is first on its PATH.
+- name: Install pi {{ wk_pi_version }}
   ansible.builtin.command:
-    argv: ["{{ wk_node_dir }}/bin/npm", install, --ignore-scripts, --prefix, "{{ wk_pi_dir }}", "{{ wk_pi_package }}"]
+    argv: ["{{ wk_node_dir }}/bin/npm", install, --ignore-scripts, --prefix, "{{ wk_pi_dir }}", "{{ wk_pi_package }}@{{ wk_pi_version }}"]
     creates: "{{ wk_pi_dir }}/node_modules/.bin/pi"
   environment:
     PATH: "{{ wk_node_dir }}/bin:{{ wk_login_path.stdout }}"

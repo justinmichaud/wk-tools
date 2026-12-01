@@ -26,7 +26,7 @@ def claude_bin(home):
 
 
 def pi_bin(home):
-    return home + "/cache/agents/pi/node_modules/.bin/pi"
+    return "%s/cache/agents/pi/%s/node_modules/.bin/pi" % (home, VARS["wk_pi_version"])
 
 
 def node_bin(home):

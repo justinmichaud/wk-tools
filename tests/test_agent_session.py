@@ -19,7 +19,7 @@ INJECTED = {"CLAUDE_ENV_FILE": HOME + "/claude-env.sh", "CLAUDE_SECURESTORAGE_CO
 CLAUDE = [session.claude_bin(HOME), "--dangerously-skip-permissions", "--remote-control", "x"]
 NODE = "%s/cache/node-%s/bin" % (HOME, VARS["wk_node"])
 # pi is run by a shell that puts the pinned node's bin first on the PATH the session has.
-PI = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', NODE, HOME + "/cache/agents/pi/node_modules/.bin/pi"]
+PI = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', NODE, "%s/cache/agents/pi/%s/node_modules/.bin/pi" % (HOME, VARS["wk_pi_version"])]
 ANSWERED = session.answered(None, SRC)
 # Every login variable a person's shell may hold, unset in the agent's session.
 UNSET = [w for var in human.NAMES for w in ("-u", var)]
@@ -57,8 +57,8 @@ class TestStart(unittest.TestCase):
             r = make(on).wk("ai", "pi", "x", "--", "-p", "say OK")
             self.assertEqual((r.code, r.err), (0, "==> starting pi in x\n"))
             self.assertEqual(r.effects, ["[%s] fake-enter x env %s WK_AGENT=pi WK_WORKSPACE=x sh -c 'PATH=\"$0:$PATH\" exec \"$@\"' "
-                                         "%s/cache/node-%s/bin %s/cache/agents/pi/node_modules/.bin/pi -p 'say OK'"
-                                         % (on, " ".join(UNSET), HOME, VARS["wk_node"], HOME)])
+                                         "%s/cache/node-%s/bin %s/cache/agents/pi/%s/node_modules/.bin/pi -p 'say OK'"
+                                         % (on, " ".join(UNSET), HOME, VARS["wk_node"], HOME, VARS["wk_pi_version"])])
 
     def test_that_start_line_run_for_real_finds_a_launchers_node_in_the_pinned_bin_before_the_paths_own(self):
         with tempfile.TemporaryDirectory() as d:

@@ -99,7 +99,7 @@ class TestPinnedPaths(unittest.TestCase):
         server(self.lin)
         self.lin.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
         self.lin.files.update({HOME + "/cache/agents/claude/2.1.308/claude": "x", HOME + "/cache/agents/claude/2.1.200/claude": "xx",
-                               HOME + "/cache/agents/claude/.stage/claude": "x", HOME + "/cache/agents/pi/node_modules/pi": "x",
+                               HOME + "/cache/agents/claude/.stage/claude": "x", HOME + "/cache/agents/pi/%s/node_modules/pi" % VARS["wk_pi_version"]: "x",
                                HOME + "/cache/pueue-4.0.5/pueue": "x", HOME + "/cache/node-%s/bin/node" % VARS["wk_node"]: "x"})
 
     def test_an_earlier_claude_and_a_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
@@ -114,8 +114,18 @@ class TestPinnedPaths(unittest.TestCase):
         r = self.w.wk("gc", "--yes", on="lin")
         self.assertEqual(r.effects, ["[lin] remove %s/cache/node-22.19.0" % HOME, "[lin] remove %s/cache/node.stage" % HOME])
         self.assertEqual(sorted(p[len(HOME):] for p in self.lin.files if "/cache/" in p and "node" in p),
-                         ["/cache/agents/pi/node_modules/pi", "/cache/node-%s/bin/node" % VARS["wk_node"]])
+                         ["/cache/agents/pi/%s/node_modules/pi" % VARS["wk_pi_version"], "/cache/node-%s/bin/node" % VARS["wk_node"]])
         self.assertEqual(self.w.wk("gc", "--yes", on="lin").out, "nothing to reclaim\n")
+
+    def test_the_pinned_pi_is_kept_and_an_earlier_pins_and_an_unpinned_one_are_reclaimed(self):
+        for path in ("/cache/agents/claude/2.1.200/claude", "/cache/agents/claude/.stage/claude"):
+            del self.lin.files[HOME + path]
+        self.lin.files.update({HOME + "/cache/agents/pi/1.6.1/node_modules/pi": "x", HOME + "/cache/agents/pi/node_modules/pi": "x",
+                               HOME + "/cache/agents/pi/package.json": "{}"})
+        r = self.w.wk("gc", "--yes", on="lin")
+        self.assertEqual(r.effects, ["[lin] remove %s/cache/agents/pi/%s" % (HOME, name) for name in ("1.6.1", "node_modules", "package.json")])
+        self.assertEqual(sorted(p[len(HOME):] for p in self.lin.files if "/cache/agents/pi/" in p),
+                         ["/cache/agents/pi/%s/node_modules/pi" % VARS["wk_pi_version"]])
 
     def test_the_controller_keeps_xcode_and_each_linux_servers_ubuntu_image(self):
         self.w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))
@@ -130,7 +140,7 @@ class TestPinnedPaths(unittest.TestCase):
 
 
 CLAUDE, SAMPLY = "agents/claude/" + VARS["wk_claude_version"], "samply-" + VARS["wk_samply_version"]
-SERVER = [CLAUDE, "agents/pi", "node-" + VARS["wk_node"], "pueue-" + VARS["wk_pueue_version"]]
+SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"], "pueue-" + VARS["wk_pueue_version"]]
 # What each kind's roles install under cache/ (ansible/site.yml), which is what `wk gc` keeps there: a role that comes
 # to install another download is given its pin by its lane, and its row here.
 INSTALLED = {
@@ -174,7 +184,7 @@ class TestAWorkstation(unittest.TestCase):
         self.assertEqual(self.w.wk("gc", on="desk").out, "nothing to reclaim\n")
 
     def test_what_a_server_alone_is_given_is_not_kept_on_a_workstation(self):
-        self.desk.files.update({HOME + "/cache/pueue-%s/pueue" % VARS["wk_pueue_version"]: "x", HOME + "/cache/agents/pi/node_modules/pi": "x"})
+        self.desk.files.update({HOME + "/cache/pueue-%s/pueue" % VARS["wk_pueue_version"]: "x", HOME + "/cache/agents/pi/%s/node_modules/pi" % VARS["wk_pi_version"]: "x"})
         r = self.w.wk("gc", "--yes", on="desk")
         self.assertEqual(r.effects, ["[desk] remove %s/cache/agents/pi" % HOME, "[desk] remove %s/cache/pueue-%s" % (HOME, VARS["wk_pueue_version"])])
 

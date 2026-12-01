@@ -30,6 +30,7 @@
   "wk_claude_version": "2.1.308",
   "wk_xcode_xip": "Xcode_27.2.xip",
   "wk_pi_package": "@earendil-works/pi-coding-agent",
+  "wk_pi_version": "1.7.0",
   "wk_node": "22.23.5",
   "wk_node_assets": {
     "Linux x86_64": {

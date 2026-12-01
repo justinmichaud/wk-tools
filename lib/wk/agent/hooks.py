@@ -8,9 +8,9 @@ from wk.core.vars import VARS
 def pins(inv, conf):
     """The pinned Claude Code (an earlier pin's is reclaimed), which every kind of machine is given: a server for its
     agents, the controller for `wk key login`, a workstation for the person's `claude`. A server's agents role installs
-    the pinned node and pi's npm prefix too."""
+    the pinned node and the pinned pi's npm prefix too."""
     claude = ["agents/claude/" + VARS["wk_claude_version"]]
-    return claude + ["agents/pi", "node-" + VARS["wk_node"]] if conf.holds_workspaces else claude
+    return claude + ["agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"]] if conf.holds_workspaces else claude
 
 
 def doctor(inv, conf, ws):
@@ -24,7 +24,7 @@ def doctor(inv, conf, ws):
         return DoctorRow(name, OK if good else MISSING, "" if good else detail, "" if good else fix)
     return [row("claude", [session.claude_bin(home)], "no Claude Code %s in the cache" % VARS["wk_claude_version"]),
             row("node", [session.node_bin(home) + "/node"], "no node %s in the cache" % VARS["wk_node"]),
-            row("pi", [session.pi_bin(home)], "no pi in the cache"),
+            row("pi", [session.pi_bin(home)], "no pi %s in the cache" % VARS["wk_pi_version"]),
             row("agent config", [m.home + "/.claude/" + name for name in ("CLAUDE.md", "settings.json")],
                 "CLAUDE.md or settings.json is absent from ~/.claude")]
 
