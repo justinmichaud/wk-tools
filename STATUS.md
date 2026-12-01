@@ -1460,3 +1460,172 @@ earlier step passed): upstream's script failed `Failed to switch directory to
   each exit 0. `wk machine check buildbox4 --from ante`: exit 0 in 910 s, `ok=28 changed=9 failed=0 skipped=1` (pi),
   the four by-hand steps among them, and `wk new` with its lock and the four remotes.
 - Not yet: moose (a build deep dive runs there), tolken.
+
+## moose's builds, the deep dive (B8), 2026-11-30
+
+4f0272cf in an agent's worktree, cc805459 on `rewrite`. The agent stopped at its usage limit after the measurements and the code; the gtk-debug line below and this section's place here are the main session's. Measured on moose, 20:56 on 2026-11-30 to 01:40 UTC the
+next day, nobody else building: 80 Neoverse-N1 cores, 125 GB, governor `ondemand` (1.0 to 3.0 GHz); the v6 SDK
+container (clang 21.1.6, cmake 4.2.3, ninja 1.13.2, ccache 4.12.3, lld, Ruby 3.3.8); WebKit e2b43476ec88; moose's wk
+at d42ef3b6; 76 jobs at 1536 MB. One workspace, `b8`. Raw outputs: `moose:~/b8-logs/`
+(`results.txt` has one line a run: wall time, ninja's span, first JavaScriptCore compile, peak memory, CPU busy,
+ccache hits and misses; beside it each run's output, `.ninja_log`, ccache statistics and a sample a second of
+memory and CPU; `bx` is the harness, `batch1.sh` to `batch8.sh` the order the runs were made in).
+
+Method. "Harness" is wk's exact environment and `build-webkit` line typed through `podman exec` into the
+workspace's container, with one thing changed, timed around the whole command (configure included). "Cold" removes
+the preset's build directory and the workspace's `build/ccache` first; "warm" removes the build directory alone.
+"Through wk" is `wk build`. Variants were alternated. A cold `jsc-debug` repeats within 1 s (189.1, 189.9, 189.1,
+188.6, 191.0 s), a cold `jsc-release` within 2 s.
+
+### Before and after
+
+| seconds | cold | clean rebuild, warm ccache | nothing to do | nothing to do, after a build at another job count | one edit (`runtime/JSObject.cpp`) |
+| --- | --- | --- | --- | --- | --- |
+| jsc-debug before, harness | 188.6 to 191.0 (five runs) | 58.1, 779 of 779 hits | 2.2 | 20.5 | 21.2, 20.7 |
+| jsc-debug after, harness | 158.5, 159.8 | 55.7, 55.4, 541 of 541 hits | 2.1 | 2.2 | 19.3 |
+| jsc-release before, harness | 391.9, 394.1 | 55.5, 779 of 779 | 2.2 | not run | 42.6, 43.3 |
+| jsc-release after, harness | 329.8, 331.5, 329.1 | 53.6, 541 of 541 | 2.2 | not run | 41.4, 41.4 |
+| jsc-debug before, through moose's `wk build` | 191.3 | 61 (recorded earlier the same day) | 4.1 (the same) | | |
+| jsc-debug after, through `wk build` of this tree | 163.6 | 57.5 | 3.6 | | |
+| jsc-release after, through `wk build` of this tree | 332.4 | 55.0 | 4.1 | | |
+
+- "After" is the four changes of 4f0272cf together. Through wk it was run from a copy of this tree at
+  `moose:~/b8-logs/tools-b8` (moose's own wk was not changed): configure prints both `wk-fast-build` lines; `wk run
+  b8 -- -e "print(6*7)"` prints 42 on both presets; `wk test b8 -- stress/array-push-contiguous.js` exits 0 in 23.5 s
+  ("0 failures found"); `wk test b8` with no test named ran `cmake --build ... --target jsc-all -j76` (51 steps in
+  release), then the script ran testdfg and testapi (`rc=0`), and the task was killed there with `pueue kill`: the
+  whole suite was not run to its end.
+- Peak memory of a cold build, the whole machine's rise: 24 to 29 GB debug, 31 to 32 GB release, before and after.
+  Mean CPU busy: 54 to 56% before, 44% after (debug); 41% and 34% (release).
+- `gtk-debug`, once, cold, through `wk build` of this tree, 25 jobs at 4608 MB: pueue's `Success` after 52 min 36 s (00:38:54 to 01:31:30 UTC); the machine's used memory went from 4.4 GB to 45.8 GB at its peak (a sample every few seconds, `gtk-debug.mem`). Not timed before the change.
+
+### What was adopted, each measured alone
+
+- **`CCACHE_DEPEND=true`** (PLAN.md B3a). Cold `jsc-debug` 189.1, 189.9, 189.1 s without; 175.5, 175.3, 175.5 s
+  with `CCACHE_DEPEND` and `CCACHE_PCH_EXTSUM`; 175.3 s with `CCACHE_DEPEND` alone, so `CCACHE_PCH_EXTSUM` does
+  nothing here and is not set. 14 s, 7%. A clean rebuild after it: 58.0 s, 779 of 779 hits. It is what upstream's
+  launcher sets on a Mac (`Source/cmake/WebKitCCache.cmake`: "so a cache miss is cheap"). Its cost: an edit that
+  changes only a comment was a hit by the preprocessor's output before (5.5 s) and is a compile now (20.2 s).
+- **`jsc` alone: `--makeargs=jsc`.** `build-webkit --jsc-only` builds everything: `jsc`, the seven test programs
+  (`jsc-all` is upstream's target for those and `jsc`, what `build-jsc` builds), TestWTF, TestJavaScriptCore,
+  MallocBench. Cold `jsc-debug`, with the other changes in: everything 174.4 s (779 compiles), `jsc-all` 169.4,
+  167.0, 166.1, 167.7 s (585), `jsc` 158.5, 159.8 s (541). Alone on the old line: 171.3, 171.6 s against 189 s.
+  Cold `jsc-release`: `jsc-all` 348.8 s, `jsc` 329.1 to 331.5 s. Step-seconds of a cold debug build on the old line: 8,340 to
+  8,550 for everything, 6,430 and 6,440 for `jsc`: the rest was 1,900 to 2,100 CPU-seconds, a quarter, and 18 s of
+  wall time. What `wk test` needs:
+  with tests named, `jsc` and nothing else, as before; with none named, the test programs, so it now runs `cmake
+  --build <dir> --target jsc-all -j<n>` first, with the build's ccache settings, then the script with `--no-build`
+  as before. Not the script's own build: that is `build-jsc`, whose arguments differ from build-webkit's, and
+  build-webkit's scripts remove the CMake cache and configure again when the arguments differ (read in
+  `webkitdirs.pm`, not run).
+- **The job count in `NUMBER_OF_PROCESSORS` alone**, every Linux preset. `build-webkit` adds `-j<that>` itself
+  when the variable is defined, and `shouldRemoveCMakeCache` configures again whenever a dash argument differs from
+  the last build's, `--makeargs=-j<n>` among them. A build with nothing to do at 75 jobs after one at 76: 20.5 s
+  with `--makeargs=-j<n>` (CMake ran again), 2.2 s without. wk sizes from free memory, and moose is memory-bound at
+  76 by a hair, so the count moves. Seen on a full port too: `gtk-debug` through this tree ran `cmake --build
+  .../GTK/Debug --config Debug -- -j25`.
+- **The included file frees JavaScriptCore's generated sources from WTF's objects** (the 36 s of PLAN.md B6 (2)).
+  Their commands are order-only on `Source/WTF/wtf/WTF` and `Source/bmalloc/bmalloc`, the object libraries'
+  phony targets, because the target that owns them links those. A custom target that depends on nothing and names
+  the same files makes CMake emit the commands with what both targets depend on, which is the header copies alone.
+  JavaScriptCore's precompiled headers start at 4.4 s of ninja's run instead of 34 to 38 s. Cold `jsc-release`
+  (with the two changes above in both): 351.1, 349.0, 347.4 s without, 329.8, 331.5, 329.1 s with: 19 s, 5%,
+  because `UnifiedSource-runtime-31.cpp`, the last compile, starts at 56 s instead of 105 s. Cold `jsc-debug`: 190.7,
+  190.3 s against 189 s alone; 174.4 s against 175.4 s with depend mode; 166.1 to 169.4 s against 169.1, 170.3 s
+  building `jsc-all`: nothing beyond the noise, since the LLInt chain ends a debug build either way. Not on a Mac:
+  the file returns early there, tolken was not to be touched, and nothing is measured.
+
+### Where a cold debug build's time goes now
+
+- 22.6 s before ninja starts (CMake's configure 19.9 s, the scripts the rest), then 136 s of ninja, of which the
+  last 18 s run one job.
+- The LLInt chain is the critical path from the first second to the last, and it is serial: `LLIntDesiredSettings.h`
+  1.1 to 6.7 s, `LLIntSettingsExtractor.cpp.o` to 38.2 s, `LLIntDesiredOffsets.h` to 51.9 s,
+  `LLIntOffsetsExtractor.cpp.o` to 99.7 s, `LLIntAssembly.h` to 115.0 s, `LowLevelInterpreter.cpp.o` to 134.3 s, the
+  link to 135.7 s. Every other compile is done by 118 s.
+- The same six steps alone on an idle machine, no ccache: 2.2, 19.5, 9.5, 26.6, 14.5 and 20.1 s, 92 s; in a build,
+  134 to 158 s. The cause is the machine, not the scheduler: one compile (`LLIntOffsetsExtractor.cpp.o`) takes 26.5 s
+  alone, 33.4 s when 10 copies run together, 36.1 s at 20, 43.9 s at 40, 49.5 s at 60, 54.2 s at 76, 54.4 s at 80
+  (`scale.txt`). Every job runs at half speed when all the cores are busy (user time 92%, system 3%, all cores at
+  3.0 GHz), so the serial chain does too.
+- Tried on the chain and not adopted: `-g0` on the two extractors (25.8 s against 26.0 s and 19.7 s against 18.2 s
+  alone: the time is the front end reading headers); Ruby with YJIT for offlineasm (below).
+- A link waited for a job: `bin/LLIntSettingsExtractor` 5.2 s in one run and 7.6 s in another, on the chain. Ninja
+  1.13 starts the ready step with the longest chain behind it, and with `WEBKIT_NINJA_LINK_MAX=1` MallocBench's
+  link, a leaf, held the one link slot while it queued for a job. Without the variable: 188.7, 188.5 s against 189 s,
+  inside the noise, so it stays; with `jsc` alone MallocBench is not built.
+
+### The eight points
+
+1. **The idle cores.** Above. What the included file could do it now does; the chain itself is upstream's.
+2. **The release tail.** `UnifiedSource-runtime-31.cpp` alone on an idle machine, `-O3 -g`, no ccache: 179.3 s;
+   `runtime/LiteralParser.cpp` by itself 172.7 s; the bundle's other seven files 6.4 s (`literal.txt`). So taking the
+   file out of its bundle (`@no-unify` in `Sources.txt`; there is no CMake option) would save nothing: the file is
+   the cost. In a build it takes 251 to 263 s and is the only job for the last 100 to 140 s. Nothing from wk's side
+   without changing the product, except starting it sooner, which the included file now does.
+3. **`jsc` alone.** Adopted, above.
+4. **`CCACHE_DEPEND`** adopted, above. **The job count** (PLAN.md B3b), cold `jsc-debug` building `jsc-all` with
+   the changes in: 64 jobs 164.3 s (peak 25.2 GB); 76 jobs 169.4, 167.0, 166.1, 167.7 s (28.6 to 29.5 GB); 80 jobs
+   167.2, 170.1 s (28.7 to 29.1 GB); 82 jobs, which is Ninja's own default here, 171.4 s (29.6 GB). On the old line,
+   80 jobs: 187.9 s against 189 s. No count is better than 76 by more than the noise, and more jobs slow the chain
+   as much as they speed the rest. The 1536 MB figure stays: a job's share of the peak is 0.4 GB, but lowering the
+   figure buys nothing on moose.
+5. **The warm rebuild** is 55 s: 22.6 s before ninja (CMake's configure, which a removed build directory cannot
+   skip), then 33 s, of which the three offlineasm commands are 26 s serial and the rest hits. With a build
+   directory in place `build-webkit` does not run CMake at all when its arguments and the toolchain variables it
+   records (`build-webkit-options.txt`) are as before: 2.2 s. It ran it for a changed `--makeargs`, which is fixed
+   above. Ruby: the image's 3.3.8 has no YJIT ("built without YJIT support"). Ruby 3.4.7 built with YJIT in the
+   container, under `~/b8-logs/ruby`: the three commands alone take 1.97 + 9.18 + 14.39 = 25.5 s with the image's
+   Ruby, 24.9 s with 3.4.7, 22.3 s with 3.4.7 `--yjit`, the outputs identical: 3.3 s, 13%. Not worth a change to the
+   image.
+6. **The governor: not measured.** It needs root. moose runs `ondemand`, 1.0 to 3.0 GHz. Seen without root: with 76
+   compiles running, 77 to 80 cores report 3.0 GHz; with one, its core is among the few at 3.0 GHz. So a cold
+   build already runs at full frequency; `performance` could only help the nearly idle tail.
+7. **`-g` in release**, cold `jsc-release` with the changes in: `-O3 -g` 329.1 to 331.5 s; `-O3 -gline-tables-only`
+   269.6, 270.0 s (60 s, 18% less); `-O3` with no debug information 261.1 s. The build directory 1.2 GB against
+   938 MB, the `.dwo` files 347 MB against 93 MB. lldb 21 on the result (`lldb-g.txt`, `lldb-gline.txt`,
+   `lldb-gline-fileline.txt`): with `-g`, a breakpoint on `JSC::Interpreter::executeProgram` resolves, the
+   backtrace shows inlined frames with their arguments, `image lookup -t JSC::JSArray` prints the class. With line
+   tables alone the breakpoint by name does not resolve; one by file and line does, the backtrace has files and
+   lines but bare function names (`::executeProgram()`), no arguments, no variables, no types. samply is not on
+   moose and was not tried. For the person to decide; nothing changed.
+8. **One edit.** A real edit of `runtime/JSObject.cpp`, debug: its unified bundle (`UnifiedSource-runtime-26.cpp`)
+   15.6 s, the link of `libJavaScriptCore.so` 1.5 s, `jsc` and the seven test programs 0.7 s, `build-webkit` 2 s:
+   21 s before, 19.3 s after (no second preprocessor run, one program linked). Release: the bundle 38 s of 41 to
+   43 s. Split DWARF is on in release and the links are 0.5 s. What halves it is upstream's own
+   `-DUSE_ADAPTIVE_UNIFIED_SOURCES=ON` with `-DCMAKE_MAKE_PROGRAM=<src>/Source/cmake/ninja-wrapper`, which compiles
+   the edited member alone and merges it into the bundle's object with `ld -r`: on by default for a Mac and for GTK
+   and WPE in developer mode, off for JSCOnly, where `build-webkit` does not pass the wrapper either. Measured with
+   the changes in: debug one edit 19.6 s to 13.4 s (the first after a full build) and 9.5 s (the next); release
+   41.4 s to 26.4 s and 13.2 s; cold 174.8 s against 167 s (debug, `jsc-all`) and 339.3 s against 330 s (release),
+   CMake's configure being 28.5 s for 19.9 s. Not adopted: it changes how the objects are made and is not
+   upstream's default for the port. For the person to decide.
+
+### For the person, and for upstream (PLAN.md B6)
+
+- Decide: adaptive unified sources on Linux's jsc presets (point 8); `-g` or `-gline-tables-only` in release
+  (point 7); whether the included file's new part should act on a Mac too, after a measurement on tolken (there
+  WTF's Swift module gates the same commands).
+- Upstream, measured here: (1) `runtime/LiteralParser.cpp` is 173 s alone at `-O3 -g` on a Neoverse-N1, and ends
+  every release build alone. (2) JavaScriptCore's generated sources are ordered after every WTF and bmalloc object;
+  a target of their own fixes it (19 s of a cold release build). (3) The LLInt chain is 92 s serial on an idle
+  machine and the whole critical path of a debug build: the two extractors are 19.5 and 26.6 s of front end, and
+  offlineasm is 26 s of Ruby that no cache holds. (4) `build-webkit --jsc-only` builds every target, and
+  configures again when only `--makeargs` changes. (5) Adaptive unified sources are off for JSCOnly. (6) With a link
+  pool of one, Ninja's critical-path order lets a leaf link hold the pool while it waits for a job.
+- PLAN.md: B8 done except the governor (root) and samply; B3a done (adopted, without `CCACHE_PCH_EXTSUM`); B3b done
+  (measured, nothing changed); B3's confirmation through `wk build` is in the table above; B6 has the numbers above.
+
+### What surprised, and what was not done
+
+- `wk new b8` typed on moose over plain ssh failed twice: "could not fetch 'wpe'", "could not read Username for
+  'https://github.com'" (the session holds no login there). `wk new b8 --on moose` from ante made it in 11.9 s.
+  Nothing was changed for it.
+- The worktree was made from `main`, which has no PLAN.md; the branch was reset to `rewrite` (781d296c) before
+  any work.
+- Experiments configured one scratch directory during a timed run once (CMake alone, one core of 80, during
+  `d-base-1`); that run is 189.1 s like the others.
+- Not done: `wk machine setup` of moose with this tree (moose's own wk is still d42ef3b6, so its `wk build` is the
+  old line until then); the governor; samply; an x86_64 machine; a Mac; the whole JSC test suite to its end;
+  `gtk-debug` before the change (its line differs only by `--makeargs=-j<n>` and `CCACHE_DEPEND`, and wk asks
+  WebKit for no ccache there); `jsc-release`'s nothing-to-do build after another job count.

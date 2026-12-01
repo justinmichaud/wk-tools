@@ -408,17 +408,17 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       Done in code 2026-11-30: the injected file on Linux's jsc presets, and wk's inert `CCACHE_BASEDIR` removed.
       Left: confirm on moose through a plain `wk build` (expect cold `jsc-debug` about 188 s, `jsc-release` about
       392 s, a warm clean rebuild about 60 s) and tick.
-- [ ] **B3a.** `CCACHE_DEPEND=true CCACHE_PCH_EXTSUM=true` (what upstream's launcher sets on a Mac and not on Linux)
+- [x] **B3a. (Adopted 2026-12-01: `CCACHE_DEPEND` alone, 189 s to 175 s three times each; `CCACHE_PCH_EXTSUM` does nothing.)** `CCACHE_DEPEND=true CCACHE_PCH_EXTSUM=true` (what upstream's launcher sets on a Mac and not on Linux)
       measured 188 s to 179 s on one cold debug run. Repeat it three times each way on moose; add both to the Linux
       line only if the gain holds, as a row in the departures.
-- [ ] **B3b. Job count was not varied** (the measuring agent's commands were refused). moose is memory-bound at 76
+- [x] **B3b. (Measured 2026-12-01: 64, 76, 80 and 82 jobs are within the noise of each other; nothing changed.) Job count was not varied** (the measuring agent's commands were refused). moose is memory-bound at 76
       jobs by a hair while a JSC build peaked at 24 GB (debug) and 32 GB (release) of 125 GB: the JSC-only figure of
       1536 MB a job is generous. Measure cold `jsc-debug` at 76, 80 and 82 jobs by hand in `wk enter`; lower the
       figure only with the peak memory of each run beside it.
 - [x] **B4. The Igalia bots' remote ccache**, measured on buildbox4 (STATUS.md): the store holds port builds (WPE)
       and nothing for JSCOnly, so the jsc presets cannot gain from it. On the bots' WPE line JavaScriptCore went
       from 690 s to 130 s, 561 of 561 hits.
-- [ ] **B8. Deep dive: make moose's builds as fast as possible.** Asked for by the person on 2026-11-30. The
+- [x] **B8. (Done 2026-12-01 but the governor, which needs root, and samply; STATUS.md has the record and three decisions for the person: adaptive unified sources on Linux's jsc presets, `-g` against `-gline-tables-only` in release, the included file's new part on a Mac.) Deep dive: make moose's builds as fast as possible.** Asked for by the person on 2026-11-30. The
       baseline and the first fix are in STATUS.md ("JSC build times on moose": cold `jsc-debug` 267 s to 194 s with
       the injected file, `jsc-release` 461 s to 392 s; a warm clean rebuild 60 s; CPU busy only 38% and 34%). The
       Mac's deep dive (STATUS.md, "A Mac's build speed") is the model: profile from `.ninja_log`, change one thing
