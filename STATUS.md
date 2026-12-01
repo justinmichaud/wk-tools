@@ -1987,7 +1987,8 @@ needs 27.2.1.
   `softwareupdate` and `ssh`: a Mac at the pin is asked its version and no more; one on 26.7.3 is updated with the
   exact words and the password's bytes and a newline on stdin, the controller's ssh failing once as the Mac
   restarts, and a second run changes nothing; a pin that is not offered and a store with no password each fail
-  naming the remedy, nothing installed; `--check` asks and installs nothing.
+  naming the remedy, nothing installed; `--check` asks and installs nothing. 870 tests on ante (45 skipped: no
+  Ansible there) and, from a scratch clone at 98a2d246, on alce (3 skipped), the live ones among them.
 - **Unproven until the next `wk machine setup tolken`.** That `softwareupdate` started by Ansible's detached task
   (no terminal, its ssh session gone) downloads, prepares and restarts as it did typed over ssh; that the Mac comes
   back on the tailnet by itself after the update, with nothing on its screen asking a person; that the update is
