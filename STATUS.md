@@ -1811,3 +1811,69 @@ variables (`POST /logins/agent`); that was live on alce for some minutes with no
 - Not done: a comment, a bug filed or `git-webkit pr`: each posts in public, and is the person's to do once (PLAN
   E4, E6). ante's own `claude` is started with the login variables unset, but it runs as the person on their
   machine and can read `env.sh`: on ante nothing keeps Claude from the logins but its own permission prompts.
+
+## The Mac's initialisation, 2026-12-01: what was read before the plan (nothing run on a Mac)
+
+The person erased tolken and asked for a repeatable plan for development and quiet benchmarks (PLAN.md, the
+afternoon's handover, Tracks A, M and Q). tolken did not answer ssh from ante (`Connection timed out`; it is not on
+the tailnet: no join line typed yet). alce's `~/wk/cache` holds no `Xcode_27.2.xip`. Three agents read, and changed
+nothing; what each claim rests on is said, since none was tested on a Mac.
+
+**The previous tree (origin/main: `cmd/quiesce`, `admin/wk-quiesce-priv`, `bench/mac-*.sh`, `host/macos/*`,
+`docs/HANDOFF-mac-*.md`).** No quieting measure there has a before and after; the only numbers are end states.
+
+- Did not work, in that tree's own words: `launchctl disable` and `bootout` of 21 user agents "left 17 of the 21
+  agents running within the second"; SIGSTOP of agents and daemons before every leg deadlocked `mdutil`, `pgrep` and
+  `tmutil` (one `tmutil stopbackup` hung a `quiesce on` for 37 minutes), SIP refuses the signal for XProtect and
+  Screen Time, and macOS restarts the rest on demand; `softwareupdated` erases `AutomaticCheckEnabled` within
+  seconds and `softwareupdate --schedule off` exits 0 having changed nothing; a hosts-file block of Apple's update
+  servers had to be lifted to fetch the Command Line Tools; Do Not Disturb's file and `universalaccess`
+  (`reduceMotion`) are TCC's and a write is dropped; `sysadminctl -autologin set` exits 0 having failed;
+  `pmset` applies nothing when one key of a call is unknown to the model (tolken has no `highpowermode`).
+- The separate bench volume: a volume owner's password for `startosinstall`, a startup choice that `bless` makes
+  sticky, two tailnet identities, tailscaled built from source, two macOS versions drifting apart, and a planted
+  launchd job whose replacement was already owed.
+- What failed runs was on the screen, not jitter: Screen Recording's consent, raised by `run-benchmark`'s
+  `screencapture` into `--diagnose-directory`, sat over the browser for four hours; keychain and SSO panels; an
+  unfocused MiniBrowser draws at about 1 Hz (in front: 44 to 58 Hz).
+- The method that held: `run-benchmark --plan <jetstream3|speedometer3|motionmark> --browser minibrowser
+  --platform osx --build-directory <Release>`; `run-jsc-benchmarks` for the shell; A and B interleaved, the order
+  flipped each round; a discarded warmup leg per arm; 90 s after login; a leg refused when `pmset -g therm` shows
+  `CPU_Speed_Limit` under 100. Figures: Speedometer 3 per-round spread 0.36 to 0.40%, 0.57% resolved at 8 rounds
+  (about 29 rounds a side for 0.3%); at 2 rounds run-to-run sd 1.40% (Speedometer), 0.97% (JetStream), 3.49%
+  (MotionMark), nothing resolved. Legs on tolken (Mac16,12): 30 s, 60 s, 335 s. ASLR pairing and environment
+  padding were plumbed and never evaluated; SIP was never turned off.
+
+**This tree's Mac path and its delicate parts** (the audit; PLAN Track A has each as an item).
+
+- The join line: Homebrew by `curl | bash` at `HEAD`, then `brew install tailscale cmake ninja ccache` at the
+  day's versions; python3 and git exist on a fresh Mac only because Homebrew's installer brings the Command Line
+  Tools (an inference; nothing here says so).
+- One `become` on a Mac, with the store's single `sudo-password` (moose's, not tolken's), a rescue that calls any
+  failure a refused sudo, and `wk_person_steps`. Linux servers have sudo with no password.
+- The xip unchecked and expanded with no `creates`; Spotlight tested as "any volume enabled"; pi installed at no
+  version; Claude's installer script unchecked; `launchctl bootout` then `bootstrap` at once; pueued's plist `PATH`
+  read from the login shell before the profile is linked (a fresh Mac's second setup rewrites it); every play run
+  under a `PATH` asked of a login shell. 85 `command` or `shell` tasks, about 65 of them read-first probes, guarded
+  one-shots or the check's own steps. No test runs the xcode role or the launchctl sequence.
+- Nothing declares a Mac's power, update or session state; `wk doctor` has no row for Xcode, sudo or sleep.
+
+**What others publish** (read 2026-12-01; C = read in the source that day, M = from memory).
+
+- Mozilla's ronin_puppet has a macOS 27 tester role (`gecko_t_osx_2700_m4`) (C): `pmset -a sleep 0 displaysleep 0
+  disksleep 0 womp 1 autorestart 1`; Spotlight off; the SoftwareUpdate and commerce preferences; automatic login by
+  `autoLoginUser` and `/etc/kcpassword`; a few notification agents disabled by `launchctl disable user/<uid>/...`
+  and the launchd disabled plist; Command Line Tools by the `softwareupdate` in-progress file. Its Focus write
+  failed fleet-wide with EPERM and was reverted; it is moving off SIP-off hosts; its profiles need MDM.
+- macOS: `profiles install` has not installed silently since Big Sur (C); with SIP on, Apple's system daemons
+  cannot be booted out (C, forum reports); the Developer Tools privacy class allows no prompt and no grant without
+  the GUI was found (C), and whether it serves ssh's children is unconfirmed; nothing promotes a thread to the
+  performance cores, `taskpolicy -b` only demotes (C); a launchd job's `ProcessType` Background is CPU and I/O
+  limited, Interactive is not (C, the man page).
+- WebKit (C, the tree): `run-benchmark` on a Mac uses AppKit, moves the pointer, runs `caffeinate -dist` itself and
+  `screencapture` on a failure, so it needs a logged-in session; CMake builds use ccache when it is on `PATH`; from
+  Xcode 26 Xcode builds cache by themselves and ccache does not apply to them; no bot provisioning is public.
+- Chromium (C): no public Mac perf-bot provisioning; its build notes raise `kern.maxvnodes`; crossbench refuses a
+  run on thermal throttling (`pmset -g therm`), a busy CPU, a short uptime, battery power, a varying brightness.
+- Not confirmed for macOS 27: Developer Tools over ssh, `pmset -g therm`'s output on Apple silicon, Homebrew's
+  support, the Xcode WebKit's main needs, whether an app started from ssh takes the front of the session.
