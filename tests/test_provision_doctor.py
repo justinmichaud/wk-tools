@@ -1,10 +1,11 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import DF, HOME, SHA, TOOLS, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import DF, HOME, PMSET, QUIET, SHA, SLEEP_DISABLED, TOOLS, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
+from wk.core.vars import VARS
 from wk.provision import ansible
 
 SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "vault": "kind=controller"}
@@ -209,7 +210,8 @@ class TestMacRows(unittest.TestCase):
         self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n"
                       "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.2\n"
                       "  ok       ninja          1.13.1\n  ok       ccache         ccache version 4.12.1\n"
-                      "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       wk commit ", r.out)
+                      "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
+                      "  ok       updates        automatic updates are off\n  ok       automatic login u\n  ok       wk commit ", r.out)
 
     def test_a_sudo_that_asks_for_a_password_is_missing_and_the_join_line_is_what_ends_it(self):
         self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
@@ -250,12 +252,36 @@ class TestMacRows(unittest.TestCase):
         self.mac.on(("mdutil", "-s"), "")
         self.assertEqual(self.rows()[1]["spotlight"][:2], ("unknown", "`mdutil -s` named no volume"))
 
+    def test_a_power_setting_with_another_value_is_missing_naming_it_and_one_this_mac_does_not_list_is_not_asked_for(self):
+        self.mac.on(("pmset", "-g", "custom"), PMSET % dict(QUIET, sleep=1, displaysleep=10))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], sleep=("missing", "sleep 1, displaysleep 10", MAC_SETUP))))
+        self.mac.on(("pmset", "-g", "custom"), PMSET % QUIET)
+        self.mac.on(("pmset", "-g"), SLEEP_DISABLED % 0)
+        self.assertEqual(self.rows()[1]["sleep"], ("missing", "sleep is not disabled", MAC_SETUP))
+        self.mac.on(("pmset", "-g"), Result(127, "", "sh: pmset: command not found\n"))
+        self.assertEqual(self.rows()[1]["sleep"][:2], ("unknown", "sh: pmset: command not found"))
+
+    def test_an_update_preference_that_is_on_or_unset_is_missing_naming_it_and_setup_turns_it_off(self):
+        self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticDownload"), "1\n")
+        self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.commerce", "AutoUpdate"), Result(1, "", "does not exist\n"))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], updates=("missing", "not off: AutomaticDownload, AutoUpdate", MAC_SETUP))))
+        self.assertEqual([c.argv[2:] for c in self.mac.calls if c.argv[:2] == ("defaults", "read")][:6],
+                         [(domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys])
+
+    def test_a_mac_that_logs_nobody_or_somebody_else_in_is_missing_and_the_switch_is_a_persons(self):
+        fix = 'System Settings on mac: Users & Groups, "Automatically log in as" u'
+        for said, detail in ((Result(1, "", "The domain/default pair does not exist\n"), "nobody is logged in automatically"), ("guest\n", "guest")):
+            self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), said)
+            r = self.w.wk("doctor")
+            self.assertEqual(r.code, 1)
+            self.assertIn("  MISSING  automatic login %s\n           fix: %s\n" % (detail, fix), r.out)
+
     def test_a_linux_server_is_asked_about_none_of_them(self):
         w = World(confs=SMALL, here="lin")
         server(w.machines["lin"])
         w.wk("doctor")
         self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
-                          if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil", "sudo", "xcode-select", "xcodebuild")], [])
+                          if c.argv[0] in ("cmake", "ninja", "ccache", "mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults")], [])
 
 
 class TestControllerRows(Own):

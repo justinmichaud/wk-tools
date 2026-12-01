@@ -1,9 +1,10 @@
 ---
-# The Mac's own state, which root declares. A Mac server needs no Spotlight, and its indexing of what a build writes
-# took 180% of a core (mds_stores, measured on tolken). It is asked and switched a volume at a time, for the two a
-# build reads and writes (wk_spotlight_volumes): `mdutil -a` also names volumes that never say they are disabled, and
-# every run would then report a change.
+# The Mac's own state, which root declares, each setting read first: Spotlight off, no sleep, no automatic software
+# update; and, asserted last, automatic login, which is a person's to switch on.
 
+# A Mac server needs no Spotlight, and its indexing of what a build writes took 180% of a core (mds_stores, measured
+# on tolken). It is asked and switched a volume at a time, for the two a build reads and writes (wk_spotlight_volumes):
+# `mdutil -a` also names volumes that never say they are disabled, and every run would then report a change.
 - name: Ask whether Spotlight indexes a volume
   ansible.builtin.command:
     argv: [mdutil, -s, "{{ item }}"]
@@ -21,3 +22,66 @@
   loop_control:
     label: "{{ item.item }}"
   when: "'Indexing enabled' in item.stdout"
+
+# A server never sleeps: asleep it leaves the tailnet. One key a call, and only a key this model lists with another
+# value: pmset applies nothing at all when one key of a call is unknown to the model.
+- name: Read the power settings
+  ansible.builtin.command:
+    argv: [pmset, -g, custom]
+  register: wk_pmset_custom
+  changed_when: false
+  check_mode: false
+
+- name: Set each power setting that differs
+  become: true
+  ansible.builtin.command:
+    argv: [pmset, -a, "{{ item.key }}", "{{ item.value }}"]
+  loop: "{{ wk_pmset | dict2items }}"
+  loop_control:
+    label: "{{ item.key }} {{ item.value }}"
+  when: wk_pmset_custom.stdout | regex_findall('(?m)^\\s*' ~ item.key ~ '\\s+(\\S+)') | difference([item.value | string]) | length > 0
+
+- name: Read whether sleep is disabled
+  ansible.builtin.command:
+    argv: [pmset, -g]
+  register: wk_pmset_live
+  changed_when: false
+  check_mode: false
+
+- name: Disable sleep
+  become: true
+  ansible.builtin.command:
+    argv: [pmset, -a, disablesleep, "1"]
+  when: wk_pmset_live.stdout is not search('SleepDisabled\\s+1')
+
+# Nothing is fetched or installed behind a build or a benchmark: the system's preferences, and the App Store's.
+- name: Turn automatic software updates off
+  become: true
+  community.general.osx_defaults:
+    domain: "{{ item.0.key }}"
+    key: "{{ item.1 }}"
+    type: bool
+    value: false
+  loop: "{{ wk_updates_off | dict2items | subelements('value') }}"
+  loop_control:
+    label: "{{ item.0.key }} {{ item.1 }}"
+
+# pueued is the login session's launchd agent and a benchmark's browser needs a window server, so somebody is to be
+# logged in after a reboot. The switch is a person's (it takes the account's password), so this asserts and changes
+# nothing. It is this file's last task, and the file the role's last: everything before it has run.
+- name: Read who is logged in automatically
+  ansible.builtin.command:
+    argv: [defaults, read, /Library/Preferences/com.apple.loginwindow, autoLoginUser]
+  register: wk_autologin
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert the Mac logs its user in by itself
+  ansible.builtin.assert:
+    that: wk_autologin.stdout | trim == ansible_facts['user_id']
+    fail_msg: >-
+      {{ inventory_hostname }} does not log {{ ansible_facts['user_id'] }} in by itself, and its tasks and benchmarks run
+      in that login's session: on it, System Settings, Users & Groups, "Automatically log in as"
+      {{ ansible_facts['user_id'] }} (FileVault must be off), then wk machine setup {{ inventory_hostname }} again
+    quiet: true

@@ -652,7 +652,7 @@ All of it runs on the controller, typed by the person.
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
   when the controller's conf has `litellm_url`, and no claude.ai login at
   rest),
-  `xcode` (Mac), `controller` (websocat, the agents role's pinned Claude Code
+  `xcode` (Mac: Xcode, and the Mac's own state), `controller` (websocat, the agents role's pinned Claude Code
   for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
@@ -825,8 +825,11 @@ this section is in code and unproven on a Mac: the Mac it was written for was
 out of reach.
 
 1. The person: Erase All Content and Settings (or a recovery reinstall),
-   Setup Assistant creating the conf's `user` as an administrator, then one
-   line in Terminal, which `wk machine install <mac>` prints on the
+   Setup Assistant creating the conf's `user` as an administrator with
+   FileVault off, System Settings' "Automatically log in as" that user
+   (pueued is the login session's launchd agent, and a benchmark's browser
+   needs its window server; the switch takes the account's password, so it
+   is a person's), then one line in Terminal, which `wk machine install <mac>` prints on the
    controller: it gives the conf's `user` sudo with no password (a line in
    `/etc/sudoers.d/wk`, root's and mode 0440, which `visudo -cf` checks
    before root puts it in place; this is the one time the password is asked
@@ -847,11 +850,26 @@ out of reach.
    (`mdutil -s <volume>`) and switched (`mdutil -i off <volume>`) by itself:
    a server needs no Spotlight, and `mds_stores` took 180% of a core during
    builds; `mdutil -a` also names volumes that never say they are disabled,
-   and every setup would report a change. Then every role runs as on any
+   and every setup would report a change. The rest of the Mac's own state
+   is declared the same way, each setting read first. It never sleeps:
+   `pmset -a` of `sleep`, `displaysleep`, `disksleep`, `powernap` and
+   `lowpowermode` to 0, one key a call and only a key `pmset -g custom`
+   lists with another value (pmset applies nothing at all when one key of a
+   call is unknown to the model), and `disablesleep 1` while `pmset -g` does
+   not say `SleepDisabled 1`. Nothing updates itself: the system's
+   `com.apple.SoftwareUpdate` preferences `AutomaticCheckEnabled`,
+   `AutomaticDownload`, `AutomaticallyInstallMacOSUpdates`,
+   `ConfigDataInstall` and `CriticalUpdateInstall` and `com.apple.commerce`'s
+   `AutoUpdate` are false (`community.general.osx_defaults`). The lists are
+   in `group_vars/all.json`. Last of the Mac's own tasks, the setup asserts
+   that `com.apple.loginwindow`'s `autoLoginUser` is the user it logs in as,
+   and names the person's step where it is not: it changes nothing, and
+   fails with everything before it done. Then every role runs as on any
    server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
    line `wk machine install` prints is what makes it so), `xcode` (the
-   selected developer directory is Xcode's, and its first launch has run)
-   and `spotlight` (the same two volumes).
+   selected developer directory is Xcode's, and its first launch has run),
+   `spotlight` (the same two volumes), `sleep`, `updates` and
+   `automatic login` (the same readings as the setup's).
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 

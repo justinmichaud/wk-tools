@@ -1,5 +1,6 @@
 """`wk machine setup` is a front to Ansible: the inventory made of the confs, and the one command line."""
 
+import getpass
 import hashlib
 import json
 import os
@@ -723,7 +724,18 @@ MAC_TOOLS = {
     "mdutil": 'off() { echo "$T/state/spotlight$(echo "$1" | tr / _)"; }\ncase "$1 $2" in\n'
               '"-s "*) printf "%s:\\n\\tIndexing %s. \\n" "$2" "$(test -e "$(off "$2")" && echo disabled || echo enabled)" ;;\n'
               '"-i off") root "$@"; touch "$(off "$3")" ;;\n*) exit 64 ;;\nesac\n',
+    # A setting is a file under state/pmset; like pmset, it sets nothing of a key the model does not list.
+    "pmset": 'cd $T/state/pmset\ncase "$*" in\n"-g custom") for source in Battery AC; do echo "$source Power:"; '
+             'for key in *; do [ "$key" = SleepDisabled ] || echo " $key         $(cat "$key")"; done; done ;;\n'
+             '-g) echo "System-wide power settings:"; echo " SleepDisabled		$(cat SleepDisabled)"; echo "Currently in use:" ;;\n'
+             '"-a disablesleep 1") root "$@"; echo 1 > SleepDisabled ;;\n'
+             '"-a "*) root "$@"; [ -e "$2" ] || { echo "Usage: pmset" >&2; exit 64; }; echo "$3" > "$2" ;;\n*) exit 64 ;;\nesac\n',
+    # A preference is a file under state/defaults, its domain's slashes dots; a boolean reads 1 or 0.
+    "defaults": 'at="$T/state/defaults/$(echo "$2" | tr / .)/$3"\ncase "$1" in\nread) cat "$at" 2>/dev/null || exit 1 ;;\n'
+                'read-type) [ -e "$at" ] || exit 1; echo "Type is boolean" ;;\n'
+                'write) root "$@"; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; *) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
 }
+UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
 
 
 class TestWhatRootDoesOnAMac(unittest.TestCase):
@@ -744,8 +756,14 @@ class TestWhatRootDoesOnAMac(unittest.TestCase):
             with open("%s/bin/%s" % (self.tmp, name), "w") as f:
                 f.write(MAC_TOOL % self.tmp + script if script else SUDO)
             os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
-        with open(self.tmp + "/state/selected", "w") as f:
-            f.write("/Library/Developer/CommandLineTools\n")
+        os.makedirs(self.tmp + "/state/pmset")
+        os.makedirs(self.tmp + "/state/defaults/.Library.Preferences.com.apple.loginwindow")
+        # A fresh Mac whose person has taken their steps: it sleeps, and it logs the user in.
+        for path, text in (("selected", "/Library/Developer/CommandLineTools"), ("pmset/SleepDisabled", "0"), ("pmset/sleep", "1"),
+                           ("pmset/displaysleep", "10"), ("pmset/disksleep", "10"), ("pmset/lowpowermode", "0"),
+                           ("defaults/.Library.Preferences.com.apple.loginwindow/autoLoginUser", getpass.getuser())):
+            with open("%s/state/%s" % (self.tmp, path), "w") as f:
+                f.write(text + "\n")
 
     def play(self, tasks, *extra, **more):
         with open(self.tmp + "/play.yml", "w") as f:
@@ -786,13 +804,31 @@ class TestWhatRootDoesOnAMac(unittest.TestCase):
         code, out = self.play("select")
         self.assertEqual((code, "changed=1" in out, self.calls()), (0, True, ["xcode-select --switch /Applications/Xcode.app"]), out)
 
-    def test_live_spotlight_is_asked_and_turned_off_a_volume_at_a_time_and_only_where_it_indexes(self):
+    def changes(self):
+        """What root ran since the last asking that was not a question (the updates' module asks as root)."""
+        return [call for call in self.calls() if not call.startswith("defaults read")]
+
+    def test_live_the_macs_state_is_declared_by_root_each_setting_once_and_only_where_it_differs(self):
+        """One volume is already off, the model lists no powernap, and lowpowermode has its value already."""
         with open(self.tmp + "/state/spotlight_", "w") as f:
             f.write("")
+        code, out = self.play("quiet", "--check")
+        self.assertEqual((code, self.changes()), (0, []), out)
         code, out = self.play("quiet")
-        self.assertEqual((code, "changed=1" in out), (0, True), out)
+        self.assertEqual(code, 0, out)
         with open(self.tmp + "/calls") as f:
-            self.assertEqual(f.read().splitlines(), ["user mdutil -s /", "user mdutil -s /System/Volumes/Data", "root mdutil -i off /System/Volumes/Data"])
-        self.calls()
+            asked = [line for line in f.read().splitlines() if line.startswith("user ")]
+        self.assertEqual(asked, ["user mdutil -s /", "user mdutil -s /System/Volumes/Data", "user pmset -g custom", "user pmset -g",
+                                 "user defaults read /Library/Preferences/com.apple.loginwindow autoLoginUser"])
+        self.assertEqual(self.changes(), ["mdutil -i off /System/Volumes/Data", "pmset -a sleep 0", "pmset -a displaysleep 0",
+                                          "pmset -a disksleep 0", "pmset -a disablesleep 1"] + UPDATES)
         code, out = self.play("quiet")
-        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, []), out)
+        self.assertEqual((code, "changed=0" in out, self.changes()), (0, True, []), out)
+
+    def test_live_a_mac_that_logs_nobody_in_fails_last_naming_the_persons_step_with_everything_else_done(self):
+        os.remove(self.tmp + "/state/defaults/.Library.Preferences.com.apple.loginwindow/autoLoginUser")
+        code, out = self.play("quiet")
+        self.assertEqual((code, self.changes()[-1]), (2, UPDATES[-1]), out)
+        self.assertIn("localhost does not log %s in by itself, and its tasks and benchmarks run in that login's session: on it, System Settings, "
+                      "Users & Groups, 'Automatically log in as' %s" % (getpass.getuser(), getpass.getuser()),
+                      " ".join(out.replace('\\"', "'").split()))

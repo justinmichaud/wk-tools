@@ -7,7 +7,8 @@
     server(w.machines["lin"])             # git, ls, the profile, df and date answer from the fake's files; ssh asks no tailnet
     provisioned(w.machines["lin"])        # the files the playbook's wk role leaves, and its ssh config
     mac(w.machines["mac"])                # what a Mac has beside: sudo asks nothing, Xcode is selected and launched, cmake,
-                                          # ninja and ccache answer, and Spotlight indexes nothing
+                                          # ninja and ccache answer, Spotlight indexes nothing, it never sleeps, updates
+                                          # nothing by itself and logs `u` in
 
 toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane
 alone, with one lane that pins a download."""
@@ -80,8 +81,23 @@ def spotlight(m, **said):
     m.on(("mdutil", "-s"), lambda c: "%s:\n\t%s\n" % (c.argv[2], said.get(c.argv[2], "Indexing disabled. ")))
 
 
+# `pmset -g custom` as a Mac with a battery prints it, a setting a line under each power source; this one has no
+# lowpowermode on AC power and no powernap at all.
+PMSET = ("Battery Power:\n lowpowermode         %(lowpowermode)s\n standby              1\n sleep                %(sleep)s\n"
+         " displaysleep         %(displaysleep)s\n disksleep            %(disksleep)s\n"
+         "AC Power:\n standby              1\n sleep                %(sleep)s (sleep prevented by powerd)\n"
+         " displaysleep         %(displaysleep)s\n disksleep            0\n")
+QUIET = {"lowpowermode": 0, "sleep": 0, "displaysleep": 0, "disksleep": 0}
+SLEEP_DISABLED = "System-wide power settings:\n SleepDisabled\t\t%d\nCurrently in use:\n standby              1\n"
+
+
 def mac(m):
     spotlight(m)
+    m.on(("pmset", "-g", "custom"), PMSET % QUIET)
+    m.on(("pmset", "-g"), SLEEP_DISABLED % 1)
+    m.on(("defaults", "read"), "0\n")
+    m.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), "u\n")
+    m.on(("id", "-un"), "u\n")
     m.on(("sudo", "-n", "true"), "")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
     m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")

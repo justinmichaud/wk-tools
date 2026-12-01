@@ -18,6 +18,7 @@ DISK_FLOOR_GB = 20
 CLOCK_SKEW = 30
 BREW = "brew install cmake ninja ccache"
 XCODE = "/Applications/Xcode.app/Contents/Developer"
+LOGIN = "/Library/Preferences/com.apple.loginwindow"
 TAILSCALE_TIMEOUT = 4       # `tailscale status` hangs while its daemon is wedged
 
 
@@ -73,6 +74,34 @@ def spotlight(m, remedy):
         return DoctorRow("spotlight", UNKNOWN, " ".join(word for r in asked for word in (r.out or r.err).split())
                          or "`mdutil -s` named no volume")
     return DoctorRow("spotlight", OK, "indexing is off for %s" % ", ".join(volume for volume, _ in volumes))
+
+
+def sleep(m, remedy):
+    """A Mac server never sleeps: each power setting of the setup's that this model lists has its value, and sleep
+    itself is disabled."""
+    custom, live = m.run(["pmset", "-g", "custom"]), m.run(["pmset", "-g"])
+    if not (custom.ok and live.ok):
+        return DoctorRow("sleep", UNKNOWN, " ".join((custom.err + live.err).split()) or "`pmset -g` did not answer")
+    wrong = ["%s %s" % (key, found) for key, value in VARS["wk_pmset"].items()
+             for found in dict.fromkeys(re.findall(r"^\s*%s\s+(\S+)" % key, custom.out, re.M)) if found != str(value)]
+    if not re.search(r"SleepDisabled\s+1", live.out):
+        wrong.append("sleep is not disabled")
+    return DoctorRow("sleep", MISSING if wrong else OK, ", ".join(wrong) or "disabled", remedy)
+
+
+def updates(m, remedy):
+    """Nothing updates itself behind a build or a benchmark: each preference of the setup's reads 0."""
+    on = [key for domain, keys in VARS["wk_updates_off"].items() for key in keys
+          if m.run(["defaults", "read", domain, key]).out.strip() != "0"]
+    return DoctorRow("updates", MISSING if on else OK, "not off: %s" % ", ".join(on) if on else "automatic updates are off", remedy)
+
+
+def login(m):
+    """A Mac logs its user in by itself: pueued is that session's agent, and a benchmark's browser needs its window
+    server. The switch is a person's."""
+    user, auto = (m.run(argv).out.strip() for argv in (["id", "-un"], ["defaults", "read", LOGIN, "autoLoginUser"]))
+    return DoctorRow("automatic login", OK if user and auto == user else MISSING, auto or "nobody is logged in automatically",
+                     'System Settings on %s: Users & Groups, "Automatically log in as" %s' % (m.name, user))
 
 
 def commit(m, home, remedy):
@@ -141,7 +170,8 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = [sudo(m), xcode(m, remedy)] + build_tools(m) + [spotlight(m, remedy)] if conf.kind == "mac" else []
+    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m)]
+           if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 
 
