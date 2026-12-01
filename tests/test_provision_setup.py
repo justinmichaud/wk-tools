@@ -506,7 +506,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             if name == "origin":
                 os.makedirs(path + "/Tools/Scripts")
                 with open(path + "/Tools/Scripts/git-webkit", "w") as f:
-                    f.write('#!/bin/sh\necho "$GITHUB_COM_TOKEN $*" > "$HOME/git-webkit.said"\nexec git config webkitscmpy.setup true\n')
+                    f.write('#!/bin/sh\necho "$GITHUB_COM_TOKEN $*" > .git/git-webkit.said\nexec git config webkitscmpy.setup true\n')
                 os.chmod(path + "/Tools/Scripts/git-webkit", 0o755)
                 run("add", "Tools", cwd=path)
             run("commit", "--quiet", "--allow-empty", "-m", "of " + name, cwd=path)
@@ -530,9 +530,8 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
 
     def test_live_a_workstations_checkout_is_made_from_the_seeds_mirror_with_every_remote_fetched_and_set_up_for_git_webkit_once(self):
         git, src, how = self.seed()
-        home = self.tmp + "/home"
-        os.makedirs(home)
-        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": self.tmp + "/gitconfig", "HOME": home}):
+        heard = src + "/.git/git-webkit.said"
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": self.tmp + "/gitconfig"}):
             code, out = self.play("checkout", **how)
             self.assertEqual(code, 0, out)
 
@@ -548,16 +547,16 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             self.assertEqual((said("log", "-1", "--format=%s", "wpe/wpe-work"), os.path.exists(src + "/.git/objects/info/alternates"),
                               os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), ("of wpe", False, False))
             # git-webkit's setup ran once, in the checkout, with the login this machine holds.
-            with open(home + "/git-webkit.said") as f:
+            with open(heard) as f:
                 self.assertEqual(f.read(), "ghp_t setup --defaults\n")
             self.assertEqual(said("config", "--get", "webkitscmpy.setup"), "true")
             self.assertNotIn("ghp_t", out)
             # Again: nothing is made or set up again, and what the person has there stays.
-            os.remove(home + "/git-webkit.said")
+            os.remove(heard)
             with open(src + "/mine.txt", "w") as f:
                 f.write("the person's work\n")
             code, out = self.play("checkout", **how)
-            self.assertEqual((code, "changed=0" in out, os.path.exists(home + "/git-webkit.said"), os.path.exists(src + "/mine.txt")),
+            self.assertEqual((code, "changed=0" in out, os.path.exists(heard), os.path.exists(src + "/mine.txt")),
                              (0, True, False, True), out)
             # A setup killed while it made the checkout left the mirror's copy beside it: both are made again.
             os.makedirs(self.tmp + "/wk/git/" + PROJECT["mirror"])
