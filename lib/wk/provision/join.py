@@ -16,9 +16,13 @@ from wk.creds import rules
 EXPIRY = 24 * 3600
 SUDOERS = "%s ALL=(ALL) NOPASSWD: ALL"
 # The sudoers file is checked before root puts it in place: one sudo cannot parse is the end of sudo. Its `sudo` is the
-# one time the password is asked for; Homebrew's installer, unattended, refuses a sudo that would ask.
-LINE = ('f=$(mktemp) && echo %(sudoers)s > "$f" && visudo -cf "$f" && sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk '
-        '&& rm "$f" && NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %(brew)s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
+# one time the password is asked for; Homebrew's installer, unattended, refuses a sudo that would ask. The line stops
+# at once in an account the conf does not name: its sudoers rule and every later ssh would name a login that is not
+# there. A fresh Mac sleeps after a minute idle and leaves the tailnet, before any setup reaches it: the line ends
+# that sleep, and the setup's pmset list is the declaration.
+LINE = ('test "$(id -un)" = %(user)s && f=$(mktemp) && echo %(sudoers)s > "$f" && visudo -cf "$f" '
+        '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a sleep 0 '
+        '&& NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %(brew)s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
         '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
         '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%(key)s --hostname=%(name)s')
 
@@ -67,5 +71,5 @@ def key(inv, name, api_key):
 
 
 def line(auth_key, name, user):
-    return LINE % {"sudoers": shlex.quote(SUDOERS % user), "brew": shlex.quote(VARS["wk_homebrew_install"]),
+    return LINE % {"user": shlex.quote(user), "sudoers": shlex.quote(SUDOERS % user), "brew": shlex.quote(VARS["wk_homebrew_install"]),
                    "key": shlex.quote(auth_key), "name": shlex.quote(name)}

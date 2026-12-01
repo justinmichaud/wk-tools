@@ -130,8 +130,8 @@ class TestMachineInstall(unittest.TestCase):
 
 KEYS = ("POST", VARS["wk_tailnet_api"] + "/tailnet/-/keys")
 AUTH_KEY = "tskey-auth-k1-SECRET"
-JOINS = ('f=$(mktemp) && echo \'jm ALL=(ALL) NOPASSWD: ALL\' > "$f" && visudo -cf "$f" '
-         '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" '
+JOINS = ('test "$(id -un)" = jm && f=$(mktemp) && echo \'jm ALL=(ALL) NOPASSWD: ALL\' > "$f" && visudo -cf "$f" '
+         '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a sleep 0 '
          '&& NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
          '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
          '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%s --hostname=mac\n' % (VARS["wk_homebrew_install"], AUTH_KEY))
@@ -285,10 +285,13 @@ class TestMacInstall(unittest.TestCase):
         self.assertTrue(cut)
         shells = [s for s in (shutil.which("bash", path=REAL_PATH), shutil.which("zsh", path=REAL_PATH)) if s]
         for shell in shells:
-            for parses, said in ((0, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL", "sudo install -o root -g wheel -m 0440 /etc/sudoers.d/wk"]),
-                                 (1, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL"])):
+            for account, parses, said in (("jm", 0, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL", "sudo install -o root -g wheel -m 0440 /etc/sudoers.d/wk",
+                                                     "sudo pmset -a sleep 0"]),
+                                          ("jm", 1, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL"]),
+                                          ("other", 1, ["id -un"])):
                 with tempfile.TemporaryDirectory() as tmp:
                     for name, script in (("visudo", 'echo "visudo $1: $(cat "$2")" >> "$LOG"; exit %d' % parses),
+                                         ("id", 'echo "id $*" >> "$LOG"; echo %s' % account),
                                          ("sudo", 'echo "sudo $(echo "$*" | sed "s| $TMPDIR/[^ ]*||")" >> "$LOG"')):
                         with open(os.path.join(tmp, name), "w") as f:
                             f.write("#!/bin/sh\n%s\n" % script)
@@ -297,7 +300,8 @@ class TestMacInstall(unittest.TestCase):
                     r = subprocess.run([shell, "-c", start + ' && test ! -e "$f"'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                        env={"PATH": tmp + ":/usr/bin:/bin", "LOG": tmp + "/log", "TMPDIR": tmp + "/tmp", "HOME": tmp})
                     with open(tmp + "/log") as f:
-                        self.assertEqual((r.returncode, f.read().splitlines()), (parses, said), (shell, r.stdout))
+                        self.assertEqual((r.returncode, [l for l in f.read().splitlines() if l != "id -un" or account != "jm"]),
+                                         (parses, said), (shell, r.stdout))
 
     def test_there_is_nothing_to_rehearse(self):
         r = self.w.wk("machine", "install", "mac", "--rehearse", "--yes")
