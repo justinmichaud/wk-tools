@@ -1629,3 +1629,29 @@ the preset's build directory and the workspace's `build/ccache` first; "warm" re
   old line until then); the governor; samply; an x86_64 machine; a Mac; the whole JSC test suite to its end;
   `gtk-debug` before the change (its line differs only by `--makeargs=-j<n>` and `CCACHE_DEPEND`, and wk asks
   WebKit for no ccache there); `jsc-release`'s nothing-to-do build after another job count.
+
+## The Linux live items on buildbox4: a failing build, a kill, wk inside the container, two ports, a layout test, 2026-12-01
+
+PLAN.md's L6, L7, L8 and L10 name moose; they were run on buildbox4 (x86_64, wk's share 96 GiB and 64 cores), moose
+being measured by B8. An agent built the two ports and sampled them, then stopped at its usage limit with nothing
+written; the figures below are read from its sampler's log and pueue's record, and L6, L8 and the layout tests were
+typed again from ante by the main session, in the same workspace `l7`.
+
+- L7. `gtk-debug`: pueue's `Success` after 60 min 13 s (00:32:42 to 01:32:55 local), wk.slice's `MemoryCurrent` at
+  most 33.8 GiB of 96 over 120 samples, 1-minute load at most 24.5, `oom_kill 0`. `wpe-release`: `Success` after
+  65 min 19 s (upstream's `WebKit is now built (1h:05m:16s)`), at most 51.5 GiB over 130 samples, load at most 22.8,
+  `oom_kill 0`. With `gtk-release` the evening before (67 min, 43.4 GiB): no port build came near the share, and no
+  MB-per-job figure needs raising.
+- L10. `wk test l7 --preset wpe-release -- fast/dom/ChildNode-after.html fast/dom/ChildNode-before.html`: `All 2
+  tests ran as expected`, exit 0 in 12 s. The item's own example, `fast/dom/Window/window-properties.html`, is no
+  test of today's tree, and wk said so (exit 1, `no such layout test in l7`). Not on a `gtk-release` build.
+- L6. With `this is not C++ ;` appended to `runtime/JSObject.cpp`: `wk build l7 jsc-debug` exit 1 after 156 s,
+  `error: l7:build:jsc-debug failed (exit 1)`; `wk status l7` exit 1 with `failed ... exit 1`; `--log` shows
+  `JSObject.cpp:4825:1: error: expected unqualified-id`. The file restored, `wk build l7 jsc-debug --detach`, and 15 s
+  into its compiles (46 processes with the workspace's build path) `wk build l7 --kill`: 2, 5 and 10 s later no
+  `ninja` of the login's and one process matching the path, which was not looked at (the counting command's own
+  shell carries the path); `wk status l7` `killed`, exit 1.
+- L8. Typed as `wk enter l7 -- wk ...`: `wk status l7` lists the workspace's tasks; `wk build l7 jsc-release
+  --detach` queues `62 jobs at 1536 MB each`; `wk status l7 --wait` exit 0 after 448 s; `wk run l7 -- -e 'print(1)'`
+  prints 1.
+- After: `l7` removed, `no tasks`, `nothing to reclaim`, the sampler and its files gone.

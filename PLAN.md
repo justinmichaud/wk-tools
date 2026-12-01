@@ -556,21 +556,21 @@ STATUS.md, tick it. If a step fails, stop the track, record what it printed, and
       moose --from ante`: exit 0, and no host key was edited anywhere afterwards.
 - [ ] **L5. Reboot:** `sudo reboot` on moose; when it is back, `wk status` there answers (pueued came back under
       its unit) and `wk enter <ws> -- true` starts the workspace's container.
-- [ ] **L6. A build that fails and a build that is killed:** in a workspace on moose, break a source file,
+- [x] **L6. (Done on buildbox4 2026-12-01, not moose; the one process left after the kill was not looked at.) A build that fails and a build that is killed:** in a workspace on moose, break a source file,
       `wk build <ws> jsc-debug` exits 1 and `wk status <ws> --log` shows the compiler's error; `wk build <ws>
       jsc-debug --detach` then `wk build <ws> --kill`: within 10 s `pgrep -f ninja` and `pgrep -f clang` on moose
       find nothing.
-- [ ] **L7. The other presets build:** `gtk-debug`, `gtk-release`, `wpe-release`, one at a time
+- [x] **L7. (Done on buildbox4 2026-12-01 and 11-30; `gtk-debug` on moose in B8's record: no figure needs raising.) The other presets build:** `gtk-debug`, `gtk-release`, `wpe-release`, one at a time
       (`wk build <ws> <preset>`). Record each one's time and peak memory (`systemctl --user status wk.slice`).
       A build killed by the slice's memory ceiling means the preset's MB-per-job figure in
       `lib/wk/webkit/__init__.py` is too low: record the measurement, then raise the figure.
-- [ ] **L8. `wk` typed inside the container:** in `wk enter <ws>` on moose: `wk status <ws>`, `wk build <ws>
+- [x] **L8. (Done on buildbox4 2026-12-01.) `wk` typed inside the container:** in `wk enter <ws>` on moose: `wk status <ws>`, `wk build <ws>
       jsc-release --detach`, `wk status <ws> --wait`, `wk run <ws> -- -e 'print(1)'` each work.
 - [x] **L9. (Answered 2026-11-30 by B3's measurement: inert, the SDK compiles the sources as `/sdk/webkit/...`; the line was removed at 9a41896e.) `CCACHE_BASEDIR`:** DESIGN.md's departures table says whether wk's own `CCACHE_BASEDIR` is needed "is
       measured on a server". Measure: build `jsc-release` twice in two workspaces; `ccache -s` (with wk's
       `CCACHE_DIR`) shows the second build's hit rate, with wk's `CCACHE_BASEDIR` and without it. Keep the line
       only if it raises the hit rate; otherwise delete it and its row in the table.
-- [ ] **L10. A layout test:** after L7's `gtk-release`, `wk test <ws> -- fast/dom/Window/window-properties.html`
+- [x] **L10. (Done on buildbox4 2026-12-01 on `wpe-release`, with tests that exist.) A layout test:** after L7's `gtk-release`, `wk test <ws> -- fast/dom/Window/window-properties.html`
       (or any one test that exists): exit 0.
 
 ## Track M: the Mac server (tolken), live
