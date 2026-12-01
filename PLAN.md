@@ -4,7 +4,56 @@ What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
 round). Read "Rules for whoever works on this" before touching anything.
 
-## Handover, 2026-11-30 (read first)
+## Handover, 2026-12-01 (read first)
+
+One night's session, 30 Nov 19:00 to 1 Dec 09:00 local, typed on ante. Every record is a dated section at the end
+of STATUS.md. Where things are now:
+
+- **wk on ante drives the servers.** A workspace's command typed on ante or alce runs on the server the controller
+  says holds it; `--on <machine>` names one; a bare `wk status` asks every server that holds a workspace. A status
+  line is name, state, age.
+- **`wk new`** fetches the mirror, then clones: origin, wpe, fork and forkwpe wired and fetched, 12 s on moose and
+  17 s on buildbox4. It holds a lock while it runs (no more `pgrep`).
+- **ante is the way through**: its own `~/src/WebKit` (the setup's, seeded from moose's mirror, `seed=moose` in
+  alce's conf), JavaScriptCore built by hand outside the container (602 s), the GitHub and Bugzilla logins at rest
+  in `~/wk/secrets/env.sh`. `wk logins`, its podman and SDK image are gone from the design.
+- **Builds on Linux** (B8): `jsc` alone, ccache's depend mode, no needless reconfigure, and the included file frees
+  JavaScriptCore's generated sources: cold `jsc-debug` 191 s to 164 s, `jsc-release` 393 s to 332 s on moose.
+- **A Claude session's shell commands** no longer go through the injector (`claude-env.sh`): proven on ante, moose
+  and buildbox4 (70 MB/s in an agent's shell there).
+- **Every playbook** now runs its commands as written: the command module had been expanding variables, so no
+  setup ever read a login shell's real PATH.
+- alce, ante, moose and buildbox4 are all set up from the final tree; `wk machine check --from ante` passes for
+  moose and buildbox4 with every step the night added. tolken is untouched (old commit; N5).
+- Left on the machines: workspaces `on-moose` and `on-buildbox4` (the person's Zed windows of 30 Nov; made before
+  the four remotes, so `wk doctor` calls their remotes MISSING: `wk rm` them); ante's podman and two SDK images
+  (B7 has the lines); moose's `~/b8-logs` (the deep dive's raw outputs, a Ruby build among them: remove when read).
+- Two agents stopped at the model's usage limit at about 01:50 and nothing ran until 05:55; their work was
+  finished by the main session afterwards.
+
+**For the person, new this night** (none is worked around):
+
+- **ante's Ethernet link is at 100 Mb/s** since about 18:10 on 30 Nov, when it renegotiated five times in a minute:
+  reseat or replace the cable; everything on ante is under 12 MB/s until then.
+- **Decide (B8):** adaptive unified sources on Linux's jsc presets (one edit 20 s to 9 to 13 s debug, 41 s to 13 to
+  26 s release; not upstream's default for the port); `-g` or `-gline-tables-only` in release (60 s of a cold
+  build against arguments, variables and types in lldb); the included file's new part on a Mac.
+- **Look at:** the included CMake file's new part uses `variable_watch` to act inside JavaScriptCore's directory;
+  it is the one thing adopted tonight that reads like a trick. 19 s of a cold release build rest on it.
+- **Decide:** ante's `claude` still needs alce (the injector). A copy of the claude.ai login cannot be shared;
+  independence is a sign-in of your own on ante and a setup that stops removing it.
+- **Decide (B5):** the SDK pin read from the tree's `.wkdev-sdk-version`. `wk new` now fetches the mirror each
+  time, so a pin read from the mirror's main can name an image no setup has pulled yet: it needs a pull on demand
+  or a pin per workspace, and was left alone.
+- **Zed's keymap on ante**: a setup put the saved one back over one Zed had rewritten; after Zed rewrites it
+  again, `wk machine save ante` on alce.
+- **Not done on purpose, with nobody awake to mend it:** a reboot of moose (L5) or alce (E8), the reinstall (L4),
+  the governor on moose (root). alce's upload is 2.1 MB/s, which now matters only to what Claude Code itself sends.
+
+Next, in order: tolken's reinstall and Track M (B1a and M0 are in code, unproven); the decisions above; Track R;
+then what is unticked in Tracks L, F and E.
+
+## Handover, 2026-11-30 (superseded by the one above)
 
 One long session did the audit, the deletion round, tracks C, G, W, H and most of B, and set up alce, moose, ante
 and buildbox4 from this tree (STATUS.md has every record, newest last). When it ended, four agents were still

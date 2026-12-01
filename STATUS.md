@@ -1698,3 +1698,9 @@ Typed on ante and alce, 06:55 to 07:25 local, in a workspace `e2e` on moose, sin
   person, `wk enter e2e -- git push --dry-run fork HEAD:refs/heads/wk-e2e-check`: `* [new branch]`, exit 0.
 - Not done of E1: Zed's own terminal, Remote Control named for the workspace seen in claude.ai. Not done at all,
   on purpose, with nobody awake to mend it: a reboot of moose (L5) or of alce (E8), and the reinstall (L4).
+
+## An agent's shell on buildbox4 has no proxy, 2026-12-01
+
+`wk ai claude px -- -p <one command>` in a new workspace on buildbox4, where a session's proxy is the relay in its
+container: the shell printed `proxy=[none]` and fetched 90 MB from a CDN at 70 MB/s; Claude answered through the
+relay and the tunnel. With moose (above) and ante, every machine that runs sessions has it.
