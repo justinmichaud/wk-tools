@@ -312,6 +312,26 @@
           register: wk_check_desk
           failed_when: wk_check_desk.rc != 0 or (wk_check_desk.stdout | regex_replace('\x1b\\[[0-9;?]*[A-Za-z]', '') | trim) != 'OK'
 
+        # The workstation is the way through (DESIGN.md, Fleet): its own checkout has every remote wired and fetched and
+        # is set up for git-webkit, and a push to the fork is accepted with the logins it holds, as a dry run of
+        # origin's main, so nothing of the person's own work there is read.
+        - name: The workstation's own checkout has its remotes, is set up for git-webkit, and pushes to the fork as a dry run
+          ansible.builtin.command:
+            argv:
+              - sh
+              - -lc
+              - >-
+                . "${WK_HOME:-$HOME/wk}/secrets/env.sh" && cd "$HOME/$0" && test "$(git config --get webkitscmpy.setup)" = true
+                && for r in "$@"; do git remote get-url "$r" > /dev/null && test -n "$(git for-each-ref --count=1 "refs/remotes/$r")" || exit; done
+                && git push --dry-run fork origin/main:refs/heads/wk-check
+              - "{{ wk_workstation_checkout }}"
+              - origin
+              - wpe
+              - fork
+              - forkwpe
+          when: wk_check_from | length > 0
+          changed_when: false
+
         # Asleep, the workstation leaves the tailnet: logind refuses every suspend (CanSuspend "no").
         - name: The workstation never suspends by itself
           ansible.builtin.command:

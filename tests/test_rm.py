@@ -40,6 +40,37 @@ class TestRm(unittest.TestCase):
         self.assertEqual(w.wk("rm", "x", "--yes").effects, WIPE + [RELEASE])
         self.assertEqual(w.machines["lin"].files, {})
 
+    def test_a_workspace_corrupted_in_any_way_is_removed_the_same_way_and_its_name_released(self):
+        """`wk rm` reads nothing of what it removes: each of these was typed on a real server too (STATUS.md, 2026-12-01)."""
+        path = "/home/u/wk/ws/x"
+        src = [path + "/src/.git/HEAD", path + "/src/.git/config"]
+
+        def no_checkout(w):
+            for name in src:
+                del w.machines["lin"].files[name]
+
+        def no_git(w):
+            del w.machines["lin"].files[src[0]]
+            w.machines["lin"].files[path + "/src/.git/config"] = "\0not a config\0"
+
+        def no_container(w):
+            w.made.clear()
+
+        def no_ready_and_half_a_tree(w):
+            del w.machines["lin"].files[path + "/.ready"]
+            w.machines["lin"].files[path + "/src/Source/junk"] = "half"
+
+        def only_the_lock_file(w):
+            w.machines["lin"].files = {path + "/.making": ""}
+            w.made.clear()
+
+        for corrupt in (no_checkout, no_git, no_container, no_ready_and_half_a_tree, only_the_lock_file):
+            w = make()
+            corrupt(w)
+            r = w.wk("rm", "x", "--yes")
+            self.assertEqual((r.code, r.effects), (0, WIPE + [RELEASE]), corrupt.__name__)
+            self.assertEqual((w.machines["lin"].files, w.made, w.wk("ls").out, w.wk("ls", on="desk").out), ({}, set(), "", ""), corrupt.__name__)
+
     def test_a_running_or_queued_task_of_the_workspace_refuses_it_as_busy(self):
         for label, state in (("x:build", seams.RUNNING), ("x", seams.QUEUED)):
             w = make()

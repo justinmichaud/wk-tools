@@ -16,6 +16,7 @@ from wk.core.errors import NEEDS_PERSON
 from wk.core.machine import ALIVE
 from wk.core.vars import VARS
 from wk.creds import agent, human, injector, store
+from wk import webkit
 from wk.webkit import PROJECT
 from wk.workspace import lifecycle
 
@@ -60,7 +61,8 @@ def inventory(inv):
     the line `wk ai claude` starts it under on a server, its paths under the host's own `wk_home`, which Ansible fills
     in. `wk_logins` is each variable of a person's logins and the credential it holds, which a workstation's env.sh
     exports. `wk_checkout` is the git command lines `wk new` makes a checkout with, from a mirror under the host's
-    `wk_home` into `wk_workstation_src`: a workstation's setup makes the person's own checkout with them."""
+    `wk_home` into `wk_workstation_src`: a workstation's setup makes the person's own checkout with them, and then runs
+    `wk_git_webkit_setup` there, what a person's first `wk enter` runs in a workspace."""
     fleet = inv.fleet
     hosts, controller = [c for c in fleet.machines() if c.kind != "remote"], fleet.controller
     remotes = [c for c in fleet.machines() if c.kind == "remote"]
@@ -74,6 +76,7 @@ def inventory(inv):
                   wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
                   wk_remotes={c.name: {key: c.get(key) for key in ("user", "host", "gateway") if c.get(key)} for c in remotes},
                   wk_https_push=[list(pair) for pair in human.HTTPS_PUSH], wk_logins=[list(pair) for pair in human.ENV],
+                  wk_git_webkit_setup=webkit.SETUP_ARGV,
                   wk_checkout=lifecycle.checkout("{{ wk_home }}/git/" + PROJECT["mirror"], "{{ wk_workstation_src }}"))
     return dict(groups, all={"vars": shared}, _meta={"hostvars": {c.name: host(c) for c in hosts}})
 

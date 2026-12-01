@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 from tests import REAL_PATH, ROOT, agent_toy
 from tests.provision import SHA, checkout, controller
@@ -22,8 +23,9 @@ from wk.core.conf import NAME
 from wk.core.machine import Result
 from wk.creds import human, injector
 from wk.provision.ansible import LOCALE
+from wk import webkit
 from wk.webkit import PROJECT
-from wk.workspace import lifecycle
+from wk.workspace import lifecycle, mirror
 
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=mac\ncmake=/opt/cmake",
          "vault": "kind=controller\ninjector_port=3129\nlitellm_url=https://llm.example/v1"}
@@ -76,6 +78,7 @@ class TestInventory(unittest.TestCase):
             "ansible_python_interpreter": "/usr/bin/python3",
             "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH],
             "wk_logins": [list(pair) for pair in human.ENV],
+            "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults < /dev/null'],
             "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
         self.assertEqual(self.inventory["all"]["vars"]["wk_checkout"][0][-2:], ["{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}"])
 
@@ -482,6 +485,85 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertIn("username=me\npassword=ghp_t 'q'\n", r.stdout)
         self.assertEqual(self.play("logins", **how)[0], 0)
         self.assertIn("changed=0", self.play("logins", **how)[1])
+
+    def seed(self):
+        """A seed server as the checkout's tasks see one: `ssh` is a script of the test's that runs the command in the
+        seed's home, where a real mirror holds main and a branch of each other remote, fetched from repositories of the
+        test's. GitHub's URLs are those repositories, by git's own `insteadOf`, in a config the play's git reads.
+        WebKit there holds a `git-webkit` of the test's, which says what it was given and marks the checkout set up."""
+        git = shutil.which("git", path=REAL_PATH)
+        who = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.org", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.org",
+                   GIT_CONFIG_GLOBAL="/dev/null")
+
+        def run(*argv, cwd=None):
+            r = subprocess.run([git] + list(argv), cwd=cwd, env=who, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+        urls = dict(mirror.REMOTES, origin=PROJECT["upstream"])
+        ups, store = {name: "%s/up/%s" % (self.tmp, name) for name in urls}, self.tmp + "/seed/wk/git/" + PROJECT["mirror"]
+        for name, path in ups.items():
+            run("init", "--quiet", "--initial-branch", "main" if name == "origin" else name + "-work", path)
+            if name == "origin":
+                os.makedirs(path + "/Tools/Scripts")
+                with open(path + "/Tools/Scripts/git-webkit", "w") as f:
+                    f.write('#!/bin/sh\necho "$GITHUB_COM_TOKEN $*" > "$HOME/git-webkit.said"\nexec git config webkitscmpy.setup true\n')
+                os.chmod(path + "/Tools/Scripts/git-webkit", 0o755)
+                run("add", "Tools", cwd=path)
+            run("commit", "--quiet", "--allow-empty", "-m", "of " + name, cwd=path)
+        run("init", "--quiet", "--bare", store)
+        run("-C", store, "fetch", "--quiet", ups["origin"], "+refs/heads/main:refs/heads/main")
+        run("-C", store, "symbolic-ref", "HEAD", "refs/heads/main")
+        for name, _ in mirror.REMOTES:
+            run("-C", store, "fetch", "--quiet", ups[name], "+refs/heads/*:refs/remotes/%s/*" % name)
+        with open(self.tmp + "/bin/ssh", "w") as f:
+            f.write('#!/bin/sh\nfor last; do :; done\ncd %s && exec sh -c "$last"\n' % shlex.quote(self.tmp + "/seed"))
+        os.chmod(self.tmp + "/bin/ssh", 0o755)
+        with open(self.tmp + "/gitconfig", "w") as f:
+            f.write("".join('[url "%s"]\n\tinsteadOf = %s\n' % (ups[name], url) for name, url in urls.items()))
+        os.makedirs(self.tmp + "/wk/secrets")
+        with open(self.tmp + "/wk/secrets/env.sh", "w") as f:
+            f.write("export GITHUB_COM_TOKEN=ghp_t\n")
+        src = self.tmp + "/home/src/WebKit"
+        how = {"wk_workstation_src": src, "wk_project": PROJECT, "wk_seed": "seedhost", "wk_users": {"seedhost": "jm"}, "wk_controller": "vault",
+               "wk_checkout": lifecycle.checkout(self.tmp + "/wk/git/" + PROJECT["mirror"], src), "wk_git_webkit_setup": webkit.SETUP_ARGV}
+        return git, src, how
+
+    def test_live_a_workstations_checkout_is_made_from_the_seeds_mirror_with_every_remote_fetched_and_set_up_for_git_webkit_once(self):
+        git, src, how = self.seed()
+        home = self.tmp + "/home"
+        os.makedirs(home)
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": self.tmp + "/gitconfig", "HOME": home}):
+            code, out = self.play("checkout", **how)
+            self.assertEqual(code, 0, out)
+
+            def said(*argv):
+                return subprocess.run([git, "-C", src] + list(argv), capture_output=True, text=True).stdout.strip()
+
+            # As `wk new` leaves a workspace's: GitHub's URLs, every remote's branches there, nothing borrowed.
+            self.assertEqual({name: said("config", "--get", "remote.%s.url" % name) for name in ("origin", "wpe", "fork", "forkwpe")},
+                             dict(mirror.REMOTES, origin=PROJECT["upstream"]))
+            self.assertEqual(said("for-each-ref", "--format=%(refname)", "refs/remotes").split(),
+                             ["refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/origin/HEAD",
+                              "refs/remotes/origin/main", "refs/remotes/wpe/wpe-work"])
+            self.assertEqual((said("log", "-1", "--format=%s", "wpe/wpe-work"), os.path.exists(src + "/.git/objects/info/alternates"),
+                              os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), ("of wpe", False, False))
+            # git-webkit's setup ran once, in the checkout, with the login this machine holds.
+            with open(home + "/git-webkit.said") as f:
+                self.assertEqual(f.read(), "ghp_t setup --defaults\n")
+            self.assertEqual(said("config", "--get", "webkitscmpy.setup"), "true")
+            self.assertNotIn("ghp_t", out)
+            # Again: nothing is made or set up again, and what the person has there stays.
+            os.remove(home + "/git-webkit.said")
+            with open(src + "/mine.txt", "w") as f:
+                f.write("the person's work\n")
+            code, out = self.play("checkout", **how)
+            self.assertEqual((code, "changed=0" in out, os.path.exists(home + "/git-webkit.said"), os.path.exists(src + "/mine.txt")),
+                             (0, True, False, True), out)
+            # A setup killed while it made the checkout left the mirror's copy beside it: both are made again.
+            os.makedirs(self.tmp + "/wk/git/" + PROJECT["mirror"])
+            code, out = self.play("checkout", **how)
+            self.assertEqual((code, os.path.exists(src + "/mine.txt"), os.path.exists(src + "/.git/HEAD"),
+                              os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), (0, False, True, False), out)
 
     def test_live_a_dry_run_on_a_workstation_with_no_wk_home_yet_writes_nothing(self):
         code, out = self.claude("--check", installed=False)

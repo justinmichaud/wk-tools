@@ -57,6 +57,22 @@
         path: "{{ wk_home }}/git/{{ wk_project.mirror }}"
         state: absent
 
+# git-webkit's own setup, once, as a person's first `wk enter` runs it in a workspace: WebKit's git configuration and
+# hooks, and the fork verified with the logins this machine holds (logins.yml), so `git-webkit pr` asks nothing.
+- name: Ask whether git-webkit has set the checkout up
+  ansible.builtin.command:
+    argv: [git, -C, "{{ wk_workstation_src }}", config, --get, webkitscmpy.setup]
+  register: wk_checkout_set_up
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set the checkout up for git-webkit
+  ansible.builtin.command:
+    argv: "{{ ['sh', '-c', '. \"$0\" && cd \"$1\" && shift 2 && exec \"$@\"', wk_home ~ '/secrets/env.sh', wk_workstation_src] + wk_git_webkit_setup }}"
+  when: wk_checkout_set_up.stdout != 'true' and not ansible_check_mode
+  no_log: true
+
 - name: Fetch every remote of the checkout
   ansible.builtin.command:
     argv: [git, -C, "{{ wk_workstation_src }}", fetch, --all, --prune, --jobs=4]
