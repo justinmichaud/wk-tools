@@ -657,8 +657,8 @@ All of it runs on the controller, typed by the person.
   (servers: `env.sh`, the injector's CA, the placeholder login, pi's models
   when the controller's conf has `litellm_url`, and no claude.ai login at
   rest),
-  `xcode` (Mac: the pinned cmake, ninja and ccache, Xcode, and the Mac's
-  own state), `controller` (websocat, the agents role's pinned Claude Code
+  `xcode` (Mac: macOS itself at its pinned version, the pinned cmake, ninja
+  and ccache, Xcode, and the Mac's own state), `controller` (websocat, the agents role's pinned Claude Code
   for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
@@ -836,8 +836,8 @@ out of reach.
    instruction, and is typed again for every install. It refuses, naming all
    that is missing and what mends each, unless the controller holds
    `tailnet-api-key`, `mac/<mac>/password` (the account's password: the setup
-   switches automatic login on with it) and the pinned Xcode's `.xip` in its
-   cache. Asked once, it retires the tailnet's node named exactly for the Mac,
+   updates macOS and switches automatic login on with it) and the pinned
+   Xcode's `.xip` in its cache. Asked once, it retires the tailnet's node named exactly for the Mac,
    the erased system's, as a Linux server's install retires the one it
    replaces: left there, the new node would be `<mac>-1`. A node of that name
    still connected is a barrier: that Mac is not erased, or has joined
@@ -857,7 +857,24 @@ out of reach.
    after its conf. A conf with no `user` is refused. `--dry-run` reads the
    store and the tailnet, prints what it would retire and changes nothing.
 2. The controller, once the node answers Tailscale SSH: `wk machine setup
-   <mac>` fetches `cmake`, `ninja` and `ccache`, which Xcode does not hold,
+   <mac>` first brings macOS itself to the version pinned in
+   `group_vars/all.json` (`wk_macos_version`), which the pinned Xcode needs:
+   a person installs whatever the Mac's recovery holds, and no update is
+   typed by hand. Where `sw_vers -productVersion` says the pin, nothing
+   runs. Otherwise the setup stops unless the controller holds
+   `mac/<machine>/password` (on Apple silicon only a volume owner may
+   install an update), asks `softwareupdate --list` for the label that
+   starts `macOS <pin>-` (the label ends in a build no pin names) and stops,
+   naming what is offered, when there is none; then root starts
+   `softwareupdate --install <label> --restart --agree-to-license --user
+   <login> --stdinpass` with the password on its standard input, as a task
+   started and left, since the Mac restarts under it. The controller then
+   asks the Mac for its version every 30 s by an ssh of its own, with the
+   options Ansible's ssh has (the tailnet's host keys), for at most
+   `wk_macos_minutes`; an ssh the restarting Mac does not answer is one more
+   not yet. When the Mac says the pin, the setup reaches it again, removes
+   the started task's record and reads its facts again. It then
+   fetches `cmake`, `ninja` and `ccache`, which Xcode does not hold,
    as it fetches pueue and node: each project's own release for a Mac
    (Kitware's `cmake-<v>-macos-universal.tar.gz`, Ninja's `ninja-mac.zip`,
    ccache's `ccache-<v>-darwin.tar.gz`), its version and sha256 pinned in
@@ -903,7 +920,8 @@ out of reach.
    steps are skipped and nothing fails (a failure in the first role a Mac
    runs would stop every role after it): `wk doctor`'s row says so. Then
    every role runs as on any server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
-   line `wk machine install` prints is what makes it so), `xcode` (the
+   line `wk machine install` prints is what makes it so), `macos`
+   (`sw_vers -productVersion` is the pin), `xcode` (the
    selected developer directory is Xcode's, and its first launch has run),
    `spotlight` (the same two volumes), `sleep`, `updates` and
    `automatic login` (`fdesetup status` does not say FileVault is on, and

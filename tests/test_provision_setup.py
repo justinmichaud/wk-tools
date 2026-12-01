@@ -22,7 +22,7 @@ from tests.provision import SHA, checkout, controller
 from tests.world import World
 from wk.agent import session
 from wk.core.conf import NAME
-from wk.core.machine import Result
+from wk.core.machine import ALIVE, Result
 from wk.core.vars import VARS
 from wk.creds import human, injector
 from wk.provision import kcpassword
@@ -739,6 +739,18 @@ MAC_TOOLS = {
                 'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; *) echo "Type is boolean" ;; esac ;;\n'
                 'write) root "$@"; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*) echo "$5" > "$at" ;; '
                 '*) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
+    "sw_vers": 'case "$*" in\n-productVersion) cat $T/state/macos ;;\n*) exit 64 ;;\nesac\n',
+    # What Apple offers is state/offered. An install keeps its words, one a line, and what it read, and the version
+    # in its label is the Mac's once it has restarted, which is the first ssh after it.
+    "softwareupdate": 'case "$1" in\n--list) echo "Software Update Tool"; echo; echo "Finding available software"; '
+                      'echo "Software Update found the following new or updated software:"; cat $T/state/offered ;;\n'
+                      '--install) root "$@"; printf "%s\\n" "$@" > $T/state/words; cat > $T/state/typed; v=${2#macOS }; '
+                      'echo "${v%%-*}" > $T/state/next.new; mv $T/state/next.new $T/state/next ;;\n*) exit 64 ;;\nesac\n',
+    # The controller's ssh to the Mac: its options, each one word after -o (a KnownHostsCommand split at its space would
+    # leave no command to run), then the login, then the command, run here. A Mac that is restarting does not answer.
+    "ssh": 'while [ "$1" = -o ]; do shift 2; done\nshift\n'
+           '[ ! -e $T/state/next ] || { mv $T/state/next $T/state/macos; echo "ssh: connect to host: Operation timed out" >&2; exit 255; }\n'
+           'exec "$@"\n',
 }
 LOGIN_WRITE = "defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string %s"
 UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
@@ -953,3 +965,70 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual((code, "changed=1" in out, self.changes()), (0, True, []), out)
         with open(made, "rb") as f:
             self.assertEqual(f.read(), kcpassword.encode("another"))
+
+    def macos(self, version, *offered):
+        """A Mac on `version` that Apple offers the labels `offered`, and the variables its role is played with: the
+        inventory's ssh options, a second between two askings, and a place of the test's for a started task's record."""
+        for name, text in (("macos", version + "\n"), ("offered", "".join(
+                "* Label: %s\n\tTitle: %s, Version: %s, Size: 17012345KiB, Recommended: YES, Action: restart, \n"
+                % (label, label.split("-")[0], label.split("-")[0].split()[-1]) for label in offered))):
+            with open("%s/state/%s" % (self.tmp, name), "w") as f:
+                f.write(text)
+        return {"ansible_ssh_common_args": shlex.join(ALIVE), "wk_macos_poll": 1, "wk_macos_minutes": 1, "ansible_async_dir": self.tmp + "/async"}
+
+    def every_call(self):
+        with open(self.tmp + "/calls") as f:
+            lines = f.read().splitlines()
+        os.remove(self.tmp + "/calls")
+        return lines
+
+    def test_live_a_mac_at_the_pinned_macos_is_asked_its_version_and_nothing_else(self):
+        how = self.macos(VARS["wk_macos_version"])
+        code, out = self.play("macos", **how)
+        self.assertEqual((code, "changed=0" in out, self.every_call()), (0, True, ["user sw_vers -productVersion"]), out)
+
+    def test_live_a_mac_on_another_macos_is_updated_by_root_with_the_password_on_stdin_and_waited_for_through_its_restart_once(self):
+        """The password is one a template could take for a list and trim: it arrives as its own bytes and a newline."""
+        password, login = "[1e5] ", getpass.getuser()
+        how = self.macos("26.7.3", "Command Line Tools for Xcode-27.2", "macOS 27.2.1-26B131", "macOS 27.3-26C50")
+        os.makedirs(self.tmp + "/store/mac/localhost")
+        with open(self.tmp + "/store/mac/localhost/password", "w") as f:
+            f.write(password + "\n")
+        code, out = self.play("macos", "--check", **how)
+        self.assertEqual((code, self.every_call()), (0, ["user sw_vers -productVersion", "user softwareupdate --list"]), out)
+        code, out = self.play("macos", **how)
+        self.assertEqual(code, 0, out)
+        with open(self.tmp + "/state/words") as words, open(self.tmp + "/state/typed") as typed, open(self.tmp + "/state/macos") as now:
+            self.assertEqual((words.read().splitlines(), typed.read(), now.read()),
+                             (["--install", "macOS 27.2.1-26B131", "--restart", "--agree-to-license", "--user", login, "--stdinpass"],
+                              password + "\n", "27.2.1\n"))
+        calls = self.every_call()
+        asked = "user ssh -o BatchMode=yes %s %s@localhost sw_vers -productVersion" % (" ".join(ALIVE), login)
+        self.assertEqual(calls[:2], ["user sw_vers -productVersion", "user softwareupdate --list"])
+        self.assertEqual([call for call in calls if call.startswith("root ")],
+                         ["root softwareupdate --install macOS 27.2.1-26B131 --restart --agree-to-license --user %s --stdinpass" % login])
+        # The controller asked until the Mac said the pin: once at least while it restarted, and once after.
+        self.assertEqual((set(call for call in calls if " ssh " in call), calls.count(asked) >= 2, calls[-1]),
+                         ({asked}, True, "user sw_vers -productVersion"), calls)
+        # Nothing of the password is printed, and nothing of the started task is left.
+        self.assertNotIn(password, out)
+        self.assertEqual(os.listdir(self.tmp + "/async"), [])
+        code, out = self.play("macos", **how)
+        self.assertEqual((code, "changed=0" in out, self.every_call()), (0, True, ["user sw_vers -productVersion"]), out)
+
+    def test_live_a_pinned_macos_that_is_not_offered_fails_the_setup_naming_what_is_and_nothing_is_installed(self):
+        for offered, said in ((["macOS 27.2.10-26B900", "macOS 27.3-26C50"], "it offers macOS 27.2.10-26B900, macOS 27.3-26C50"), ([], "it offers nothing")):
+            how = self.macos("26.7.3", *offered)
+            os.makedirs(self.tmp + "/store/mac/localhost", exist_ok=True)
+            with open(self.tmp + "/store/mac/localhost/password", "w") as f:
+                f.write("password\n")
+            code, out = self.play("macos", **how)
+            self.assertEqual((code, self.every_call()), (2, ["user sw_vers -productVersion", "user softwareupdate --list"]), out)
+            self.assertIn("localhost is on macOS 26.7.3, and `softwareupdate --list` there offers no update to the pinned 27.2.1: " + said, out)
+
+    def test_live_without_the_accounts_password_a_mac_on_another_macos_fails_the_setup_naming_wk_key_set_before_anything_is_asked_of_apple(self):
+        how = self.macos("26.7.3", "macOS 27.2.1-26B131")
+        code, out = self.play("macos", **how)
+        self.assertEqual((code, self.every_call()), (2, ["user sw_vers -productVersion"]), out)
+        self.assertIn("localhost is on macOS 26.7.3, not the pinned 27.2.1, and the controller holds no password of its account to install "
+                      "the update with: `wk key set mac/localhost/password`, then this again", out)

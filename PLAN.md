@@ -4,6 +4,10 @@ What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
 round). Read "Rules for whoever works on this" before touching anything.
 
+## Human todo notes, read the next item too
+- wk commands when run inside the workspace should not ask for the workspace on the cli; the bash shell should say the workspace name as areminder
+- Ensure that wk bench is working. It should let you test js2, js3, sp2, sp3 and motionmark, both in the cli (in the case of the js ones) and outside. It shuld also support testing js microbenchmarks in the cli, and should give a small instruction to agents on how to do a good a/b test for microbenchmarks.
+
 ## Handover, 2026-12-01 afternoon: tolken is freshly installed (read first)
 
 The person erased tolken and asked for "a good, repeatable plan to initialize it for benchmarking and webkit
@@ -700,7 +704,10 @@ Rewritten 2026-12-01 for the freshly erased tolken. The shape: a person does fiv
 needing a screen or an Apple Account; everything else is `wk machine setup tolken`, declared in Ansible, and a second
 run changes nothing. What a build or a benchmark depends on is pinned in `ansible/group_vars/all.json` (Xcode,
 cmake, ninja, ccache, pueue, node), so two installs of tolken a month apart are the same machine. macOS's own
-version is not pinned: it is read and recorded with every measurement.
+version is pinned too (`wk_macos_version`, 27.2.1, which `Xcode_27.2.xip` needs), at the person's rule that nothing
+of a machine's setup is done by hand: the fresh tolken came up on macOS 26.7.3, and the setup's first step on a Mac
+updates it (in code 2026-12-01, the xcode role's `macos.yml`; unproven until the next `wk machine setup tolken`). It
+is still read and recorded with every measurement.
 
 **M-P. What the person does on the fresh Mac, in order.** Nothing else on it is typed by hand. Since f1228b92
 `wk machine install tolken` on alce is the instruction itself, at the person's word ("wk should instruct me on these
@@ -708,11 +715,12 @@ things and handle generating the key, this should all be repeatable"): it refuse
 (the `.xip`, `mac/tolken/password`, `tailnet-api-key`), retires the tailnet's offline node of that name (a node
 online is a barrier), makes the key and prints these steps with the line. The list below is its reasons.
 
-1. Setup Assistant: the account is the conf's `user` (`justinmichaud`), an administrator. No Apple Account, no
+1. Setup Assistant: the account is the conf's `user` (`jmichaud`), an administrator. No Apple Account, no
    iCloud, FileVault off, Siri, analytics, Screen Time and Location Services declined. (No Apple Account is what
    keeps `bird`, `cloudd`, the photo and media analysis and the App Store's agents idle: it replaces the previous
    tree's list of 21 agents. FileVault off is what automatic login needs.)
-2. On alce: `wk key set mac/tolken/password`, the account's password (done 2026-12-01). The setup switches
+2. On alce: `wk key set mac/tolken/password`, the account's password (done 2026-12-01). The setup updates macOS
+   with it (`softwareupdate --stdinpass`: on Apple silicon a volume owner's) and switches
    automatic login on with it (`/etc/kcpassword` and the login window's `autoLoginUser`, as Mozilla's macOS 27
    testers are set): the person said "automatic login should happen; nothing sensitive on the device". pueued is the
    login session's launchd agent, and `run-benchmark` needs a window server: both need somebody logged in after a
@@ -726,6 +734,9 @@ online is a barrier), makes the key and prints these steps with the line. The li
 
 **What the setup then makes true** (each proven by an item below, each a `wk doctor` row on a Mac):
 
+- **macOS at the pin** (`wk_macos_version`): `softwareupdate` run by root with the account's password, the Mac
+  restarting under the setup, which waits for it from the controller and goes on. A second setup asks `sw_vers` and
+  no more.
 - **Xcode** at the pin, selected, licence accepted, first launch run: plain root tasks (A1), no step left to a person.
 - **cmake, ninja and ccache at pinned versions** under `~/wk/cache`, from each project's own release with its
   sha256, as pueue and node are (A2). Homebrew builds nothing: it holds `tailscale` and no more.
@@ -752,9 +763,11 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       STATUS.md's "Needs a person" the lines the reinstall settled (the `authorized_keys` key, the
       `tag:workstation` exception, the old tree on `PATH`).
 - [ ] **M2.** `wk machine setup tolken`: every role runs, exit 0, and nothing is left to a person. Again:
-      `changed=0`. A setting macOS itself writes back between two runs (the previous tree saw `softwareupdated` erase
+      `changed=0`. The first run is also the first real update of macOS (26.7.3 to the pinned 27.2.1, some 17 GB and
+      a restart in the middle of the setup): record how long it took, that the setup went on by itself after the
+      restart, and what `softwareupdate --list` called the update. A setting macOS itself writes back between two runs (the previous tree saw `softwareupdated` erase
       `AutomaticCheckEnabled`) is recorded in STATUS.md and taken out of the list, not papered over.
-- [ ] **M3.** `wk doctor` on tolken: every row `ok`, the Mac's own among them (Xcode, cmake, ninja, ccache, sudo,
+- [ ] **M3.** `wk doctor` on tolken: every row `ok`, the Mac's own among them (macos, Xcode, cmake, ninja, ccache, sudo,
       automatic login, sleep, Spotlight, updates).
 - [ ] **M3a. The first builds, and their record.** `wk build <ws> jsc-debug` and `jsc-release`, cold and warm, with
       a 60 s rest before each cold run, beside the old tolken's (66 s and 172 s cold, 27 s warm; STATUS.md, "A Mac's

@@ -208,7 +208,7 @@ class TestMacRows(unittest.TestCase):
     def test_a_mac_has_its_own_rows_after_python_and_git(self):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
-        self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n"
+        self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n  ok       macos          27.2.1\n"
                       "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.6\n"
                       "  ok       ninja          1.13.2\n  ok       ccache         ccache version 4.12.3\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
@@ -218,6 +218,13 @@ class TestMacRows(unittest.TestCase):
         self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], sudo=("missing", "sudo: a password is required",
                                                                      "the line `wk machine install mac` prints, typed on mac"))))
+
+    def test_a_macos_of_another_version_is_missing_naming_both_and_setup_updates_it(self):
+        self.mac.on(("sw_vers", "-productVersion"), "26.7.3\n")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], macos=("missing", "26.7.3 is not the pinned 27.2.1", MAC_SETUP))))
+        self.assertEqual(self.w.wk("doctor").effects, [])
+        self.mac.on(("sw_vers", "-productVersion"), Result(127, "", "sh: sw_vers: command not found\n"))
+        self.assertEqual(self.rows()[1]["macos"], ("missing", "sh: sw_vers: command not found", MAC_SETUP))
 
     def test_an_xcode_that_is_not_selected_or_not_launched_is_missing_and_setup_does_both(self):
         self.mac.on(("xcodebuild", "-checkFirstLaunchStatus"), Result(69))
@@ -294,7 +301,7 @@ class TestMacRows(unittest.TestCase):
         server(w.machines["lin"])
         w.wk("doctor")
         self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
-                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "xcode-select", "xcodebuild", "pmset", "defaults", "fdesetup")], [])
+                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "sw_vers", "xcode-select", "xcodebuild", "pmset", "defaults", "fdesetup")], [])
 
 
 class TestControllerRows(Own):

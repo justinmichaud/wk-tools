@@ -59,6 +59,15 @@ def sudo(m):
                      "the line `wk machine install %s` prints, typed on %s" % (m.name, m.name))
 
 
+def macos(m, remedy):
+    """macOS itself is at the pinned version, which the setup's first step on a Mac brings it to (the xcode role's
+    macos.yml)."""
+    row, version = tool(m, "macos", ["sw_vers", "-productVersion"], remedy), VARS["wk_macos_version"]
+    if row.status == OK and row.detail != version:
+        return DoctorRow("macos", MISSING, "%s is not the pinned %s" % (row.detail, version), remedy)
+    return row
+
+
 def xcode(m, remedy):
     """Xcode is the selected developer directory, and its first launch has run: what the setup's root steps leave."""
     selected = m.run(["xcode-select", "--print-path"]).out.strip()
@@ -181,7 +190,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)]
+    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)]
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

@@ -18,7 +18,7 @@ left to do is in `PLAN.md`.
 
 The fleet the live column is about: alce (the controller, Ubuntu 26.04 x86_64, 1 core, 1 GB; down since 2026-11-29
 23:30 UTC with the box under it, Needs a person), moose (a Linux server, Ubuntu 24.04 aarch64, 80 cores, podman 4.9.3; offline from
-2026-11-23, reinstalled from nothing 2026-11-28), tolken (a Mac server, macOS 27.0.1, 10 cores, 32 GB, Xcode), buildbox4
+2026-11-23, reinstalled from nothing 2026-11-28), tolken (a Mac server, 10 cores, 32 GB; macOS 27.0.1 with Xcode in every row below, then erased and installed afresh on 2026-12-01, on macOS 26.7.3 with the login `jmichaud` and not yet set up), buildbox4
 (a shared machine, Debian 13, 128 cores, 172 GB), ante (the workstation, Debian 13 x86_64, GNOME, an HP ProDesk 600
 G4). The oldest moose rows were typed on tolken while it was the client of the previous design; the later ones on
 moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
@@ -105,6 +105,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | Every playbook's commands run as written (`expand_argument_vars` off): a setup reads a login shell's real PATH (2026-12-01) | yes | live, `site.yml` itself against a home whose profile adds a directory | yes: alce, ante, moose, buildbox4 set up and both checks passing after it; a Mac: no |
 | `wk machine check`'s by-hand steps: upstream's test script against wk's build, `git-webkit --help`, the pinned pueue, `podman exec` (2026-12-01) | yes | the steps' scripts run for real against tools of the test's | yes: moose and buildbox4 from ante; the Mac's variants: no |
 | A Mac's build tools asserted and in its join line, Spotlight turned off by its setup, a `wk doctor` row for each (2026-11-30) | yes | yes; the Spotlight row against tolken's own `mdutil -a -s` | no: tolken's reinstall |
+| macOS itself at the pinned version: the setup's `softwareupdate` with the account's password, the restart waited for from the controller, `wk doctor`'s `macos` row (2026-12-01, the last section) | yes | yes; the role by a real Ansible on alce against shims of `sw_vers`, `softwareupdate` and `ssh` | no: the next `wk machine setup tolken` |
 
 ## Verified live: moose installed from nothing, and ante
 
@@ -1964,3 +1965,32 @@ tests on ante and alce. On alce `--dry-run` refused, rightly: `Xcode_27.2.xip` i
 has not met the real tailnet: `tailnet-api-key` must be allowed to delete a device, and `wk key check` asks only the
 listing. Earlier that afternoon the main session ran the previous form once for the person and a one-off key was
 made and never used; the old `tolken` node (100.112.56.33, offline) is still in the tailnet.
+
+## macOS itself is pinned, and the setup updates it, 2026-12-01 (in code; no Mac has been updated by it)
+
+At the person's rule: everything of a machine's setup is `wk machine setup <machine>`'s, nothing done by hand. The
+fresh tolken (login `jmichaud`, Apple silicon, Mac16,12) came up on macOS 26.7.3, and the pinned `Xcode_27.2.xip`
+needs 27.2.1.
+
+- **In code.** `wk_macos_version` (27.2.1) in `group_vars/all.json`; the xcode role's `macos.yml`, its first task
+  file: `sw_vers -productVersion`, and where that is not the pin, an assertion that the store holds
+  `mac/<machine>/password`, `softwareupdate --list` for the one label starting `macOS <pin>-` (an assertion names
+  what is offered when there is none), root's `softwareupdate --install <label> --restart --agree-to-license --user
+  <login> --stdinpass` with the password on stdin, started with `async` and `poll: 0`; then the controller's own
+  `ssh -o BatchMode=yes <the inventory's ssh options> <login>@<machine> sw_vers -productVersion` every 30 s until it
+  says the pin, for at most `wk_macos_minutes` (180); `wait_for_connection`, the started task's record removed, the
+  facts read again. `wk doctor` on a Mac has the row `macos`.
+- **Seen by hand, once, before this was written.** The person's session typed that `softwareupdate` line on tolken
+  from the controller, the password piped to ssh: it was accepted and began downloading (17 GB), and the label was
+  `macOS 27.2.1-26B131`. Nothing else here is a Mac's own answer.
+- **Tested.** The row both ways in the fake world. On alce, by a real Ansible against shims of `sw_vers`,
+  `softwareupdate` and `ssh`: a Mac at the pin is asked its version and no more; one on 26.7.3 is updated with the
+  exact words and the password's bytes and a newline on stdin, the controller's ssh failing once as the Mac
+  restarts, and a second run changes nothing; a pin that is not offered and a store with no password each fail
+  naming the remedy, nothing installed; `--check` asks and installs nothing.
+- **Unproven until the next `wk machine setup tolken`.** That `softwareupdate` started by Ansible's detached task
+  (no terminal, its ssh session gone) downloads, prepares and restarts as it did typed over ssh; that the Mac comes
+  back on the tailnet by itself after the update, with nothing on its screen asking a person; that the update is
+  offered under that label on the day; that three hours are enough. A `softwareupdate` that refuses at once (a
+  wrong password) is not noticed before the wait ends: the setup would wait the three hours and then fail, saying
+  the version it last read.

@@ -29,6 +29,8 @@
   "wk_api_port": 3129,
   "wk_claude_version": "2.1.308",
   "wk_xcode_xip": "Xcode_27.2.xip",
+  "wk_macos_version": "27.2.1",
+  "wk_macos_minutes": 180,
   "wk_cmake_version": "4.1.6",
   "wk_cmake_sha256": "7a91286ce968455d5121d566b2c7f9f30e9f384d3fd4f0a07032e38c3198d744",
   "wk_ninja_version": "1.13.2",

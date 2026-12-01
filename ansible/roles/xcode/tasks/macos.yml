@@ -1,0 +1,97 @@
+---
+# macOS itself, at the pinned version (wk_macos_version): the pinned Xcode runs on no earlier one, and two installs of
+# a Mac a month apart are the same machine. Where `sw_vers` already says the pin nothing here runs. Otherwise Apple's
+# own `softwareupdate` installs the update of that version and restarts the Mac, with the account's password on its
+# standard input: on Apple silicon only a volume owner may install one. The controller holds the password as
+# mac/<machine>/password (`wk key set`); without it the setup stops here, since no later role would find the Xcode it
+# builds with.
+
+- name: Ask which macOS this is
+  ansible.builtin.command:
+    argv: [sw_vers, -productVersion]
+  register: wk_macos_now
+  changed_when: false
+  check_mode: false
+
+- name: Update macOS to the pinned version
+  when: wk_macos_now.stdout != wk_macos_version
+  # A backslash in a template is the expression's own, as written.
+  vars:
+    wk_macos_offered: >-
+      {{ wk_macos_list.stdout | regex_findall('(?m)^\s*\*\s*Label:\s*(.*\S)') }}
+    wk_macos_labels: >-
+      {{ wk_macos_offered | select('match', 'macOS ' ~ (wk_macos_version | regex_escape) ~ '-') | list }}
+  block:
+    - name: Assert the controller holds the account's password
+      ansible.builtin.assert:
+        that: (wk_store ~ '/mac/' ~ inventory_hostname ~ '/password') is file
+        fail_msg: >-
+          {{ inventory_hostname }} is on macOS {{ wk_macos_now.stdout }}, not the pinned {{ wk_macos_version }}, and the
+          controller holds no password of its account to install the update with:
+          `wk key set mac/{{ inventory_hostname }}/password`, then this again
+        quiet: true
+
+    # `* Label: macOS 27.2.1-26B131`: the label ends in a build, which no pin names.
+    - name: Ask which updates Apple offers this Mac
+      ansible.builtin.command:
+        argv: [softwareupdate, --list]
+      register: wk_macos_list
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the pinned version is among them
+      ansible.builtin.assert:
+        that: wk_macos_labels | length == 1
+        fail_msg: >-
+          {{ inventory_hostname }} is on macOS {{ wk_macos_now.stdout }}, and `softwareupdate --list` there offers no
+          update to the pinned {{ wk_macos_version }}: it offers {{ wk_macos_offered | join(', ') or 'nothing' }}
+        quiet: true
+
+    # The Mac restarts in the middle of this command, and its connection with it: the task is started and left, and
+    # its end is the version the Mac then says. A file of the store is its value and one newline, and the module adds
+    # the newline softwareupdate reads to.
+    - name: Start the update, which restarts the Mac
+      become: true
+      ansible.builtin.command:
+        argv: [softwareupdate, --install, "{{ wk_macos_labels | first }}", --restart, --agree-to-license,
+               --user, "{{ ansible_facts['user_id'] }}", --stdinpass]
+        stdin: >-
+          {{ lookup('ansible.builtin.file', wk_store ~ '/mac/' ~ inventory_hostname ~ '/password', rstrip=false) | regex_replace('\n$', '') }}
+      async: "{{ wk_macos_minutes * 60 }}"
+      poll: 0
+      register: wk_macos_update
+      no_log: true
+      when: not ansible_check_mode
+
+    # Asked from the controller, by an ssh of its own with the options Ansible's has (the inventory's: the tailnet's
+    # host keys, lib/wk/core/known_hosts.py): an ssh the restarting Mac does not answer is one more not yet.
+    - name: Wait for the Mac to say the pinned version
+      ansible.builtin.command:
+        cmd: >-
+          ssh -o BatchMode=yes {{ ansible_ssh_common_args }}
+          {{ ansible_facts['user_id'] }}@{{ inventory_hostname }} sw_vers -productVersion
+      delegate_to: localhost
+      register: wk_macos_then
+      changed_when: false
+      until: wk_macos_then.stdout | default('') == wk_macos_version
+      retries: "{{ (wk_macos_minutes * 60 / wk_macos_poll) | int }}"
+      delay: "{{ wk_macos_poll }}"
+      when: not ansible_check_mode
+
+    - name: Reach the Mac again
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+      when: not ansible_check_mode
+
+    # The started task's record is root's, and the restart left it behind.
+    - name: Forget the update's task
+      become: true
+      ansible.builtin.async_status:
+        jid: "{{ wk_macos_update.ansible_job_id }}"
+        mode: cleanup
+      when: not ansible_check_mode
+
+    - name: Gather the facts of the updated Mac
+      ansible.builtin.setup:
+        gather_subset: [min]
+      when: not ansible_check_mode

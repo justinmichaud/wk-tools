@@ -20,6 +20,7 @@ from tests import ROOT
 from wk.agent import session
 from wk.core import hooks
 from wk.core.machine import Result
+from wk.core.vars import VARS
 from wk.provision import ansible
 from wk import webkit
 
@@ -101,6 +102,7 @@ def mac(m):
     m.on(("id", "-un"), "u\n")
     m.on(("fdesetup", "status"), "FileVault is Off.\n")
     m.on(("sudo", "-n", "true"), "")
+    m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
     m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")
     cmake, ninja, ccache = webkit.mac_tools(HOME).values()
