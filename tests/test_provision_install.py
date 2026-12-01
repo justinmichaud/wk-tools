@@ -131,7 +131,7 @@ class TestMachineInstall(unittest.TestCase):
 KEYS = ("POST", VARS["wk_tailnet_api"] + "/tailnet/-/keys")
 AUTH_KEY = "tskey-auth-k1-SECRET"
 JOINS = ('test "$(id -un)" = jm && f=$(mktemp) && echo \'jm ALL=(ALL) NOPASSWD: ALL\' > "$f" && visudo -cf "$f" '
-         '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a sleep 0 '
+         '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a disablesleep 1 '
          '&& NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
          '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
          '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%s --hostname=mac\n' % (VARS["wk_homebrew_install"], AUTH_KEY))
@@ -286,7 +286,7 @@ class TestMacInstall(unittest.TestCase):
         shells = [s for s in (shutil.which("bash", path=REAL_PATH), shutil.which("zsh", path=REAL_PATH)) if s]
         for shell in shells:
             for account, parses, said in (("jm", 0, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL", "sudo install -o root -g wheel -m 0440 /etc/sudoers.d/wk",
-                                                     "sudo pmset -a sleep 0"]),
+                                                     "sudo pmset -a disablesleep 1"]),
                                           ("jm", 1, ["visudo -cf: jm ALL=(ALL) NOPASSWD: ALL"]),
                                           ("other", 1, ["id -un"])):
                 with tempfile.TemporaryDirectory() as tmp:

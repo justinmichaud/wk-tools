@@ -18,10 +18,10 @@ SUDOERS = "%s ALL=(ALL) NOPASSWD: ALL"
 # The sudoers file is checked before root puts it in place: one sudo cannot parse is the end of sudo. Its `sudo` is the
 # one time the password is asked for; Homebrew's installer, unattended, refuses a sudo that would ask. The line stops
 # at once in an account the conf does not name: its sudoers rule and every later ssh would name a login that is not
-# there. A fresh Mac sleeps after a minute idle and leaves the tailnet, before any setup reaches it: the line ends
-# that sleep, and the setup's pmset list is the declaration.
+# there. A fresh Mac sleeps after a minute idle, and whenever its lid is shut, and leaves the tailnet before any setup
+# reaches it: the line ends every sleep, as the setup declares it (quiet.yml).
 LINE = ('test "$(id -un)" = %(user)s && f=$(mktemp) && echo %(sudoers)s > "$f" && visudo -cf "$f" '
-        '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a sleep 0 '
+        '&& sudo install -o root -g wheel -m 0440 "$f" /etc/sudoers.d/wk && rm "$f" && sudo pmset -a disablesleep 1 '
         '&& NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL %(brew)s)" && eval "$(/opt/homebrew/bin/brew shellenv)" '
         '&& brew install tailscale && sudo "$(brew --prefix)/bin/tailscaled" install-system-daemon '
         '&& sudo "$(brew --prefix)/bin/tailscale" up --ssh --auth-key=%(key)s --hostname=%(name)s')
