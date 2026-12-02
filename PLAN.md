@@ -777,17 +777,17 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
       looked into before anything else is measured on the Mac.
 - [ ] **M4.** `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
-- [ ] **M5. With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
+- [x] **M5. (2026-12-02: it logs in by itself, 37 s.) With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
       from ante `ssh tolken wk status` answers (pueued's launchd agent). If it does not, the agent needs a
       logged-in session: record that, and ask the person whether tolken logs in automatically; do not add a
       LaunchDaemon without asking.
-- [ ] **M6. `wk build <ws> --kill` on a Mac leaves nothing running:** start `wk build <ws> mac-debug --detach`,
+- [x] **M6. (2026-12-02: none left after 2 s.) `wk build <ws> --kill` on a Mac leaves nothing running:** start `wk build <ws> mac-debug --detach`,
       kill it, and within 10 s `pgrep -f xcodebuild` and `pgrep -f clang` find nothing. The Linux guard
       (`lib/wk/workspace/drivers.py` `GUARD`) does not run on a Mac; if compiles survive, record it and ask
       before writing a Mac guard.
-- [ ] **M7.** `mac-debug` builds; `wk test <ws> -- <one layout test>` on `mac-release` exits 0; `wk run <ws> --
+- [x] **M7.** (2026-12-02.) `mac-debug` builds; `wk test <ws> -- <one layout test>` on `mac-release` exits 0; `wk run <ws> --
       -e 'print(1)'` on `jsc-release` prints 1.
-- [ ] **M8. A person's push from tolken:** in `wk enter <ws>` there, `git push --dry-run fork HEAD:refs/heads/x`
+- [x] **M8. (2026-12-02; the fresh keychain holds no login to be asked for.) A person's push from tolken:** in `wk enter <ws>` there, `git push --dry-run fork HEAD:refs/heads/x`
       succeeds with the session's token and never asks the keychain (ec41b147).
 
 
@@ -805,7 +805,7 @@ the logged-in session; A and B interleaved with the order flipped each round; th
       role, root's steps by `become`, each read first: `pmset -a` `sleep 0`, `displaysleep 0`, `disksleep 0`,
       `powernap 0`, `lowpowermode 0` and `disablesleep 1`, one key a call and only where `pmset -g custom` lists the
       key (pmset applies nothing when one key is unknown to the model; tolken has no `highpowermode`); the system's
-      software-update preferences off (`AutomaticCheckEnabled`, `AutomaticDownload`,
+      software-update preferences off (`AutomaticDownload`,
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
       `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
       (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.

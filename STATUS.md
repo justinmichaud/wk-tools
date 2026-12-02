@@ -2085,7 +2085,7 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   with a line saying so, as a `wk enter` that could not start does: the rc cannot tell the two apart.
 - **Setup 6 (fb1734eb), alce's `~/tolken-setup-6.log`: exit 0, `changed=2`,** the download and wk's own checkout.
   The user's `xcodebuild -downloadComponent MetalToolchain -buildVersion 27B47`, its input `/dev/null`, asked
-  nothing, wanted no root and took under two minutes; after it `-showComponent -json` says `"status" :
+  nothing and wanted no root (it was done within nine minutes; not timed closer); after it `-showComponent -json` says `"status" :
   "installed"`, `toolchainIdentifier` `com.apple.dt.toolchain.Metal.32023.922.4`, mounted by the system under
   `/private/var/run/com.apple.security.cryptexd/mnt/`. `wk doctor`: every row ok.
 - **Check 2 (fb1734eb), `wk machine check tolken` on alce: exit 0,** `ok=21 changed=8 failed=0`, the ten skipped
@@ -2110,6 +2110,27 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
 - **From ante, wk's own commands reach a tolken workspace:** `wk ls` names `m3a` on tolken, `wk status m3a` prints
   its tasks, `wk doctor m3a` its rows, `wk --dry-run zed m3a` would open
   `ssh://jmichaud@tolken/Users/jmichaud/wk/ws/m3a/src`.
+- **M7, in `m3a`:** `wk build m3a mac-debug` 2229 s (build-webkit: 37m:07s; thermal pressure `Nominal` before,
+  `Moderate` after) and, straight after it, `mac-release` 2718 s (`Moderate` before, `Heavy` after; the check's own,
+  from rest, was 40m:56s): the same build is some four minutes slower started hot. `wk test m3a --preset mac-release --
+  fast/dom/ChildNode-after.html fast/dom/ChildNode-before.html`, typed over ssh: "All 2 tests ran as expected", exit
+  0 in 10 s, WebKitTestRunner starting in the logged-in session with nothing asked.
+- **An agent's whole turn, in `m3a`:** `wk ai claude m3a -- -p <a task> --dangerously-skip-permissions`, 28 s, exit 0:
+  Claude added a line to `Source/JavaScriptCore/jsc.cpp`, ran `wk build m3a jsc-release` (exit 0), `wk run m3a
+  --preset jsc-release -- -e "print(6*7)"` (42), and its `git push --dry-run fork` was refused (128, "credential
+  helper ... told us to quit"). `wk enter m3a` on a terminal (`ssh -tt`) is zsh in the checkout with the logins.
+- **M5: `sudo shutdown -r now`, and nobody at its screen.** ssh from ante answered 37 s later; `/dev/console` is
+  `jmichaud`'s (automatic login reached the desktop by itself), `launchctl print gui/501/wk.pueued`: a LaunchAgent,
+  running; `wk status` typed from ante lists the tasks of before; the Metal toolchain is `installed` again (mounted
+  under a new name); `SleepDisabled 1`, Spotlight off, and a `jsc-debug` build and `wk run` work.
+- **What macOS wrote back at that restart: `AutomaticCheckEnabled`.** `wk doctor` after it: `MISSING updates not
+  off: AutomaticCheckEnabled`. `/Library/Preferences/com.apple.SoftwareUpdate.plist` was rewritten at 13:39, the
+  minute of the start, without the key (`softwareupdate --schedule`: "Automatic checking for updates is turned
+  on"), and `LastSuccessfulMSUScanDate` is that minute: it asked Apple at once. `AutomaticDownload`,
+  `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall` and the App Store's `AutoUpdate`
+  still read 0. As M2 says, the key is taken out of the list (the role's shim of `defaults` now loses it as the Mac
+  does): the Mac asks what there is at each start, which Track Q's rest after a login has to cover, and fetches
+  none of it.
 
 ## A workspace of any git repository, 2026-12-02 (d914d824 to ab84d7a9; in code, nothing run on a server)
 
