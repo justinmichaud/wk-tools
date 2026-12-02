@@ -2399,3 +2399,15 @@ installed and no setting changed on either server.
   Ansible here yet, and no `ensurepip`), so the task file has been parsed by nothing and played by nothing. alce's
   python3 has no `ensurepip` either: there the two stay skipped, by name. A scratch install to try the pins by hand
   was not made.
+
+## The injector test that timed out twice in twenty runs, 2026-12-02
+
+- **The cause is the test's, not the injector's.** `test_any_other_host_is_tunnelled_untouched` sends bytes with its
+  CONNECT, reads the injector's `200 Connection established` with `read_until(...)[0]`, then reads the echo. The
+  first read asks for up to 4096 bytes and the `[0]` drops whatever came after the blank line: when the test's
+  thread ran late (a loaded machine), the echo was already in the socket's buffer, arrived in the same read, was
+  dropped, and the next `recv` waited its 10 s for bytes already taken. **Shown:** with a 0.3 s pause before that
+  read the test timed out every time (11 s), and passes in 1 s with the pause once it keeps those bytes.
+- **The fix** is in the test: `established` returns what the read brought after the answer, and `reads` takes what
+  is expected next in however many pieces. The websocket test read the same way (over TLS, where a read is one
+  record, so it was not seen to fail) and now reads so too. The injector is unchanged.

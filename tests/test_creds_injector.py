@@ -405,7 +405,17 @@ class Loopback(Held):
         return sock
 
     def established(self, sock):
-        self.assertEqual(injector.read_until(sock, b"\r\n\r\n")[0], b"HTTP/1.1 200 Connection established")
+        """The injector's answer to the CONNECT, and what the same read brought after it: a tunnel's far end may have
+        spoken already."""
+        head, after = injector.read_until(sock, b"\r\n\r\n")
+        self.assertEqual(head, b"HTTP/1.1 200 Connection established")
+        return after
+
+    def reads(self, sock, want, got=b""):
+        """`want` is what arrives next, in however many pieces, after what was read already."""
+        while len(got) < len(want):
+            got += sock.recv(len(want) - len(got))
+        self.assertEqual(got, want)
 
     def claude(self, host="api.anthropic.com"):
         sock = self.connect(host.encode() + b":443")
@@ -487,10 +497,11 @@ class TestInjectorEndToEnd(Loopback):
     def test_a_websocket_upgrade_passes_both_ways_with_the_bytes_sent_early(self):
         tls = self.claude("claude.ai")
         tls.sendall(b"GET /ws HTTP/1.1\r\nHost: claude.ai\r\nUpgrade: websocket\r\nAuthorization: Bearer wk-injects-this\r\n\r\nearly")
-        self.assertEqual(injector.read_until(tls, b"\r\n\r\n")[0], b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket")
-        self.assertEqual(tls.recv(100), b"EARLY")
+        head, after = injector.read_until(tls, b"\r\n\r\n")
+        self.assertEqual(head, b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket")
+        self.reads(tls, b"EARLY", after)
         tls.sendall(b"later")
-        self.assertEqual(tls.recv(100), b"LATER")
+        self.reads(tls, b"LATER")
         head = self.upstream.seen[0][0]
         self.assertEqual((injector.header(head, b"connection"), injector.header(head, b"upgrade"), injector.header(head, b"authorization")),
                          (b"Upgrade", b"websocket", b"Bearer the-real-token"))
@@ -520,10 +531,10 @@ class TestInjectorEndToEnd(Loopback):
 
     def test_any_other_host_is_tunnelled_untouched(self):
         sock = self.connect(b"other.example:8443", b"sent with the connect")
-        self.established(sock)
-        self.assertEqual(sock.recv(100), b"echo:sent with the connect")
+        # The echo of what was sent with the CONNECT may arrive with the injector's answer, in one read.
+        self.reads(sock, b"echo:sent with the connect", self.established(sock))
         sock.sendall(b"Authorization: Bearer wk-injects-this")
-        self.assertEqual(sock.recv(100), b"echo:Authorization: Bearer wk-injects-this")
+        self.reads(sock, b"echo:Authorization: Bearer wk-injects-this")
 
     def test_a_tunnel_ends_when_neither_side_speaks(self):
         with mock.patch.object(injector, "IDLE_TIMEOUT", 0.2):
