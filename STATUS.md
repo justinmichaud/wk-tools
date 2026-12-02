@@ -2144,13 +2144,12 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   `wk sync <ws>` leaving the mirror alone; `wk ls` on a server naming the origin; `wk rm`'s question naming files
   not committed and commits on no remote, for every workspace; the agents' instructions; a step of `wk machine
   check`.
-- **Origin is the HTTPS address** of the host and path typed, for every host. Read in the code before choosing:
+- **Origin is the HTTPS address** of the host and path typed. Read in the code before choosing:
   wk's ssh line forwards no agent (`lib/wk/core/machine.py`, `SSH`; no `ForwardAgent` or `-A` anywhere in `lib/`
   or `ansible/`), no server holds a key, and `env.sh` rewrites a push alone (`pushInsteadOf`), so an origin kept
   as typed could be pushed to and never fetched. A push to GitHub from `wk enter` then goes with the session's
-  token through the helper there is. For a host that is not GitHub the same address is fetched with no login,
-  which every forge's public repositories allow at that address by convention and nothing guarantees; the
-  controller holds no login for one, so a push there asks the person.
+  token through the helper there is. A host that is not GitHub was first fetched the same way, with no login;
+  the person then decided it is refused (the next section).
 - **Measured on ante (git 2.47.3), from a shell that holds the logins:** `git ls-remote
   https://github.com/justinmichaud/jspi-tests.git` with the prompt off and `-c credential.helper=` answers its
   `main` with no login: the repository is public. An absent repository asked the same way ends "could not read
@@ -2166,7 +2165,7 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   enter`, Zed's terminal, `wk ai claude` and a person's dry-run push in it; a repository that needs a login
   refused on a real server; how long `git status --porcelain` takes in a WebKit checkout before `wk rm` asks;
   `ansible/check.yml` parsed by a real Ansible (ante has none, and no jinja2 to evaluate the expression that
-  makes the ssh address) and run; a host that is not GitHub.
+  makes the ssh address) and run.
 - **What changed for a workspace of WebKit:** `wk rm` now reads git twice before it asks; `wk doctor <ws>` lists
   `remotes` and `git-webkit` before `workspace`; `wk ls` on a server has a fifth column; a checkout whose origin
   somebody set to another address is no longer WebKit's to wk (`wk build` refuses it, where `wk doctor` used to
@@ -2176,3 +2175,32 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
 - **Seen twice in some twenty runs of the suite, not looked into:**
   `test_creds_injector.TestInjectorEndToEnd.test_any_other_host_is_tunnelled_untouched` timed out reading its echo
   (41 s runs), and passed alone and on the next run.
+
+## GitHub alone, and a host is one entry, 2026-12-02 (7c01507a, 97ac48c0; in code, nothing run on a server)
+
+- **The person decided O9:** "Refuse non-github hosts for now, but make it easy to add a new kind of host credential
+  in the future." `wk new <ws> <repo>` now refuses a repository on any host but GitHub before the name is reserved,
+  saying wk holds a login for GitHub alone.
+- **The table:** `lib/wk/creds/rules.py`, `HOSTS`, one `Host` each: its name, its host, the Rule of its account's
+  name and of its token (the store's name, what it is, its check and its live probe) and the session's variables
+  that hold each. Derived from it and written nowhere else: the hosts `wk new` accepts (`repo.origin`), `env.sh`'s
+  credential helper and `pushInsteadOf` (`human.https_push`), what `POST /logins` answers, `wk enter` hands over and
+  a workstation's `env.sh` exports (`human.env`), what `wk ai` and the workstation's `claude` launcher unset
+  (`human.names`), and what `wk key set|check|ls` go by (`rules.every`).
+- **Nothing changes for GitHub:** the helper's text was compared with the constant it replaces before that went;
+  the variables, the store's names and the four git settings are the same, so a server's `env.sh` is byte for byte
+  what the last setup wrote.
+- **Proven on ante:** `./wk selftest`, 930 tests, 46 skipped. `tests/test_hosts.py` adds an entry no code names and
+  runs what is derived: the real git answered with its token and refused by name without, GitHub's token not
+  offered to it, a push to its ssh address rewritten to HTTPS, `wk enter`, `wk ai`, `wk key set` and `wk new`.
+- **Adding a host later:** one `Host(...)` entry in `HOSTS` with its two Rules (a check of the value's shape and a
+  probe that asks the host's API); `wk key set <its user name>` and `wk key set <its token name>` on alce; commit,
+  push, and `wk machine setup` of each server and workstation, which writes the helper into `env.sh`. A push needs
+  a new `wk enter`.
+- **Still GitHub's by name, left so:** the token's probe asks whether it can open a pull request on WebKit (that
+  entry's own check); the mirror, WebKit's remotes and `PROJECT` (WebKit lives on GitHub); the workspace's
+  clone asks no helper at all, so it needs no entry's login; messages that say "GitHub and Bugzilla login"
+  (`api/client.py`, `enter.py`'s and `ai.py`'s help); the controller's own checkout pushing with `github-token`
+  (the controller role). `gh` and git-webkit read a host's login from the variables the entry names, so a host
+  whose tools read others names them there.
+- **Not proven:** nothing here ran on a server; a second real host has never been added.
