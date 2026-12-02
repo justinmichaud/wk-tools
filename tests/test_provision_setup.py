@@ -592,7 +592,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
                      under + ".dist-info/METADATA": "Metadata-Version: 2.1\nName: %s\nVersion: %s\n%s" % (name, version, requires and "Requires-Dist: %s\n" % requires),
                      under + ".dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: wk's tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
             if name == "ansible-core":
-                files[under + ".dist-info/entry_points.txt"] = "[console_scripts]\nansible-playbook = %s:main\n" % module
+                files[under + ".dist-info/entry_points.txt"] = "[console_scripts]\nansible-playbook = %s:main\nansible = %s:main\n" % (module, module)
             os.makedirs("%s/index/%s" % (self.tmp, name), exist_ok=True)
             packed = "%s/index/%s/%s-py3-none-any.whl" % (self.tmp, name, under)
             with zipfile.ZipFile(packed, "w") as z:
@@ -619,12 +619,12 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertFalse(os.path.exists(home))
 
         def holds():
-            return subprocess.run([at + "/bin/python", "-m", "pip", "--disable-pip-version-check", "freeze"], stdout=subprocess.PIPE).stdout.decode().split()
+            return sorted(subprocess.run([at + "/bin/python", "-m", "pip", "--disable-pip-version-check", "freeze"], stdout=subprocess.PIPE).stdout.decode().split())
 
         pins = sorted("%s==%s" % (name, VARS["wk_ansible_wheels"][name]["version"]) for name in ("ansible", "ansible-core", "packaging"))
         code, out = self.play("ansible", **how)
         self.assertEqual((code, holds()), (0, pins), out)
-        self.assertEqual(os.readlink(home + "/bin/ansible-playbook"), at + "/bin/ansible-playbook")
+        self.assertEqual([os.readlink("%s/bin/%s" % (home, name)) for name in ("ansible-playbook", "ansible")], [at + "/bin/ansible-playbook", at + "/bin/ansible"])
         self.assertEqual(subprocess.run([home + "/bin/ansible-playbook", "--version"], stdout=subprocess.PIPE).stdout.decode(),
                          "ansible-playbook [core %s]\n" % VARS["wk_ansible_wheels"]["ansible-core"]["version"])
         code, out = self.play("ansible", **how)
@@ -635,7 +635,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertEqual((code, holds(), "changed=0" in out), (0, pins, False), out)
         # A new pin of anything in it, ansible's own aside: the environment is made again with it.
         code, out = self.play("ansible", **self.index(packaging="99.0"))
-        self.assertEqual((code, holds()), (0, pins[:2] + ["packaging==99.0"]), out)
+        self.assertEqual((code, holds()), (0, sorted(pins[:2] + ["packaging==99.0"])), out)
 
     def test_live_a_wheel_of_another_digest_a_dependency_no_pin_names_and_an_ansible_of_another_version_each_fail_the_setup(self):
         self.venv()
@@ -648,7 +648,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertIn("ansible-core", out)
         code, out = self.play("ansible", **self.index(says="2.19.0"))
         self.assertEqual((code, "failed=1" in out), (2, True), out)
-        self.assertIn("Ask Ansible for its version", out.split("fatal:")[0].splitlines()[-2])
+        self.assertRegex(out, r"TASK \[workstation : Ask Ansible for its version\] \*+\n(\[ERROR\].*\n(?:.*\n)*?)?fatal:")
 
 
 SYSCTL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} sysctl $*" >> $T/calls\ncase "$*" in\n"-n kernel.perf_event_paranoid") cat $T/paranoid ;;\n'

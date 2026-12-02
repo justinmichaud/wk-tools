@@ -55,12 +55,13 @@
     state: directory
     mode: "0755"
 
-# ansible-playbook alone: it is what the tests run.
-- name: Link ansible-playbook into bin
+# The two programs the tests run, and no other of Ansible's.
+- name: Link ansible-playbook and ansible into bin
   ansible.builtin.file:
-    src: "{{ wk_ansible_dir }}/bin/ansible-playbook"
-    dest: "{{ wk_home }}/bin/ansible-playbook"
+    src: "{{ wk_ansible_dir }}/bin/{{ item }}"
+    dest: "{{ wk_home }}/bin/{{ item }}"
     state: link
+  loop: [ansible-playbook, ansible]
   when: not ansible_check_mode
 
 - name: Ask Ansible for its version

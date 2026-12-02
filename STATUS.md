@@ -2380,7 +2380,7 @@ installed and no setting changed on either server.
 - **Not proven:** an agent's own `wk samply` in a real workspace, and its reading of a real jsc's two files (PLAN.md,
   P8); JIT-compiled frames are addresses in both files.
 
-## Ansible on the workstation, for the tests, 2026-12-02 (in code; played nowhere when written)
+## Ansible on the workstation, for the tests, 2026-12-02 (10e03cc5; played on ante the same day)
 
 - **Why:** ante has no Ansible, so `./wk selftest` there skipped every test that plays a role or parses a playbook
   (48 of 964), and each such change was first run on alce from a scratch clone. The person agreed to give ante one.
@@ -2395,10 +2395,16 @@ installed and no setting changed on either server.
   `ansible-playbook` linked into `~/wk/bin`, and its version asked. The environment is remade whenever `pip freeze`
   there is not exactly the pins. `wk gc` keeps it on a workstation. `wk machine setup` is refused on a workstation
   as before: it is the controller's.
-- **Proven on ante:** `./wk selftest`, 966 tests, 50 skipped: the two new role tests are among the skipped (no
-  Ansible here yet, and no `ensurepip`), so the task file has been parsed by nothing and played by nothing. alce's
-  python3 has no `ensurepip` either: there the two stay skipped, by name. A scratch install to try the pins by hand
-  was not made.
+- **Played for real, 2026-12-02 (28cad192):** `wk machine setup ante` on alce, alce's `~/ante-setup-1.log`: exit 0,
+  `changed=10`, among them apt's `python3-venv`, the environment, the pinned wheels (pip took the ten at the digests
+  given, the first time) and the link; `~/wk/bin/ansible-playbook --version` on ante says `[core 2.20.1]`, `pip
+  freeze` there is the ten pins, the environment is 518 MB. The second setup: `ok=53 changed=0`.
+- **`./wk selftest` on ante with it: 966 tests, 7 skipped** (50 before), 387 s where it was 34 s. Its first run
+  failed the two new tests, both the tests' own mistakes (pip's order of names; where Ansible prints a failed
+  task's name), mended in the next commit. Of the seven, five wanted the program `ansible` beside
+  `ansible-playbook` (the playbooks' syntax and the autoinstall file's rendering), so the role links both; two are
+  zsh's, which ante has not. alce: 966 tests, 5 skipped (its python3 has no `ensurepip`, so the two role tests are
+  skipped there by name; zsh's two; one more).
 
 ## The injector test that timed out twice in twenty runs, 2026-12-02
 

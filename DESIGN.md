@@ -854,7 +854,7 @@ All of it runs on the controller, typed by the person.
   may profile their own processes: root writes it for the kernel's next
   start, and tells the running kernel only while it says more),
   `workstation` (the pinned Ansible the tests run, with `ansible-playbook`
-  linked into `bin`, Zed by its own per-user installer, the person's Zed settings
+  and `ansible` linked into `bin`, Zed by its own per-user installer, the person's Zed settings
   and keymap, their GNOME settings, merged into their own dconf as them over
   their session's bus and left for the next setup when nobody is logged in,
   Nextcloud's client from apt, whose account is theirs to sign in to, the
