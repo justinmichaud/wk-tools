@@ -210,7 +210,7 @@ These block the tracks named. Nothing in this file works around them.
 - [ ] **N4. (Not blocking until about 2026-12-16.)** The injector still holds a login whose refresh token ends on
       2026-12-19 (`wk doctor` on alce, 2026-11-30), so Claude works now. **`wk key login` on alce** (a browser sign-in with the account kept for the injector). Blocks every
       step that starts Claude.
-- [ ] **N5. tolken, by hand, once** (erased 2026-12-01; the list is Track M's M-P, and is all a person does on the
+- [x] **N5. tolken, by hand, once** (erased 2026-12-01; the list is Track M's M-P, and is all a person does on the
       Mac): Setup Assistant, automatic login, the join line, and the `.xip` on alce. Blocks track M.
 - [x] **N6. (Gone 2026-12-01.)** Xcode's first launch is the setup's, as root: a Mac server's user has sudo with no
       password, as a Linux server's has (A1).
@@ -758,16 +758,18 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       tolken: `mdutil -s /` and `mdutil -s /System/Volumes/Data` say indexing is disabled, a second setup changes
       nothing, no `mds_stores` CPU during a `wk build`, and a cold `jsc-debug` timed beside the old tolken's 84 s
       (quiet) and 155 s (indexing).
-- [ ] **M1.** After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
+- [x] **M1.** (2026-12-02; a bare `ssh tolken` from ante waits for ante's next setup: STATUS.md.) After the person's reinstall (N5): `tailscale status` on alce shows tolken with `tag:wk-server`;
       `ssh tolken true` from alce and from ante works with no key and no `known_hosts` edit. Remove from
       STATUS.md's "Needs a person" the lines the reinstall settled (the `authorized_keys` key, the
       `tag:workstation` exception, the old tree on `PATH`).
-- [ ] **M2.** `wk machine setup tolken`: every role runs, exit 0, and nothing is left to a person. Again:
+- [x] **M2.** (2026-12-02: exit 0 with `changed=38`, then `changed=0`. **Not proven:** the update of macOS by
+      the setup, which a person's session had typed by hand before; it stays open as the rest of this item.)
+      `wk machine setup tolken`: every role runs, exit 0, and nothing is left to a person. Again:
       `changed=0`. The first run is also the first real update of macOS (26.7.3 to the pinned 27.2.1, some 17 GB and
       a restart in the middle of the setup): record how long it took, that the setup went on by itself after the
       restart, and what `softwareupdate --list` called the update. A setting macOS itself writes back between two runs (the previous tree saw `softwareupdated` erase
       `AutomaticCheckEnabled`) is recorded in STATUS.md and taken out of the list, not papered over.
-- [ ] **M3.** `wk doctor` on tolken: every row `ok`, the Mac's own among them (macos, Xcode, cmake, ninja, ccache, sudo,
+- [x] **M3.** (2026-12-02, 29 rows.) `wk doctor` on tolken: every row `ok`, the Mac's own among them (macos, Xcode, cmake, ninja, ccache, sudo,
       automatic login, sleep, Spotlight, updates).
 - [ ] **M3a. The first builds, and their record.** `wk build <ws> jsc-debug` and `jsc-release`, cold and warm, with
       a 60 s rest before each cold run, beside the old tolken's (66 s and 172 s cold, 27 s warm; STATUS.md, "A Mac's

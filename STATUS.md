@@ -288,26 +288,6 @@ What the live runs corrected: the unit directory is made before a unit is writte
 - The claude.ai login is the one the previous tree's injector on the client held; its refresh token ends in 26 days (its `refreshTokenExpiresAt`, which Claude Code wrote at that login), and the previous tree's copy stops working at the injector's next refresh. A login made for this purpose alone replaces it: once alce is back and set up, `wk key login`, typed on alce, with the steps under Not yet verified live.
 - pi is installed on no server. moose's node is 18.19.1, tolken's login shell has none (nvm's is on an interactive
   shell's `PATH` alone), and pi needs 22.19.
-- tolken is still `tag:workstation`, which the tailnet's policy lets reach alce (ssh and the API) while this session
-  drives the fleet from it; its reinstall makes it a `tag:wk-server` (`wk_server_tags`, its join key's tag), and the
-  policy's `tag:workstation` exception goes. rpi5 is `tag:workstation` too.
-- alce reaches tolken by an OpenSSH key in tolken's `authorized_keys` (tolken runs the GUI Tailscale app, which serves
-  no Tailscale SSH), and ante reaches it not at all: ante's key is refused (`Permission denied (publickey,...)`), so
-  `wk machine check tolken --from ante` fails at its first step and Zed on ante cannot open a tolken workspace. tolken's
-  reinstall with the open-source `tailscaled` (`tailscale up --ssh`, DESIGN.md) mends both; until then the person
-  either does that, or adds ante's `~/.ssh/id_ed25519.pub` to tolken's `~/.ssh/authorized_keys` by hand. The setup
-  removed tolken's `secrets/rotate-key`; alce's `~/.ssh/authorized_keys` still has its dead `wk-rotate tolken` line, to
-  remove by hand.
-- tolken's Xcode has not run its first launch (`xcodebuild -checkFirstLaunchStatus` exits 69), and the store's
-  `sudo-password` is not tolken's: every `wk machine setup tolken` ends "tolken needs a person: type on it `sudo
-  /usr/bin/xcodebuild -runFirstLaunch`", exit 2, after every other role converged. A person types that once on tolken.
-  `jsc-release` and `mac-release` build without it.
-- tolken's login keychain holds a GitHub login, which Xcode's git (`credential.helper osxkeychain` in its system
-  config) gives any git outside wk's shells, an agent's started outside `wk ai` too. wk's shells no longer consult it
-  (ec41b147). A credential at rest on a server: the person removes it (Keychain Access, `github.com`), or keeps it
-  knowingly while tolken is also their own Mac.
-- tolken's interactive shells put the previous tree (`~/Development/wk-tools/bin`, `container/bin`) ahead of
-  `~/wk/bin`, from `.zshrc`; its reinstall removes it.
 - `bugzilla-password` is not on the controller (`wk key set bugzilla-password`), so `git-webkit pr` has no Bugzilla login; and its conf has no `litellm_url=`: Bugzilla through `git-webkit` and pi's `models.json` wait for them.
 
 ## Not yet verified live
@@ -1995,3 +1975,46 @@ needs 27.2.1.
   offered under that label on the day; that three hours are enough. A `softwareupdate` that refuses at once (a
   wrong password) is not noticed before the wait ends: the setup would wait the three hours and then fail, saying
   the version it last read.
+
+## tolken set up from nothing, twice, 2026-12-02 (M1, M2, M3; the caveats are the last bullet)
+
+The erased tolken (MacBook Air Mac16,12, M4, 4 performance and 6 efficiency cores, 32 GB, no fan; login `jmichaud`;
+on its charger, on Wi-Fi, `en0`) joined the tailnet and was set up from alce by `wk --yes machine setup tolken`. Five
+runs; the logs are alce's `~/tolken-setup-1.log` to `-5.log`.
+
+- **Runs 1 to 3 each stood at Xcode 27, and each is a commit.** Run 1 at `xcodebuild -license check`, which asks
+  whoever is typing and waits (fbe8330f); run 2 at its first task for a night, since under a selected Xcode with no
+  licence `/usr/bin/python3` itself asks the licence's question, Ansible's module among them (d935c0f9: the licence
+  and the first launch come before the selection, by Xcode's own `xcodebuild`); run 3 at the licence's question
+  again, which Xcode 27 asks of the terminal Ansible gives it whatever its input (b1c85d03, then 75fe8a56: the
+  licence is read from Xcode's own file and the system's preferences, never asked).
+- **Run 4 (75fe8a56), the first whole pass:** `ok=72 changed=38 failed=0`, exit 0, nothing left to a person. **Run
+  5, five minutes later: `ok=54 changed=0`.** No setting was written back by macOS between the two (the six
+  software-update keys and the `pmset` keys among them).
+- **M1.** `tailscale status --json` on alce: tolken online, `Tags ['tag:wk-server']`; `ssh -o BatchMode=yes tolken whoami`
+  from alce prints `jmichaud` with no key and no `known_hosts` edit; from ante `ssh jmichaud@tolken` does. A bare
+  `ssh tolken` from ante is refused ("tailnet policy does not permit you to SSH as user justinmichaud"): ante's
+  `~/.ssh/config` was written by its last setup, when tolken's conf named the erased install's login, and
+  `Host tolken` there still says `User justinmichaud`. `wk machine setup ante` rewrites it; until then `wk machine
+  check tolken --from ante` cannot pass its first step. wk's own ssh from ante names the conf's user and works.
+- **M3.** `wk doctor` on tolken at 75fe8a56: 29 rows, every one `ok`: macos 27.2.1, xcode
+  `/Applications/Xcode.app/Contents/Developer` (Xcode 27.2, 27B52), cmake 4.1.6, ninja 1.13.2, ccache 4.12.3, python3
+  3.9, git 2.54.0 (Apple Git-157), sudo without a password, spotlight off for `/` and `/System/Volumes/Data`, sleep
+  disabled, automatic updates off, automatic login `jmichaud`, charge limit 80%, pueue 4.0.5, pueued, the mirror, the
+  api, the claude login.
+- **Read on tolken after run 5, changing nothing:** `mdutil -s / /System/Volumes/Data`: `Indexing disabled.` for
+  both (M0's first half; run 4 switched `/` and found the Data volume already off with it); `pmset -g custom`:
+  `sleep 0`, `displaysleep 0`, `disksleep 0`, `powernap 0`, `lowpowermode 0` on battery and on AC; `/etc/kcpassword`
+  root's, 0600, 12 bytes; the battery at 80%, "AC attached; not charging".
+- **Settled by the reinstall, and taken out of "Needs a person":** tolken's `tag:workstation` and the policy's
+  exception, the OpenSSH key in its `authorized_keys`, Xcode's first launch by hand and the store's `sudo-password`,
+  the login keychain's GitHub login, the previous tree on `PATH`.
+  Left for the person, on alce: its `~/.ssh/authorized_keys` still has the dead `wk-rotate tolken` line.
+- **Not proven, said plainly.** The macOS update (`macos.yml`: 26.7.3 to 27.2.1) did not run by the setup on the
+  real Mac: the person's session typed `softwareupdate` by hand on 2026-12-01 before the fixed setup ran, and runs 4
+  and 5 found the pin and asked no more. So M2's "first real update of macOS", how long it takes, and that the setup
+  goes on by itself after the restart are unproven. "Accept the licence" was skipped in run 4: the licence had been
+  accepted by hand while run 2's hang was looked into, so the accept step has run against shims alone; what the real
+  Mac showed is that an accepted licence reads as accepted. The fixed join line (50619aa1, c4967f08: the account
+  check, `disablesleep`) has not been pasted on a real Mac. The desktop reached by itself after a reboot (automatic
+  login) has not been watched: tolken was not rebooted after run 4 (M5).
