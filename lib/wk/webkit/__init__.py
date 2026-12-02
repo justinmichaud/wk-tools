@@ -68,6 +68,15 @@ PRESETS = (
 )
 
 
+def owns(origin):
+    """Whether a checkout whose origin is the address `origin` is WebKit's, read as GitHub reads one: in any case, with
+    `.git` or without. The presets, the scripts, the mirror and git-webkit are for such a workspace alone."""
+    def key(url):
+        url = url.lower().rstrip("/")
+        return url[:-len(".git")] if url.endswith(".git") else url
+    return bool(origin) and key(origin) == key(PROJECT["upstream"])
+
+
 def names(kind=None):
     return list(dict.fromkeys(p.name for p in PRESETS if kind is None or kind in p.kinds))
 

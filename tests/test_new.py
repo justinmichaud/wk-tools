@@ -1,11 +1,15 @@
 import json
+import os
+import tempfile
 import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
-from tests.ws import CLONE, FETCH, HOME, LOCK, MAKE, MIRROR, RESERVE, server
+from tests.ws import CLONE, FETCH, HOME, JSPI, JSPI_HTTPS, LOCK, MAKE, MIRROR, OTHER, RESERVE, server
 from wk.core import seams
-from wk.core.machine import Result
+from wk.core.machine import Local, Result
+from wk.creds import human
+from wk.workspace import lifecycle
 
 RECORD = "/home/u/wk/ws/x"
 
@@ -127,3 +131,86 @@ class TestNew(unittest.TestCase):
     def test_on_a_workstation_it_is_refused_until_a_server_is_named(self):
         r = World().wk("new", "x")
         self.assertEqual((r.code, r.effects, r.err), (1, [], 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n'))
+
+
+class TestNewOfAnotherRepository(unittest.TestCase):
+    def setUp(self):
+        self.w = make()
+
+    def test_it_is_a_plain_clone_of_its_https_address_with_no_mirror_then_the_drivers_part_and_ready(self):
+        r = self.w.wk("new", "x", JSPI)
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + OTHER))
+        self.assertEqual(r.err, "==> cloning %s/ws/x/src from %s, its origin: over HTTPS, with no login\n"
+                                "==> workspace x is ready on lin: `wk enter x`\n" % (HOME, JSPI_HTTPS))
+        self.assertEqual([c for c in r.calls if MIRROR in c], [])
+        self.assertEqual((self.w.machines["lin"].files[HOME + "/ws/x/.ready"], self.w.machines["vault"].files[RECORD], self.w.made),
+                         ("", "lin", {("lin", "x")}))
+
+    def test_webkits_own_address_is_a_workspace_of_webkit_as_with_none(self):
+        for typed in ("git@github.com:WebKit/WebKit.git", "ssh://git@github.com/webkit/WebKit"):
+            r = make().wk("new", "x", typed)
+            self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + FETCH + MAKE), typed)
+
+    def test_an_address_that_is_not_an_ssh_one_is_refused_before_the_name_is_reserved(self):
+        r = self.w.wk("new", "x", JSPI_HTTPS)
+        self.assertEqual((r.code, r.calls), (1, []))
+        self.assertEqual(r.err, "error: %s is an HTTPS address, and a repository is named by its ssh one: %s\n" % (JSPI_HTTPS, JSPI))
+        self.assertEqual((self.w.wk("new", "x", "justinmichaud/jspi-tests").code, self.w.machines["vault"].files), (1, {}))
+
+    def test_a_clone_that_fails_says_public_repositories_alone_and_leaves_no_ready(self):
+        self.w.machines["lin"].on(tuple(lifecycle.ANONYMOUS) + ("clone",),
+                                  Result(128, "", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"))
+        r = self.w.wk("new", "x", JSPI)
+        self.assertEqual((r.code, r.effects), (1, [RESERVE, LOCK, OTHER[0]]))
+        self.assertIn("failed on lin (exit 128): fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"
+                      "    wk clones a public repository alone, over HTTPS and with no login: one that asks for a login, or whose host "
+                      "serves none there, cannot be a workspace\n    `wk new x %s` again remakes it\n" % JSPI, r.err)
+        self.assertNotIn(HOME + "/ws/x/.ready", self.w.machines["lin"].files)
+        self.assertEqual(self.w.wk("ls").out.split()[3], "broken")
+
+    def test_a_half_made_workspace_of_webkit_is_wiped_and_remade_as_the_repository_named(self):
+        self.w.workspace("x", state=seams.BROKEN)
+        r = self.w.wk("new", "x", JSPI)
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK, "[lin] driver destroy x", "[lin] remove %s/ws/x/src" % HOME] + OTHER))
+
+    def test_killed_after_any_effect_and_typed_again_it_converges_and_its_dry_run_is_its_plan(self):
+        converges(self, lambda: make(), "new", "x", JSPI)
+        dry_run_is_the_plan(self, lambda: make(), "new", "x", JSPI)
+
+    def test_typed_on_a_workstation_with_a_server_named_it_is_typed_there_with_the_repository(self):
+        w = World()
+        server(w)
+        r = w.wk("--on", "lin", "new", "x", JSPI)
+        self.assertEqual((r.code, r.effects[-4:]), (0, OTHER))
+
+
+class TestTheCloneOfAnotherRepositoryWithTheRealGit(unittest.TestCase):
+    """The git line itself, typed for real: a shell that holds a person's login, as `wk enter`'s does, clones with none."""
+
+    def setUp(self):
+        self.env = {"GIT_CONFIG_COUNT": str(len(human.HTTPS_PUSH)), "GITHUB_COM_TOKEN": "a-persons-token", "GIT_CONFIG_NOSYSTEM": "1"}
+        for i, (key, value) in enumerate(human.HTTPS_PUSH):
+            self.env.update({"GIT_CONFIG_KEY_%d" % i: key, "GIT_CONFIG_VALUE_%d" % i: value})
+        self.asked = "protocol=https\nhost=github.com\n\n"
+
+    def test_a_persons_shell_answers_git_with_its_token_and_the_clones_git_is_answered_by_nobody(self):
+        theirs = Local().run(["git", "credential", "fill"], input=self.asked, env=self.env)
+        self.assertEqual((theirs.rc, "password=a-persons-token" in theirs.out), (0, True), theirs.err)
+        r = Local().run(lifecycle.ANONYMOUS + ["credential", "fill"], input=self.asked, env=self.env)
+        self.assertEqual((r.rc, r.out), (128, ""))
+        self.assertIn("terminal prompts disabled", r.err)
+
+    def test_the_line_clones_a_repository_whole_with_origin_alone_on_the_branch_it_checks_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            there, src = tmp + "/there", tmp + "/ws/x/src"
+            for words in (["init", "--quiet", "--initial-branch=trunk", there],
+                          ["-C", there, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", "one"]):
+                self.assertEqual(Local().run(["git"] + words).rc, 0)
+            line = lifecycle.ANONYMOUS + ["clone", "file://" + there, src]
+            r = Local().run(line, env=self.env)
+            self.assertEqual(r.rc, 0, r.err)
+            said = [Local().run(["git", "-C", src] + words).out.strip() for words in (["remote"], ["branch", "--show-current"], ["config", "remote.origin.url"])]
+            self.assertEqual(said, ["origin", "trunk", "file://" + there])
+            self.assertTrue(os.path.exists(src + "/.git/HEAD"))
+            with open(src + "/.git/config") as f:
+                self.assertNotIn("credential", f.read())

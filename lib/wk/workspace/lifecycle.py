@@ -101,26 +101,40 @@ def checkout(store, src):
     return [clone] + [["git", "-C", src] + words for words in wiring]
 
 
-def make(inv, name):
-    """Converge this server on a ready workspace `name`. A half-made one is wiped and remade."""
+# git for a clone that asks nobody for a login: no prompt, and no credential helper (the empty value drops every one
+# read before it, the environment's too: measured with git 2.47.3, where env.sh's helper otherwise answered with a
+# session's token). A repository that needs a login is so refused whatever shell `wk new` was typed in.
+ANONYMOUS = ["env", "GIT_TERMINAL_PROMPT=0", "git", "-c", "credential.helper="]
+
+
+def make(inv, name, origin=None, typed=None):
+    """Converge this server on a ready workspace `name`: WebKit's, or with `origin` a plain clone of that address,
+    which the person `typed` as its ssh one. A half-made one is wiped and remade."""
     m, home = inv.here, inv.wk_home
     ws = at(inv, m, name, CREATING)
-    store, src, again = mirror.where(home), ws.path + "/src", "`wk new %s` again remakes it" % name
+    store, src, again = mirror.where(home), ws.path + "/src", "`wk new %s` again remakes it" % " ".join(filter(None, [name, typed]))
     if made(m, ws):
         die("workspace %s is already on %s: `wk enter %s` uses it, `wk rm %s` removes it" % (name, ws.server, name, name))
     held = m.lock(making(ws))
     if not held:
         die("a `wk new %s` is making it on %s already: wait for it to end" % (name, ws.server))
     with held:
-        # The mirror is fetched first, so the clone is today's WebKit with every remote's branches, and the next is quick too.
-        info("fetching the mirror from GitHub")
-        mirror.configure(m, home)
-        try:
-            mirror.fetch(m, home)
-        except Refused as e:
-            barrier("%s\n    forced, the workspace is cloned from the mirror as it is" % e)
-        if not mirror.fetched(m, home):
-            die("the mirror on %s lacks a branch of %s: `wk machine setup %s` makes it" % (ws.server, ", ".join(PROJECT["branches"]), ws.server))
+        if origin:
+            # Another repository: no mirror, the branch its clone checks out, origin alone.
+            lines, saying = [ANONYMOUS + ["clone", origin, src]], "cloning %s from %s, its origin: over HTTPS, with no login" % (src, origin)
+            again = ("wk clones a public repository alone, over HTTPS and with no login: one that asks for a login, or whose host "
+                     "serves none there, cannot be a workspace\n    " + again)
+        else:
+            # The mirror is fetched first, so the clone is today's WebKit with every remote's branches, and the next is quick too.
+            info("fetching the mirror from GitHub")
+            mirror.configure(m, home)
+            try:
+                mirror.fetch(m, home)
+            except Refused as e:
+                barrier("%s\n    forced, the workspace is cloned from the mirror as it is" % e)
+            if not mirror.fetched(m, home):
+                die("the mirror on %s lacks a branch of %s: `wk machine setup %s` makes it" % (ws.server, ", ".join(PROJECT["branches"]), ws.server))
+            lines, saying = checkout(store, src), "cloning %s from the mirror" % src
         # The lock's file stays: removed and made again, a second `wk new` could lock the new one.
         rest = [path for path in (ws.path + "/" + entry for entry in m.listdir(ws.path)) if path != making(ws)]
         if rest:
@@ -128,8 +142,8 @@ def make(inv, name):
             inv.driver(ws.driver, m).destroy(ws)
             for path in rest:
                 m.remove(path)
-        info("cloning %s from the mirror" % src)
-        for argv in checkout(store, src):
+        info(saying)
+        for argv in lines:
             must(m, argv, again)
         must(m, ["mkdir", "-p", ws.path + "/build"], again)
         inv.driver(ws.driver, m).create(ws)

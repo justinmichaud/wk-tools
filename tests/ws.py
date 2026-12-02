@@ -21,6 +21,8 @@ MAKE = [CLONE,
         "[lin] mkdir -p %s/ws/x/build" % HOME,
         "[lin] driver create x",
         "[lin] write %s/ws/x/.ready" % HOME]
+JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
+OTHER = ["[lin] env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone %s %s" % (JSPI_HTTPS, SRC)] + MAKE[-3:]
 RESERVE, RELEASE = "[vault] PUT /ws/x", "[vault] DELETE /ws/x"
 WIPE = ["[lin] remove %s/ws/x/.ready" % HOME, "[lin] driver destroy x", "[lin] remove %s/ws/x" % HOME]
 FETCHED = "[lin] git -C %s rev-parse --verify --quiet refs/heads/main" % MIRROR
@@ -37,6 +39,7 @@ def git(machine, fetched=True):
         machine.files[call.argv[-1] + "/.git/HEAD"] = "ref: refs/heads/main\n"
     machine.on(("git", "init"), init)
     machine.on(("git", "clone"), clone)
+    machine.on(("env", "GIT_TERMINAL_PROMPT=0", "git", "-c", "credential.helper=", "clone"), clone)
     machine.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if have["main"] else 1))
     machine.on(("git", "-C", MIRROR, "fetch"), lambda call: have.update(main=True))
 
