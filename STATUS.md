@@ -2486,3 +2486,27 @@ installed and no setting changed on either server.
   ante (Debian, fewer cores) never showed it. **The fix is the role's:** `kernel.perf_event_mlock_kb = 1028`
   (`wk_samply_mlock_kb`), in the same sysctl file and told to the running kernel while it is lower; `wk samply`
   refuses a Linux server below it naming the stage, where samply said only "mmap failed".
+
+- **After the role's fix (44a78046; moose's `~/moose-setup-3.log`, `changed=3`, then `-4`, `changed=0`):** `sysctl -n
+  kernel.perf_event_mlock_kb` on moose says 1028, and **P4** passes: `wk samply prof -- <the same script>` from
+  ante on a pseudo-terminal, in the workspace's container: the URL names `http://100.113.9.14:3000/<token>` 8.0 s
+  after the start (2 s after jsc ended: presymbolication of a release jsc is not minutes); ante fetched
+  `profile.json` (336 kB of JSON, 0.07 s): 22 threads, **6031 samples on jsc's thread in 6 s, the 1000 a second
+  asked**; ctrl-C returns, exit 0, `pgrep samply` and `ss -ltn` on moose show nothing. The symbols file names
+  libJavaScriptCore's functions (`JSC::arrayProtoFuncSort` 2396 samples, `llint_call_javascript` 734,
+  `vmEntryToJavaScriptWith2Arguments` 298) **with no file or line for them** (207 symbols, none with frames: the
+  build's split DWARF is not read; libc's 33 have them), and **JIT frames are bare addresses** here too (3970 of
+  6164 samples named).
+- **P5, ctrl-C while the program runs:** a script that loops for ever, ctrl-C typed on ante 5 s in: jsc ends, the
+  profile is served 0.5 s (moose) and 1.1 s (tolken) later (3318 and 882 samples), a second ctrl-C ends it, exit 0,
+  nothing left on either server.
+- **P5, the terminal closed instead: both servers kept `samply load` listening,** on moose and on tolken, with
+  nothing left on ante. **Why (measured):** wk's ssh shares one connection (`ControlMaster`), and when a terminal
+  goes away its ssh client ends but the master stays, and only stops that session's input; OpenSSH's own sshd hangs
+  the session up then, Tailscale's ssh server leaves the command running (`ssh -tt <server> 'sleep 312'` through
+  the shared connection, the pseudo-terminal closed on ante: `sleep` still there on both; the same with
+  `ControlPath=none`: gone on both; and gone once the master was told to exit). The unit suite's hangup test types
+  on a local pseudo-terminal with no ssh, which is why it passed. **The fix:** a command on a terminal goes over a
+  connection of its own (`-o ControlPath=none` before the shared options, which ssh takes first), so the
+  terminal's end is the connection's. After it: the terminal closed while serving, and 3 s later no `samply` on
+  moose or tolken and nothing on port 3000; ctrl-C as before.

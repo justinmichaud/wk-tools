@@ -12,7 +12,7 @@ from unittest import mock
 from tests import REACHED, ROOT
 from wk.core import act, machine
 from wk.core.errors import Refused, Unreachable
-from wk.core.machine import SSH, Local, Ssh
+from wk.core.machine import OWN, SSH, Local, Ssh
 
 
 class OnDisk(unittest.TestCase):
@@ -215,8 +215,12 @@ class TestSsh(OnDisk):
     def test_a_conf_that_names_a_user_logs_in_as_that_user(self):
         self.assertEqual(Ssh("srv", "jm").argv(["true"])[-2], "jm@srv")
 
-    def test_an_interactive_run_asks_for_a_terminal(self):
-        self.assertEqual(self.m.argv(["wk", "enter", "x"], tty=True)[-3:-1], ["-t", "srv"])
+    def test_an_interactive_run_asks_for_a_terminal_on_a_connection_of_its_own_which_ends_with_the_terminal(self):
+        """ssh takes the first value given for an option, so the shared connection's path after it is not used."""
+        argv = self.m.argv(["wk", "enter", "x"], tty=True)
+        self.assertEqual((argv[:3], argv[3:-3], argv[-3:-1]), (["ssh", "-o", "ControlPath=none"], SSH, ["-t", "srv"]))
+        self.assertEqual(OWN, ["-o", "ControlPath=none"])
+        self.assertNotIn("ControlPath=none", self.m.argv(["wk", "status"]))
 
     def test_carriage_returns_are_stripped_and_the_status_is_the_far_commands(self):
         self.rc(7)

@@ -168,6 +168,11 @@ class Local(Shell):
 KNOWN_HOSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "known_hosts.py")
 ALIVE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "KnownHostsCommand=%s %%H" % KNOWN_HOSTS]
 SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60"]
+# A command on a terminal has a connection of its own (ssh takes the first value given for an option): when the
+# terminal goes away its ssh ends, the connection with it, and the far side hangs the command up. Through the shared
+# connection the master outlived the terminal and only stopped the command's input: Tailscale's ssh server left the
+# command running, a `samply load` listening on moose and on tolken among them (measured: STATUS.md).
+OWN = ["-o", "ControlPath=none"]
 
 
 class Ssh(Shell):
@@ -181,7 +186,7 @@ class Ssh(Shell):
         if cwd:
             remote = "cd %s && %s" % (shlex.quote(cwd), remote)
         # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
-        return ["ssh"] + SSH + (["-t"] if tty else []) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
+        return ["ssh"] + (OWN + SSH + ["-t"] if tty else SSH) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
 
     def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False):
         r = local_run(self.argv(argv, cwd, env, tty), input, timeout, stream=stream, tty=tty)
