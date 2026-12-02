@@ -939,7 +939,7 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
       seconds, say so in the question's wake or read less.
 - [ ] **O8. The check, with its new step:** `wk machine check moose` and `wk machine check tolken` exit 0; the
       step "A workspace of another repository" is ok on each, and `wk gc` after has nothing to reclaim.
-- [x] **O9. (Decided 2026-12-02: "Refuse non-github hosts for now, but make it easy to add a new kind of host
+- [ ] **O9. (Decided 2026-12-02: "Refuse non-github hosts for now, but make it easy to add a new kind of host
       credential in the future"; in code, 97ac48c0.) A host that is not GitHub is refused** by `wk new`, before the
       name is reserved. Live, once: `wk new nope git@codeberg.org:<owner>/<name>.git --on moose` exits 1 saying
       wk holds a login for GitHub alone, and `wk ls` on ante does not list `nope`. Adding a host is one entry in
