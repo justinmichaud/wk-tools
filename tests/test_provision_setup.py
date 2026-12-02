@@ -1253,14 +1253,16 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         with `screens` screens, the first ones showing the pictures `shown` and the rest the aerial default, where nothing
         has been shown yet; a setting
         of a picture is a call of the user's, and does nothing where state/stuck is. The account's password is
-        state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one."""
+        state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one. Its output begins
+        with the line Tailscale's ssh has /usr/bin/login print before any command's."""
         os.makedirs(self.tmp + "/pyobjc", exist_ok=True)
         with open(self.tmp + "/pyobjc/AppKit.py", "w") as f:
             f.write("T = %r\n" % self.tmp + FAKE_APPKIT)
         with open(self.tmp + "/pyobjc/Foundation.py", "w") as f:
             f.write("from AppKit import URL\n\nclass NSURL:\n    fileURLWithPath_ = URL\n")
         with open(self.tmp + "/bin/python3-mac", "w") as f:
-            f.write("#!/bin/sh\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n" % (self.tmp, sys.executable))
+            f.write("#!/bin/sh\necho 'Last login: Thu Dec  3 00:22:59 from 100.76.223.32'\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n"
+                    % (self.tmp, sys.executable))
         os.chmod(self.tmp + "/bin/python3-mac", 0o755)
         with open(self.tmp + "/state/screens", "w") as f:
             f.write("%d\n" % screens)

@@ -54,11 +54,12 @@
       when: not ansible_check_mode
 
 # The desktop shows a still picture (wk_wallpaper), set through AppKit's NSWorkspace as System Settings sets it, with
-# the pyobjc the user's python3 was given (pyobjc.yml), and read back on every screen. It prints `set` when it set it.
+# the pyobjc the user's python3 was given (pyobjc.yml), and read back on every screen. It prints `set` when it set it,
+# last: a script's output through Tailscale's ssh begins with /usr/bin/login's "Last login" line (tolken, 2026-12-02).
 - name: Show a still picture on the desktop
   ansible.builtin.script:
     cmd: wallpaper.py {{ wk_wallpaper | quote }}
     executable: "{{ wk_mac_python }}"
   register: wk_wallpaper_set
-  changed_when: wk_wallpaper_set.stdout_lines == ['set']
+  changed_when: wk_wallpaper_set.stdout_lines[-1:] == ['set']
   when: not ansible_check_mode

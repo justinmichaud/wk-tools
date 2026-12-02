@@ -2791,3 +2791,16 @@ picture is the person's choice in System Settings (above).
 - `./wk selftest` on ante: 985 tests OK. In a scratch clone on alce at e2cb3a44: one failure,
   `test_ctrl_c_on_the_terminal_reaches_the_far_program_and_wk_exits_130` (tests/test_machine.py, a pty's timing),
   which alone failed 1 run in 3 there and passed at b0b90ca8: not this change's.
+- **The second setup (alce's `~/tolken-setup-screen-2.log`, 88f8d255): exit 0, `ok=66 changed=3`**: the password
+  switched off and read back (the session's status now "screenLock is off"), and the desktop set to `Black.png` at
+  00:18:49 (Index.plist's desktop `com.apple.wallpaper.choice.image`, NSWorkspace's URL `.../Solid%20Colors/Black.png`;
+  its `Idle` content, the lock screen's and screen saver's, is still `default`) but reported `ok`, not changed: through
+  Tailscale's ssh a script's output begins with /usr/bin/login's "Last login: ..." line (an ad hoc `ansible -m
+  script` of it shows `stdout_lines` ["Last login: ...", "kept"]), so `stdout_lines == ['set']` never held. The task
+  now reads the last line, and the test's python3 prints that line first (the old condition fails it).
+  `defaults -currentHost read com.apple.screensaver idleTime`: 0. `wk doctor` on tolken: `screen lock  ok  no screen
+  saver, no password to wake it`.
+- **Still locked, and the aerial still drawn:** `CGSSessionScreenIsLocked` is true (the lock of 14:04 stays until a
+  person unlocks it; nothing here unlocks a screen), and over 60 s after the setup `WallpaperAerialsExtension` used
+  6.4% of a core and `VTDecoderXPCService` 3.3%: the lock screen shows the `Idle` content, the aerial. Whether they
+  stop once the session is unlocked and showing the still desktop is unproven.
