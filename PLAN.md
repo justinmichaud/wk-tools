@@ -776,9 +776,18 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       build speed"). With each: `sw_vers`, Xcode's build, the three tools' versions, which python3 CMake found,
       `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
       looked into before anything else is measured on the Mac.
-- [ ] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante` fails at its first
-      ssh: ante's `~/.ssh/config` names tolken's old login until `wk machine setup ante`; then this again.)
+- [ ] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante`: ante's setup mended
+      its ssh config, and the check then fails at its third step, a refusal read as 0: M9.)
       `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
+- [ ] **M9. (Found 2026-12-02; needs the person.) A command typed on tolken through ssh always exits 0.**
+      Tailscale's ssh server on macOS runs every command through `/usr/bin/login`, which exits 0 whatever the
+      command did (STATUS.md has the measurements and the source read). Until it is settled, a wk command typed on
+      ante or alce for a workspace of tolken's prints the right thing and exits 0. For the person to choose: report
+      it to Tailscale and wait (`ssh tolken 'exit 5'; echo $?` is the whole reproduction); or have wk's own ssh
+      line to a server carry the command's status itself (a wrapper on both ends of one line in
+      `lib/wk/core/machine.py`, for every server, which the agent did not write unasked); or reach a Mac server by
+      macOS's own sshd, which the design's "no ssh keys" rules out today. Done when `ssh tolken 'exit 5'` says 5
+      from ante, or wk's line does, and M4 passes.
 - [x] **M5. (2026-12-02: it logs in by itself, 37 s.) With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
       from ante `ssh tolken wk status` answers (pueued's launchd agent). If it does not, the agent needs a
       logged-in session: record that, and ask the person whether tolken logs in automatically; do not add a

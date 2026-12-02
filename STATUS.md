@@ -2432,3 +2432,27 @@ installed and no setting changed on either server.
   workstation already asked; `wk enter`, `wk run`, `wk ai` and `wk samply` ask it. `wk enter <ws>` with its output
   piped and no command is refused as a shell with no terminal is (4).
 - **Proven on ante:** `./wk selftest`, 968 tests, 7 skipped.
+
+## A command typed on tolken through ssh always exits 0, 2026-12-02 (open: M9; it is what stops M4)
+
+- **What was seen:** from ante, `wk build jspi jsc-release` (a refusal) printed its error and exited 0; typed on
+  tolken it exits 1. `wk machine check tolken --from ante` (alce's `~/tolken-check-5.log`) then failed at its third
+  step for the same reason: `wk zed <ws>` typed through ssh on tolken was refused in the right words with `rc 0`.
+- **Measured:** `ssh tolken 'exit 5'; echo $?` says 0 from ante and from alce, with and without `-t`; `ssh moose
+  'exit 5'` says 5. Inside one ssh command on tolken a status is right (`zsh -lc "exit 3"; echo $?` says 3). `ps`
+  of the command's parent there: `/usr/bin/login -f -pq -h <address> jmichaud /bin/zsh -c <command>`. And `sudo
+  /usr/bin/login -f -pq jmichaud /bin/sh -c "exit 7"; echo $?` typed on tolken says 0: macOS's `login` exits 0
+  whatever the command it ran exited with.
+- **Read in Tailscale's source** (`ssh/tailssh/incubator.go`, main, the same day; tolken runs Homebrew's tailscaled
+  1.104.7): its ssh server runs a session through `login` when it is root and finds one, and on macOS for a command
+  as for a shell ("login cannot be used to execute commands except on macOS"); it then replaces itself with
+  `login`, so nothing of Tailscale's is left to report the status. The tailnet's `ssh-behavior-v1` attribute changes
+  `su` and SFTP, not this. No report of it was found upstream (one search).
+- **So, on a Mac server alone, since its reinstall with the open-source tailscaled:** every command typed from the
+  workstation or the controller on a workspace of tolken's (`wk build`, `wk test`, `wk status --wait`, `wk run`, a
+  refusal) ends 0 there whatever happened; what it prints is right. Typed on tolken itself (Zed's terminal, an
+  agent's session, a task) the status is right, and Ansible is not affected (a module's result carries its own
+  `rc`: the setup and `wk machine check tolken` typed on alce are as before). DESIGN.md's "the exit code is the
+  server's" is false for a Mac until this is settled.
+- **Not changed:** nothing in wk. A status carried beside the ssh by wk itself would be a second channel made for
+  one server's daemon; the choices are the person's (PLAN.md, M9).
