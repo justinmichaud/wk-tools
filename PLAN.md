@@ -909,6 +909,43 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
       (tick it and move its record to a dated section) or no longer applies (delete it, saying why in the
       commit message).
 
+## Track O: a workspace of another repository, live
+
+In code since 2026-12-02 (STATUS.md, A workspace of any git repository); nothing below has run. Needs `rewrite`
+pushed and `wk machine setup` of each server, typed on alce, which also gives agents their new instructions.
+
+- [ ] **O1. Ansible parses the check:** `./wk selftest` on alce (its Ansible runs the tests skipped on ante);
+      `test_live_ansible_accepts_the_playbooks_syntax` passes with the new block and `wk_check_other`.
+- [ ] **O2. The person's repository on the Mac, from ante:** `wk new jspi
+      git@github.com:justinmichaud/jspi-tests.git --on tolken` says the origin it clones and ends ready; `wk ls
+      --on tolken` shows `https://github.com/justinmichaud/jspi-tests.git`; `wk enter jspi -- git remote -v` is
+      origin alone; `wk doctor jspi` is the one row; `wk sync jspi` fetches and prints no mirror line.
+- [ ] **O3. Entered and pushed from:** `wk enter jspi -- git push --dry-run origin HEAD:refs/heads/wk-check`
+      exits 0 with the session's token; `wk zed jspi`, and Zed's terminal there is the entered shell; `wk ai
+      claude jspi -- -p "Reply with exactly: OK"` answers, and its `git push --dry-run origin` is refused.
+- [ ] **O4. What is WebKit's refuses it:** `wk build jspi jsc-release`, `wk run jspi -- -e 1` and `wk test jspi`
+      each exit 1 naming `wk enter jspi -- <command>`; `wk status jspi` lists nothing.
+- [ ] **O5. On Linux, in the SDK container:** `wk new jspi --on moose` with the same address; `podman container
+      inspect wk-jspi` says `wk.slice` and the ceiling; in `wk enter jspi`, a jsc another workspace built runs by
+      its path (`~/wk/ws/<ws>/build/JSCOnly/Release/bin/jsc` with its `lib` on `LD_LIBRARY_PATH`).
+- [ ] **O6. A repository that needs a login is refused at once:** `wk new nope
+      git@github.com:justinmichaud/<a private or absent one> --on moose`, typed plainly and again inside `wk
+      enter <ws>` (a shell that holds the token): each exits 1 within seconds with "wk clones a public repository
+      alone", `wk ls` says `broken`, and `wk rm nope --yes` removes it. An `https://` address is refused before
+      anything is reserved (`wk ls` on ante does not list the name).
+- [ ] **O7. `wk rm` says what it would lose:** in a WebKit workspace with one edited file and one commit on a
+      new branch, `wk rm <ws>` at a terminal asks with "1 file not committed and 1 commit on no remote (<branch>)";
+      answer n. Time `git -C <checkout> status --porcelain` on moose and tolken: if it is more than a few
+      seconds, say so in the question's wake or read less.
+- [ ] **O8. The check, with its new step:** `wk machine check moose` and `wk machine check tolken` exit 0; the
+      step "A workspace of another repository" is ok on each, and `wk gc` after has nothing to reclaim.
+- [ ] **O9. For the person to decide, then one live try:** a host that is not GitHub is fetched from
+      `https://<host>/<path>` with no login and pushed to with none wk holds. Try one public repository there
+      (`wk new <ws> git@codeberg.org:<owner>/<name>.git --on moose`). Whether such a host should be refused
+      instead, or given an ssh agent forwarded from the workstation for the push, is theirs: nothing was invented.
+- [ ] **O10. Optional, code only:** `mirror.py` and `lifecycle.checkout` are WebKit's and still live in
+      `lib/wk/workspace/`; a pure move into `lib/wk/webkit/` was left out.
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.

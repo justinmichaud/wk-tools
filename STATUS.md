@@ -2110,3 +2110,48 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
 - **From ante, wk's own commands reach a tolken workspace:** `wk ls` names `m3a` on tolken, `wk status m3a` prints
   its tasks, `wk doctor m3a` its rows, `wk --dry-run zed m3a` would open
   `ssh://jmichaud@tolken/Users/jmichaud/wk/ws/m3a/src`.
+
+## A workspace of any git repository, 2026-12-02 (d914d824 to ab84d7a9; in code, nothing run on a server)
+
+- **What the person asked:** "I should be able to make a workspace for any repo, not just webkit", for
+  `git@github.com:justinmichaud/jspi-tests.git`; and decided: private repositories never, the SDK container on
+  Linux, `wk rm` warns of a dirty tree and unpushed commits, a jsc is run by hand, any host by its ssh address and
+  never an `https://` one.
+- **In code:** `wk new <ws> <repo>` (a plain clone, no mirror, origin alone); which repository a workspace is of
+  read from its origin at each command; `wk build`, `wk run` and `wk test` refusing another repository's; `wk
+  enter` with no git-webkit setup there; the `mirror`, `remotes` and `git-webkit` doctor rows in the webkit lane;
+  `wk sync <ws>` leaving the mirror alone; `wk ls` on a server naming the origin; `wk rm`'s question naming files
+  not committed and commits on no remote, for every workspace; the agents' instructions; a step of `wk machine
+  check`.
+- **Origin is the HTTPS address** of the host and path typed, for every host. Read in the code before choosing:
+  wk's ssh line forwards no agent (`lib/wk/core/machine.py`, `SSH`; no `ForwardAgent` or `-A` anywhere in `lib/`
+  or `ansible/`), no server holds a key, and `env.sh` rewrites a push alone (`pushInsteadOf`), so an origin kept
+  as typed could be pushed to and never fetched. A push to GitHub from `wk enter` then goes with the session's
+  token through the helper there is. For a host that is not GitHub the same address is fetched with no login,
+  which every forge's public repositories allow at that address by convention and nothing guarantees; the
+  controller holds no login for one, so a push there asks the person.
+- **Measured on ante (git 2.47.3), from a shell that holds the logins:** `git ls-remote
+  https://github.com/justinmichaud/jspi-tests.git` with the prompt off and `-c credential.helper=` answers its
+  `main` with no login: the repository is public. An absent repository asked the same way ends "could not read
+  Username for 'https://github.com': terminal prompts disabled"; with a helper configured as `env.sh` configures
+  one and without the empty `-c`, GitHub was asked with the helper's answer ("Invalid username or token"). So the
+  empty helper on the command line is what keeps a session's token out of a clone.
+- **Proven on ante:** `./wk selftest`, 921 tests, 46 skipped (879 before). The real git runs the clone line on a
+  local repository, is refused a login a person's shell would have answered, and answers `wk rm`'s two readings
+  in a clone (a fresh one loses nothing; a commit a remote branch holds is not counted; one on no branch is). A
+  checkout made from a real mirror reads as WebKit's. The check's new step is typed against a `wk` of the test's.
+- **Not proven, each waiting for a deploy** (PLAN.md, Track O): `wk new jspi
+  git@github.com:justinmichaud/jspi-tests.git --on tolken` and on moose; its container under `wk.slice`; `wk
+  enter`, Zed's terminal, `wk ai claude` and a person's dry-run push in it; a repository that needs a login
+  refused on a real server; how long `git status --porcelain` takes in a WebKit checkout before `wk rm` asks;
+  `ansible/check.yml` parsed by a real Ansible (ante has none, and no jinja2 to evaluate the expression that
+  makes the ssh address) and run; a host that is not GitHub.
+- **What changed for a workspace of WebKit:** `wk rm` now reads git twice before it asks; `wk doctor <ws>` lists
+  `remotes` and `git-webkit` before `workspace`; `wk ls` on a server has a fifth column; a checkout whose origin
+  somebody set to another address is no longer WebKit's to wk (`wk build` refuses it, where `wk doctor` used to
+  call its `remotes` missing).
+- **12025f40**, another agent's STATUS commit made in this checkout meanwhile, took `wk rm`'s code with it
+  (`lifecycle.unsaved`, the question, the tests' clean tree); 151dd766 is its tests and says so.
+- **Seen twice in some twenty runs of the suite, not looked into:**
+  `test_creds_injector.TestInjectorEndToEnd.test_any_other_host_is_tunnelled_untouched` timed out reading its echo
+  (41 s runs), and passed alone and on the next run.
