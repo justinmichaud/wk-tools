@@ -776,12 +776,13 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       build speed"). With each: `sw_vers`, Xcode's build, the three tools' versions, which python3 CMake found,
       `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
       looked into before anything else is measured on the Mac.
-- [ ] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante`: ante's setup mended
-      its ssh config, and the check then fails at its third step, a refusal read as 0: M9.)
+- [x] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante`: ante's setup mended
+      its ssh config, and the check then fails at its third step, a refusal read as 0: M9. After M9, dd67dc1d:
+      `--from ante` exits 0 in 56 min, `ok=31 changed=11 failed=0`, alce's `~/tolken-check-6.log`.)
       `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
-- [ ] **M9. (Found 2026-12-02. The person chose wk's line; 9d7bb791: from ante and alce wk's line says 5, 130 and
-      a refusal's 1 on tolken and moose, live. Left: M4, which also needs the check's own ssh line from a
-      workstation, `ssh <server> <line>` in `ansible/check.yml`, to carry the status: it is not wk's line.)
+- [x] **M9. (Found 2026-12-02. The person chose wk's line; 9d7bb791: from ante and alce wk's line says 5, 130 and
+      a refusal's 1 on tolken and moose, live; dd67dc1d: the check from a workstation types each step through it,
+      `wk --on <server> -- <line>`, and M4 passes.)
       A command typed on tolken through ssh always exits 0.**
       Tailscale's ssh server on macOS runs every command through `/usr/bin/login`, which exits 0 whatever the
       command did (STATUS.md has the measurements and the source read). Until it is settled, a wk command typed on

@@ -2433,7 +2433,7 @@ installed and no setting changed on either server.
   piped and no command is refused as a shell with no terminal is (4).
 - **Proven on ante:** `./wk selftest`, 968 tests, 7 skipped.
 
-## A command typed on tolken through ssh always exits 0, 2026-12-02 (wk's line carries the status since 9d7bb791; M4 open)
+## A command typed on tolken through ssh always exits 0, 2026-12-02 (wk's line carries the status since 9d7bb791; M4 passes)
 
 - **What was seen:** from ante, `wk build jspi jsc-release` (a refusal) printed its error and exited 0; typed on
   tolken it exits 1. `wk machine check tolken --from ante` (alce's `~/tolken-check-5.log`) then failed at its third
@@ -2467,14 +2467,27 @@ installed and no setting changed on either server.
   server. `wk run nosuchws --on <server> -- -e 1` (a refusal) exits 1 from ante, on a terminal and not, and from
   alce once its checkout had the commit (it was 0 on tolken before). Plain `ssh tolken 'exit 5'` still says 0: the
   person's own ssh is Tailscale's to fix.
-- **Not yet:** M4. tolken's pueue was building `bench:build:mac-release` (Track Q), so the check was not run.
-  And the check typed `--from` a workstation does not go through wk's line: `ansible/check.yml` makes its own
-  `ssh -o BatchMode=yes <server> <line>` (wk_check_argv) and reads that ssh's status, so on tolken its steps still
-  read 0 and the third (`wk zed`, refused with 1) will still fail. It needs the same status carried on that line too
-  (for instance by typing each step through wk's `Ssh` on the workstation); not written.
+- **M4 first waited:** tolken's pueue was building `bench:build:mac-release` (Track Q), and then a Track Q monitor
+  (`mon.sh`, powermetrics every 20 s) ran; the check was started once neither was there twice, 2 min apart.
+- **The check from a workstation was a second ssh line (dd67dc1d):** `ansible/check.yml` typed each `--from` step as
+  its own `ssh -o BatchMode=yes <server> <line>`, whose status a Mac's login turns to 0. Now it is `wk --on <server>
+  -- <line>` on the workstation: `--on` with an argv and no command types the argv itself on wk's line. Live from
+  ante: `wk --on tolken -- sh -c 'exit 5'` and the same on moose exit 5; the check's third step as the check types
+  it, `wk --on tolken -- /bin/zsh -lc 'exec wk "$@"' wk zed nosuchws`, exits 1 with its refusal. Suite: 979 tests on
+  ante (2 skipped) and on alce's scratch clone (5 skipped, Ansible's syntax check of the playbook among those run).
+- **M4 passes:** `wk machine check tolken --from ante` on alce (checkout at dd67dc1d) exits 0 in 56 min, `ok=31
+  changed=11 failed=0 skipped=3` (the share bound and podman, Linux's, and pi, no model endpoint), alce's
+  `~/tolken-check-6.log`; it built `jsc-release` and `mac-release`, and its workspace is gone (`wk ls` on tolken:
+  `bench`, `jspi`). It ran on tolken between Track Q's runs, so it heated the Mac for that hour.
+- **The other ssh lines, left as they are:** the workstation's copy of the seed's mirror (`ssh <seed> tar -cf - ..
+  | tar -xf -` under pipefail, workstation role) goes to moose, Linux, whose status is right, and the local tar
+  fails on a cut-off stream; the Mac update's wait (xcode role) reads `sw_vers`'s output, not a status; the
+  gateway's lines and `wk-tunnel` reach a shared machine through OpenSSH, not Tailscale's server; the BMC console is
+  not a server's ssh.
 - **Deployed:** published on `rewrite` (alce pushed). The far half is a line sent with each command, so no server
   needs a setup; the near half is wk's checkout on the machine that types the command: ante's and alce's have it.
-  Servers that type `--on` to another server get it at their next setup (none was set up).
+  Servers that type `--on` to another server get it at their next setup (none was set up). dd67dc1d was
+  published the same way; the check needs it on the controller (the playbook) and the workstation (`wk --on`).
 
 ## wk samply, live, 2026-12-02 (Track P; the setups are alce's `~/moose-setup-1.log`, `tolken-setup-9.log`, `ante-setup-1.log`)
 
