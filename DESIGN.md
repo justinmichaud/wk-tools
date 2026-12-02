@@ -74,14 +74,21 @@ two is a bug.
   keys, the BMCs' logins) never leave the controller.
 - Any process on the workstation can use the claude.ai login through the
   injector, as any on a server can; none can read it.
-- Agents neither push nor change anything on GitHub or Bugzilla: pushing,
-  commenting and posting in public are the person's. An agent is given no
-  login of either. No server holds a
+- Agents neither push nor change anything on GitHub, a git host of the
+  person's work or Bugzilla: pushing, commenting and posting in public are
+  the person's. An agent is given no login of any, so of a git host it
+  reads what is public and nothing else: a repository that asks for a login
+  it can neither clone nor fetch. No server holds a
   credential at rest. A person's session on a server asks the controller for
-  the GitHub and Bugzilla logins (`wk enter`) and holds them in its memory
-  alone, as its process's environment: nothing is written, and they leave
-  with the session. A push goes to GitHub over HTTPS with the session's
-  token. One model on every server, a shared machine included.
+  the git hosts' and Bugzilla's logins (`wk enter`) and holds them in its
+  memory alone, as its process's environment: nothing is written, and they
+  leave with the session. A push goes to its host over HTTPS with the
+  session's token. A person's `wk new <ws> <repo>` and `wk sync` of a
+  repository that is not WebKit's ask the same way, and the logins are the
+  environment of the one git process that clones or fetches: a private
+  repository's files then rest on the server, in the workspace, where an
+  agent started there reads them, as it reads every file of the person's.
+  One model on every server, a shared machine included.
 - The workstation is the exception: it holds a copy of those logins at rest
   (`secrets/env.sh`, mode 0600), which every interactive shell there
   exports. It is the person's own machine, used by hand, and the way through
@@ -331,21 +338,39 @@ converges. A half-made workspace is wiped, never repaired.
   workspace of any git repository, in the same `ws/<ws>/src`, with the same
   reservation, lock, container and `.ready`. With no `<repo>` it is WebKit's,
   as above, and a `<repo>` that is WebKit's own is that too: one way. The
-  person names a repository by its ssh address
-  (`git@<host>:<owner>/<name>.git`, `ssh://git@<host>/<owner>/<name>.git`),
-  on a host wk holds a login for, which is GitHub alone (Credentials): a
-  repository on any other host is refused before the name is reserved,
-  since a person's session could push nothing there. An `https://` address
-  is refused with the ssh one to type, and there is no shorthand. A server holds no ssh key and wk's ssh forwards no agent, so the
-  checkout's `origin` is the same host and path over HTTPS, which `wk new`
-  says: a plain `git clone` of it, no mirror, the branch the clone checks
-  out, `origin` alone. It is cloned with no login at all (git's prompt off
-  and every credential helper dropped for that one command, whatever shell
-  typed it): a public repository alone can be a workspace, and one that asks
-  for a login ends `wk new` at once, saying so. Private repositories are
-  never supported: the person decided so, and the token's scope stays
-  `public_repo`. A person's push from `wk enter` goes there over HTTPS
-  with the session's token, as every push does.
+  person names a repository by its ssh address on a host wk holds a login
+  for (Credentials, A git host is one entry): `git@<host>:<path>` or
+  `ssh://git@<host>/<path>` on GitHub, `ssh://git@gitlab.igalia.com:4429/<path>`
+  on Igalia's GitLab, whose ssh is on that port; the address is the one git
+  itself would take, so another port, or none where the host has one, is
+  refused with the address that is right. A repository on any other host is
+  refused before the name is reserved, since a person's session could push
+  nothing there. An `https://` address is refused with the ssh one to type,
+  and there is no shorthand. A server holds no ssh key and wk's ssh forwards
+  no agent, so the checkout's `origin` is the same host and path over HTTPS,
+  which `wk new` says: a plain `git clone` of it, no mirror, the branch the
+  clone checks out, `origin` alone.
+- **The login a clone and a fetch go with.** One rule for every host: the
+  git that clones or fetches a repository that is not WebKit's has its
+  prompt off and each host's credential helper as that one command's
+  configuration, and is answered a login from its own environment alone. A
+  public repository asks for none. Typed by a person, `wk new <ws> <repo>`
+  and `wk sync` first ask the controller for the person's logins, as `wk
+  enter` does, and give them to that git process as its environment and to
+  nothing else: nothing is written, the checkout's configuration holds no
+  helper and no token, and a repository that needs the login (a private one
+  on Igalia's GitLab) is cloned. Typed in an agent's session (`WK_AGENT`)
+  they ask for nothing, so an agent makes and fetches a workspace of a
+  public repository, and is refused one that asks for a login with the
+  helper's words and a line saying the command is a person's. A clone
+  refused for want of a login the controller does not hold names the `wk
+  key set` that stores it. This replaces "private repositories never": the
+  person asked for a repository on their work's GitLab, which is private by
+  nature. GitHub's token stays a classic one of scope `public_repo`, which
+  reads no private repository, so on GitHub a public repository alone can
+  still be a workspace, by the token and not by a rule of wk's. A person's
+  push from `wk enter` goes to the origin over HTTPS with the session's
+  token, as every push does.
 - Whether a workspace is WebKit's is read from its checkout's `origin` at
   each command and stored nowhere: the controller's record is a name and its
   server, as before. `wk enter`, `wk zed`, `wk ai`, `wk rm`, `wk gc`, `wk
@@ -360,7 +385,9 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk sync [<ws>]` fetches the mirror from GitHub, then every remote in one
   workspace or in every one. Only remote-tracking branches move. Every setup
   of a server runs it. `wk sync <ws>` of another repository's workspace
-  fetches its remotes and leaves the mirror alone.
+  fetches its remotes and leaves the mirror alone, with the person's login
+  where the repository asks for one (above); a workspace of WebKit is
+  fetched with none, as before.
 - The workstation's own checkout, `~/src/WebKit`, is its setup's: made once
   with the same clone and remotes from a copy of the mirror of the fleet's
   seed (the controller's conf, `seed=<server>`), taken as files through ssh
@@ -563,6 +590,9 @@ left at rest, nothing another user of the machine can reach.
   names. `wk key check` runs each one's live probe, which writes nothing.
 - The names: `github-user`, `github-token` (classic, `public_repo`: what
   `git-webkit` and `gh` use, and what a person's push to a fork goes with),
+  `igalia-gitlab-token` (a personal access token of gitlab.igalia.com,
+  scopes `read_repository` and `write_repository`: what a person's clone,
+  fetch and push there go with; GitLab takes any user name beside it),
   `bugzilla-user`,
   `bugzilla-password`, `litellm-key`, `claude-login`, `tailnet-auth-key`,
   `tailnet-api-key`, `wifi-ssid`, `wifi-psk`, `bmc/<machine>/user` and
@@ -613,16 +643,21 @@ left at rest, nothing another user of the machine can reach.
   the workstation's next setup.
 - There are no push keys: the session's token pushes to the forks.
 - **A git host is one entry.** The hosts wk holds a login for are a table
-  in `lib/wk/creds/rules.py` (`HOSTS`), and GitHub is its one entry: the
-  host, the two names its login has in the store with how each is checked,
-  and the session's variables that hold each. Everything wk does for a host
-  is derived from its entry: the address `wk new` accepts, the credential
-  helper and `pushInsteadOf` in `env.sh`, the variables `wk enter` gives a
-  session and a workstation's `env.sh` exports, those `wk ai` unsets, and
-  what `wk key set` and `wk key check` store and probe. No other code names
-  a host. Adding one is an entry there, `wk key set` of its two names on
-  the controller, and a setup of each machine for its `env.sh`. Bugzilla is
-  no git host, and its login stays beside the table.
+  in `lib/wk/creds/rules.py` (`HOSTS`): GitHub, and Igalia's GitLab
+  (`gitlab.igalia.com`, ssh on port 4429). An entry is the host's name, where
+  it serves git over HTTPS, the port of its ssh address when it is not
+  ssh's own, its token's name in the store with how it is checked, the
+  session's variables that hold it, and the same for an account's name
+  where the host or its tools want one (GitHub's; GitLab validates none).
+  Everything wk does for a host is derived from its entry: the ssh address
+  `wk new` accepts and the origin it maps to, the credential helper and
+  `pushInsteadOf` in `env.sh` and on the git line that clones and fetches,
+  the variables `wk enter` gives a session and a workstation's `env.sh`
+  exports, those `wk ai` unsets, and what `wk key set` and `wk key check`
+  store and probe. No other code names a host. Adding one is an entry
+  there, `wk key set` of its names on the controller, and a setup of each
+  machine for its `env.sh`. Bugzilla is no git host, and its login stays
+  beside the table.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other

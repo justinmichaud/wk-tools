@@ -2,9 +2,10 @@ import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
-from tests.ws import HOME, MIRROR, git, server
+from tests.ws import ASK, GIT, HOME, MIRROR, git, server
 from wk.core import seams
 from wk.core.machine import Result
+from wk.creds import human
 from wk.workspace import mirror
 
 REFRESH = ["[lin] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % MIRROR, "[lin] git -C %s symbolic-ref HEAD refs/heads/main" % MIRROR]
@@ -12,6 +13,11 @@ REFRESH = ["[lin] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork fo
 
 def fetch(name, on="lin"):
     return "[%s] git -C %s/ws/%s/src fetch --all --prune --jobs=4" % (on, HOME, name)
+
+
+def other(name, on="lin"):
+    """The fetch of a workspace of a repository that is not WebKit's."""
+    return "[%s] %s -C %s/ws/%s/src fetch --all --prune --jobs=4" % (on, GIT, HOME, name)
 
 
 def make(**how):
@@ -37,12 +43,30 @@ class TestSync(unittest.TestCase):
     def test_naming_a_workspace_of_another_repository_fetches_its_remotes_and_leaves_the_mirror_alone(self):
         self.w.workspace("jspi", origin="https://github.com/justinmichaud/jspi-tests.git")
         r = self.w.wk("sync", "jspi")
-        self.assertEqual((r.code, r.effects, r.err), (0, [fetch("jspi")], "==> fetching every remote in jspi\n"))
+        self.assertEqual((r.code, r.effects), (0, [ASK, other("jspi")]))
+        self.assertEqual(r.err, "==> this session holds the logins (none) in its memory alone\n==> fetching every remote in jspi\n")
         self.assertEqual([c for c in r.calls if MIRROR in c], [])
 
     def test_with_none_named_the_mirror_is_fetched_and_a_workspace_of_another_repository_fetches_with_the_rest(self):
         self.w.workspace("jspi", origin="https://github.com/justinmichaud/jspi-tests.git")
-        self.assertEqual(self.w.wk("sync").effects, REFRESH + [fetch("jspi"), fetch("x"), fetch("y")])
+        self.assertEqual(self.w.wk("sync").effects, REFRESH + [ASK, other("jspi"), fetch("x"), fetch("y")])
+
+    def test_a_workspace_of_webkit_alone_asks_the_controller_for_nothing(self):
+        self.assertNotIn(ASK, self.w.wk("sync").effects + self.w.wk("sync", "x").effects)
+
+    def test_the_fetch_holds_the_persons_login_by_name_alone_and_an_agents_holds_none_and_is_told_so_when_refused(self):
+        self.w.workspace("jspi", origin="https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git")
+        self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
+        lin = self.w.machines["lin"]
+        r = self.w.wk("sync", "jspi")
+        self.assertEqual((r.code, lin.calls[-1].env), (0, {"GITLAB_IGALIA_COM_TOKEN": "glpat-" + "a" * 20}))
+        self.assertNotIn("glpat-", " ".join(r.calls) + r.err)
+        lin.on(tuple(human.git()) + ("-C",), lambda call: Result(0) if call.env else Result(128, "", "fatal: credential helper told us to quit\n"))
+        r = self.w.wk("sync", "jspi", env={"WK_AGENT": "pi"})
+        self.assertEqual((r.code, r.effects, lin.calls[-1].env), (1, [other("jspi")], None))
+        self.assertIn("told us to quit\n    an agent's session (pi) is given no login, so it reaches a public repository alone: where Igalia GitLab "
+                      "asks for one, this command is a person's to type\n    `wk sync jspi` again\n", r.err)
+        self.assertEqual(self.w.wk("sync", "jspi").code, 0)
 
     def test_a_mirror_that_is_absent_is_made_and_configured_first(self):
         w = World(here="lin")

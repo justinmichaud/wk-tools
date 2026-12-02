@@ -6,6 +6,7 @@ it is derived from the hosts' table (wk.creds.rules.HOSTS), and Bugzilla's login
     env()                   each variable and the credential it holds: what a workstation's env.sh exports
     names()                 those variables: what `wk ai` unsets in an agent's session
     https_push()            git's configuration, as (key, value) pairs: what every env.sh sets
+    git()                   git with that configuration for one command, asking nobody at a terminal: a clone, a fetch
     agents(m)               the agent sessions running on a server, which can read whatever a person's session holds
 
 Nothing of them is written on a server: `wk enter` holds them in memory alone. A workstation holds them at rest, in its
@@ -30,7 +31,7 @@ BUGZILLA_ENV = ((BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWOR
 # refusal are the helper's text and "told us to quit", so the helper first says on stderr whose shell this is and what
 # to type (a push from Zed's terminal on moose, a plain ssh shell, was read as wk broken).
 HELPER = ('!f() { test "$1" = get || return 0; if test -n "$@TOKEN@"; then '
-          'printf "username=%s\\npassword=%s\\n" "${@USER@:-wk}" "$@TOKEN@"; '
+          'printf "username=%s\\npassword=%s\\n" "@USER@" "$@TOKEN@"; '
           'elif test -n "$WK_AGENT"; then '
           'echo "wk: this is the session of an agent ($WK_AGENT), which is given no @NAME@ login: a push is the person\'s" >&2; echo quit=1; '
           'else printf \'wk: this shell holds no @NAME@ login, so git is told to stop: push from `wk enter %s`, whose shell '
@@ -39,22 +40,37 @@ HELPER = ('!f() { test "$1" = get || return 0; if test -n "$@TOKEN@"; then '
 
 def helper(host):
     """The credential helper of one host: HELPER with the host's name and the first variable of each half of its login."""
-    said = {"TOKEN": host.token_env[0], "USER": host.user_env[0], "NAME": host.name}
+    # A host with no account's name in its entry takes any: GitLab validates none beside a token.
+    said = {"TOKEN": host.token_env[0], "USER": "${%s:-wk}" % host.user_env[0] if host.user_env else "wk", "NAME": host.name}
     return re.sub("@(%s)@" % "|".join(said), lambda found: said[found.group(1)], HELPER)
 
 
 def https_push():
     """git's configuration for every host: its helper alone, and a push to its ssh address sent over HTTPS."""
     return tuple(pair for host in rules.HOSTS for pair in (
-        ("credential.https://%s.helper" % host.host, ""), ("credential.https://%s.helper" % host.host, helper(host)),
-        ("url.https://%s/.pushInsteadOf" % host.host, "git@%s:" % host.host),
-        ("url.https://%s/.pushInsteadOf" % host.host, "ssh://git@%s/" % host.host)))
+        [("credential.https://%s.helper" % host.host, ""), ("credential.https://%s.helper" % host.host, helper(host))]
+        + [("url.https://%s/.pushInsteadOf" % host.host, prefix) for prefix in ssh_prefixes(host)]))
+
+
+def ssh_prefixes(host):
+    """What a repository's ssh address on `host` starts with: both of git's forms, or with a port the one form that has one."""
+    if host.ssh_port:
+        return ["ssh://git@%s:%d/" % (host.host, host.ssh_port)]
+    return ["git@%s:" % host.host, "ssh://git@%s/" % host.host]
+
+
+def git():
+    """The start of a git line that is answered a login by the hosts' helpers alone, from the environment it is run
+    with, and asks nobody at a terminal: what clones and fetches a repository that is not WebKit's. The helpers are that
+    one command's configuration, and what they answer with is that one process's environment: nothing is written, and a
+    process given no login is refused by name where a repository asks for one."""
+    return ["env", "GIT_TERMINAL_PROMPT=0", "git"] + [word for key, value in https_push() for word in ("-c", "%s=%s" % (key, value))]
 
 
 def env():
     """((variable, the credential's name in the store), ...): each host's login, then Bugzilla's."""
     return tuple((var, rule.name) for host in rules.HOSTS for rule, held in ((host.user, host.user_env), (host.token, host.token_env))
-                 for var in held) + BUGZILLA_ENV
+                 if rule for var in held) + BUGZILLA_ENV
 
 
 def names():

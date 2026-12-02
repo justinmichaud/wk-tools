@@ -46,7 +46,8 @@ Commit freely in this checkout when the task calls for it. You hold no GitHub or
 
 In a workspace of WebKit, `origin` is WebKit/WebKit on GitHub (the checkout was cloned from the server's mirror) and
 `fork` is the person's fork. In a workspace of another repository `origin` is that repository, over HTTPS, and it
-is the only remote. Never rewrite a branch somebody else can see.
+is the only remote; where that repository is private (one on the person's work GitLab), `git fetch`, `git pull` and
+`wk sync` are refused in your session too, and are the person's to run. Never rewrite a branch somebody else can see.
 
 ## Network
 

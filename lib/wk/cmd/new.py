@@ -7,11 +7,13 @@ wpe, fork and forkwpe wired and every one fetched. A mirror that cannot be fetch
 the mirror as it is. It holds a lock on the workspace's `.making` for as long as it runs, so a second `wk new` of the name
 is refused meanwhile. Killed and typed again, it remakes the workspace from wherever it got to.
 
-`wk new <ws> <repo>` makes a workspace of another git repository instead, named by its ssh address,
-`git@github.com:<owner>/<name>.git`: on GitHub, the one host wk holds a login for. A server holds no ssh key, so its origin is the same host and path over HTTPS,
-cloned with no login: a public repository alone can be one. `wk enter`, `wk ai`, `wk zed` and `wk rm` work in it as in
-any workspace, and a push from `wk enter` goes to GitHub with your token; `wk build`, `wk run` and `wk test` are
-WebKit's. A <repo> that is WebKit's own is a workspace of WebKit, as with none."""
+`wk new <ws> <repo>` makes a workspace of another git repository instead, named by its ssh address on a host wk
+holds a login for: `git@github.com:<owner>/<name>.git`, or `ssh://git@gitlab.igalia.com:4429/<path>.git`. A server
+holds no ssh key, so its origin is the same host and path over HTTPS. Typed by a person, the clone holds their login
+for that host, asked of the controller as `wk enter` asks and held by that one git process, so a repository that
+needs one is cloned; an agent's `wk new` holds none and reaches a public repository alone. `wk enter`, `wk ai`,
+`wk zed` and `wk rm` work in it as in any workspace, and a push from `wk enter` goes to its host with your token;
+`wk build`, `wk run` and `wk test` are WebKit's. A <repo> that is WebKit's own is a workspace of WebKit, as with none."""
 
 from wk import webkit
 from wk.api import client
@@ -27,4 +29,4 @@ def main(args, inv):
     client.reserve(inv, args.ws)
     if not origin or webkit.owns(origin):
         return lifecycle.make(inv, args.ws)
-    return lifecycle.make(inv, args.ws, origin, args.repo)
+    return lifecycle.make(inv, args.ws, origin, args.repo, lifecycle.logins(inv))

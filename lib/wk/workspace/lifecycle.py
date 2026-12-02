@@ -4,9 +4,11 @@ remove one. Nothing is stored: `.ready` is written last and removed first, so it
 import dataclasses
 import re
 
+from wk.api import client
 from wk.core.act import barrier, die, info, must
 from wk.core.errors import Refused
 from wk.core.seams import ABSENT, BROKEN, CREATING, READY, Workspace
+from wk.creds import human
 from wk.webkit import PROJECT
 from wk.workspace import mirror, repo
 from wk.workspace.place import place
@@ -130,30 +132,49 @@ def checkout(store, src):
     return [clone] + [["git", "-C", src] + words for words in wiring]
 
 
-# git for a clone that asks nobody for a login: no prompt, and no credential helper (the empty value drops every one
-# read before it, the environment's too: measured with git 2.47.3, where env.sh's helper otherwise answered with a
-# session's token). A repository that needs a login is so refused whatever shell `wk new` was typed in.
-ANONYMOUS = ["env", "GIT_TERMINAL_PROMPT=0", "git", "-c", "credential.helper="]
+def logins(inv):
+    """The logins a clone or a fetch of a repository that is not WebKit's is run with, as its one git process's
+    environment: a person's, asked of the controller as `wk enter` asks, and none in an agent's session."""
+    if inv.env.get("WK_AGENT"):
+        return {}
+    return client.logins(inv, "this command") or {}
 
 
-def make(inv, name, origin=None, typed=None):
+def unanswered(inv, origin, held):
+    """The line under a clone or a fetch of `origin` that failed: whose login git could have been answered with, and
+    what gives it one. A public repository needs none, so this is said only once git has failed."""
+    host = repo.hosted(origin)
+    if not host:
+        return "wk holds no login for the host of %s" % origin
+    if inv.env.get("WK_AGENT"):
+        return ("an agent's session (%s) is given no login, so it reaches a public repository alone: where %s asks for one, "
+                "this command is a person's to type" % (inv.env["WK_AGENT"], host.name))
+    if host.token_env[0] not in held:
+        return ("this command was given no %s login, so it reaches a public repository alone: `wk key set %s`, typed on %s, "
+                "stores one" % (host.name, host.token.name, inv.fleet.controller.name))
+    return ("this command held the %s login: `wk key check`, typed on %s, says whether %s is accepted, and the repository "
+            "may be one it cannot read" % (host.name, inv.fleet.controller.name, host.token.name))
+
+
+def make(inv, name, origin=None, typed=None, held=None):
     """Converge this server on a ready workspace `name`: WebKit's, or with `origin` a plain clone of that address,
-    which the person `typed` as its ssh one. A half-made one is wiped and remade."""
+    which the person `typed` as its ssh one, run with the logins `held`. A half-made one is wiped and remade."""
     m, home = inv.here, inv.wk_home
     ws = at(inv, m, name, CREATING)
     store, src, again = mirror.where(home), ws.path + "/src", "`wk new %s` again remakes it" % " ".join(filter(None, [name, typed]))
     if made(m, ws):
         die("workspace %s is already on %s: `wk enter %s` uses it, `wk rm %s` removes it" % (name, ws.server, name, name))
-    held = m.lock(making(ws))
-    if not held:
+    lock = m.lock(making(ws))
+    if not lock:
         die("a `wk new %s` is making it on %s already: wait for it to end" % (name, ws.server))
-    with held:
+    with lock:
         if origin:
-            # Another repository: no mirror, the branch its clone checks out, origin alone.
-            lines, saying = [ANONYMOUS + ["clone", origin, src]], "cloning %s from %s, its origin: over HTTPS, with no login" % (src, origin)
-            again = ("wk clones a public repository alone, over HTTPS and with no login: one that asks for a login, or whose host "
-                     "serves none there, cannot be a workspace\n    " + again)
+            # Another repository: no mirror, the branch its clone checks out, origin alone. The login it may ask for is
+            # that one git process's environment, and the helper that reads it that one command's configuration.
+            lines, saying = [human.git() + ["clone", origin, src]], "cloning %s from %s, its origin: over HTTPS" % (src, origin)
+            again, held = "%s\n    %s" % (unanswered(inv, origin, held or {}), again), held or None
         else:
+            held = None
             # The mirror is fetched first, so the clone is today's WebKit with every remote's branches, and the next is quick too.
             info("fetching the mirror from GitHub")
             mirror.configure(m, home)
@@ -173,7 +194,7 @@ def make(inv, name, origin=None, typed=None):
                 m.remove(path)
         info(saying)
         for argv in lines:
-            must(m, argv, again)
+            must(m, argv, again, env=held)
         must(m, ["mkdir", "-p", ws.path + "/build"], again)
         inv.driver(ws.driver, m).create(ws)
         m.write(ws.path + "/.ready", "")
@@ -182,3 +203,9 @@ def make(inv, name, origin=None, typed=None):
 
 def fetch(m, ws):
     must(m, ["git", "-C", ws.path + "/src", "fetch", "--all", "--prune", "--jobs=4"], "`wk sync %s` again" % ws.name)
+
+
+def fetch_other(inv, ws, held):
+    """Fetch every remote of a workspace of a repository that is not WebKit's, with the logins `held` as `make` clones it."""
+    must(inv.here, human.git() + ["-C", ws.path + "/src", "fetch", "--all", "--prune", "--jobs=4"],
+         "%s\n    `wk sync %s` again" % (unanswered(inv, origin(inv.here, ws), held), ws.name), env=held or None)

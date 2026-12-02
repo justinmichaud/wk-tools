@@ -37,7 +37,7 @@ class Rules(unittest.TestCase):
 
 class TestFind(Rules):
     def test_every_rule_says_what_it_is_for(self):
-        self.assertEqual([r.name for r in rules.every()], ["github-user", "github-token", "bugzilla-user", "bugzilla-password", "litellm-key",
+        self.assertEqual([r.name for r in rules.every()], ["github-user", "github-token", "igalia-gitlab-token", "bugzilla-user", "bugzilla-password", "litellm-key",
                                                          "claude-login", "tailnet-auth-key", "tailnet-api-key", "wifi-ssid", "wifi-psk", "sudo-password"])
         self.assertTrue(all(r.what for r in rules.every()))
 
@@ -84,6 +84,32 @@ class TestGithub(Rules):
         self.assertEqual(self.probe("github-token", TOKEN, {USER: DOWN}), (UNKNOWN, "GET /user did not answer (URLError: down)"))
         self.assertEqual(self.probe("github-token", TOKEN, {USER: (200, {"login": "me"}), PULLS: (500, b"<html>")}, {"github-user": "me"}),
                          (UNKNOWN, "POST /repos/WebKit/WebKit/pulls answered HTTP 500"))
+
+
+class TestIgaliaGitlab(Rules):
+    SELF = ("GET", "https://gitlab.igalia.com/api/v4/personal_access_tokens/self")
+    GLPAT = "glpat-" + "a1B2_c3D4-e5F6g7H8i9"
+
+    def said(self, status, doc):
+        return self.probe("igalia-gitlab-token", self.GLPAT, {self.SELF: (status, doc)})
+
+    def test_a_token_is_one_word_of_twenty_characters_or_more_whatever_its_prefix(self):
+        self.checks("igalia-gitlab-token", [self.GLPAT, "glpat-AbCdEf0123456789_-AbCdEf01.01.1a2b3c4d5", "a" * 20],
+                    ["", "glpat-short", "glpat-with a space in it 0000", self.GLPAT + "\nsecond"])
+
+    def test_it_is_asked_about_itself_in_gitlabs_own_header_and_ok_with_both_repository_scopes_or_api(self):
+        self.assertEqual(self.said(200, {"active": True, "revoked": False, "scopes": ["read_repository", "write_repository"], "expires_at": "2027-06-01"}),
+                         (OK, "gitlab.igalia.com accepts it, with read_repository, write_repository, until 2027-06-01"))
+        self.assertEqual(self.http.asked[0][2], {"PRIVATE-TOKEN": self.GLPAT})
+        self.assertEqual(self.said(200, {"active": True, "scopes": ["api"], "expires_at": None}), (OK, "gitlab.igalia.com accepts it, with api, with no end"))
+
+    def test_one_that_cannot_push_or_is_revoked_or_refused_is_bad_and_an_instance_that_does_not_say_is_unknown(self):
+        self.assertEqual(self.said(200, {"active": True, "scopes": ["read_repository"]}),
+                         (BAD, "the token lacks the scope write_repository: a clone needs read_repository and a push write_repository"))
+        self.assertEqual(self.said(200, {"active": False, "revoked": True, "scopes": ["api"]})[0], BAD)
+        self.assertEqual(self.said(401, {"message": "401 Unauthorized"}), (BAD, "gitlab.igalia.com does not accept this token (HTTP 401): revoked, expired or mistyped"))
+        self.assertEqual(self.said(403, {"error": "insufficient_scope"}), (UNKNOWN, "GET /personal_access_tokens/self answered HTTP 403"))
+        self.assertEqual(self.probe("igalia-gitlab-token", self.GLPAT, {self.SELF: DOWN})[0], UNKNOWN)
 
 
 class TestBugzilla(Rules):

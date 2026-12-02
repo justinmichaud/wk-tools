@@ -53,9 +53,10 @@ def die(message, status=FAILED):
     raise Refused(message, status)
 
 
-def must(machine, argv, remedy):
-    """A state change on `machine` whose failure ends the command, with what it said and the remedy."""
-    r = machine.act(argv)
+def must(machine, argv, remedy, **how):
+    """A state change on `machine` whose failure ends the command, with what it said and the remedy. `how` is the
+    Machine's own (env=)."""
+    r = machine.act(argv, **how)
     if not r.ok:
         die("`%s` failed on %s (exit %d): %s\n    %s" % (shlex.join(argv), machine.name, r.rc, r.err.strip(), remedy))
     return r

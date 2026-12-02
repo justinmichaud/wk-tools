@@ -1,17 +1,15 @@
 import json
-import os
-import tempfile
 import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
-from tests.ws import CLONE, FETCH, HOME, JSPI, JSPI_HTTPS, LOCK, MAKE, MIRROR, OTHER, RESERVE, server
+from tests.ws import ASK, CLONE, FETCH, GIT, HOME, JSPI, JSPI_HTTPS, LOCK, MAKE, MIRROR, OTHER, RESERVE, server
 from wk.core import seams
-from wk.core.machine import Local, Result
+from wk.core.machine import Result
 from wk.creds import human
-from wk.workspace import lifecycle
 
 RECORD = "/home/u/wk/ws/x"
+IGALIA = "ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git"
 
 
 def make(**how):
@@ -139,8 +137,9 @@ class TestNewOfAnotherRepository(unittest.TestCase):
 
     def test_it_is_a_plain_clone_of_its_https_address_with_no_mirror_then_the_drivers_part_and_ready(self):
         r = self.w.wk("new", "x", JSPI)
-        self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + OTHER))
-        self.assertEqual(r.err, "==> cloning %s/ws/x/src from %s, its origin: over HTTPS, with no login\n"
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, ASK, LOCK] + OTHER))
+        self.assertEqual(r.err, "==> this session holds the logins (none) in its memory alone\n"
+                                "==> cloning %s/ws/x/src from %s, its origin: over HTTPS\n"
                                 "==> workspace x is ready on lin: `wk enter x`\n" % (HOME, JSPI_HTTPS))
         self.assertEqual([c for c in r.calls if MIRROR in c], [])
         self.assertEqual((self.w.machines["lin"].files[HOME + "/ws/x/.ready"], self.w.machines["vault"].files[RECORD], self.w.made),
@@ -160,24 +159,53 @@ class TestNewOfAnotherRepository(unittest.TestCase):
     def test_a_repository_on_another_host_is_refused_before_the_name_is_reserved(self):
         r = self.w.wk("new", "x", "git@codeberg.org:owner/name.git")
         self.assertEqual((r.code, r.calls, self.w.machines["vault"].files), (1, [], {}))
-        self.assertEqual(r.err, "error: git@codeberg.org:owner/name.git is on codeberg.org, and wk holds a login for GitHub alone: "
+        self.assertEqual(r.err, "error: git@codeberg.org:owner/name.git is on codeberg.org, and wk holds a login for GitHub and Igalia GitLab alone: "
                                 "a repository on another host cannot be a workspace\n")
 
-    def test_a_clone_that_fails_says_public_repositories_alone_and_leaves_no_ready(self):
-        self.w.machines["lin"].on(tuple(lifecycle.ANONYMOUS) + ("clone",),
-                                  Result(128, "", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"))
-        r = self.w.wk("new", "x", JSPI)
-        self.assertEqual((r.code, r.effects), (1, [RESERVE, LOCK, OTHER[0]]))
-        self.assertIn("failed on lin (exit 128): fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"
-                      "    wk clones a public repository alone, over HTTPS and with no login: one that asks for a login, or whose host "
-                      "serves none there, cannot be a workspace\n    `wk new x %s` again remakes it\n" % JSPI, r.err)
+    def refused(self, typed=JSPI, **how):
+        self.w.machines["lin"].on(tuple(human.git()) + ("clone",), Result(128, "", "fatal: credential helper told us to quit\n"))
+        r = self.w.wk("new", "x", typed, **how)
+        self.assertEqual((r.code, r.effects[-1].split(" clone ")[0]), (1, "[lin] " + GIT))
         self.assertNotIn(HOME + "/ws/x/.ready", self.w.machines["lin"].files)
         self.assertEqual(self.w.wk("ls").out.split()[3], "broken")
+        return r.err.split("told us to quit\n")[1]
+
+    def test_a_clone_refused_for_want_of_a_login_the_controller_does_not_hold_names_the_wk_key_set_to_type_and_leaves_no_ready(self):
+        self.assertEqual(self.refused(IGALIA), "    this command was given no Igalia GitLab login, so it reaches a public repository alone: "
+                                               "`wk key set igalia-gitlab-token`, typed on vault, stores one\n    `wk new x %s` again remakes it\n" % IGALIA)
+        self.assertIn("given no GitHub login, so it reaches a public repository alone: `wk key set github-token`, typed on vault", self.refused())
+
+    def test_one_refused_with_the_login_held_names_wk_key_check(self):
+        self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
+        self.assertEqual(self.refused(IGALIA), "    this command held the Igalia GitLab login: `wk key check`, typed on vault, says whether "
+                                               "igalia-gitlab-token is accepted, and the repository may be one it cannot read\n"
+                                               "    `wk new x %s` again remakes it\n" % IGALIA)
+
+    def test_an_agents_wk_new_asks_for_no_login_and_one_refused_says_the_command_is_a_persons(self):
+        self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
+        said = self.refused(IGALIA, env={"WK_AGENT": "pi"})
+        self.assertEqual(said, "    an agent's session (pi) is given no login, so it reaches a public repository alone: where Igalia GitLab "
+                               "asks for one, this command is a person's to type\n    `wk new x %s` again remakes it\n" % IGALIA)
+        r = make().wk("new", "x", JSPI, env={"WK_AGENT": "pi"})
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + OTHER))
+
+    def test_a_repository_on_igalias_gitlab_is_named_by_its_ssh_address_on_port_4429_and_cloned_with_the_login_by_name_alone(self):
+        self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
+        r = self.w.wk("new", "x", IGALIA)
+        self.assertEqual((r.code, r.effects[:4]), (0, [RESERVE, ASK, LOCK, "[lin] %s clone https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git %s/ws/x/src" % (GIT, HOME)]))
+        clone = [c for c in self.w.machines["lin"].calls if "clone" in c.argv][0]
+        self.assertEqual(clone.env, {"GITLAB_IGALIA_COM_TOKEN": "glpat-" + "a" * 20})
+        self.assertNotIn("glpat-", " ".join(r.calls) + r.err + r.out)
+        for typed in ("git@gitlab.igalia.com:jmichaud/comcast-2026-jsc.git", "ssh://git@gitlab.igalia.com/jmichaud/comcast-2026-jsc.git",
+                      "ssh://git@gitlab.igalia.com:22/jmichaud/comcast-2026-jsc.git"):
+            r = make().wk("new", "y", typed)
+            self.assertEqual((r.code, r.calls), (1, []))
+            self.assertEqual(r.err, "error: %s is not the ssh address of a repository on Igalia GitLab, whose ssh is on port 4429: %s\n" % (typed, IGALIA))
 
     def test_a_half_made_workspace_of_webkit_is_wiped_and_remade_as_the_repository_named(self):
         self.w.workspace("x", state=seams.BROKEN)
         r = self.w.wk("new", "x", JSPI)
-        self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK, "[lin] driver destroy x", "[lin] remove %s/ws/x/src" % HOME] + OTHER))
+        self.assertEqual((r.code, r.effects), (0, [RESERVE, ASK, LOCK, "[lin] driver destroy x", "[lin] remove %s/ws/x/src" % HOME] + OTHER))
 
     def test_killed_after_any_effect_and_typed_again_it_converges_and_its_dry_run_is_its_plan(self):
         converges(self, lambda: make(), "new", "x", JSPI)
@@ -188,35 +216,3 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         server(w)
         r = w.wk("--on", "lin", "new", "x", JSPI)
         self.assertEqual((r.code, r.effects[-4:]), (0, OTHER))
-
-
-class TestTheCloneOfAnotherRepositoryWithTheRealGit(unittest.TestCase):
-    """The git line itself, typed for real: a shell that holds a person's login, as `wk enter`'s does, clones with none."""
-
-    def setUp(self):
-        self.env = {"GIT_CONFIG_COUNT": str(len(human.https_push())), "GITHUB_COM_TOKEN": "a-persons-token", "GIT_CONFIG_NOSYSTEM": "1"}
-        for i, (key, value) in enumerate(human.https_push()):
-            self.env.update({"GIT_CONFIG_KEY_%d" % i: key, "GIT_CONFIG_VALUE_%d" % i: value})
-        self.asked = "protocol=https\nhost=github.com\n\n"
-
-    def test_a_persons_shell_answers_git_with_its_token_and_the_clones_git_is_answered_by_nobody(self):
-        theirs = Local().run(["git", "credential", "fill"], input=self.asked, env=self.env)
-        self.assertEqual((theirs.rc, "password=a-persons-token" in theirs.out), (0, True), theirs.err)
-        r = Local().run(lifecycle.ANONYMOUS + ["credential", "fill"], input=self.asked, env=self.env)
-        self.assertEqual((r.rc, r.out), (128, ""))
-        self.assertIn("terminal prompts disabled", r.err)
-
-    def test_the_line_clones_a_repository_whole_with_origin_alone_on_the_branch_it_checks_out(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            there, src = tmp + "/there", tmp + "/ws/x/src"
-            for words in (["init", "--quiet", "--initial-branch=trunk", there],
-                          ["-C", there, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", "one"]):
-                self.assertEqual(Local().run(["git"] + words).rc, 0)
-            line = lifecycle.ANONYMOUS + ["clone", "file://" + there, src]
-            r = Local().run(line, env=self.env)
-            self.assertEqual(r.rc, 0, r.err)
-            said = [Local().run(["git", "-C", src] + words).out.strip() for words in (["remote"], ["branch", "--show-current"], ["config", "remote.origin.url"])]
-            self.assertEqual(said, ["origin", "trunk", "file://" + there])
-            self.assertTrue(os.path.exists(src + "/.git/HEAD"))
-            with open(src + "/.git/config") as f:
-                self.assertNotIn("credential", f.read())

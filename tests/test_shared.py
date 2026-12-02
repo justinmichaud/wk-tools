@@ -77,7 +77,7 @@ class TestAPersonsSession(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "true")
         self.assertEqual(r.code, 0)
         self.assertEqual(r.effects[-1], "[lin] fake-enter x true")
-        self.assertIn("so this shell has no GitHub or Bugzilla login", r.err)
+        self.assertIn("so this shell holds no login of the person's", r.err)
         self.assertIn("did not answer through its tunnel to lin (the fake is down): " + TUNNEL, r.err)
 
     def test_the_name_is_reserved_over_the_tunnel_as_this_machine(self):

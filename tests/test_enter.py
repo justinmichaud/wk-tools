@@ -113,7 +113,7 @@ class TestLogins(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "true")
         self.assertEqual((r.code, r.effects), (0, ["[lin] fake-enter x true"]))
         self.assertIn("warning: the controller, vault, did not answer (the fake is down)\n"
-                      "    so this shell has no GitHub or Bugzilla login", r.err)
+                      "    so this shell holds no login of the person's", r.err)
 
     def test_an_agents_shell_is_given_none(self):
         r = self.w.wk("enter", "x", "--", "true", env={"WK_AGENT": "claude"})

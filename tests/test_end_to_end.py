@@ -15,7 +15,7 @@ from wk.agent import session
 from wk.creds import human
 from wk.core.machine import Result
 from wk.tasks import sizing
-from wk.workspace import lifecycle, mirror
+from wk.workspace import mirror
 from wk.workspace.drivers import ENTER, GUARD, INSIDE
 
 HOME = "/home/u/wk"
@@ -62,7 +62,7 @@ def machine(w, name):
     m.on(("id", "-un"), "u\n")
     m.on(("git", "clone"), lambda call: (f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n", call.argv[-1] + "/.git/config": WIRED}),
                                          clean(m, call.argv[-1])) and None)
-    m.on(tuple(lifecycle.ANONYMOUS) + ("clone",),
+    m.on(tuple(human.git()) + ("clone",),
          lambda call: (f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n",
                                  call.argv[-1] + "/.git/config": '[remote "origin"]\n\turl = %s\n' % call.argv[-2]}), clean(m, call.argv[-1])) and None)
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
@@ -207,8 +207,8 @@ class TestYourServers(EndToEnd):
         the server's real driver; what is WebKit's refuses it or leaves it alone."""
         w = world()
         made = self.ok(w.wk("--on", name, "new", "x", JSPI))
-        self.assertEqual(made.effects, ["[vault] PUT /ws/x", "[%s] lock %s/.making" % (name, WS),
-                                        "[%s] env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone %s %s" % (name, JSPI_HTTPS, SRC),
+        self.assertEqual(made.effects, ["[vault] PUT /ws/x", "[vault] POST /logins", "[%s] lock %s/.making" % (name, WS),
+                                        "[%s] %s clone %s %s" % (name, shlex.join(human.git()), JSPI_HTTPS, SRC),
                                         "[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", JSPI_HTTPS])
@@ -220,7 +220,7 @@ class TestYourServers(EndToEnd):
         self.assertEqual((len(entered.effects), entered.effects[0], entered.effects[1].endswith(" -c make")), (2, "[vault] POST /logins", True), entered.effects)
         self.assertEqual(self.agent(w, name).err, "==> starting claude in x\n")
         self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n" % name)
-        self.assertEqual(self.ok(w.wk("sync", "x")).effects, ["[%s] git -C %s fetch --all --prune --jobs=4" % (name, SRC)])
+        self.assertEqual(self.ok(w.wk("sync", "x")).effects, ["[vault] POST /logins", "[%s] %s -C %s fetch --all --prune --jobs=4" % (name, shlex.join(human.git()), SRC)])
         self.assertEqual(self.ok(w.wk("zed", "x")).effects, ["[desk] zed ssh://%s%s" % (name, SRC)])
         self.assertEqual(self.ok(w.wk("rm", "x", "--yes")).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed
                          + ["[%s] remove %s" % (name, WS), "[%s] write /home/u/.claude.json" % name, "[vault] DELETE /ws/x"])

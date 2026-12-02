@@ -1,9 +1,12 @@
 """What the workspace lane's tests share: a server whose mirror is made and fetched, and git scripted to leave files."""
 
+import shlex
+
 from tests.world import clean
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
 from wk.core.machine import Result
+from wk.creds import human
 from wk.workspace import mirror
 
 HOME = "/home/u/wk"
@@ -23,7 +26,10 @@ MAKE = [CLONE,
         "[lin] driver create x",
         "[lin] write %s/ws/x/.ready" % HOME]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
-OTHER = ["[lin] env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone %s %s" % (JSPI_HTTPS, SRC)] + MAKE[-3:]
+# git as a clone or a fetch of a repository that is not WebKit's types it: the hosts' helpers, for that one command.
+GIT = shlex.join(human.git())
+ASK = "[vault] POST /logins"
+OTHER = ["[lin] %s clone %s %s" % (GIT, JSPI_HTTPS, SRC)] + MAKE[-3:]
 RESERVE, RELEASE = "[vault] PUT /ws/x", "[vault] DELETE /ws/x"
 WIPE = ["[lin] remove %s/ws/x/.ready" % HOME, "[lin] driver destroy x", "[lin] remove %s/ws/x" % HOME]
 FETCHED = "[lin] git -C %s rev-parse --verify --quiet refs/heads/main" % MIRROR
@@ -41,7 +47,7 @@ def git(machine, fetched=True):
         clean(machine, call.argv[-1])
     machine.on(("git", "init"), init)
     machine.on(("git", "clone"), clone)
-    machine.on(("env", "GIT_TERMINAL_PROMPT=0", "git", "-c", "credential.helper=", "clone"), clone)
+    machine.on(tuple(human.git()) + ("clone",), clone)
     machine.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if have["main"] else 1))
     machine.on(("git", "-C", MIRROR, "fetch"), lambda call: have.update(main=True))
 

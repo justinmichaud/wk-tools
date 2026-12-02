@@ -60,13 +60,14 @@ class Host:
     """A git host wk holds a login for, so a repository on it can be a workspace and a person's session can push to it.
     All that wk does for a host is derived from its entry in HOSTS: the address `wk new` accepts, the credential helper
     and the push over HTTPS that env.sh configures, the variables `wk enter` gives a session and `wk ai` strips an
-    agent's of, and the two names `wk key set` stores and checks. Adding a host is one entry and those two `wk key set`."""
-    name: str           # as a person reads it
-    host: str
-    user: Rule          # the account's name: its name in the store and how it is checked
-    user_env: tuple     # the session's variables that hold it; the first is the one the credential helper answers git with
-    token: Rule
-    token_env: tuple
+    agent's of, and the names `wk key set` stores and checks. Adding a host is one entry and a `wk key set` of each name."""
+    name: str           # as a person reads it, with no quote in it: the credential helper says it in a shell's
+    host: str           # where it serves git over HTTPS, which is what a checkout's origin and a push go to
+    token: Rule         # the token: its name in the store and how it is checked
+    token_env: tuple    # the session's variables that hold it; the first is the one the credential helper answers git with
+    user: Optional[Rule] = None     # the account's name, for a host or a tool that wants it beside the token
+    user_env: tuple = ()
+    ssh_port: Optional[int] = None  # the port of its ssh address, which is how a person names a repository; None is ssh's own
 
 
 def ask(method, url, token=None, body=None, headers=None, timeout=net.TIMEOUT):
@@ -97,6 +98,31 @@ def github_user_probe(value, ctx):
     if status == 404:
         return BAD, "GitHub knows no account named %s" % value
     return unanswered("GET /users/%s" % value, status, doc)
+
+
+def gitlab_token_check(value):
+    # GitLab's default prefix is `glpat-`, which an instance's administrator may change or remove (its documentation,
+    # read 2026-12-02), and a token minted since 2025 has dots in it: only the shape every one has is checked.
+    return None if WORD.fullmatch(value) and len(value) >= 20 else "a GitLab personal access token is one word of 20 characters or more (it usually starts `glpat-`)"
+
+
+def gitlab_token_probe(host):
+    """The probe of a personal access token of the GitLab at `host`: the token asked about itself, which is the one
+    request GitLab documents for that. It can read and write repositories with those two scopes, or with `api`."""
+    def probe(value, ctx):
+        status, doc = ask("GET", "https://%s/api/v4/personal_access_tokens/self" % host, headers={"PRIVATE-TOKEN": value})
+        if status == 401:
+            return BAD, "%s does not accept this token (HTTP 401): revoked, expired or mistyped" % host
+        if status != 200:
+            return unanswered("GET /personal_access_tokens/self", status, doc)
+        scopes = doc.get("scopes") or []
+        lacking = [] if "api" in scopes else [s for s in ("read_repository", "write_repository") if s not in scopes]
+        if doc.get("revoked") or doc.get("active") is False:
+            return BAD, "%s says the token is revoked or no longer active" % host
+        if lacking:
+            return BAD, "the token lacks the scope %s: a clone needs read_repository and a push write_repository" % " and ".join(lacking)
+        return OK, "%s accepts it, with %s, %s" % (host, ", ".join(scopes), "until %s" % doc["expires_at"] if doc.get("expires_at") else "with no end")
+    return probe
 
 
 def github_token_check(value):
@@ -227,13 +253,19 @@ def unasked(why):
 INSTALL_ASKS = "it is first used by `wk machine install`, whose --dry-run asks the store and the BMC"
 # The variables are those git-webkit reads a host's login from (webkitcorepy.credentials: <HOST>_USERNAME, <HOST>_TOKEN),
 # and gh's own.
+# Igalia's GitLab (measured from ante, moose and tolken, 2026-12-02: HTTPS on 443 answers a clone with `401`, `Basic
+# realm="GitLab"`, and its ssh is on port 4429): GitLab validates no user name beside a token, so its entry has none.
 HOSTS = (
     Host("GitHub", "github.com",
-         Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
-         ("GITHUB_COM_USERNAME",),
          Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push",
               github_token_check, github_token_probe),
-         ("GITHUB_COM_TOKEN", "GH_TOKEN")),
+         ("GITHUB_COM_TOKEN", "GH_TOKEN"),
+         Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
+         ("GITHUB_COM_USERNAME",)),
+    Host("Igalia GitLab", "gitlab.igalia.com",
+         Rule("igalia-gitlab-token", "a personal access token of gitlab.igalia.com (scopes read_repository and write_repository), which a "
+              "person's clone, fetch and push there go with", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com")),
+         ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429),
 )
 OTHERS = (
     Rule("bugzilla-user", "your %s login, an email address" % BUGZILLA, bugzilla_user_check,
@@ -279,7 +311,7 @@ def keep(inv, rule, value):
 
 def every():
     """Each Rule: the hosts' logins first, then the rest."""
-    return tuple(rule for host in HOSTS for rule in (host.user, host.token)) + OTHERS
+    return tuple(rule for host in HOSTS for rule in (host.user, host.token) if rule) + OTHERS
 
 
 def find(name):

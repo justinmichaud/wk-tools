@@ -96,7 +96,7 @@ def logins(inv, what="this shell"):
         return {}
     env = doc.get("env") if status == 200 else None
     if not (isinstance(env, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())):
-        warn("%s\n    so %s has no GitHub or Bugzilla login" % (said(inv, status, doc) if status != 200 else
+        warn("%s\n    so %s holds no login of the person's" % (said(inv, status, doc) if status != 200 else
              "the controller's answer holds no logins", what))
         return None
     info("this session holds the logins (%s) in its memory alone" % (", ".join(sorted(env)) or "none"))

@@ -17,10 +17,16 @@ COMMAND = Command(on=SERVERS, takes=("ws?",))
 def main(args, inv):
     m, home = inv.here, inv.wk_home
     found = [lifecycle.need(inv, args.ws)] if args.ws else [ws for ws in lifecycle.listing(inv, m) if lifecycle.made(m, ws)]
-    if not args.ws or webkit.owns(lifecycle.origin(m, found[0])):
+    others = [ws for ws in found if not webkit.owns(lifecycle.origin(m, ws))]
+    if not args.ws or not others:
         info("fetching the mirror from GitHub")
         mirror.configure(m, home)
         mirror.fetch(m, home)
+    # A repository that is not WebKit's may ask for a login: a person's, held by each fetch's own process.
+    held = lifecycle.logins(inv) if others else {}
     for ws in found:
         info("fetching every remote in %s" % ws.name)
-        lifecycle.fetch(m, ws)
+        if ws in others:
+            lifecycle.fetch_other(inv, ws, held)
+        else:
+            lifecycle.fetch(m, ws)
