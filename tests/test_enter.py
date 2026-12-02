@@ -44,7 +44,7 @@ class TestEnter(unittest.TestCase):
         self.assertEqual(r.err, 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n')
 
     def test_on_each_real_driver_with_and_without_a_terminal_it_is_the_one_wrapper_that_sources_the_delivered_environment(self):
-        for on, before in (("lin", "podman exec --interactive%s --workdir " + SRC + " wk-x env SHELL=/bin/bash "), ("mac", "%.0s")):
+        for on, before in (("lin", "podman exec --interactive%s --workdir " + SRC + " wk-x env SHELL=/bin/bash "), ("mac", "%.0senv WK_WORKSPACE=x ")):
             w = World(here=on, seams={"driver": driver})
             w.workspace("x", on=on)
             w.machines[on].on(("podman", "container", "exists"), Result(0))

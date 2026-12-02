@@ -175,8 +175,8 @@ class TestPlain(unittest.TestCase):
 
     def test_a_command_starts_in_the_checkout_and_the_persons_shell_is_the_one_wrapper(self):
         self.assertEqual(self.d.exec_argv(self.ws, ["make"]), ["sh", "-c", 'cd "$0" && exec "$@"', HOME + "/ws/x/src", "make"])
-        self.assertEqual(self.d.enter_argv(self.ws, tty=True), ["sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH])
-        self.assertEqual(self.d.enter_argv(self.ws, ["echo", "a b"]), ["sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH, "-c", "echo 'a b'"])
+        self.assertEqual(self.d.enter_argv(self.ws, tty=True), ["env", "WK_WORKSPACE=x", "sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH])
+        self.assertEqual(self.d.enter_argv(self.ws, ["echo", "a b"]), ["env", "WK_WORKSPACE=x", "sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH, "-c", "echo 'a b'"])
 
     def test_the_argv_really_runs_there(self):
         with tempfile.TemporaryDirectory() as tmp:

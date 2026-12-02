@@ -132,4 +132,5 @@ class Plain(Driver):
         return direct(ws, argv, cwd)
 
     def enter_argv(self, ws, argv=(), tty=False, inherit=()):
-        return entered(ws, self.home, argv)
+        # Named as a container's shell is: the prompt says the workspace, and Zed's terminal is entered once (the rc).
+        return ["env", "WK_WORKSPACE=" + ws.name] + entered(ws, self.home, argv)
