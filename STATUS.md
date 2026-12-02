@@ -2186,7 +2186,7 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   that hold each. Derived from it and written nowhere else: the hosts `wk new` accepts (`repo.origin`), `env.sh`'s
   credential helper and `pushInsteadOf` (`human.https_push`), what `POST /logins` answers, `wk enter` hands over and
   a workstation's `env.sh` exports (`human.env`), what `wk ai` and the workstation's `claude` launcher unset
-  (`human.names`), and what `wk key set|check|ls` go by (`rules.every`).
+  (`human.names`), and what `wk key set` and `wk key check` go by (`rules.every`).
 - **Nothing changes for GitHub:** the helper's text was compared with the constant it replaces before that went;
   the variables, the store's names and the four git settings are the same, so a server's `env.sh` is byte for byte
   what the last setup wrote.
