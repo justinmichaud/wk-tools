@@ -522,7 +522,9 @@ left at rest, nothing another user of the machine can reach.
   secret. It configures git to push to GitHub over HTTPS (`pushInsteadOf` for
   `git@github.com:` and `ssh://git@github.com/`) through a credential helper
   that answers with the session's token, and with nothing in a shell that has
-  none (an agent's). An interactive shell's rc sources it, and the rc is a
+  none (an agent's, or one `wk enter` did not open: Zed's terminal, a plain
+  ssh), where it first says so and names `wk enter <ws>`: git's own words
+  for the refusal name nothing. An interactive shell's rc sources it, and the rc is a
   link into the checkout (Provisioning): no line in a dotfile names it.
   pi's `litellm-key` sits in `~/.pi/agent/models.json`.
   A Mac server also holds its own account's password, in root's

@@ -85,7 +85,7 @@ class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
 class TestGitAsksTheSessionAlone(unittest.TestCase):
     """The real git, with the configuration env.sh gives it, asked for GitHub's login with no terminal."""
 
-    def fill(self, token):
+    def fill(self, token, **marks):
         git = shutil.which("git")
         if git is None:
             self.skipTest("live: no git here")
@@ -95,6 +95,7 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
                 f.write('[credential]\n\thelper = "!f() { echo username=kc; echo password=from-the-keychain; }; f"\n')
             env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
                         "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.HTTPS_PUSH))
+            env.update(marks)
             if token:
                 env["GITHUB_COM_TOKEN"] = token
             return subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=env,
@@ -110,6 +111,18 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
         r = self.fill(None)
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn("from-the-keychain", r.stdout)
+
+    def test_a_refusal_says_what_to_type_before_gits_own_words_and_tells_an_agent_the_push_is_not_its(self):
+        """git's words alone are the helper's text and "told us to quit": a push from a plain ssh shell on moose."""
+        r = self.fill(None)
+        self.assertIn("wk: this shell holds no GitHub login, so git is told to stop: push from `wk enter <ws>`", r.stderr)
+        self.assertLess(r.stderr.index("wk: this shell"), r.stderr.index("told us to quit"))
+        self.assertIn("push from `wk enter x`", self.fill(None, WK_WORKSPACE="x").stderr)
+        r = self.fill(None, WK_AGENT="pi", WK_WORKSPACE="x")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("wk: this is the session of an agent (pi), which is given no GitHub login: a push is the person's\n", r.stderr)
+        self.assertNotIn("wk enter", r.stderr.split("fatal:")[0])
+        self.assertEqual(self.fill("ghp_t").stderr, "")
 
 
 class TestAnAgentStartsWithNone(unittest.TestCase):

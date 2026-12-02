@@ -24,9 +24,15 @@ NAMES = tuple(sorted({var for var, _ in ENV}))
 # a push and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
 # It is GitHub's one helper: the empty value first drops every helper configured before it, such as the osxkeychain of
 # Xcode's git on a Mac, whose keychain may hold a person's login; and `quit=1` stops git from prompting, which under a
-# terminal waits for an answer nobody gives (measured: the check's agent push on tolken).
+# terminal waits for an answer nobody gives (measured: the check's agent push on tolken). git's own words for that
+# refusal are the helper's text and "told us to quit", so the helper first says on stderr whose shell this is and what
+# to type (a push from Zed's terminal on moose, a plain ssh shell, was read as wk broken).
 HELPER = ('!f() { test "$1" = get || return 0; if test -n "$GITHUB_COM_TOKEN"; then '
-          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; else echo quit=1; fi; }; f')
+          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; '
+          'elif test -n "$WK_AGENT"; then '
+          'echo "wk: this is the session of an agent ($WK_AGENT), which is given no GitHub login: a push is the person\'s" >&2; echo quit=1; '
+          'else printf \'wk: this shell holds no GitHub login, so git is told to stop: push from `wk enter %s`, whose shell '
+          'is given it\\n\' "${WK_WORKSPACE:-<ws>}" >&2; echo quit=1; fi; }; f')
 HTTPS_PUSH = (("credential.https://github.com.helper", ""), ("credential.https://github.com.helper", HELPER),
               ("url.https://github.com/.pushInsteadOf", "git@github.com:"), ("url.https://github.com/.pushInsteadOf", "ssh://git@github.com/"))
 
