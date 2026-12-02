@@ -43,3 +43,5 @@ wk_mac_python: /usr/bin/python3
 # Each pinned wheel as `pip freeze` names it, and those the user's python3 does not hold (once it has been asked).
 wk_pyobjc_pins: "{{ wk_pyobjc_wheels | dict2items | map(attribute='key') | zip(wk_pyobjc_wheels | dict2items | map(attribute='value.version')) | map('join', '==') | list }}"
 wk_pyobjc_missing: "{{ wk_pyobjc_pins | difference(wk_pyobjc_holds.stdout_lines | map('lower') | map('replace', '_', '-')) }}"
+# A command of root's that runs one of the user's in the logged-in session, where its settings are (screen.yml).
+wk_in_session: [launchctl, asuser, "{{ ansible_facts['user_uid'] }}", sudo, -n, -u, "{{ ansible_facts['user_id'] }}"]

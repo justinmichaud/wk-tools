@@ -878,7 +878,8 @@ class TestTheInjectorsLoginDelivery(unittest.TestCase):
         self.assertEqual(self.held(), ("access-1", "refresh-1"))
 
 
-SUDO = '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -u) shift 2 ;; -*) shift ;; *) break ;; esac; done\nWK_T_ROOT=root exec "$@"\n'
+SUDO = ('#!/bin/sh\nu=\nwhile [ $# -gt 0 ]; do case "$1" in -u) [ "$2" = root ] || u=1; shift 2 ;; -*) shift ;; *) break ;; esac; done\n'
+        '[ -z "$u" ] || exec env -u WK_T_ROOT "$@"\nWK_T_ROOT=root exec "$@"\n')
 # Each of a Mac's tools the role runs, as a shim: it writes who ran it and its words to `calls`, keeps what it was told
 # under `state`, and refuses to change anything unless root runs it.
 MAC_TOOL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/calls\n'
@@ -910,13 +911,15 @@ MAC_TOOLS = {
                 'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; idleTime) echo "Type is integer" ;; *) echo "Type is boolean" ;; esac ;;\n'
                 'write) case "$2" in /Library/*) root "$@" ;; esac; [ "$3" != AutomaticCheckEnabled ] || exit 0; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*|"-int "*) echo "$5" > "$at" ;; '
                 '*) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
-    # Whether waking the screen asks for a password, as macOS 27.2.1 says it on its standard error (read on tolken,
-    # 2026-12-02), and switched off by the user with the account's password on its standard input, which is
+    # Whether waking the screen asks for a password, as macOS 27.2.1 says it on its standard error in the logged-in
+    # session (both read on tolken, 2026-12-02), and switched off by the user with the account's password on its standard input, which is
     # state/password; another is refused with the error and status a wrong one had there, and changes nothing.
     "sysadminctl": 'case "$*" in\n"-screenLock status") test -e $T/state/unlocked && echo "sysadminctl[1:2] screenLock is off" >&2 || '
                    'echo "sysadminctl[1:2] screenLock delay is immediate" >&2 ;;\n"-screenLock off -password -") cat > $T/state/typed; '
                    'cmp -s $T/state/typed $T/state/password || { echo "sysadminctl[1:2] ### MKBDeviceSetGracePeriod error -17" >&2; exit 239; }; touch $T/state/unlocked ;;\n'
                    '*) exit 64 ;;\nesac\n',
+    # Root's way into the logged-in session: what follows runs there.
+    "launchctl": 'case "$1" in\nasuser) root "$@"; shift 2; exec "$@" ;;\n*) exit 64 ;;\nesac\n',
     "sw_vers": 'case "$*" in\n-productVersion) cat $T/state/macos ;;\n*) exit 64 ;;\nesac\n',
     # What Apple offers is state/offered. An install keeps its words, one a line, and what it read, and the version
     # in its label is the Mac's once it has restarted, which is the first ssh after it.
@@ -1286,7 +1289,9 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         code, out = self.screen()
         self.assertEqual((code, "changed=3" in out), (0, True), out)
         self.assertEqual([c for c in self.every_call() if " read" not in c and "status" not in c],
-                         ["user defaults -currentHost write com.apple.screensaver idleTime -int 0", "user sysadminctl -screenLock off -password -",
+                         ["user defaults -currentHost write com.apple.screensaver idleTime -int 0",
+                          "root launchctl asuser %d sudo -n -u %s sysadminctl -screenLock off -password -" % (os.getuid(), getpass.getuser()),
+                          "user sysadminctl -screenLock off -password -",
                           "user setDesktopImageURL 0 " + still, "user setDesktopImageURL 1 " + still])
         with open(self.tmp + "/state/defaults/ByHost.com.apple.screensaver/idleTime") as f:
             self.assertEqual(f.read(), "0\n")
@@ -1301,7 +1306,8 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         code, out = self.screen(shown=(still,), password="hunter2")
         self.assertEqual((code, "changed=2" in out), (0, True), out)
         self.assertEqual([c for c in self.every_call() if "setDesktop" in c or "sysadminctl" in c],
-                         ["user sysadminctl -screenLock status", "user setDesktopImageURL 1 " + still])
+                         ["root launchctl asuser %d sudo -n -u %s sysadminctl -screenLock status" % (os.getuid(), getpass.getuser()),
+                          "user sysadminctl -screenLock status", "user setDesktopImageURL 1 " + still])
         self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown()), (False, [still, still]))
 
     def test_live_a_password_sysadminctl_refuses_or_a_picture_that_does_not_stay_fails_the_setup_and_prints_no_password(self):

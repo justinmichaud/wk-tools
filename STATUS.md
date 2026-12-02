@@ -2778,3 +2778,16 @@ picture is the person's choice in System Settings (above).
   `ioreg` says the same of that port now. What is plugged in there: an Apple USB 3.1 hub (05ac:1018, and its USB 2
   half 05ac:1017, serial DLC936308AYKD56AD), with nothing behind it that `system_profiler SPUSBHostDataType` lists.
   macOS's accessory security asks a person once per new accessory; it was not answered or dismissed here.
+- **The first setup with it (alce's `~/tolken-setup-screen-1.log`, e2cb3a44): exit 2** at "Switch the password off",
+  after "Never start the screen saver" had changed (`changed=1`). The same command typed from alce with the store's
+  password on its standard input, and again with the password as its argument (read from standard input by the
+  remote shell, never printed): "### MKBDeviceSetGracePeriod error -17", exit 239, as with a wrong one. Run in the
+  logged-in session instead (`sudo launchctl asuser 501 sudo -u jmichaud sysadminctl ...`): exit 0, no error, and
+  there the status says "screenLock is off" while from ssh's own session it still said "screenLock delay is
+  immediate". So ssh's session neither sets nor reads the session's setting. It was set back to `immediate` the same
+  way, with `-password -` on standard input (exit 0, status "delay is immediate"), so that the setup's run makes the
+  change. `screen.yml` and the doctor row now run sysadminctl that way (`wk_in_session`, the role's defaults; the row
+  through `sudo -n launchctl asuser`).
+- `./wk selftest` on ante: 985 tests OK. In a scratch clone on alce at e2cb3a44: one failure,
+  `test_ctrl_c_on_the_terminal_reaches_the_far_program_and_wk_exits_130` (tests/test_machine.py, a pty's timing),
+  which alone failed 1 run in 3 there and passed at b0b90ca8: not this change's.

@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import CHARGING, DF, HOME, METAL, PMSET, QUIET, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import CHARGING, DF, HOME, METAL, PMSET, QUIET, LOCK_STATUS, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -307,13 +307,13 @@ class TestMacRows(unittest.TestCase):
         fix = "`wk key set mac/mac/password`, then " + MAC_SETUP
         self.mac.on(("defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"),
                     Result(1, "", "The domain/default pair of (com.apple.screensaver, idleTime) does not exist\n"))
-        self.mac.on(("sysadminctl", "-screenLock", "status"), Result(0, "", SCREEN_LOCK % "delay is immediate"))
+        self.mac.on(LOCK_STATUS, Result(0, "", SCREEN_LOCK % "delay is immediate"))
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen lock": (
             "missing", "the screen saver starts after 1200 s, screenLock delay is immediate", fix)})))
         self.mac.on(("defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"), "300\n")
-        self.mac.on(("sysadminctl", "-screenLock", "status"), Result(0, "", SCREEN_LOCK % "is off"))
+        self.mac.on(LOCK_STATUS, Result(0, "", SCREEN_LOCK % "is off"))
         self.assertEqual(self.rows()[1]["screen lock"][:2], ("missing", "the screen saver starts after 300 s"))
-        self.mac.on(("sysadminctl", "-screenLock", "status"), Result(127, "", "sh: sysadminctl: command not found\n"))
+        self.mac.on(LOCK_STATUS, Result(127, "", "sh: sysadminctl: command not found\n"))
         self.assertEqual(self.rows()[1]["screen lock"][:2], ("unknown", "sh: sysadminctl: command not found"))
         self.assertEqual(self.w.wk("doctor").effects, [])
 

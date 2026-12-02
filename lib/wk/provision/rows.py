@@ -141,9 +141,11 @@ def login(m, remedy):
 def screen(m, remedy):
     """A Mac's session never locks its screen behind a benchmark's browser: no screen saver starts, and waking the
     screen asks no password. The setup sets both (the xcode role's screen.yml), the second with the account's password,
-    where the controller holds it."""
+    where the controller holds it. sysadminctl is asked in the logged-in session, as the setup asks it: from ssh's own
+    session it says "delay is immediate" whatever the session's is."""
     idle = m.run(["defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"])
-    lock = m.run(["sysadminctl", "-screenLock", "status"])
+    uid, user = (m.run(["id", flag]).out.strip() for flag in ("-u", "-un"))
+    lock = m.run(["sudo", "-n", "launchctl", "asuser", uid, "sudo", "-n", "-u", user, "sysadminctl", "-screenLock", "status"])
     said = " ".join((lock.out + lock.err).split())
     if "screenLock" not in said:
         return DoctorRow("screen lock", UNKNOWN, said or "`sysadminctl -screenLock status` said nothing")

@@ -17,10 +17,14 @@
 
 # Whether a password is asked after the screen saver or the display's sleep is the user's keybag's, which no
 # preference file holds: Apple's `sysadminctl -screenLock` sets it with the account's password, given on its standard
-# input as `-password -` asks. Where the controller holds no password nothing is written, and `wk doctor`'s row says so.
+# input as `-password -` asks. It is run in the logged-in session (wk_in_session: root's `launchctl asuser`, then the
+# user): from ssh's own session it says "delay is immediate" whatever the session's is, and its setting fails with
+# "MKBDeviceSetGracePeriod error -17", the right password or not (tolken, 2026-12-02). Where the controller holds no
+# password nothing is written, and `wk doctor`'s row says so.
 - name: Ask whether waking the screen asks for a password
+  become: true
   ansible.builtin.command:
-    argv: [sysadminctl, -screenLock, status]
+    argv: "{{ wk_in_session + ['sysadminctl', '-screenLock', 'status'] }}"
   register: wk_screen_lock
   changed_when: false
   check_mode: false
@@ -31,8 +35,9 @@
     and (wk_screen_lock.stdout ~ wk_screen_lock.stderr) is not search(wk_screen_lock_off)
   block:
     - name: Switch the password off
+      become: true
       ansible.builtin.command:
-        argv: [sysadminctl, -screenLock, "off", -password, "-"]
+        argv: "{{ wk_in_session + ['sysadminctl', '-screenLock', 'off', '-password', '-'] }}"
         stdin: >-
           {{ lookup('ansible.builtin.file', wk_store ~ '/mac/' ~ inventory_hostname ~ '/password', rstrip=false) | regex_replace('\n$', '') }}
       no_log: true
@@ -40,8 +45,9 @@
 
     # sysadminctl's status is what it was given back, read again: a refusal it does not exit on is not taken for a change.
     - name: Read it back
+      become: true
       ansible.builtin.command:
-        argv: [sysadminctl, -screenLock, status]
+        argv: "{{ wk_in_session + ['sysadminctl', '-screenLock', 'status'] }}"
       register: wk_screen_lock_then
       changed_when: false
       failed_when: (wk_screen_lock_then.stdout ~ wk_screen_lock_then.stderr) is not search(wk_screen_lock_off)
