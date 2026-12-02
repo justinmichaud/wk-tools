@@ -779,7 +779,10 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
 - [ ] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante`: ante's setup mended
       its ssh config, and the check then fails at its third step, a refusal read as 0: M9.)
       `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
-- [ ] **M9. (Found 2026-12-02; needs the person.) A command typed on tolken through ssh always exits 0.**
+- [ ] **M9. (Found 2026-12-02. The person chose wk's line; 9d7bb791: from ante and alce wk's line says 5, 130 and
+      a refusal's 1 on tolken and moose, live. Left: M4, which also needs the check's own ssh line from a
+      workstation, `ssh <server> <line>` in `ansible/check.yml`, to carry the status: it is not wk's line.)
+      A command typed on tolken through ssh always exits 0.**
       Tailscale's ssh server on macOS runs every command through `/usr/bin/login`, which exits 0 whatever the
       command did (STATUS.md has the measurements and the source read). Until it is settled, a wk command typed on
       ante or alce for a workspace of tolken's prints the right thing and exits 0. For the person to choose: report

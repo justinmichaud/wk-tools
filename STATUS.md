@@ -2433,7 +2433,7 @@ installed and no setting changed on either server.
   piped and no command is refused as a shell with no terminal is (4).
 - **Proven on ante:** `./wk selftest`, 968 tests, 7 skipped.
 
-## A command typed on tolken through ssh always exits 0, 2026-12-02 (open: M9; it is what stops M4)
+## A command typed on tolken through ssh always exits 0, 2026-12-02 (wk's line carries the status since 9d7bb791; M4 open)
 
 - **What was seen:** from ante, `wk build jspi jsc-release` (a refusal) printed its error and exited 0; typed on
   tolken it exits 1. `wk machine check tolken --from ante` (alce's `~/tolken-check-5.log`) then failed at its third
@@ -2456,6 +2456,25 @@ installed and no setting changed on either server.
   server's" is false for a Mac until this is settled.
 - **Not changed:** nothing in wk. A status carried beside the ssh by wk itself would be a second channel made for
   one server's daemon; the choices are the person's (PLAN.md, M9).
+- **The person chose that wk carry it (9d7bb791, DESIGN.md "Shape").** The far end of wk's line to any server is
+  now `exec sh -c '<trap ctrl-C; run in the login shell; print ESC ] wk;<nonce>;<status> BEL; exit with it>'`, sent
+  each time and installed nowhere; wk strips the sequence from the output (captured, or as it streams, on a terminal
+  too) and exits with it. Suite: 976 tests on ante (2 skipped), 976 on alce's scratch clone (5 skipped).
+- **Live, from ante (wk's checkout at 9d7bb791), on tolken and on moose alike:** wk's line for `exit 5` says 5
+  captured and streamed, `kill -TERM $$` 143, `printf no-newline; exit 3` 3 with the bytes `no-newline`; on a
+  pseudo-terminal `printf no-newline; exit 5` says 5 and the terminal shows `no-newline` and no sequence; `echo
+  ready; sleep 60` with ctrl-C typed after `ready` says 130, `never` not shown, no `sleep 60` left on either
+  server. `wk run nosuchws --on <server> -- -e 1` (a refusal) exits 1 from ante, on a terminal and not, and from
+  alce once its checkout had the commit (it was 0 on tolken before). Plain `ssh tolken 'exit 5'` still says 0: the
+  person's own ssh is Tailscale's to fix.
+- **Not yet:** M4. tolken's pueue was building `bench:build:mac-release` (Track Q), so the check was not run.
+  And the check typed `--from` a workstation does not go through wk's line: `ansible/check.yml` makes its own
+  `ssh -o BatchMode=yes <server> <line>` (wk_check_argv) and reads that ssh's status, so on tolken its steps still
+  read 0 and the third (`wk zed`, refused with 1) will still fail. It needs the same status carried on that line too
+  (for instance by typing each step through wk's `Ssh` on the workstation); not written.
+- **Deployed:** published on `rewrite` (alce pushed). The far half is a line sent with each command, so no server
+  needs a setup; the near half is wk's checkout on the machine that types the command: ante's and alce's have it.
+  Servers that type `--on` to another server get it at their next setup (none was set up).
 
 ## wk samply, live, 2026-12-02 (Track P; the setups are alce's `~/moose-setup-1.log`, `tolken-setup-9.log`, `ante-setup-1.log`)
 
