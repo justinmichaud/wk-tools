@@ -103,15 +103,15 @@ class World:
                 "tasks": {n: t.status() for n, t in self._tasks.items()},
                 "secrets": dict(self.secrets.values), "made": set(self.made)}
 
-    def inv(self, on, env=None, stdin=None):
+    def inv(self, on, env=None, stdin=None, stdout=None):
         fleet = Fleet(lambda: self.confs, on, self.machines.get, self.machines.get(on))
-        return Inv(ROOT, env or {}, fleet, self.clock, stdin, self.commands, self.seams)
+        return Inv(ROOT, env or {}, fleet, self.clock, stdin, self.commands, self.seams, stdout=stdout or stdin)
 
-    def _type(self, words, on, env, stdin):
+    def _type(self, words, on, env, stdin, stdout=None):
         out, err, flags = io.StringIO(), io.StringIO(), act.flags
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch.object(net, "request", self._api(on)):
-                code = dispatch.main(list(words), self.inv(on, env, stdin))
+                code = dispatch.main(list(words), self.inv(on, env, stdin, stdout))
         finally:
             act.begin(flags)
         return code, out.getvalue(), err.getvalue()
@@ -160,9 +160,10 @@ class World:
     def _far(self, name, call):
         return Result(*self._type(call.argv[1:], name, call.env or {}, Stdin(call.input or "", call.tty)))
 
-    def wk(self, *words, on=None, stdin="", tty=False, env=None):
+    def wk(self, *words, on=None, stdin="", tty=False, env=None, piped=False):
+        """`tty`: typed on a terminal. `piped`: its output goes to a pipe or a file all the same."""
         mark = len(self.journal.entries)
-        code, out, err = self._type(words, on or self.here, env or {}, Stdin(stdin, tty))
+        code, out, err = self._type(words, on or self.here, env or {}, Stdin(stdin, tty), Stdin("", tty and not piped))
         entries = self.journal.entries[mark:]
         return Run(code, out, err, [line for line, _ in entries], [line for line, changed in entries if changed],
                    [line[len("would: "):] for line in err.splitlines() if line.startswith("would: ")])

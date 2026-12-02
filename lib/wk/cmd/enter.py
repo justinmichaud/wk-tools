@@ -37,7 +37,7 @@ def set_up(inv, ws, driver, logins=None):
 
 def main(args, inv):
     ws = lifecycle.need(inv, args.ws)
-    driver, tty = inv.driver(ws.driver, inv.here), inv.stdin.isatty()
+    driver, tty = inv.driver(ws.driver, inv.here), inv.terminal()
     if not tty and not args.tail:
         die("a shell needs a terminal and there is none: name a command, `wk enter %s -- <command>`" % ws.name, NEEDS_PERSON)
     running = human.agents(inv.here)

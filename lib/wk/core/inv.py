@@ -8,10 +8,12 @@
     inv.tasks(machine)             a wk.core.seams.Tasks         (wk.tasks.tasks(inv, machine))
     inv.secrets()                  a wk.core.seams.Secrets       (wk.creds.secrets(inv))
     inv.wk_home_on(machine)        its wk home: <its login's home>/wk, or $WK_HOME on this machine (inv.wk_home) alone
-    inv.env  inv.stdin  inv.root   the environment, the terminal, the checkout wk runs from
+    inv.env  inv.stdin  inv.root   the environment, the command's input, the checkout wk runs from
+    inv.terminal()                 whether the command is typed on a terminal: its input and its output both
     inv.commands                   {("key", "set"): "wk.cmd.key_set"}"""
 
 import importlib
+import sys
 
 
 def lane(package, name):
@@ -23,9 +25,16 @@ SEAMS = {"driver": lane("wk.workspace", "driver"), "tasks": lane("wk.tasks", "ta
 
 
 class Inv:
-    def __init__(self, root, env, fleet, clock, stdin, commands, seams=SEAMS):
+    def __init__(self, root, env, fleet, clock, stdin, commands, seams=SEAMS, stdout=None):
         self.root, self.env, self.fleet, self.clock, self.stdin, self.commands = root, env, fleet, clock, stdin, commands
-        self.seams = seams
+        self.seams, self.stdout = seams, stdout
+
+    def terminal(self):
+        """Whether what this command starts is given a terminal: only when its input and its output are both one. With
+        the output a pipe or a file (`wk run <ws> -- x.js > out`, `$(wk enter <ws> -- git remote)`) a terminal made for
+        the program would end each of its lines with a carriage return (podman's, and ssh's, which the hop from a
+        workstation already decides this way), and what is asked for is the program's own bytes."""
+        return self.stdin.isatty() and (self.stdout or sys.stdout).isatty()
 
     @property
     def here(self):

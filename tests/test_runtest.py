@@ -29,6 +29,12 @@ class TestRun(unittest.TestCase):
         r = w.wk("run", "x", "--", "-e", "print(1)")
         self.assertEqual((r.code, r.effects), (3, [JSC + " -e 'print(1)'"]))
 
+    def test_jsc_is_given_a_terminal_only_when_its_input_and_its_output_are_both_one(self):
+        """`wk run x -- a.js > out` typed at a terminal: the file holds what jsc printed, with no carriage returns."""
+        on_one = built().wk("run", "x", "--", "a.js", tty=True)
+        self.assertEqual(on_one.effects, [JSC.replace("fake-exec x", "fake-exec -t x") + " a.js"])
+        self.assertEqual(built().wk("run", "x", "--", "a.js", tty=True, piped=True).effects, [JSC + " a.js"])
+
     def test_preset_chooses_another_build_and_a_full_port_runs_its_browser(self):
         r = built().wk("run", "x", "--preset", "gtk-debug")
         self.assertEqual((r.code, r.effects), (0, [EXEC + "env WEBKIT_OUTPUTDIR=%s/GTK/Debug Tools/Scripts/run-minibrowser --gtk --debug" % OUT]))

@@ -240,6 +240,11 @@ These are enforced once, in the dispatcher, from a table each command declares.
   wk home is asked of it and computed nowhere else.
 - `--dry-run`: every state change goes through one function, `act`, which
   under dry-run prints the command and runs nothing.
+- What a command starts (`wk enter`, `wk run`, `wk ai`, `wk samply`, and
+  the ssh that types a command on its server) is given a terminal only when
+  the command's input and its output are both one. With the output a pipe or
+  a file, the program's bytes arrive as it wrote them: a terminal made for it
+  would end every line with a carriage return.
 - Only a destructive action prompts. It asks once, defaults to No, declines
   without a terminal; `--yes` answers it.
 - A refusal says why and names the remedy. A barrier also names `--force`.

@@ -28,6 +28,14 @@ class TestEnter(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "echo", "a b", tty=True)
         self.assertEqual(r.effects, [ASK, "[lin] fake-enter -t x echo 'a b'"])
 
+    def test_at_a_terminal_with_its_output_piped_a_command_is_given_no_terminal_so_its_lines_end_as_it_wrote_them(self):
+        """`$(wk enter x -- git remote)`: a terminal made for git would end each line with a carriage return."""
+        r = self.w.wk("enter", "x", "--", "git", "remote", tty=True, piped=True)
+        self.assertEqual((r.code, r.effects), (0, [ASK, "[lin] fake-enter x git remote"]))
+        typed_far = self.w.wk("enter", "x", "--", "git", "remote", on="desk", tty=True, piped=True)
+        self.assertEqual((typed_far.calls[2], typed_far.effects), ("[lin] wk enter x -- git remote", [ASK, "[lin] fake-enter x git remote"]))
+        self.assertEqual(self.w.wk("enter", "x", tty=True, piped=True).code, 4)
+
     def test_without_a_terminal_a_command_is_run_by_the_same_shell_and_its_exit_code_comes_back(self):
         self.w.machines["lin"].on(("fake-enter",), Result(3))
         r = self.w.wk("enter", "x", "--", "make", "-j", "4")

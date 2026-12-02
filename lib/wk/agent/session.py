@@ -65,7 +65,7 @@ START = {"claude": claude, "pi": pi}
 def start(inv, agent, name, tail):
     if agent not in START:
         die("no agent named %s: the agents are %s" % (agent, " and ".join(START)))
-    tty = inv.stdin.isatty()
+    tty = inv.terminal()
     if not tty and not tail:
         die("an agent's session needs a terminal and there is none: give the agent its prompt, `wk ai %s %s -- -p <prompt>`" % (agent, name),
             NEEDS_PERSON)

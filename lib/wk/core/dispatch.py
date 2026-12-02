@@ -84,7 +84,7 @@ def there(inv, cmd, args, on):
 def forward(inv, name, argv):
     """`wk <argv>` typed on the machine `name`, with this terminal when there is one; its exit code. A read here: the
     wk there gates its own changes, and --dry-run travels in argv."""
-    tty = inv.stdin.isatty() and sys.stdout.isatty()
+    tty = inv.terminal()
     return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty).rc
 
 

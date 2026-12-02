@@ -71,7 +71,7 @@ def recording():
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "samply")
     preset = launch.preset(inv, ws, args.preset)
-    m, home, out, tty = inv.here, inv.wk_home, ws.path + "/build", inv.stdin.isatty()
+    m, home, out, tty = inv.here, inv.wk_home, ws.path + "/build", inv.terminal()
     record = webkit.record_argv(preset, home, out, args.tail)
     # Only a terminal is served to: its ctrl-C is what ends the server, and with none the command ends with the
     # recording. The address is asked for before anything runs, so a person is not left with a profile and no URL.

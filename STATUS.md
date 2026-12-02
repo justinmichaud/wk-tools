@@ -2417,3 +2417,18 @@ installed and no setting changed on either server.
 - **The fix** is in the test: `established` returns what the read brought after the answer, and `reads` takes what
   is expected next in however many pieces. The websocket test read the same way (over TLS, where a read is one
   record, so it was not seen to fail) and now reads so too. The injector is unchanged.
+
+## A terminal is the input and the output both, 2026-12-02 (found by `wk machine check moose`)
+
+- **What failed:** `wk machine check moose` at 28cad192, twice (alce's `~/moose-check-n1.log`, `-n2.log`), exit 2 at
+  the step of a workspace of another repository, which had never run on a Linux server: `test "$(wk enter <ws> -- git
+  remote get-url origin)" = <the address>`. Typed by hand over ssh on moose the same script passed.
+- **Measured, the same script under Ansible with `set -x`:** `a=$'https://github.com/justinmichaud/wk-tools.git\r'`.
+  Ansible's ssh gives the command a terminal (`/proc/self/fd/0 -> /dev/pts/1`), `wk enter` decided by its input
+  alone, so `podman exec --tty` ran git on a terminal of its own inside a command substitution, and that terminal
+  ended the line with a carriage return. A Mac has no podman in between, which is why tolken's check passed the
+  step. A person's `wk run x -- a.js > out` typed on a server at a terminal wrote the same carriage returns.
+- **The fix:** `inv.terminal()`, true only when the input and the output are both a terminal, which the hop from a
+  workstation already asked; `wk enter`, `wk run`, `wk ai` and `wk samply` ask it. `wk enter <ws>` with its output
+  piped and no command is refused as a shell with no terminal is (4).
+- **Proven on ante:** `./wk selftest`, 968 tests, 7 skipped.
