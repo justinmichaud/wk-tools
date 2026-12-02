@@ -15,26 +15,29 @@ class TestLsOnAServer(unittest.TestCase):
     def test_text_is_one_line_per_workspace_in_name_order(self):
         self.w.workspace("b")
         self.w.workspace("a", state=seams.BROKEN)
+        self.w.workspace("c", origin="https://github.com/justinmichaud/jspi-tests.git")
+        del self.w.machines["lin"].files["/home/u/wk/ws/a/src/.git/config"]
         self.assertEqual(self.w.wk("ls").out, "a                        lin              container  broken\n"
-                                              "b                        lin              container  ready\n")
+                                              "b                        lin              container  ready      https://github.com/WebKit/WebKit.git\n"
+                                              "c                        lin              container  ready      https://github.com/justinmichaud/jspi-tests.git\n")
 
     def test_it_lists_its_own_and_asks_no_controller(self):
         self.w.workspace("x")
         self.w.reserve("y", "mac")
         self.w.machines["vault"].down = True
         r = self.w.wk("ls")
-        self.assertEqual((r.code, r.out.split()), (0, ["x", "lin", "container", "ready"]))
+        self.assertEqual((r.code, r.out.split()), (0, ["x", "lin", "container", "ready", "https://github.com/WebKit/WebKit.git"]))
 
     def test_no_ready_and_a_wk_new_running_is_creating(self):
         self.w.workspace("my-ws", state=seams.BROKEN)
         with self.w.machines["lin"].lock("/home/u/wk/ws/my-ws/.making"):
-            self.assertEqual(self.w.wk("ls").out.split()[-1], "creating")
-        self.assertEqual(self.w.wk("ls").out.split()[-1], "broken")
+            self.assertEqual(self.w.wk("ls").out.split()[3], "creating")
+        self.assertEqual(self.w.wk("ls").out.split()[3], "broken")
 
     def test_ready_whose_drivers_part_is_not_up_is_broken(self):
         self.w.workspace("x")
         self.w.made.clear()
-        self.assertEqual(self.w.wk("ls").out.split()[-1], "broken")
+        self.assertEqual(self.w.wk("ls").out.split()[3], "broken")
 
     def test_listing_changes_nothing(self):
         self.w.workspace("x", state=seams.BROKEN)

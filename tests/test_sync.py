@@ -34,6 +34,16 @@ class TestSync(unittest.TestCase):
     def test_naming_a_workspace_fetches_the_mirror_and_that_one(self):
         self.assertEqual(self.w.wk("sync", "y").effects, REFRESH + [fetch("y")])
 
+    def test_naming_a_workspace_of_another_repository_fetches_its_remotes_and_leaves_the_mirror_alone(self):
+        self.w.workspace("jspi", origin="https://github.com/justinmichaud/jspi-tests.git")
+        r = self.w.wk("sync", "jspi")
+        self.assertEqual((r.code, r.effects, r.err), (0, [fetch("jspi")], "==> fetching every remote in jspi\n"))
+        self.assertEqual([c for c in r.calls if MIRROR in c], [])
+
+    def test_with_none_named_the_mirror_is_fetched_and_a_workspace_of_another_repository_fetches_with_the_rest(self):
+        self.w.workspace("jspi", origin="https://github.com/justinmichaud/jspi-tests.git")
+        self.assertEqual(self.w.wk("sync").effects, REFRESH + [fetch("jspi"), fetch("x"), fetch("y")])
+
     def test_a_mirror_that_is_absent_is_made_and_configured_first(self):
         w = World(here="lin")
         git(w.machines["lin"])

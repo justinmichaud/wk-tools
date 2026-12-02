@@ -60,7 +60,7 @@
             wk_script: >-
               out=$(wk --dry-run rm "$0" 2>&1) && printf '%s\n' "$out" | grep -q "^would: \[.*\] remove .*/ws/$0$"
               && wk --dry-run new "$0-dry" > /dev/null 2>&1 && test ! -e "${WK_HOME:-$HOME/wk}/ws/$0-dry"
-              && wk ls | grep -Eq "^$0 .* ready$"
+              && wk ls | grep -Eq "^$0 .* ready( |$)"
             wk_args: ["{{ wk_check_ws }}"]
           changed_when: false
 

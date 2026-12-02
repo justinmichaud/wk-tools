@@ -155,7 +155,7 @@ class TestContainer(unittest.TestCase):
         podman(m, None)
         self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [RUN, MAKE[-1]])
         podman(m, "running")
-        self.assertEqual(w.wk("ls", on="lin").out.split(), ["x", "lin", "container", "ready"])
+        self.assertEqual(w.wk("ls", on="lin").out.split()[:4], ["x", "lin", "container", "ready"])
         self.assertEqual(w.wk("rm", "x", "--yes", on="lin").effects[1], "[lin] podman rm --force --ignore wk-x")
 
     def test_wk_ls_typed_inside_a_container_knows_its_own_workspace_and_calls_the_others_unknown(self):
@@ -163,7 +163,7 @@ class TestContainer(unittest.TestCase):
         w.workspace("x")
         w.workspace("y")
         w.machines["lin"].files[INSIDE] = ""
-        self.assertEqual(w.wk("ls", env={"WK_WORKSPACE": "x"}).out.split(), ["x", "lin", "container", "ready", "y", "lin", "container", "unknown"])
+        self.assertEqual(w.wk("ls", env={"WK_WORKSPACE": "x"}).out.split(), ["x", "lin", "container", "ready", "https://github.com/WebKit/WebKit.git", "y", "lin", "container", "unknown", "https://github.com/WebKit/WebKit.git"])
 
 
 class TestPlain(unittest.TestCase):

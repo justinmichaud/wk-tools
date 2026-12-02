@@ -130,7 +130,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(made.effects[13:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
-        self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready"])
+        self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", "https://github.com/WebKit/WebKit.git"])
         built = self.ok(w.wk("build", "x", "jsc-release", "--detach", on=name))
         self.assertIn("%s add --print-task-id --group build --label x:build:jsc-release " % PUEUE, built.effects[-1])
         line = added(w, name)[0]
