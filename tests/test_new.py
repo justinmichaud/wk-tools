@@ -188,8 +188,8 @@ class TestTheCloneOfAnotherRepositoryWithTheRealGit(unittest.TestCase):
     """The git line itself, typed for real: a shell that holds a person's login, as `wk enter`'s does, clones with none."""
 
     def setUp(self):
-        self.env = {"GIT_CONFIG_COUNT": str(len(human.HTTPS_PUSH)), "GITHUB_COM_TOKEN": "a-persons-token", "GIT_CONFIG_NOSYSTEM": "1"}
-        for i, (key, value) in enumerate(human.HTTPS_PUSH):
+        self.env = {"GIT_CONFIG_COUNT": str(len(human.https_push())), "GITHUB_COM_TOKEN": "a-persons-token", "GIT_CONFIG_NOSYSTEM": "1"}
+        for i, (key, value) in enumerate(human.https_push()):
             self.env.update({"GIT_CONFIG_KEY_%d" % i: key, "GIT_CONFIG_VALUE_%d" % i: value})
         self.asked = "protocol=https\nhost=github.com\n\n"
 

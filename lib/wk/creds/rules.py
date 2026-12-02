@@ -1,6 +1,8 @@
 """Every credential wk stores: its name, what it is for, a check of its shape, and a live probe that writes nothing.
 
     rule = rules.find("github-token")
+    rules.every()               # each Rule: the hosts' first
+    rules.HOSTS                 # the git hosts wk holds a login for: one entry each, GitHub alone today
     rule.check(value)           # None, or why the value is not one
     rule.probe(value, ctx)      # (OK | BAD | UNKNOWN, one line); UNKNOWN is an issuer that did not answer
 
@@ -51,6 +53,20 @@ class Rule:
     @property
     def set_by(self):
         return self.how or "`wk key set %s`" % self.name
+
+
+@dataclasses.dataclass(frozen=True)
+class Host:
+    """A git host wk holds a login for, so a repository on it can be a workspace and a person's session can push to it.
+    All that wk does for a host is derived from its entry in HOSTS: the address `wk new` accepts, the credential helper
+    and the push over HTTPS that env.sh configures, the variables `wk enter` gives a session and `wk ai` strips an
+    agent's of, and the two names `wk key set` stores and checks. Adding a host is one entry and those two `wk key set`."""
+    name: str           # as a person reads it
+    host: str
+    user: Rule          # the account's name: its name in the store and how it is checked
+    user_env: tuple     # the session's variables that hold it; the first is the one the credential helper answers git with
+    token: Rule
+    token_env: tuple
 
 
 def ask(method, url, token=None, body=None, headers=None, timeout=net.TIMEOUT):
@@ -209,9 +225,17 @@ def unasked(why):
 
 
 INSTALL_ASKS = "it is first used by `wk machine install`, whose --dry-run asks the store and the BMC"
-RULES = (
-    Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
-    Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push", github_token_check, github_token_probe),
+# The variables are those git-webkit reads a host's login from (webkitcorepy.credentials: <HOST>_USERNAME, <HOST>_TOKEN),
+# and gh's own.
+HOSTS = (
+    Host("GitHub", "github.com",
+         Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
+         ("GITHUB_COM_USERNAME",),
+         Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push",
+              github_token_check, github_token_probe),
+         ("GITHUB_COM_TOKEN", "GH_TOKEN")),
+)
+OTHERS = (
     Rule("bugzilla-user", "your %s login, an email address" % BUGZILLA, bugzilla_user_check,
          lambda value, ctx: bugzilla_probe(value, ctx.get("bugzilla-password"))),
     Rule("bugzilla-password", "your %s password, which git-webkit sends with bugzilla-user" % BUGZILLA, bugzilla_password_check,
@@ -253,9 +277,14 @@ def keep(inv, rule, value):
     return "stored %s%s" % (rule.name, ": " + detail if verdict == OK else "")
 
 
+def every():
+    """Each Rule: the hosts' logins first, then the rest."""
+    return tuple(rule for host in HOSTS for rule in (host.user, host.token)) + OTHERS
+
+
 def find(name):
     """The Rule for a credential's name; refused when wk stores no such credential."""
-    for rule in RULES:
+    for rule in every():
         if rule.name == name:
             return rule
     if BMC.fullmatch(name):
@@ -263,7 +292,7 @@ def find(name):
     if MAC.fullmatch(name):
         return Rule(name, MAC_WHAT, one_line, unasked(SETUP_ASKS))
     die("no credential is named %s: the names are %s, bmc/<machine>/user|password and mac/<machine>/password"
-        % (name, ", ".join(r.name for r in RULES)))
+        % (name, ", ".join(r.name for r in every())))
 
 
 def named(names):

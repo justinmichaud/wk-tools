@@ -95,7 +95,7 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
             with open(os.path.join(tmp, "gitconfig"), "w") as f:
                 f.write('[credential]\n\thelper = "!f() { echo username=kc; echo password=from-the-keychain; }; f"\n')
             env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
-                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.HTTPS_PUSH))
+                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.https_push()))
             env.update(marks)
             if token:
                 env["GITHUB_COM_TOKEN"] = token
@@ -135,8 +135,8 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
     def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
         self.assertEqual(len(r.effects), 1)
-        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[0])
-        self.assertEqual(set(human.NAMES), {var for var, _ in human.ENV})
+        self.assertIn(" ".join("-u " + var for var in human.names()) + " WK_AGENT=pi ", r.effects[0])
+        self.assertEqual(set(human.names()), {var for var, _ in human.env()})
         self.assertNotIn("[vault]", " ".join(r.calls))
 
     def test_no_request_gives_an_agent_a_login_and_a_session_with_the_whole_store_behind_it_holds_none(self):
@@ -149,10 +149,10 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         self.assertEqual((r.code, seen[0].env), (0, None))
         for word in ("ghp_t", "b pw", "me@example.org", "[vault]"):
             self.assertNotIn(word, " ".join(r.calls))
-        self.assertIn(" ".join("-u " + var for var in human.NAMES) + " WK_AGENT=pi ", r.effects[-1])
+        self.assertIn(" ".join("-u " + var for var in human.names()) + " WK_AGENT=pi ", r.effects[-1])
 
     def test_typed_in_a_persons_shell_it_still_starts_with_none(self):
-        logins = {var: "secret" for var in human.NAMES}
+        logins = {var: "secret" for var in human.names()}
         r = self.w.wk("ai", "pi", "x", tty=True, env=logins)
         self.assertNotIn("secret", " ".join(r.calls))
         self.assertIn("-u GH_TOKEN", r.effects[-1])
@@ -167,7 +167,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         self.w.machines["lin"].files[session.claude_bin(HOME)] = "claude"
         self.w.secrets.values.update({"github-user": "gh-user-7", "github-token": "ghp_t", "bugzilla-user": "bz-7@example.org", "bugzilla-password": "b pw 7"})
         held = server.answer(self.w.inv("vault"), "POST", "/logins", None, self.w.confs["lin"])[1]["env"]
-        self.assertEqual(set(held), set(human.NAMES))
+        self.assertEqual(set(held), set(human.names()))
         for agent in session.START:
             with self.subTest(agent=agent), tempfile.TemporaryDirectory() as tmp:
                 words = shlex.split(self.w.wk("ai", agent, "x", tty=True, env=held).effects[-1].split("] ", 1)[1])
@@ -176,9 +176,9 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
                     end += 2 if words[end + 1] == "-u" else 1
                 under = words[first:end + 1]
                 self.assertIn("WK_AGENT=" + agent, under)
-                shell = dict(held, PATH=os.environ.get("PATH", ""), HOME=tmp, GIT_CONFIG_NOSYSTEM="1", WK_WORKSPACE="x", **git_env(human.HTTPS_PUSH))
+                shell = dict(held, PATH=os.environ.get("PATH", ""), HOME=tmp, GIT_CONFIG_NOSYSTEM="1", WK_WORKSPACE="x", **git_env(human.https_push()))
                 has = subprocess.run(under + ["env"], env=shell, capture_output=True, text=True, timeout=20).stdout
-                self.assertEqual([line for line in has.splitlines() if line.split("=")[0] in human.NAMES], [])
+                self.assertEqual([line for line in has.splitlines() if line.split("=")[0] in human.names()], [])
                 for value in held.values():
                     self.assertNotIn(value, has)
                 self.assertIn("WK_AGENT=%s\n" % agent, has)

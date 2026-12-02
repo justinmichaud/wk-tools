@@ -22,7 +22,7 @@ NODE = "%s/cache/node-%s/bin" % (HOME, VARS["wk_node"])
 PI = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', NODE, "%s/cache/agents/pi/%s/node_modules/.bin/pi" % (HOME, VARS["wk_pi_version"])]
 ANSWERED = session.answered(None, SRC)
 # Every login variable a person's shell may hold, unset in the agent's session.
-UNSET = [w for var in human.NAMES for w in ("-u", var)]
+UNSET = [w for var in human.names() for w in ("-u", var)]
 
 
 def make(on="lin", state="ready", confs=CONFS):
@@ -120,7 +120,7 @@ class TestNoCredentials(unittest.TestCase):
     inherits no login (DESIGN.md, Agent sessions)."""
 
     def test_typed_in_a_persons_shell_the_agent_inherits_no_login(self):
-        logins = {var: "secret-%s" % var for var in human.NAMES}
+        logins = {var: "secret-%s" % var for var in human.names()}
         r = make().wk("ai", "pi", "x", tty=True, env=logins)
         self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])
         self.assertNotIn("secret-", " ".join(r.calls))

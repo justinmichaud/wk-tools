@@ -37,9 +37,9 @@ class Rules(unittest.TestCase):
 
 class TestFind(Rules):
     def test_every_rule_says_what_it_is_for(self):
-        self.assertEqual([r.name for r in rules.RULES], ["github-user", "github-token", "bugzilla-user", "bugzilla-password", "litellm-key",
+        self.assertEqual([r.name for r in rules.every()], ["github-user", "github-token", "bugzilla-user", "bugzilla-password", "litellm-key",
                                                          "claude-login", "tailnet-auth-key", "tailnet-api-key", "wifi-ssid", "wifi-psk", "sudo-password"])
-        self.assertTrue(all(r.what for r in rules.RULES))
+        self.assertTrue(all(r.what for r in rules.every()))
 
     def test_an_unknown_name_is_refused_naming_the_names(self):
         for name in ("bogus", "deploy-key/o/r", "rotate-key"):

@@ -1,9 +1,11 @@
 """What a person's session holds and an agent's never does (DESIGN.md, Trust): the logins git-webkit and gh read, as
-its process's environment, and git configured to push to GitHub over HTTPS with them.
+its process's environment, and git configured to push to each host wk holds a login for over HTTPS with them. All of
+it is derived from the hosts' table (wk.creds.rules.HOSTS), and Bugzilla's login beside it.
 
     logins(inv)             on the controller: {variable: value}, the API's answer to POST /logins
-    ENV                     each variable and the credential it holds: what a workstation's env.sh exports
-    NAMES                   those variables: what `wk ai` unsets in an agent's session
+    env()                   each variable and the credential it holds: what a workstation's env.sh exports
+    names()                 those variables: what `wk ai` unsets in an agent's session
+    https_push()            git's configuration, as (key, value) pairs: what every env.sh sets
     agents(m)               the agent sessions running on a server, which can read whatever a person's session holds
 
 Nothing of them is written on a server: `wk enter` holds them in memory alone. A workstation holds them at rest, in its
@@ -12,29 +14,51 @@ env.sh, which the workstation role writes: it works with wk out of the way (DESI
 import re
 import urllib.parse
 
+from wk.creds import rules
 from wk.webkit import PROJECT
 
 BUGZILLA = urllib.parse.urlsplit(PROJECT["bugzilla"]).hostname.upper().replace(".", "_")
-# What git-webkit (webkitcorepy.credentials: <HOST>_USERNAME and <HOST>_TOKEN or _PASSWORD) and gh read.
-ENV = (("GITHUB_COM_USERNAME", "github-user"), ("GITHUB_COM_TOKEN", "github-token"), ("GH_TOKEN", "github-token"),
-       (BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
-NAMES = tuple(sorted({var for var, _ in ENV}))
-# A push to GitHub over HTTPS answered with the session's token, read from its environment when git asks, and a refusal
+# What git-webkit reads Bugzilla's login from (webkitcorepy.credentials: <HOST>_USERNAME and _PASSWORD). It is no git
+# host: nothing is cloned from it or pushed to it, so it is not in the hosts' table.
+BUGZILLA_ENV = ((BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
+# A push to a host over HTTPS answered with the session's token, read from its environment when git asks, and a refusal
 # when there is none (an agent's session): what every server's and workstation's env.sh configures, so
 # a push and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
-# It is GitHub's one helper: the empty value first drops every helper configured before it, such as the osxkeychain of
+# It is the host's one helper: the empty value first drops every helper configured before it, such as the osxkeychain of
 # Xcode's git on a Mac, whose keychain may hold a person's login; and `quit=1` stops git from prompting, which under a
 # terminal waits for an answer nobody gives (measured: the check's agent push on tolken). git's own words for that
 # refusal are the helper's text and "told us to quit", so the helper first says on stderr whose shell this is and what
 # to type (a push from Zed's terminal on moose, a plain ssh shell, was read as wk broken).
-HELPER = ('!f() { test "$1" = get || return 0; if test -n "$GITHUB_COM_TOKEN"; then '
-          'printf "username=%s\\npassword=%s\\n" "${GITHUB_COM_USERNAME:-wk}" "$GITHUB_COM_TOKEN"; '
+HELPER = ('!f() { test "$1" = get || return 0; if test -n "$@TOKEN@"; then '
+          'printf "username=%s\\npassword=%s\\n" "${@USER@:-wk}" "$@TOKEN@"; '
           'elif test -n "$WK_AGENT"; then '
-          'echo "wk: this is the session of an agent ($WK_AGENT), which is given no GitHub login: a push is the person\'s" >&2; echo quit=1; '
-          'else printf \'wk: this shell holds no GitHub login, so git is told to stop: push from `wk enter %s`, whose shell '
+          'echo "wk: this is the session of an agent ($WK_AGENT), which is given no @NAME@ login: a push is the person\'s" >&2; echo quit=1; '
+          'else printf \'wk: this shell holds no @NAME@ login, so git is told to stop: push from `wk enter %s`, whose shell '
           'is given it\\n\' "${WK_WORKSPACE:-<ws>}" >&2; echo quit=1; fi; }; f')
-HTTPS_PUSH = (("credential.https://github.com.helper", ""), ("credential.https://github.com.helper", HELPER),
-              ("url.https://github.com/.pushInsteadOf", "git@github.com:"), ("url.https://github.com/.pushInsteadOf", "ssh://git@github.com/"))
+
+
+def helper(host):
+    """The credential helper of one host: HELPER with the host's name and the first variable of each half of its login."""
+    said = {"TOKEN": host.token_env[0], "USER": host.user_env[0], "NAME": host.name}
+    return re.sub("@(%s)@" % "|".join(said), lambda found: said[found.group(1)], HELPER)
+
+
+def https_push():
+    """git's configuration for every host: its helper alone, and a push to its ssh address sent over HTTPS."""
+    return tuple(pair for host in rules.HOSTS for pair in (
+        ("credential.https://%s.helper" % host.host, ""), ("credential.https://%s.helper" % host.host, helper(host)),
+        ("url.https://%s/.pushInsteadOf" % host.host, "git@%s:" % host.host),
+        ("url.https://%s/.pushInsteadOf" % host.host, "ssh://git@%s/" % host.host)))
+
+
+def env():
+    """((variable, the credential's name in the store), ...): each host's login, then Bugzilla's."""
+    return tuple((var, rule.name) for host in rules.HOSTS for rule, held in ((host.user, host.user_env), (host.token, host.token_env))
+                 for var in held) + BUGZILLA_ENV
+
+
+def names():
+    return tuple(sorted({var for var, _ in env()}))
 
 
 # An agent's own process: its program is one the agents role installed. `ps`, which Linux and macOS read alike.
@@ -44,8 +68,8 @@ AGENT = re.compile(r"\s*(\d+) (\S*/cache/agents/(claude|pi)/\S*)(.*)")
 def logins(inv):
     """{variable: value}: the logins git-webkit and gh read, those the controller holds."""
     store = inv.secrets()
-    env = {var: store.get(name) for var, name in ENV}
-    return {var: value for var, value in env.items() if value}
+    held = {var: store.get(name) for var, name in env()}
+    return {var: value for var, value in held.items() if value}
 
 
 def agents(m):

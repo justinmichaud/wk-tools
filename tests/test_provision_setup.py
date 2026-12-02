@@ -24,7 +24,7 @@ from wk.agent import session
 from wk.core.conf import NAME
 from wk.core.machine import ALIVE, Result
 from wk.core.vars import VARS
-from wk.creds import human, injector
+from wk.creds import human, injector, rules
 from wk.provision import kcpassword
 from wk.provision.ansible import LOCALE
 from wk import webkit
@@ -74,14 +74,14 @@ class TestInventory(unittest.TestCase):
             "wk_root": ROOT, "wk_commit": SHA, "wk_project": PROJECT, "wk_controller": "vault", "wk_controller_home": home,
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
             "wk_claude_placeholder": json.loads(injector.placeholder()), "wk_claude_shell_env": "unset HTTPS_PROXY https_proxy\n",
-            "wk_claude_start": ["env"] + [w for var in human.NAMES for w in ("-u", var)] + [
+            "wk_claude_start": ["env"] + [w for var in human.names() for w in ("-u", var)] + [
                 "CLAUDE_ENV_FILE={{ wk_home }}/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
                 "NODE_EXTRA_CA_CERTS={{ wk_home }}/injector-ca.pem", "https_proxy=http://vault:3129"],
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
-            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH],
-            "wk_logins": [list(pair) for pair in human.ENV],
+            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.https_push()],
+            "wk_logins": [list(pair) for pair in human.env()],
             "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults < /dev/null'],
             "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
         self.assertEqual(self.inventory["all"]["vars"]["wk_checkout"][0][-2:], ["{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}"])
@@ -190,7 +190,7 @@ class TestThePlaybook(unittest.TestCase):
             text = f.read()
         self.assertIn("{% for key, value in wk_https_push %}", text)
         self.assertNotIn("{% if", text)
-        self.assertEqual(dict(human.HTTPS_PUSH)["credential.https://github.com.helper"], human.HELPER)
+        self.assertEqual(dict(human.https_push())["credential.https://github.com.helper"], human.helper(rules.HOSTS[0]))
 
     def test_every_module_is_named_in_full(self):
         """A module is a key of its task, beside the task's name; the same word deeper in is a module's own option."""
@@ -482,7 +482,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         code, out = self.claude()
         self.assertEqual(code, 0, out)
         home = self.tmp + "/wk"
-        typed_in = dict({name: "a login" for name in human.NAMES}, PATH=REAL_PATH, HOME=self.tmp, KEPT="kept",
+        typed_in = dict({name: "a login" for name in human.names()}, PATH=REAL_PATH, HOME=self.tmp, KEPT="kept",
                         HTTPS_PROXY="http://elsewhere:1", https_proxy="http://elsewhere:1", NODE_EXTRA_CA_CERTS="/elsewhere.pem",
                         CLAUDE_SECURESTORAGE_CONFIG_DIR="/elsewhere")
         ran = subprocess.run([home + "/bin/claude", "-p", "say OK"], env=typed_in, capture_output=True, text=True)
@@ -523,8 +523,8 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         for name, value in (("github-user", "me"), ("github-token", "ghp_t 'q'"), ("bugzilla-password", "b pw")):
             with open(self.tmp + "/store/" + name, "w") as f:
                 f.write(value + "\n")
-        how = {"wk_store": self.tmp + "/store", "wk_logins": [list(pair) for pair in human.ENV],
-               "wk_https_push": [list(pair) for pair in human.HTTPS_PUSH]}
+        how = {"wk_store": self.tmp + "/store", "wk_logins": [list(pair) for pair in human.env()],
+               "wk_https_push": [list(pair) for pair in human.https_push()]}
         code, out = self.play("logins", **how)
         self.assertEqual(code, 0, out)
         self.assertNotIn("ghp_t", out)

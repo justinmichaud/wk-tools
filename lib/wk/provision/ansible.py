@@ -75,7 +75,7 @@ def inventory(inv):
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},
                   wk_gateways={c.name: c.gateway for c in hosts if c.gateway},
                   wk_remotes={c.name: {key: c.get(key) for key in ("user", "host", "gateway") if c.get(key)} for c in remotes},
-                  wk_https_push=[list(pair) for pair in human.HTTPS_PUSH], wk_logins=[list(pair) for pair in human.ENV],
+                  wk_https_push=[list(pair) for pair in human.https_push()], wk_logins=[list(pair) for pair in human.env()],
                   wk_git_webkit_setup=webkit.SETUP_ARGV,
                   wk_checkout=lifecycle.checkout("{{ wk_home }}/git/" + PROJECT["mirror"], "{{ wk_workstation_src }}"))
     return dict(groups, all={"vars": shared}, _meta={"hostvars": {c.name: host(c) for c in hosts}})

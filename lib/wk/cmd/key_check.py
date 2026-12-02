@@ -14,7 +14,7 @@ def main(args, inv):
     held = store.list()
     ctx = rules.context(inv)
     bad = False
-    for name in [r.name for r in rules.RULES] + rules.named(held):
+    for name in [r.name for r in rules.every()] + rules.named(held):
         rule = rules.find(name)
         if name not in held:
             print("%-28s %-8s %-8s %s: %s" % (name, "absent", "-", rule.what, rule.set_by))

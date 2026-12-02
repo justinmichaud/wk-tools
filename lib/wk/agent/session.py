@@ -47,7 +47,7 @@ def claude_env(inv, home):
 def env_line(extra, marks=()):
     """`env` with every login variable unset, then `marks` and `extra` set: what an agent is started under, by `wk ai`
     on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
-    return ["env"] + [w for var in human.NAMES for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
+    return ["env"] + [w for var in human.names() for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
 
 
 def claude(inv, ws, home):
