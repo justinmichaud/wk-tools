@@ -925,8 +925,8 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
       claude jspi -- -p "Reply with exactly: OK"` answers, and its `git push --dry-run origin` is refused.
 - [ ] **O4. What is WebKit's refuses it:** `wk build jspi jsc-release`, `wk run jspi -- -e 1` and `wk test jspi`
       each exit 1 naming `wk enter jspi -- <command>`; `wk status jspi` lists nothing.
-- [ ] **O5. On Linux, in the SDK container:** `wk new jspi --on moose` with the same address; `podman container
-      inspect wk-jspi` says `wk.slice` and the ceiling; in `wk enter jspi`, a jsc another workspace built runs by
+- [ ] **O5. On Linux, in the SDK container:** `wk new jspi-linux <the same address> --on moose` (a name is one server's); `podman container
+      inspect wk-jspi-linux` says `wk.slice` and the ceiling; in `wk enter jspi-linux`, a jsc another workspace built runs by
       its path (`~/wk/ws/<ws>/build/JSCOnly/Release/bin/jsc` with its `lib` on `LD_LIBRARY_PATH`).
 - [ ] **O6. A repository that needs a login is refused at once:** `wk new nope
       git@github.com:justinmichaud/<a private or absent one> --on moose`, typed plainly and again inside `wk
