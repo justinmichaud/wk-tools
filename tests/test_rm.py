@@ -1,9 +1,14 @@
+import tempfile
 import unittest
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
 from tests.ws import RELEASE, WIPE
 from wk.core import seams
+from wk.core.machine import Local, Result
+from wk.workspace import lifecycle
+
+SRC = "/home/u/wk/ws/x/src"
 
 
 def make(**how):
@@ -175,3 +180,103 @@ class TestNothingStaysBehind(unittest.TestCase):
         self.assertIn("tasks x", r.out)
         self.assertIn("[lin] task forget 0 2", r.effects)
         self.assertEqual([t.label for t in self.w.tasks("lin").status()], ["y:build:jsc-release"])
+
+
+class TestWhatARemovalWouldLose(unittest.TestCase):
+    """`wk rm`'s one question names the files not committed and the commits on no remote, for any workspace."""
+
+    def setUp(self):
+        self.w = make()
+        self.lin = self.w.machines["lin"]
+
+    def lose(self, status="", log=""):
+        self.lin.on(("git", "-C", SRC, "status"), status)
+        self.lin.on(("git", "-C", SRC, "log"), log)
+
+    def test_the_question_names_them_and_is_still_the_one_question(self):
+        self.lose(" M a.js\n?? notes.txt\n", "HEAD -> topic\n\nother, tag: v1\n")
+        r = self.w.wk("rm", "x", stdin="n\n", tty=True)
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertEqual(r.err, "remove workspace x on lin, with its checkout and its build, and with them 2 files not committed and "
+                                "3 commits on no remote (other, topic)? [y/N] error: declined: nothing is changed\n")
+        self.assertEqual(r.calls, ["[lin] git -C %s status --porcelain" % SRC, "[lin] git -C %s log HEAD --branches --not --remotes --format=%%D" % SRC])
+
+    def test_one_of_each_and_commits_on_no_branch_are_said_in_the_singular_and_without_a_name(self):
+        self.lose("?? notes.txt\n", "HEAD\n")
+        self.assertIn("and with them 1 file not committed and 1 commit on no remote? [y/N]", self.w.wk("rm", "x", stdin="n\n", tty=True).err)
+        self.lose("", "HEAD -> main\n")
+        self.assertIn("its build, and with them 1 commit on no remote (main)? [y/N]", self.w.wk("rm", "x", stdin="n\n", tty=True).err)
+
+    def test_answered_yes_beforehand_it_is_removed_and_the_last_line_says_what_went_with_it(self):
+        self.lose(" M a.js\n")
+        r = self.w.wk("rm", "x", "--yes")
+        self.assertEqual((r.code, r.effects, r.err), (0, WIPE + [RELEASE], "==> removed workspace x from lin, with 1 file not committed\n"))
+
+    def test_without_a_terminal_the_refusal_names_them_too(self):
+        self.lose(" M a.js\n")
+        r = self.w.wk("rm", "x")
+        self.assertEqual((r.code, r.effects), (4, []))
+        self.assertIn("and with them 1 file not committed? -- not asked: there is no terminal", r.err)
+
+    def test_a_checkout_git_cannot_read_is_said_and_removed_all_the_same(self):
+        self.lin.on(("git", "-C", SRC, "status"), Result(128, "", "fatal: not a git repository\n"))
+        r = self.w.wk("rm", "x", stdin="y\n", tty=True)
+        self.assertEqual((r.code, r.effects), (0, WIPE + [RELEASE]))
+        self.assertIn("its build, and with them a checkout git cannot read? [y/N]", r.err)
+
+    def test_a_workspace_with_no_checkout_asks_git_nothing(self):
+        self.lin.files = {"/home/u/wk/ws/x/.making": ""}
+        r = self.w.wk("rm", "x", "--yes")
+        self.assertEqual((r.code, [c for c in r.calls if " git " in c]), (0, []))
+
+    def test_a_workspace_of_another_repository_is_asked_the_same(self):
+        self.w.workspace("x", origin="https://github.com/justinmichaud/jspi-tests.git")
+        self.lose("", "HEAD -> main\n\n")
+        self.assertIn("and with them 2 commits on no remote (main)? [y/N]", self.w.wk("rm", "x", stdin="n\n", tty=True).err)
+
+
+class TestWhatARemovalWouldLoseWithTheRealGit(unittest.TestCase):
+    """The two readings as git itself answers them, in a clone of a repository with one commit."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.m, self.there, self.ws = Local(), tmp.name + "/there", seams.Workspace("x", "lin", tmp.name + "/ws/x", "plain", seams.READY)
+        self.src = self.ws.path + "/src"
+        self.git("init", "--quiet", "--initial-branch=main", self.there)
+        self.commit(self.there, "one")
+        self.git("clone", "--quiet", self.there, self.src)
+
+    def git(self, *words):
+        r = self.m.run(["git"] + list(words))
+        self.assertEqual(r.rc, 0, r.err)
+
+    def commit(self, where, subject):
+        self.git("-C", where, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", subject)
+
+    def test_a_fresh_clone_loses_nothing(self):
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "")
+
+    def test_changed_and_untracked_files_and_commits_on_a_branch_on_a_second_and_on_none_are_counted_and_the_branches_named(self):
+        with open(self.src + "/notes.txt", "w") as f:
+            f.write("mine\n")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "1 file not committed")
+        self.commit(self.src, "two")
+        self.commit(self.src, "three")
+        self.git("-C", self.src, "branch", "topic", "HEAD~1")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "1 file not committed and 2 commits on no remote (main, topic)")
+        self.git("-C", self.src, "checkout", "--quiet", "--detach")
+        self.commit(self.src, "on no branch")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "1 file not committed and 3 commits on no remote (main, topic)")
+
+    def test_a_commit_a_remote_branch_holds_is_not_counted_and_a_tag_is_not_a_branch(self):
+        self.commit(self.src, "two")
+        self.git("-C", self.src, "tag", "v2")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "1 commit on no remote (main)")
+        self.git("-C", self.src, "update-ref", "refs/remotes/origin/pushed", "HEAD")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "")
+
+    def test_a_directory_that_is_no_repository_is_a_checkout_git_cannot_read(self):
+        with open(self.src + "/.git/HEAD", "w") as f:
+            f.write("nothing\n")
+        self.assertEqual(lifecycle.unsaved(self.m, self.ws), "a checkout git cannot read")

@@ -33,11 +33,10 @@ def main(args, inv):
         barrier("workspace %s has a %s task (%s): wait for it, or end it with `wk stop --tasks`"
                 % (ws.name, tasks[0].state, tasks[0].label), BUSY)
     lost = lifecycle.unsaved(inv.here, ws)
-    lost = lost and ", and with them " + lost
-    confirm("remove workspace %s on %s, with its checkout and its build%s?" % (ws.name, ws.server, lost))
+    confirm("remove workspace %s on %s, with its checkout and its build%s?" % (ws.name, ws.server, lost and ", and with them " + lost))
     lifecycle.wipe(inv, inv.here, ws)
     # Nothing of it stays behind: its ended tasks and their logs, and what Claude Code kept of its checkout.
     inv.tasks(inv.here).forget([t.id for t in inv.tasks(inv.here).status() if t.ended and t.ws == ws.name])
     session.forget(inv.here, ws.path + "/src")
     client.release(inv, ws.name)
-    info("removed workspace %s from %s%s" % (ws.name, ws.server, lost))
+    info("removed workspace %s from %s%s" % (ws.name, ws.server, lost and ", with " + lost))
