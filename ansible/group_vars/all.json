@@ -94,8 +94,21 @@
   "wk_server_tags": ["tag:wk-server"],
   "wk_zed_install": "https://zed.dev/install.sh",
   "wk_workstation_packages": ["git", "curl", "openssh-client", "xz-utils", "dconf-cli", "nextcloud-desktop",
-                              "build-essential", "clang", "lld", "cmake", "ninja-build", "ruby", "bison", "flex", "gperf", "libicu-dev", "ccache"],
+                              "build-essential", "clang", "lld", "cmake", "ninja-build", "ruby", "bison", "flex", "gperf", "libicu-dev", "ccache", "python3-venv"],
   "wk_workstation_checkout": "src/WebKit",
+  "wk_ansible_index": "https://pypi.org/simple",
+  "wk_ansible_wheels": {
+    "ansible": {"version": "13.1.0", "sha256": "6a31b9c983e529f7ed0cfbc956a966d420874442d7d9a1cb7d8b4c08b70b04af"},
+    "ansible-core": {"version": "2.20.1", "sha256": "2a66825b4a53f130b62515e7e2a3d811d544b19b6e8a22d9ef88c55896384cb3"},
+    "jinja2": {"version": "3.1.6", "sha256": "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67"},
+    "pyyaml": {"version": "6.0.3", "sha256": "0f29edc409a6392443abf94b9cf89ce99889a1dd5376d94316ae5145dfedd5d6"},
+    "markupsafe": {"version": "3.0.3", "sha256": "ccfcd093f13f0f0b7fdd0f198b90053bf7b2f02a3927a30e63f3ccc9df56b676"},
+    "cryptography": {"version": "46.0.5", "sha256": "4c3341037c136030cb46e4b1e17b7418ea4cbd9dd207e4a6f3b2b24e0d4ac731"},
+    "cffi": {"version": "2.1.1", "sha256": "a931079504ecc49efed7744c476a5c343a92fabf66dec2db95edb1b2fdc770e2"},
+    "pycparser": {"version": "3.12", "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"},
+    "packaging": {"version": "26.0", "sha256": "b36f1fef9334a5588b4166f8bcd26a14e521f2b55e6b9de3aaa80d3ff7a37529"},
+    "resolvelib": {"version": "1.2.1", "sha256": "fb06b66c8da04172d9e72a21d7d06186d8919e32ae5ab5cdf5b9d920be805ac2"}
+  },
   "wk_samply_version": "0.13.1",
   "wk_samply_assets": {
     "Linux x86_64": {

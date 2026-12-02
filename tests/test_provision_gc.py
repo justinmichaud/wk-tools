@@ -153,11 +153,12 @@ class TestPinnedPaths(unittest.TestCase):
 
 
 CLAUDE, SAMPLY = "agents/claude/" + VARS["wk_claude_version"], "samply-" + VARS["wk_samply_version"]
+ANSIBLE = "ansible-" + VARS["wk_ansible_wheels"]["ansible"]["version"]
 SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"], "pueue-" + VARS["wk_pueue_version"]]
 # What each kind's roles install under cache/ (ansible/site.yml), which is what `wk gc` keeps there: a role that comes
 # to install another download is given its pin by its lane, and its row here.
 INSTALLED = {
-    "desk": [CLAUDE, SAMPLY],
+    "desk": [CLAUDE, ANSIBLE, SAMPLY],
     "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:],
     "box": SERVER,
     "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"], SAMPLY] + SERVER[-1:],
@@ -180,21 +181,23 @@ class TestAWorkstation(unittest.TestCase):
         self.w = World(confs=SMALL)
         self.desk = self.w.machines["desk"]
         self.desk.on(("du", "-sk"), lambda c: "1024\t%s\n" % c.argv[2])
-        self.kept = {"%s/cache/%s/samply" % (HOME, SAMPLY): "x", "%s/cache/%s/claude" % (HOME, CLAUDE): "x"}
+        self.kept = {"%s/cache/%s/samply" % (HOME, SAMPLY): "x", "%s/cache/%s/claude" % (HOME, CLAUDE): "x",
+                     "%s/cache/%s/bin/ansible-playbook" % (HOME, ANSIBLE): "x"}
         self.desk.files.update(self.kept)
 
-    def test_with_its_pinned_samply_and_claude_alone_it_has_nothing_to_reclaim(self):
+    def test_with_its_pinned_samply_claude_and_ansible_alone_it_has_nothing_to_reclaim(self):
         r = self.w.wk("gc", "--yes", on="desk")
         self.assertEqual((r.code, r.out, r.err, r.effects), (0, "nothing to reclaim\n", "", []))
         self.assertEqual([call.argv for call in self.desk.calls], [])
 
-    def test_an_earlier_samply_an_earlier_claude_and_each_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
+    def test_an_earlier_samply_claude_and_ansible_and_each_half_made_stage_are_reclaimed_and_the_pinned_ones_kept(self):
         self.desk.files.update({HOME + "/cache/samply-0.12.0/samply": "x", HOME + "/cache/samply.stage/samply.tar.xz": "x",
+                                HOME + "/cache/ansible-12.0.0/bin/ansible-playbook": "x",
                                 HOME + "/cache/agents/claude/2.1.200/claude": "x", HOME + "/cache/agents/claude/.stage/install.sh": "x"})
         r = self.w.wk("gc", "--yes", on="desk")
         self.assertEqual((r.code, r.err), (0, ""))
         self.assertEqual(r.effects, ["[desk] remove %s/cache/%s" % (HOME, rel) for rel in
-                                     ("agents/claude/.stage", "agents/claude/2.1.200", "samply-0.12.0", "samply.stage")])
+                                     ("agents/claude/.stage", "agents/claude/2.1.200", "ansible-12.0.0", "samply-0.12.0", "samply.stage")])
         self.assertEqual({path: text for path, text in self.desk.files.items() if "/cache/" in path}, self.kept)
         self.assertEqual(self.w.wk("gc", on="desk").out, "nothing to reclaim\n")
 

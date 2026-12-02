@@ -1,0 +1,73 @@
+---
+# Ansible, for the tests alone: `wk selftest` plays the roles and parses the playbooks with a real Ansible where there
+# is one (the tests marked live), and the workstation is where wk is written. Nothing here provisions: `wk machine
+# setup` stays the controller's. It is the Ansible the controller runs (Ubuntu's `ansible` package there: ansible
+# 13.1.0, ansible-core 2.20.1, with community.general and containers.podman inside), which Debian's own package is
+# not, so it comes from PyPI: each wheel pinned by version and sha256 in group_vars/all.json, the whole of what is
+# installed, in an environment of its own under cache/ that `wk gc` keeps. The wheels with compiled parts are those
+# of x86_64 and Debian 13's python3 (3.13): pip refuses another, naming the digest it was given.
+
+# The environment is asked what it holds, and made again from nothing unless that is the pins and no more: a half-made
+# one, an earlier pin of any of them.
+- name: Ask the pinned Ansible's environment what it holds
+  ansible.builtin.command:
+    argv: ["{{ wk_ansible_dir }}/bin/python", -m, pip, --disable-pip-version-check, freeze]
+  register: wk_ansible_holds
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install Ansible {{ wk_ansible_wheels.ansible.version }}
+  when: >-
+    not ansible_check_mode and (wk_ansible_holds.rc != 0
+    or wk_ansible_holds.stdout_lines | map('lower') | map('replace', '_', '-') | sort != wk_ansible_pins | sort)
+  block:
+    - name: Make cache
+      ansible.builtin.file:
+        path: "{{ wk_home }}/cache"
+        state: directory
+        mode: "0755"
+
+    # python3's own venv (apt's python3-venv, among the role's packages), which brings Debian's pip.
+    - name: Make its environment, empty
+      ansible.builtin.command:
+        argv: [python3, -m, venv, --clear, "{{ wk_ansible_dir }}"]
+
+    - name: Write what is installed in it
+      ansible.builtin.copy:
+        content: |
+          {% for name, wheel in wk_ansible_wheels.items() %}
+          {{ name }}=={{ wheel.version }} --hash=sha256:{{ wheel.sha256 }}
+          {% endfor %}
+        dest: "{{ wk_ansible_dir }}/requirements.txt"
+        mode: "0644"
+
+    # --require-hashes refuses a wheel of another digest and a dependency the file does not name; nothing is built
+    # from source, and pip keeps no cache of its own.
+    - name: Install the pinned wheels
+      ansible.builtin.command:
+        argv: ["{{ wk_ansible_dir }}/bin/python", -m, pip, --disable-pip-version-check, --no-cache-dir, install, --require-hashes,
+               --only-binary, ":all:", --index-url, "{{ wk_ansible_index }}", -r, "{{ wk_ansible_dir }}/requirements.txt"]
+
+- name: Make bin
+  ansible.builtin.file:
+    path: "{{ wk_home }}/bin"
+    state: directory
+    mode: "0755"
+
+# ansible-playbook alone: it is what the tests run.
+- name: Link ansible-playbook into bin
+  ansible.builtin.file:
+    src: "{{ wk_ansible_dir }}/bin/ansible-playbook"
+    dest: "{{ wk_home }}/bin/ansible-playbook"
+    state: link
+  when: not ansible_check_mode
+
+- name: Ask Ansible for its version
+  ansible.builtin.command:
+    argv: ["{{ wk_home }}/bin/ansible-playbook", --version]
+  register: wk_ansible_says
+  changed_when: false
+  failed_when: wk_ansible_says.rc != 0 or '[core ' ~ wk_ansible_wheels['ansible-core'].version ~ ']' not in wk_ansible_says.stdout
+  environment:
+    LC_ALL: C.UTF-8

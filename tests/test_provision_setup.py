@@ -580,6 +580,77 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
 
 
 # The kernel's setting as `sysctl` reads it and root alone writes it: a file of the test's. Who asked what goes to `calls`.
+    def index(self, says=None, **wheels):
+        """A package index as PyPI serves one (a page per project that links its wheels), of wheels the test makes:
+        `ansible`, which asks for `ansible-core`, whose `ansible-playbook` says the version it is of (or `says`), and
+        `packaging`. Each is at its pin, or the version given for it. The variables that name the index and the pins."""
+        made = {}
+        for name, requires in (("ansible", "ansible-core"), ("ansible-core", ""), ("packaging", "")):
+            version = wheels.get(name.replace("-", "_"), VARS["wk_ansible_wheels"][name]["version"])
+            under, module = "%s-%s" % (name.replace("-", "_"), version), "toy_" + name.replace("-", "_")
+            files = {module + ".py": 'def main():\n    print("ansible-playbook [core %s]")\n' % (says or version),
+                     under + ".dist-info/METADATA": "Metadata-Version: 2.1\nName: %s\nVersion: %s\n%s" % (name, version, requires and "Requires-Dist: %s\n" % requires),
+                     under + ".dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: wk's tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+            if name == "ansible-core":
+                files[under + ".dist-info/entry_points.txt"] = "[console_scripts]\nansible-playbook = %s:main\n" % module
+            os.makedirs("%s/index/%s" % (self.tmp, name), exist_ok=True)
+            packed = "%s/index/%s/%s-py3-none-any.whl" % (self.tmp, name, under)
+            with zipfile.ZipFile(packed, "w") as z:
+                for path, text in files.items():
+                    z.writestr(path, text)
+                z.writestr(under + ".dist-info/RECORD", "".join("%s,,\n" % path for path in list(files) + [under + ".dist-info/RECORD"]))
+            with open(packed, "rb") as f:
+                made[name] = {"version": version, "sha256": hashlib.sha256(f.read()).hexdigest()}
+            with open("%s/index/%s/index.html" % (self.tmp, name), "w") as f:
+                f.write('<!DOCTYPE html><html><body><a href="%s#sha256=%s">%s</a></body></html>\n'
+                        % (os.path.basename(packed), made[name]["sha256"], os.path.basename(packed)))
+        return {"wk_ansible_index": "file://%s/index" % self.tmp, "wk_ansible_wheels": made}
+
+    def venv(self):
+        """Skip where this machine's python3 makes no environment with pip in it (Debian's and Ubuntu's python3-venv)."""
+        if subprocess.run(["python3", "-c", "import ensurepip, venv"], env=dict(os.environ, PATH=REAL_PATH), stderr=subprocess.DEVNULL).returncode:
+            self.skipTest("live: this machine's python3 has no ensurepip (python3-venv)")
+
+    def test_live_ansible_is_the_pinned_wheels_in_an_environment_of_its_own_under_cache_linked_into_bin_and_made_again_when_it_holds_anything_else(self):
+        self.venv()
+        how, home = self.index(), self.tmp + "/wk"
+        at = "%s/cache/ansible-%s" % (home, VARS["wk_ansible_wheels"]["ansible"]["version"])
+        self.assertEqual(self.play("ansible", "--check", **how)[0], 0)
+        self.assertFalse(os.path.exists(home))
+
+        def holds():
+            return subprocess.run([at + "/bin/python", "-m", "pip", "--disable-pip-version-check", "freeze"], stdout=subprocess.PIPE).stdout.decode().split()
+
+        pins = sorted("%s==%s" % (name, VARS["wk_ansible_wheels"][name]["version"]) for name in ("ansible", "ansible-core", "packaging"))
+        code, out = self.play("ansible", **how)
+        self.assertEqual((code, holds()), (0, pins), out)
+        self.assertEqual(os.readlink(home + "/bin/ansible-playbook"), at + "/bin/ansible-playbook")
+        self.assertEqual(subprocess.run([home + "/bin/ansible-playbook", "--version"], stdout=subprocess.PIPE).stdout.decode(),
+                         "ansible-playbook [core %s]\n" % VARS["wk_ansible_wheels"]["ansible-core"]["version"])
+        code, out = self.play("ansible", **how)
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+        # Half of one, as a setup killed while pip installed leaves it: made again whole.
+        subprocess.run([at + "/bin/python", "-m", "pip", "--disable-pip-version-check", "uninstall", "--yes", "ansible"], stdout=subprocess.DEVNULL, check=True)
+        code, out = self.play("ansible", **how)
+        self.assertEqual((code, holds(), "changed=0" in out), (0, pins, False), out)
+        # A new pin of anything in it, ansible's own aside: the environment is made again with it.
+        code, out = self.play("ansible", **self.index(packaging="99.0"))
+        self.assertEqual((code, holds()), (0, pins[:2] + ["packaging==99.0"]), out)
+
+    def test_live_a_wheel_of_another_digest_a_dependency_no_pin_names_and_an_ansible_of_another_version_each_fail_the_setup(self):
+        self.venv()
+        how, home = self.index(), self.tmp + "/wk"
+        wheels = how["wk_ansible_wheels"]
+        code, out = self.play("ansible", **dict(how, wk_ansible_wheels=dict(wheels, packaging=dict(wheels["packaging"], sha256="0" * 64))))
+        self.assertEqual((code, wheels["packaging"]["sha256"] in out, os.path.lexists(home + "/bin/ansible-playbook")), (2, True, False), out)
+        code, out = self.play("ansible", **dict(how, wk_ansible_wheels={name: wheels[name] for name in ("ansible", "packaging")}))
+        self.assertEqual((code, os.path.lexists(home + "/bin/ansible-playbook")), (2, False), out)
+        self.assertIn("ansible-core", out)
+        code, out = self.play("ansible", **self.index(says="2.19.0"))
+        self.assertEqual((code, "failed=1" in out), (2, True), out)
+        self.assertIn("Ask Ansible for its version", out.split("fatal:")[0].splitlines()[-2])
+
+
 SYSCTL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} sysctl $*" >> $T/calls\ncase "$*" in\n"-n kernel.perf_event_paranoid") cat $T/paranoid ;;\n'
           '"-w kernel.perf_event_paranoid="*) [ -n "${WK_T_ROOT-}" ] || { echo "sysctl: permission denied" >&2; exit 1; }; echo "${2#*=}" > $T/paranoid ;;\n'
           '*) exit 64 ;;\nesac\n')

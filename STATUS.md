@@ -2379,3 +2379,23 @@ installed and no setting changed on either server.
   scripted world on Linux and a Mac, and inside a container with the real container driver.
 - **Not proven:** an agent's own `wk samply` in a real workspace, and its reading of a real jsc's two files (PLAN.md,
   P8); JIT-compiled frames are addresses in both files.
+
+## Ansible on the workstation, for the tests, 2026-12-02 (in code; played nowhere when written)
+
+- **Why:** ante has no Ansible, so `./wk selftest` there skipped every test that plays a role or parses a playbook
+  (48 of 964), and each such change was first run on alce from a scratch clone. The person agreed to give ante one.
+- **Which:** alce runs Ubuntu's `ansible` 13.1.0 (`ansible --version`: core 2.20.1, jinja 3.1.6, pyyaml 6.0.3;
+  community.general 12.1.0 and containers.podman 1.18.0 inside it). Debian 13's own package is 12.0.0 (core 2.19),
+  so ante's comes from PyPI: `ansible` 13.1.0, `ansible-core` 2.20.1 and the eight packages they run on, at alce's
+  versions where alce has them as Python packages (MarkupSafe 3.0.3, cryptography 46.0.5, packaging 26.0, resolvelib
+  1.2.1; cffi 2.1.1 and pycparser 3.12 are PyPI's of the day), each with the sha256 PyPI publishes for the wheel
+  of x86_64 and CPython 3.13 (`wk_ansible_wheels`).
+- **How:** the workstation role's `ansible.yml`: `python3 -m venv --clear ~/wk/cache/ansible-13.1.0` (apt's
+  `python3-venv`, new among the role's packages), `pip install --require-hashes --only-binary :all:` of the pins,
+  `ansible-playbook` linked into `~/wk/bin`, and its version asked. The environment is remade whenever `pip freeze`
+  there is not exactly the pins. `wk gc` keeps it on a workstation. `wk machine setup` is refused on a workstation
+  as before: it is the controller's.
+- **Proven on ante:** `./wk selftest`, 966 tests, 50 skipped: the two new role tests are among the skipped (no
+  Ansible here yet, and no `ensurepip`), so the task file has been parsed by nothing and played by nothing. alce's
+  python3 has no `ensurepip` either: there the two stay skipped, by name. A scratch install to try the pins by hand
+  was not made.

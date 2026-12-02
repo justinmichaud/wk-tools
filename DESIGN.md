@@ -138,7 +138,10 @@ two is a bug.
 
 - Provisioning and checks: Ansible (Ubuntu's `ansible` package on the
   controller). Beside `ansible.builtin` the playbooks use `containers.podman`
-  and `community.general`, which that package bundles.
+  and `community.general`, which that package bundles. The workstation is
+  given the same Ansible for the tests alone (Testing): PyPI's wheels of it
+  and of all it runs on, each pinned by version and sha256, in an
+  environment of its own under `cache/`; it provisions nothing.
 - Installing a Linux server: Ubuntu's autoinstall through the BMC, with
   `xorriso`, `qemu-nbd` and `websocat` on the controller.
 - Installing a Mac server: a person reinstalls macOS and joins the tailnet;
@@ -850,7 +853,8 @@ All of it runs on the controller, typed by the person.
   `kernel.perf_event_paranoid` at 1, which the kernel needs before a user
   may profile their own processes: root writes it for the kernel's next
   start, and tells the running kernel only while it says more),
-  `workstation` (Zed by its own per-user installer, the person's Zed settings
+  `workstation` (the pinned Ansible the tests run, with `ansible-playbook`
+  linked into `bin`, Zed by its own per-user installer, the person's Zed settings
   and keymap, their GNOME settings, merged into their own dconf as them over
   their session's bus and left for the next setup when nobody is logged in,
   Nextcloud's client from apt, whose account is theirs to sign in to, the
@@ -934,7 +938,7 @@ All of it runs on the controller, typed by the person.
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, pi, node,
-  websocat, samply, Ubuntu image, Xcode or a Mac's cmake, ninja or ccache). Each lane pins what its roles
+  websocat, samply, a workstation's Ansible, Ubuntu image, Xcode or a Mac's cmake, ninja or ccache). Each lane pins what its roles
   install on that kind of machine and nothing else. `wk machine setup` ends
   with `wk gc --yes` on every machine it sets up: the controller, a server
   and a workstation. `wk rm` removes the workspace's ended tasks
@@ -1184,7 +1188,9 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
   proves. The playbooks' fronts are tested (inventory, the exact
   `ansible-playbook` lines, the refusals).
 - A behaviour that needs a real tool this machine may lack (Ansible) is a test
-  marked `live`, skipped by name when the tool is absent.
+  marked `live`, skipped by name when the tool is absent. The controller and
+  the workstation both have Ansible, at the same version (Off the shelf), so
+  the suite plays the roles where wk is written.
 - `wk machine check <server>` is the live end-to-end test of a server.
 
 ## Plan

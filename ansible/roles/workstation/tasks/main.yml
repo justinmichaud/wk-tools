@@ -14,6 +14,9 @@
     cache_valid_time: 86400
   become: true
 
+- name: Install the pinned Ansible, for the tests
+  ansible.builtin.import_tasks: ansible.yml
+
 - name: Look for Zed
   ansible.builtin.stat:
     path: "{{ ansible_facts['env']['HOME'] }}/.local/bin/zed"

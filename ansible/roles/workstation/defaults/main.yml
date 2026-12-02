@@ -1,0 +1,5 @@
+---
+# The pinned Ansible's own environment (tasks/ansible.yml), named for the pin of ansible itself, and its pins as pip
+# says them back.
+wk_ansible_dir: "{{ wk_home }}/cache/ansible-{{ wk_ansible_wheels.ansible.version }}"
+wk_ansible_pins: "{{ wk_ansible_wheels | dict2items | map(attribute='key') | zip(wk_ansible_wheels | dict2items | map(attribute='value.version')) | map('join', '==') | list }}"
