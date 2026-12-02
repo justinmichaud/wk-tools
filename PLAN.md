@@ -829,7 +829,9 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
       `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
       (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.
-- [ ] **Q1a. (Asked 2026-12-02, after Q2(b) found the screen locked; in code the same day.) The session's screen,
+- [ ] **Q1a. (Asked 2026-12-02, after Q2(b) found the screen locked; in code the same day; d6d2d240: tolken's setup
+      sets all three, then `changed=0`, and the doctor row is ok; open: the screen is still locked from 14:04, so
+      the 30 idle minutes wait for the person's unlock or a restart.) The session's screen,
       declared** (the xcode role's `screen.yml`): the screen saver's `idleTime` 0 for this Mac, the user's; no password
       to wake the screen (`sysadminctl -screenLock off` with the store's `mac/<machine>/password` on its standard
       input, read back); a still desktop (`wk_wallpaper`) through NSWorkspace, read back. `wk doctor`'s `screen lock`

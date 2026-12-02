@@ -2804,3 +2804,12 @@ picture is the person's choice in System Settings (above).
   person unlocks it; nothing here unlocks a screen), and over 60 s after the setup `WallpaperAerialsExtension` used
   6.4% of a core and `VTDecoderXPCService` 3.3%: the lock screen shows the `Idle` content, the aerial. Whether they
   stop once the session is unlocked and showing the still desktop is unproven.
+- **Idempotence (d6d2d240, alce's `~/tolken-setup-screen-3.log` and `-4.log`): exit 0, `changed=1` (wk's checkout
+  alone), then `ok=64 changed=0`**: the three screen tasks `ok`, the password tasks skipped. `./wk selftest` in a
+  scratch clone on alce at d6d2d240: 985 tests, the one pty-timing failure above and nothing else.
+- **Not proven, for the person:** that the session stays unlocked. Unlocking the present lock is a person's at
+  tolken's screen (or a restart, which logs the user in by itself, M5). After that, with nobody at it for 30 minutes,
+  `ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers.0.CGSSessionScreenIsLocked raw -` should say false, and
+  `WallpaperAerialsExtension`'s CPU time should stand still. The USB-C accessory panel is the person's to answer
+  (Allow or Don't Allow, for the Apple hub on the port nearer the hinge or the other, `Port-USB-C@2`); it stays on
+  screen until then, over whatever window a benchmark opens.
