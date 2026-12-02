@@ -2018,3 +2018,29 @@ runs; the logs are alce's `~/tolken-setup-1.log` to `-5.log`.
   Mac showed is that an accepted licence reads as accepted. The fixed join line (50619aa1, c4967f08: the account
   check, `disablesleep`) has not been pasted on a real Mac. The desktop reached by itself after a reboot (automatic
   login) has not been watched: tolken was not rebooted after run 4 (M5).
+
+## The fresh tolken's first builds (M3a, M0), 2026-12-02
+
+Through `wk build`, typed on tolken in a login shell, in a workspace `wk new m3a` made in 18 s (WebKit
+bcf885986e48); 60 s of rest before each; one run of each. macOS 27.2.1 (26B131), Xcode 27.2 (27B52), AppleClang
+21.0.0.21000401, cmake 4.1.6, ninja 1.13.2, ccache 4.12.3, 10 jobs at 1536 MB.
+
+| preset | cold (ccache empty) | warm (build directory removed, ccache full) | the old tolken, direct |
+| --- | --- | --- | --- |
+| `jsc-debug` | 73 s | 26 s, 435 of 435 hits | 66 s, 27 s |
+| `jsc-release` | 162 s | 26 s, 435 of 435 hits | 172 s, 27 s |
+
+- A build with nothing to do: 1.3 s. The workspace's ccache after both: 334 MB of the 5 GB.
+- **Not slower than the old tolken.** The old figures are wk's argv typed in a shell; through `wk build` under
+  the interactive pueued the old tolken was expected at 74 to 79 s debug, and its 84 s "quiet" was M0's.
+- **Priority:** `ps -Ao pri,comm` of the build's `clang++`: 31, in all four builds (one `clang` at 27 once).
+- **Python:** CMake found Xcode's own, `/Applications/Xcode.app/Contents/Developer/Library/Frameworks/
+  Python3.framework/Versions/3.9/bin/python3.9` (3.9.6), and the build is content with it; perl 5.34.1 and ruby
+  2.6.10 are the system's. Nothing of Homebrew's is on a build's `PATH`.
+- **Heat:** `pmset -g therm` before and after each of the four: "No thermal warning level has been recorded", "No
+  performance warning level has been recorded", "No CPU power status has been recorded". It printed no
+  `CPU_Speed_Limit` line at all on this Mac, so Track Q's rule for a void leg ("`CPU_Speed_Limit` under 100") has
+  nothing to read here as written: Q5 must first find what this Mac says when it throttles.
+- **M0:** `mds_stores`, `mds` and `mdworker` at 0 to 2% of a core in six samples over the first minute of a cold
+  `jsc-release` (ten `clang` at 900 to 1000%).
+- `wk run m3a -- -e 'print(1)'` prints 1; `wk test m3a -- stress/array-push.js` exits 0 in 10 s.

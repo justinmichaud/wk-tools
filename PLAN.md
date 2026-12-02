@@ -754,7 +754,7 @@ writes to Do Not Disturb or Accessibility preferences, display modes and brightn
 
 Needs N1 to N5, and A1, A2 and Q1 in code.
 
-- [ ] **M0. (In code 2026-11-30; A1 makes it a plain root task per volume.) Spotlight is off.** Prove on the fresh
+- [x] **M0. (Proven 2026-12-02.) Spotlight is off.** Prove on the fresh
       tolken: `mdutil -s /` and `mdutil -s /System/Volumes/Data` say indexing is disabled, a second setup changes
       nothing, no `mds_stores` CPU during a `wk build`, and a cold `jsc-debug` timed beside the old tolken's 84 s
       (quiet) and 155 s (indexing).
@@ -771,7 +771,7 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       `AutomaticCheckEnabled`) is recorded in STATUS.md and taken out of the list, not papered over.
 - [x] **M3.** (2026-12-02, 29 rows.) `wk doctor` on tolken: every row `ok`, the Mac's own among them (macos, Xcode, cmake, ninja, ccache, sudo,
       automatic login, sleep, Spotlight, updates).
-- [ ] **M3a. The first builds, and their record.** `wk build <ws> jsc-debug` and `jsc-release`, cold and warm, with
+- [x] **M3a. (2026-12-02: 73 s and 162 s cold, 26 s warm.) The first builds, and their record.** `wk build <ws> jsc-debug` and `jsc-release`, cold and warm, with
       a 60 s rest before each cold run, beside the old tolken's (66 s and 172 s cold, 27 s warm; STATUS.md, "A Mac's
       build speed"). With each: `sw_vers`, Xcode's build, the three tools' versions, which python3 CMake found,
       `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
