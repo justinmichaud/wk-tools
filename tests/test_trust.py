@@ -8,6 +8,7 @@ change that fails one is a change to the design, made there first."""
 import glob
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -155,6 +156,41 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         r = self.w.wk("ai", "pi", "x", tty=True, env=logins)
         self.assertNotIn("secret", " ".join(r.calls))
         self.assertIn("-u GH_TOKEN", r.effects[-1])
+
+    def test_the_line_wk_ai_starts_an_agent_under_really_run_in_a_persons_shell_leaves_it_no_login_and_git_says_so(self):
+        """`wk ai` typed in the shell `wk enter` opens (Zed's terminal is one): the line it starts each agent under, run
+        by the real `env` from an environment holding every login the controller answers, and the real git asked for
+        GitHub's login under it, as an agent's push asks."""
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("live: no git here")
+        self.w.machines["lin"].files[session.claude_bin(HOME)] = "claude"
+        self.w.secrets.values.update({"github-user": "gh-user-7", "github-token": "ghp_t", "bugzilla-user": "bz-7@example.org", "bugzilla-password": "b pw 7"})
+        held = server.answer(self.w.inv("vault"), "POST", "/logins", None, self.w.confs["lin"])[1]["env"]
+        self.assertEqual(set(held), set(human.NAMES))
+        for agent in session.START:
+            with self.subTest(agent=agent), tempfile.TemporaryDirectory() as tmp:
+                words = shlex.split(self.w.wk("ai", agent, "x", tty=True, env=held).effects[-1].split("] ", 1)[1])
+                first = end = words.index("env")    # env's own words: each -u <variable>, then each <variable>=<value>
+                while words[end + 1] == "-u" or re.fullmatch(r"\w+=.*", words[end + 1]):
+                    end += 2 if words[end + 1] == "-u" else 1
+                under = words[first:end + 1]
+                self.assertIn("WK_AGENT=" + agent, under)
+                shell = dict(held, PATH=os.environ.get("PATH", ""), HOME=tmp, GIT_CONFIG_NOSYSTEM="1", WK_WORKSPACE="x", **git_env(human.HTTPS_PUSH))
+                has = subprocess.run(under + ["env"], env=shell, capture_output=True, text=True, timeout=20).stdout
+                self.assertEqual([line for line in has.splitlines() if line.split("=")[0] in human.NAMES], [])
+                for value in held.values():
+                    self.assertNotIn(value, has)
+                self.assertIn("WK_AGENT=%s\n" % agent, has)
+                r = subprocess.run(under + [git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=shell,
+                                   capture_output=True, text=True, timeout=20, start_new_session=True)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertEqual(r.stdout, "")
+                self.assertIn("wk: this is the session of an agent (%s), which is given no GitHub login: a push is the person's\n" % agent, r.stderr)
+                # The same question in the person's shell itself is answered.
+                r = subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=shell,
+                                   capture_output=True, text=True, timeout=20, start_new_session=True)
+                self.assertIn("password=ghp_t\n", r.stdout)
 
     def test_an_agents_shell_asks_for_none(self):
         r = self.w.wk("enter", "x", "--", "git", "push", env={"WK_AGENT": "claude"})
