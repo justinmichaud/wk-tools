@@ -2044,3 +2044,20 @@ bcf885986e48); 60 s of rest before each; one run of each. macOS 27.2.1 (26B131),
 - **M0:** `mds_stores`, `mds` and `mdworker` at 0 to 2% of a core in six samples over the first minute of a cold
   `jsc-release` (ten `clang` at 900 to 1000%).
 - `wk run m3a -- -e 'print(1)'` prints 1; `wk test m3a -- stress/array-push.js` exits 0 in 10 s.
+
+## `wk machine check tolken`, and what the real Mac lacked, 2026-12-02 (M4 to M8)
+
+Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
+
+- **Check 1 (75fe8a56) ended at "Build each preset", exit 2.** Up to there every step passed on the Mac: the
+  workspace made, the dry run, `wk zed` refused naming where it runs, and `wk build --kill` of a compiling
+  `jsc-release` ending whole with `--follow` and `--wait` seeing it. `jsc-release` then built; `mac-release` failed
+  after a minute (exit 65): `error: cannot execute tool 'metal' due to missing Metal Toolchain; use: xcodebuild
+  -downloadComponent MetalToolchain`, at ANGLE's `mtl_internal_shaders_autogen.metal`. Xcode 27 does not hold the
+  Metal toolchain; `xcodebuild -showComponent MetalToolchain -json` on tolken said `"buildVersion" : "27B47"`,
+  `"status" : "uninstalled"` (and the same status for a build version that does not exist). The workspace was
+  removed by the check's `always`.
+- **The fix is the setup's:** the pin `wk_metal_toolchain` (27B47), the xcode role asking `-showComponent` and, while
+  the status is not `installed`, the user running `xcodebuild -downloadComponent MetalToolchain -buildVersion
+  27B47`; `wk doctor`'s `xcode` row asks the same. Not known when written: the word Xcode says once it is installed
+  (`installed` is a guess the second setup proves or not), and whether the download wants root.

@@ -1,6 +1,7 @@
 """The doctor rows that belong to no other lane: wk itself on a server, and what the controller needs."""
 
 import base64
+import json
 import plistlib
 import re
 import shlex
@@ -72,12 +73,22 @@ def macos(m, remedy):
 
 
 def xcode(m, remedy):
-    """Xcode is the selected developer directory, and its first launch has run: what the setup's root steps leave."""
+    """Xcode is the selected developer directory, its first launch has run, and it holds the pinned Metal toolchain,
+    without which the whole port does not build: what the setup's steps leave (the xcode role's select.yml)."""
     selected = m.run(["xcode-select", "--print-path"]).out.strip()
     if selected != XCODE:
         return DoctorRow("xcode", MISSING, "the developer directory is %s, not %s" % (selected or "not selected", XCODE), remedy)
-    r = m.run(["xcodebuild", "-checkFirstLaunchStatus"])
-    return DoctorRow("xcode", OK if r.ok else MISSING, XCODE if r.ok else "its first launch has not run", remedy)
+    if not m.run(["xcodebuild", "-checkFirstLaunchStatus"]).ok:
+        return DoctorRow("xcode", MISSING, "its first launch has not run", remedy)
+    metal = VARS["wk_metal_toolchain"]
+    r = m.run(["xcodebuild", "-showComponent", "MetalToolchain", "-buildVersion", metal, "-json"])
+    try:
+        status = json.loads(r.out)["status"]
+    except (ValueError, KeyError, TypeError):
+        return DoctorRow("xcode", UNKNOWN, " ".join((r.out or r.err).split()) or "`xcodebuild -showComponent MetalToolchain` said nothing")
+    if status != "installed":
+        return DoctorRow("xcode", MISSING, "its Metal toolchain %s is %s" % (metal, status), remedy)
+    return DoctorRow("xcode", OK, XCODE)
 
 
 def spotlight(m, remedy):

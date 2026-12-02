@@ -887,9 +887,13 @@ out of reach.
    pinned version. Homebrew holds `tailscale` and builds nothing. The setup
    then installs Xcode from the `.xip` kept in the
    controller's `cache/` (downloaded once by the person: Apple's download
-   needs an Apple Account), and as root selects it, accepts its licence and
-   runs its first launch, each a task of its own that runs only while what
-   it asked first says it is not yet so. Root then turns Spotlight's
+   needs an Apple Account), and as root accepts its licence, runs its first
+   launch and selects it, each a task of its own that runs only while what
+   it asked first says it is not yet so. Between them the user has Xcode
+   download its Metal toolchain at the pinned build version
+   (`wk_metal_toolchain`; `xcodebuild -showComponent`, then
+   `-downloadComponent`, from Apple, with no account): Xcode 27 does not
+   hold it, and the whole port does not build without it. Root then turns Spotlight's
    indexing off for `/` and `/System/Volumes/Data`, each asked
    (`mdutil -s <volume>`) and switched (`mdutil -i off <volume>`) by itself:
    a server needs no Spotlight, and `mds_stores` took 180% of a core during
@@ -922,7 +926,8 @@ out of reach.
    every role runs as on any server. `wk doctor` on a Mac has the rows `sudo` (`sudo -n true`; the
    line `wk machine install` prints is what makes it so), `macos`
    (`sw_vers -productVersion` is the pin), `xcode` (the
-   selected developer directory is Xcode's, and its first launch has run),
+   selected developer directory is Xcode's, its first launch has run, and it
+   holds the pinned Metal toolchain),
    `spotlight` (the same two volumes), `sleep`, `updates` and
    `automatic login` (`fdesetup status` does not say FileVault is on, and
    `com.apple.loginwindow`'s `autoLoginUser` is the user; its remedy is

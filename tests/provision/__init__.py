@@ -109,6 +109,10 @@ def charging(*policies):
                                            fmt=plistlib.FMT_BINARY)).decode() + "\n"
 
 
+# What Xcode 27.2 says of its Metal toolchain (read on tolken, 2026-12-02, with "uninstalled").
+METAL = ("xcodebuild", "-showComponent", "MetalToolchain", "-buildVersion", VARS["wk_metal_toolchain"], "-json")
+
+
 def mac(m):
     spotlight(m)
     m.on(("pmset", "-g", "batt"), BATTERY)
@@ -123,6 +127,7 @@ def mac(m):
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")
     m.on(("xcodebuild", "-checkFirstLaunchStatus"), "")
+    m.on(METAL, '{\n  "buildVersion" : "%s",\n  "status" : "installed"\n}' % VARS["wk_metal_toolchain"])
     cmake, ninja, ccache = webkit.mac_tools(HOME).values()
     m.on((cmake, "--version"), "cmake version 4.1.6\n\nCMake suite maintained and supported by Kitware (kitware.com/cmake).\n")
     m.on((ninja, "--version"), "1.13.2\n")

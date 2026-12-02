@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import CHARGING, DF, HOME, PMSET, QUIET, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import CHARGING, DF, HOME, METAL, PMSET, QUIET, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -234,6 +234,12 @@ class TestMacRows(unittest.TestCase):
             self.mac.on(("xcode-select", "--print-path"), selected)
             self.assertEqual(self.rows()[1]["xcode"], ("missing", "the developer directory is %s, not /Applications/Xcode.app/Contents/Developer"
                                                        % said, MAC_SETUP))
+
+    def test_an_xcode_without_the_pinned_metal_toolchain_is_missing_and_one_that_does_not_say_is_unknown(self):
+        self.mac.on(METAL, '{\n  "buildVersion" : "27B47",\n  "status" : "uninstalled"\n}')
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], xcode=("missing", "its Metal toolchain 27B47 is uninstalled", MAC_SETUP))))
+        self.mac.on(METAL, Result(64, "", "xcodebuild: error: invalid option '-showComponent'\n"))
+        self.assertEqual(self.rows()[1]["xcode"][:2], ("unknown", "xcodebuild: error: invalid option '-showComponent'"))
 
     def test_each_build_tool_is_asked_where_a_build_looks_and_one_absent_or_of_another_version_is_missing_and_setup_installs_it(self):
         self.w.wk("doctor")

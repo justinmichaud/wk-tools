@@ -723,7 +723,11 @@ MAC_TOOL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/calls\
 MAC_TOOLS = {
     "xcode-select": 'case "$1" in\n--print-path) cat $T/state/selected ;;\n--switch) root "$@"; test -e $T/state/licence || { echo "selected before its licence: every tool now waits" >&2; exit 70; }; echo "$2/Contents/Developer" > $T/state/selected ;;\nesac\n',
     "xcodebuild": 'case "$*" in\n"-license check") sleep 3600 ;;\n"-license accept") root "$@"; touch $T/state/licence ;;\n'
-                  '-checkFirstLaunchStatus) test -e $T/state/launched ;;\n-runFirstLaunch) root "$@"; touch $T/state/launched ;;\n*) exit 64 ;;\nesac\n',
+                  '-checkFirstLaunchStatus) test -e $T/state/launched ;;\n-runFirstLaunch) root "$@"; touch $T/state/launched ;;\n'
+                  # The Metal toolchain of one build version, as Xcode 27.2 says it (read on tolken with "uninstalled").
+                  '"-showComponent MetalToolchain -buildVersion "*" -json") printf \'{\\n  "buildVersion" : "%s",\\n  "status" : "%s"\\n}\' "$4" '
+                  '"$(test -e "$T/state/metal-$4" && echo installed || echo uninstalled)" ;;\n'
+                  '"-downloadComponent MetalToolchain -buildVersion "*) touch "$T/state/metal-$4" ;;\n*) exit 64 ;;\nesac\n',
     "mdutil": 'off() { echo "$T/state/spotlight$(echo "$1" | tr / _)"; }\ncase "$1 $2" in\n'
               '"-s "*) printf "%s:\\n\\tIndexing %s. \\n" "$2" "$(test -e "$(off "$2")" && echo disabled || echo enabled)" ;;\n'
               '"-i off") root "$@"; touch "$(off "$3")" ;;\n*) exit 64 ;;\nesac\n',
@@ -908,15 +912,32 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         code, out = self.play("select", "--check")
         self.assertEqual((code, self.calls()), (0, []), out)
         code, out = self.play("select")
-        self.assertEqual((code, "changed=3" in out), (0, True), out)
+        self.assertEqual((code, "changed=4" in out), (0, True), out)
         self.assertEqual(self.calls(), ["xcodebuild -license accept", "xcodebuild -runFirstLaunch", "xcode-select --switch /Applications/Xcode.app"])
+        self.assertEqual(os.listdir(self.tmp + "/state").count("metal-" + VARS["wk_metal_toolchain"]), 1)
         code, out = self.play("select")
         self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, []), out)
+
+    def test_live_the_pinned_metal_toolchain_is_downloaded_by_the_user_once_after_the_first_launch_and_before_xcode_is_selected(self):
+        ask = "xcodebuild -showComponent MetalToolchain -buildVersion %s -json" % VARS["wk_metal_toolchain"]
+        get = "xcodebuild -downloadComponent MetalToolchain -buildVersion %s" % VARS["wk_metal_toolchain"]
+        code, out = self.play("select")
+        with open(self.tmp + "/calls") as f:
+            said = f.read().splitlines()
+        self.assertEqual((code, [line for line in said if "Component" in line or "Launch" in line or "--switch" in line]),
+                         (0, ["user xcodebuild -checkFirstLaunchStatus", "root xcodebuild -runFirstLaunch", "user " + ask, "user " + get,
+                              "root xcode-select --switch /Applications/Xcode.app"]), out)
+        self.calls()
+        code, out = self.play("select")
+        again = self.calls("user")
+        self.assertEqual((code, "changed=0" in out, again.count(ask), again.count(get)), (0, True, 1, 0), out)
 
     def test_live_a_step_already_taken_is_not_taken_again(self):
         for name in ("licence", "launched"):
             with open("%s/state/%s" % (self.tmp, name), "w") as f:
                 f.write("")
+        with open("%s/state/metal-%s" % (self.tmp, VARS["wk_metal_toolchain"]), "w") as f:
+            f.write("")
         code, out = self.play("select")
         self.assertEqual((code, "changed=1" in out, self.calls()), (0, True, ["xcode-select --switch /Applications/Xcode.app"]), out)
 
