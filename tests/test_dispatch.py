@@ -1,4 +1,5 @@
 import json
+import shlex
 import unittest
 
 from tests import toy
@@ -236,6 +237,21 @@ class TestWhere(Typed):
         self.assertEqual((r.code, r.err), (1, "error: no machine named nowhere: machines/ has box, desk, lin, mac, vault\n"))
         w = World(commands=[toy], confs={"desk": "kind=workstation", "far": "kind=remote\nuser=u"})
         r = w.wk("desk", "--on", "far")
+        self.assertEqual((r.code, r.calls, r.err), (1, [], "error: far is a remote machine, which wk only names: no wk is typed there\n"))
+
+    def test_on_with_only_an_argv_after_the_dashes_types_that_argv_there_and_says_its_exit_code(self):
+        for words in (("--on", "mac", "--", "sh", "-c", "exit 0"), ("--on", "lin", "--", "--on", "x")):
+            r = self.w.wk(*words)
+            self.assertEqual((r.code, r.calls, r.err), (0, ["[%s] %s" % (words[1], shlex.join(words[3:]))], ""), words)
+        self.assertEqual(self.w.wk("--on", "desk", "--", "true").calls, ["[desk] true"])
+
+    def test_on_with_an_argv_is_a_state_change_printed_under_dry_run_and_refused_where_wk_types_nothing(self):
+        r = self.w.wk("--dry-run", "--on", "mac", "--", "rm", "-rf", "x")
+        self.assertEqual((r.code, r.effects, r.plan), (0, [], ["[mac] rm -rf x"]))
+        r = self.w.wk("--on", "mac", "--")
+        self.assertEqual((r.code, r.err.splitlines()[0]), (1, "error: --on <machine> -- needs a command after `--`"))
+        w = World(commands=[toy], confs={"desk": "kind=workstation", "far": "kind=remote\nuser=u"})
+        r = w.wk("--on", "far", "--", "true", on="desk")
         self.assertEqual((r.code, r.calls, r.err), (1, [], "error: far is a remote machine, which wk only names: no wk is typed there\n"))
 
     def test_a_kind_no_machine_has_is_said_to_be_none(self):

@@ -18,7 +18,7 @@ from wk.core.machine import Local, Ssh
 GLOBALS = {"--dry-run": "dry_run", "-n": "dry_run", "--yes": "yes", "-y": "yes", "--force": "force", "--quiet": "quiet"}
 ON = "--on"
 GLOBAL_HELP = """global flags:
-  --on <machine>  type the command on that machine, through ssh
+  --on <machine>  type the command on that machine, through ssh; `wk --on <machine> -- <argv>` types the argv
   --dry-run, -n   print each state change and make none
   --yes, -y       answer yes to the one question a destructive command asks
   --force         cross a refusal that exists because of a rule
@@ -88,6 +88,16 @@ def forward(inv, name, argv):
     return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty).rc
 
 
+def typed(inv, on, argv):
+    """`wk --on <machine> -- <argv>`: the argv itself typed on that machine, on wk's own line, with this terminal when
+    there is one; its exit code, which wk's line carries where plain ssh to a Mac reads 0. A state change: under
+    --dry-run it is printed and not typed."""
+    if not argv:
+        raise Usage("%s <machine> -- needs a command after `--`" % ON)
+    name = there(inv, None, None, on)
+    return (inv.machine(name) if name else inv.here).act(argv, stream=True, tty=inv.terminal()).rc
+
+
 def help_text(key, module):
     cmd = module.COMMAND
     width = max([len(o.flag) for o in cmd.opts] or [0])
@@ -108,6 +118,8 @@ def main(argv, inv):
             if word in GLOBALS:
                 setattr(flags, GLOBALS[word], True)
         words = [w for w in head if w not in GLOBALS and w not in HELP]
+        if on is not None and not words and cut < len(argv) and not any(w in HELP for w in head):
+            return typed(inv, on, argv[cut + 1:])
         key, rest = resolve(inv.commands, words or ["help"])
         module = importlib.import_module(inv.commands[key])
         cmd = module.COMMAND

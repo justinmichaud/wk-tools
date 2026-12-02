@@ -252,6 +252,11 @@ These are enforced once, in the dispatcher, from a table each command declares.
   run on is refused, naming where it runs and `--on <machine>`.
 - `--on <machine>` types any command on that machine through ssh, wherever
   the flag stands before `--`; the other global flags travel with it.
+  `wk --on <machine> -- <argv>`, with no command, types the argv itself
+  there, on wk's line, and exits with its code: the one way anything of wk's
+  types a line that is not a wk command on a server (the check from a
+  workstation), since plain ssh to a Mac reads 0 whatever the line did
+  (Shape). It is a state change: `--dry-run` prints it.
 - `inv` is the one object a command reaches machines, the clock, the fleet,
   drivers, tasks and secrets through. A test builds it of fakes. A machine's
   wk home is asked of it and computed nowhere else.
@@ -948,7 +953,7 @@ All of it runs on the controller, typed by the person.
   through: `run-javascriptcore-tests` told where wk's build is, `git-webkit
   --help`, the pinned `pueue status` under wk's config, and on Linux `podman
   exec` in the workspace's container), and the workspace is removed. `--from` types every
-  step on the workstation through ssh, as the person there does, and adds its
+  step on the workstation through wk's line (`wk --on <server> -- <step>`), as the person there does, and adds its
   own: `wk ls` names the workspace, a workspace's command typed there runs
   on the server, `wk zed` would open it, the workstation's `claude` answers a
   prompt through the injector, it never suspends, and it has nothing to

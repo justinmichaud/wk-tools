@@ -2,7 +2,8 @@
 # The end-to-end check of a server, run on the controller. `wk machine check <server> [--from <workstation>]` runs
 #   ansible-playbook -i ansible/inventory.py --limit <server> [-e wk_check_from=<workstation>] [--check --diff] ansible/check.yml
 # Each step is wk, typed on the server in a login shell as its person types it: on the server itself, or from the
-# workstation through ssh, as the person sitting there types it. Nothing is pushed: the push is a dry run.
+# workstation through wk's own ssh line (`wk --on <server> -- <line>`), as the person sitting there types it.
+# Nothing is pushed: the push is a dry run.
 
 - name: Check that a server builds, runs and tests WebKit, and that an agent and a person each can what they may
   hosts: linux:mac
@@ -18,10 +19,11 @@
     # after it; exec "$@" keeps each word whole.
     wk_script: 'exec wk "$@"'
     wk_check_line: "{{ [ansible_facts['user_shell'], '-lc', wk_script] + wk_args }}"
-    # From a workstation the same line is one ssh command, each word quoted for the server's shell.
+    # From a workstation the same line is typed through wk's own ssh line, `wk --on <server> -- <line>`, which carries
+    # the line's exit code: through plain ssh a Mac's login says 0 whatever the line did (DESIGN.md, Shape).
     wk_check_argv: >-
       {{ wk_check_line if not wk_check_from
-         else ['ssh', '-o', 'BatchMode=yes', inventory_hostname, wk_check_line | map('quote') | join(' ')] }}
+         else ['sh', '-lc', 'exec wk "$@"', 'wk', '--on', inventory_hostname, '--'] + wk_check_line }}
     wk_check_at: "{{ wk_check_from or inventory_hostname }}"
     # An agent's shell: marked as `wk ai` marks one.
     wk_check_agent: 'WK_AGENT=check exec wk "$@"'

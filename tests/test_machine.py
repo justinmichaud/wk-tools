@@ -394,3 +394,14 @@ class TestTheStatusComesBackThroughALoginThatLosesIt(unittest.TestCase):
             mark.status = None
             passed = mark.feed(line[:cut]) + mark.feed(line[cut:]) + mark.feed(b"", end=True)
             self.assertEqual((passed, mark.status), (b"out\x1b[1m", 5), cut)
+
+    def test_wk_on_a_server_with_an_argv_types_it_on_wks_line_and_exits_with_its_code_as_the_check_from_a_workstation_does(self):
+        os.makedirs(self.dir + "/machines")
+        with open(self.dir + "/machines/srv.conf", "w") as f:
+            f.write("kind=mac\n")
+        env = dict(self.env("login"), WK_MACHINES_DIR=self.dir + "/machines")
+        # The check's step: the server's shell, -lc, a script, its $0 and arguments.
+        for script, rc in (('printf "%s" "$0"; exit 5', 5), ('echo "$0"', 0)):
+            r = subprocess.run([ROOT + "/wk", "--on", "srv", "--", "sh", "-lc", script, "a b"], stdin=subprocess.DEVNULL,
+                               capture_output=True, env=env, timeout=30)
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (rc, b"a b" + (b"\n" if rc == 0 else b""), b""), script)
