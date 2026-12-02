@@ -14,6 +14,8 @@ from tests import REAL_PATH, ROOT
 from tests.provision import checkout, controller
 from tests.world import World
 from wk.core.machine import Result
+from wk.core.vars import VARS
+from wk.workspace import repo
 
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=mac", "vault": "kind=controller"}
 CHECK = [ROOT + "/ansible/check.yml"]
@@ -150,6 +152,48 @@ class TestThePlaybook(unittest.TestCase):
             answering(3)
             self.assertEqual(typed(tests, ["JSCOnly/Release", "--jsc-only", "--release"], src)[0], 3)
             self.assertEqual(typed(pueue, ["9.9"], home)[0], 3)
+
+    def test_the_step_of_a_workspace_of_another_repository_run_for_real_passes_on_what_wk_answers_and_fails_on_each_thing_amiss(self):
+        """The step's own script, with a `wk` of the test's that answers as wk does for such a workspace, or with one thing amiss."""
+        text = playbook()
+        step = text[text.index("- name: It is that repository's checkout"):text.index("- name: Remove the workspace of another repository")]
+        script = " ".join(line.strip() for line in re.search(r"wk_script: >-\n(.*?)\n +wk_args:", step, re.S).group(1).splitlines())
+        self.assertIn('wk_args: ["{{ wk_check_ws }}-other", "{{ wk_repo }}"]', step)
+        self.assertIn('wk_args: [wk, new, "{{ wk_check_ws }}-other", "{{ wk_check_other }}", --force]', text)
+        # The address the play types is the ssh one of wk_repo, which wk makes wk_repo again: what the step compares origin with.
+        self.assertIn("wk_check_other: \"{{ 'git@' ~ wk_repo.split('/')[2] ~ ':' ~ (wk_repo.split('/')[3:] | join('/')) }}\"\n", text)
+        parts = VARS["wk_repo"].split("/")
+        self.assertEqual(repo.origin("git@" + parts[2] + ":" + "/".join(parts[3:])), VARS["wk_repo"])
+        fake = """#!/bin/sh
+echo "$*" >> "$HOME/typed"
+case "$1" in
+ls) echo "w-other                  lin              container  ${STATE-ready}      ${ORIGIN-https://example.test/o/n.git}";;
+enter) shift 3; case "$*" in "git remote get-url origin") echo "${ORIGIN-https://example.test/o/n.git}";; "git remote") printf 'origin\\n%s' "${REMOTES-}";;
+       "git push"*) exit "${PUSH-0}";; esac;;
+doctor) echo "w-other (workspace on lin)"; echo "${ROWS-}"; echo "  ok       workspace      ready";;
+build) test "${BUILD-1}" = 1 && echo "error: w-other is a workspace of o/n, and \\`wk build\\` is for WebKit's alone" >&2; exit "${BUILD-1}";;
+status) echo "${TASKS-}";;
+sync) exit "${SYNC-0}";;
+esac
+"""
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(home + "/bin")
+            with open(home + "/bin/wk", "w") as f:
+                f.write(fake)
+            os.chmod(home + "/bin/wk", 0o755)
+
+            def typed(**amiss):
+                r = subprocess.run(["sh", "-c", script, "w-other", "https://example.test/o/n.git"], capture_output=True, text=True,
+                                   env=dict({"HOME": home, "PATH": home + "/bin:/usr/bin:/bin"}, **amiss))
+                return r.returncode
+
+            self.assertEqual(typed(), 0)
+            with open(home + "/typed") as f:
+                self.assertEqual(f.read().splitlines()[-1], "enter w-other -- git push --dry-run origin HEAD:refs/heads/w-other")
+            for amiss in ({"STATE": "broken"}, {"ORIGIN": "https://example.test/another.git"}, {"REMOTES": "fork\n"}, {"SYNC": "1"},
+                          {"ROWS": "  MISSING  remotes        origin is absent"}, {"ROWS": "  ok       git-webkit"}, {"BUILD": "0"}, {"BUILD": "2"},
+                          {"TASKS": "w-other:build:jsc-release running 3s"}, {"PUSH": "128"}):
+                self.assertNotEqual(typed(**amiss), 0, amiss)
 
 
 class TestLive(unittest.TestCase):

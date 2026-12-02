@@ -786,7 +786,10 @@ All of it runs on the controller, typed by the person.
   workstation, which a person installed, gets its few packages from apt.
 - `wk machine check <server> [--from <workstation>]` runs `ansible/check.yml`:
   on the server, a workspace `check-<time>` is made, a dry run of `wk rm` and
-  `wk new` changes nothing, a workstation's command is refused, the
+  `wk new` changes nothing, a workstation's command is refused, a workspace
+  of another repository (wk's own, named by its ssh address) is made, is
+  that repository's checkout with `origin` alone, is fetched, refused by `wk
+  build`, pushed from as a person's dry run and removed, the
   workspace's container is bounded by wk's share, a build killed while it
   compiles ends whole, the workspace is built with each of the
   server's check presets (`jsc-release` everywhere, `mac-release` on a Mac),
