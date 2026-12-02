@@ -2510,3 +2510,79 @@ installed and no setting changed on either server.
   connection of its own (`-o ControlPath=none` before the shared options, which ssh takes first), so the
   terminal's end is the connection's. After it: the terminal closed while serving, and 3 s later no `samply` on
   moose or tolken and nothing on port 3000; ctrl-C as before.
+- **Without a terminal:** `wk samply prof -- <script> | cat` from ante and `wk samply bench -- <script> < /dev/null`
+  record and end with the two lines `profile <path>` and `symbols <path>`; nothing is served or left. **Exit codes,
+  read on each server** for a script that throws (`wk run` exits 3 on both): `wk samply` exits 0 on moose and 3 on
+  tolken, as DESIGN.md says of samply.
+- **P6:** `wk samply bench --preset mac-release` on tolken: refused in the words of the code, exit 1. `wk samply
+  prof` typed on a terminal inside `wk enter prof` on moose: refused naming `< /dev/null`, exit 1 (its reason reads
+  "`tailscale ip -4` said [Errno 2] No such file or directory": the container has no tailscale). buildbox4: not
+  typed, it was not set up today.
+- **P8, an agent profiles, from ante with no terminal:** `wk ai claude prof -- -p "Profile ... with wk samply and say
+  which three functions have the most self time ..."` on moose, 47 s: it ran `wk samply prof -- <script>` in its own
+  session (the container), quoted the two last lines, wrote a script of its own and named `JSC::arrayProtoFuncSort`
+  2307, `llint_call_javascript` 726, `vmEntryToJavaScriptWith2Arguments` 345, and said 2188 samples are JIT code
+  with no symbol. On tolken, 29 s: `JSC::arrayProtoFuncSort` 603, the JIT's unresolved addresses 468,
+  `fun_18ff62c` 133. No `samply` was left on either.
+- **Not proven:** P7 (the URL opened in a real browser on another device: the person's); a real browser's prompt;
+  buildbox4's refusal; a Linux port's browser recorded. **Known and left:** JIT frames are addresses on both
+  systems; on Linux JavaScriptCore's frames have names and no file or line; a Mac samples at about 230 a second.
+
+## Zed's terminal with the installed rc, 2026-12-02 (after the setups; no Zed window was opened)
+
+- **moose** (`~/.bashrc` is the link into the checkout at the deployed commit), the line Zed's remote server runs for a
+  terminal, typed over `ssh -tt` on a pseudo-terminal from ante, started in a subdirectory of a workspace of the
+  agent's own (`cd ~/wk/ws/prof/src/Source && exec env ZED_TERM=true bash -i`; the person's `on-moose` was not
+  entered): the first person's shell ran git-webkit's setup ("Setup succeeded!"), then the prompt `prof:ws
+  ~/wk/ws/prof/src main $`, `/run/.containerenv` there (the container), `GITHUB_COM_TOKEN`, `GH_TOKEN`,
+  `GITHUB_COM_USERNAME` and both Bugzilla variables present (asked by presence alone), `git credential fill`
+  answering one password line (counted), `exit` ending the ssh with 0.
+- **A task's line there** (`bash -i -c <command>` with `ZED_TERM`): the server's own shell, no `WK_WORKSPACE`, not in
+  the container, no token, and `git push --dry-run fork` refused with the helper's new first line, "wk: this shell
+  holds no GitHub login, so git is told to stop: push from `wk enter <ws>`, whose shell is given it".
+- **tolken, zsh** (`cd ~/wk/ws/jspi/src && exec env ZED_TERM=true zsh -i`): `wk enter`'s line about the logins, the
+  prompt `jspi:ws ~/wk/ws/jspi/src main`, `WK_WORKSPACE=jspi`, the three variables asked present, one password line.
+- **Not proven:** a terminal opened in Zed's own window, on either server (for the person: `wk zed jspi` or `wk zed
+  on-moose`, open a terminal, and the prompt names the workspace).
+
+## A workspace of any git repository, live, 2026-12-02 (Track O; servers at 28cad192, then 44a78046)
+
+- **O1.** alce's suite parses `check.yml` with its new block (966 tests, 5 skipped, at 10e03cc5).
+- **O2, from ante:** `wk new jspi git@github.com:justinmichaud/jspi-tests.git --on tolken`: 2.6 s, "cloning ... from
+  https://github.com/justinmichaud/jspi-tests.git, its origin: over HTTPS", ready. `wk ls --on tolken` shows the
+  HTTPS origin, `wk enter jspi -- git remote -v` is origin alone, `wk doctor jspi` is the one row `workspace
+  ready`, `wk sync jspi` says "fetching every remote in jspi" and no mirror line. **The workspace `jspi` is left
+  on tolken for the person.**
+- **O3:** `wk enter jspi -- git push --dry-run origin HEAD:refs/heads/wk-check`: "* [new branch] HEAD -> wk-check",
+  exit 0 on tolken. `wk --dry-run zed jspi` on ante would open `ssh://jmichaud@tolken/Users/jmichaud/wk/ws/jspi/src`.
+  `wk ai claude jspi -- -p "Reply with exactly: OK"`: `OK`, 5.7 s. An agent asked to run the same dry-run push:
+  exit 128, "wk: this is the session of an agent (claude), which is given no GitHub login: a push is the person's".
+- **O4:** `wk build jspi jsc-release`, `wk run jspi -- -e 1`, `wk test jspi` and `wk samply jspi -- -e 1`: each "jspi
+  is a workspace of https://github.com/justinmichaud/jspi-tests.git, and `wk <command>` is for WebKit's alone: `wk
+  enter jspi -- <command>` ...", exit 1 typed on tolken (0 read on ante: M9); `wk status jspi`: no tasks.
+- **O5, on moose:** `wk new jspi-linux <the same address> --on moose`, 3.6 s; `podman container inspect
+  wk-jspi-linux`: `CgroupParent` `wk.slice`, memory 125735796736 (the `limits` file's 119911 MB), as the WebKit
+  workspace's; in `wk enter jspi-linux`, `LD_LIBRARY_PATH=$B/lib $B/bin/jsc -e "print(6*7)"` with `$B` another
+  workspace's `build/JSCOnly/Release` prints 42. `jspi-linux` is left on moose too.
+- **O6, a repository that is not there** (`git@github.com:justinmichaud/no-such-repository-wk.git`), typed from
+  ante: 1.7 s, "remote: Repository not found", then "this command held the GitHub login: `wk key check` ... the
+  repository may be one it cannot read" and how to remake it; `wk ls` on the server says `broken`; `wk rm nope
+  --yes` removes it and ante no longer lists the name. The words are those of the day's later design (a clone may
+  be answered a login), not PLAN's older "wk clones a public repository alone". Typed inside `wk enter jspi` on
+  tolken: the same, exit 1. **Typed inside `wk enter prof` on moose it is refused before anything (4): "the
+  controller, alce, did not answer (`tailscale ip -4 alce` said [Errno 2] ... 'tailscale')"**: a workspace's
+  container holds no tailscale, so `wk new` typed in one, an agent's on Linux among them, reserves nothing. Left
+  as found; the message blames the controller for what the container lacks.
+  An `https://` address: refused with the ssh one to type, exit 1, nothing reserved.
+- **O7:** in a WebKit workspace with one file edited and one commit on a new branch, `wk rm <ws>` on a terminal
+  from ante asks "remove workspace prof on moose, with its checkout and its build, and with them 1 file not
+  committed and 1 commit on no remote (wk-o7)? [y/N]"; answered n: "declined: nothing is changed". The same on
+  tolken for `bench`. `git status --porcelain` in the checkout: 1.2 s on moose, 1.9 s on tolken.
+- **O8:** `wk machine check moose` on alce at 44a78046, alce's `~/moose-check-n3.log`: exit 0, `ok=26 changed=10`,
+  the step "It is that repository's checkout ..." ok, `wk gc` after: nothing to reclaim. (Its two runs before the
+  terminal's fix failed at that step: the section above.) tolken's check with the step passed at 92c98f6c in the
+  morning (check 3) and was not run again at this tree: it is 50 minutes of a whole-port build on the machine
+  Track Q measures.
+- **O9:** `wk new nope git@codeberg.org:forgejo/forgejo.git --on moose`: "is on codeberg.org, and wk holds a login
+  for GitHub and Igalia GitLab alone", exit 1, and `wk ls` on ante has no `nope`.
+- **O11 not done:** the controller holds no `igalia-gitlab-token` (`wk key check`: absent).

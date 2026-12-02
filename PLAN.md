@@ -922,35 +922,35 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
 
 ## Track O: a workspace of another repository, live
 
-In code since 2026-12-02 (STATUS.md, A workspace of any git repository); nothing below has run. Needs `rewrite`
+In code since 2026-12-02 (STATUS.md, A workspace of any git repository); run live the same day but O11. Needs `rewrite`
 pushed and `wk machine setup` of each server, typed on alce, which also gives agents their new instructions.
 
-- [ ] **O1. Ansible parses the check:** `./wk selftest` on alce (its Ansible runs the tests skipped on ante);
+- [x] **O1. (2026-12-02) Ansible parses the check:** `./wk selftest` on alce (its Ansible runs the tests skipped on ante);
       `test_live_ansible_accepts_the_playbooks_syntax` passes with the new block and `wk_check_other`.
-- [ ] **O2. The person's repository on the Mac, from ante:** `wk new jspi
+- [x] **O2. (2026-12-02; `jspi` is left on tolken) The person's repository on the Mac, from ante:** `wk new jspi
       git@github.com:justinmichaud/jspi-tests.git --on tolken` says the origin it clones and ends ready; `wk ls
       --on tolken` shows `https://github.com/justinmichaud/jspi-tests.git`; `wk enter jspi -- git remote -v` is
       origin alone; `wk doctor jspi` is the one row; `wk sync jspi` fetches and prints no mirror line.
-- [ ] **O3. Entered and pushed from:** `wk enter jspi -- git push --dry-run origin HEAD:refs/heads/wk-check`
+- [x] **O3. (2026-12-02; Zed's own window is left to the person) Entered and pushed from:** `wk enter jspi -- git push --dry-run origin HEAD:refs/heads/wk-check`
       exits 0 with the session's token; `wk zed jspi`, and Zed's terminal there is the entered shell; `wk ai
       claude jspi -- -p "Reply with exactly: OK"` answers, and its `git push --dry-run origin` is refused.
-- [ ] **O4. What is WebKit's refuses it:** `wk build jspi jsc-release`, `wk run jspi -- -e 1` and `wk test jspi`
+- [x] **O4. (2026-12-02; exit 1 on tolken itself, 0 read on ante: M9) What is WebKit's refuses it:** `wk build jspi jsc-release`, `wk run jspi -- -e 1` and `wk test jspi`
       each exit 1 naming `wk enter jspi -- <command>`; `wk status jspi` lists nothing.
-- [ ] **O5. On Linux, in the SDK container:** `wk new jspi-linux <the same address> --on moose` (a name is one server's); `podman container
+- [x] **O5. (2026-12-02) On Linux, in the SDK container:** `wk new jspi-linux <the same address> --on moose` (a name is one server's); `podman container
       inspect wk-jspi-linux` says `wk.slice` and the ceiling; in `wk enter jspi-linux`, a jsc another workspace built runs by
       its path (`~/wk/ws/<ws>/build/JSCOnly/Release/bin/jsc` with its `lib` on `LD_LIBRARY_PATH`).
-- [ ] **O6. A repository that needs a login is refused at once:** `wk new nope
+- [x] **O6. (2026-12-02, in the later design's words; inside a Linux container `wk new` reaches no controller: STATUS.md) A repository that needs a login is refused at once:** `wk new nope
       git@github.com:justinmichaud/<a private or absent one> --on moose`, typed plainly and again inside `wk
       enter <ws>` (a shell that holds the token): each exits 1 within seconds with "wk clones a public repository
       alone", `wk ls` says `broken`, and `wk rm nope --yes` removes it. An `https://` address is refused before
       anything is reserved (`wk ls` on ante does not list the name).
-- [ ] **O7. `wk rm` says what it would lose:** in a WebKit workspace with one edited file and one commit on a
+- [x] **O7. (2026-12-02; 1.2 s and 1.9 s) `wk rm` says what it would lose:** in a WebKit workspace with one edited file and one commit on a
       new branch, `wk rm <ws>` at a terminal asks with "1 file not committed and 1 commit on no remote (<branch>)";
       answer n. Time `git -C <checkout> status --porcelain` on moose and tolken: if it is more than a few
       seconds, say so in the question's wake or read less.
-- [ ] **O8. The check, with its new step:** `wk machine check moose` and `wk machine check tolken` exit 0; the
+- [x] **O8. (2026-12-02 on moose at 44a78046; tolken's passed at 92c98f6c and was not run again) The check, with its new step:** `wk machine check moose` and `wk machine check tolken` exit 0; the
       step "A workspace of another repository" is ok on each, and `wk gc` after has nothing to reclaim.
-- [ ] **O9. (Decided 2026-12-02: "Refuse non-github hosts for now, but make it easy to add a new kind of host
+- [x] **O9. (Live 2026-12-02. Decided 2026-12-02: "Refuse non-github hosts for now, but make it easy to add a new kind of host
       credential in the future"; in code, 97ac48c0.) A host that is not GitHub is refused** by `wk new`, before the
       name is reserved. Live, once: `wk new nope git@codeberg.org:<owner>/<name>.git --on moose` exits 1 saying
       wk holds a login for GitHub alone, and `wk ls` on ante does not list `nope`. Adding a host is one entry in
@@ -971,30 +971,30 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
 
 ## Track P: wk samply, live
 
-In code since 2026-12-02 (STATUS.md, wk samply); nothing below has run. Needs `rewrite` pushed.
+In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 and buildbox4's part of P6.
 
-- [ ] **P1. Ansible plays the role's tests:** `./wk selftest` on alce: `TestWhatProfiles` (five tests, never run:
+- [x] **P1. (2026-12-02) Ansible plays the role's tests:** `./wk selftest` on alce: `TestWhatProfiles` (five tests, never run:
       ante has no Ansible) and `test_live_ansible_accepts_the_playbooks_syntax` pass.
-- [ ] **P2. The role on each machine:** `wk machine setup moose`, `tolken` and `ante`, typed on alce: samply 0.13.1
+- [x] **P2. (2026-12-02; buildbox4 was not set up) The role on each machine:** `wk machine setup moose`, `tolken` and `ante`, typed on alce: samply 0.13.1
       under `~/wk/cache/samply-0.13.1`, linked in `~/wk/bin`; on moose `sysctl kernel.perf_event_paranoid` says 1
       and `/etc/sysctl.d/60-wk-samply.conf` is there; a second setup reports no change; `wk gc` on each has nothing
       to reclaim. buildbox4's setup skips the role.
-- [ ] **P3. jsc recorded on the Mac, from ante:** in a workspace on tolken that built `jsc-release`, `wk samply
+- [x] **P3. (2026-12-02, fetched from ante, no browser; 227 samples a second) jsc recorded on the Mac, from ante:** in a workspace on tolken that built `jsc-release`, `wk samply
       <ws> -- <a script that runs some seconds>` prints samply's URL with tolken's `100.` address; opened in
       Chromium on ante (allow the local network once) the call tree names JavaScriptCore's functions; ctrl-C on ante
       returns the prompt, and on tolken `pgrep samply` and `lsof -nP -iTCP -sTCP:LISTEN | grep samply` say nothing.
       Write the exit code beside the program's.
-- [ ] **P4. jsc recorded on Linux, in the container:** the same on moose. Note how long samply takes after the
+- [x] **P4. (2026-12-02, after `kernel.perf_event_mlock_kb`; 2 s after the program; names and no lines) jsc recorded on Linux, in the container:** the same on moose. Note how long samply takes after the
       program ends (`--unstable-presymbolicate` on a release jsc with split DWARF) and whether files and lines
       show; if it is minutes, or the symbols are missing, say so in STATUS.md before changing anything.
-- [ ] **P5. ctrl-C while it runs, and a dropped ssh:** P3 with a script that loops: ctrl-C ends jsc and the profile
+- [x] **P5. (2026-12-02, after a terminal's ssh got a connection of its own) ctrl-C while it runs, and a dropped ssh:** P3 with a script that loops: ctrl-C ends jsc and the profile
       is served; then close the terminal's window instead of typing ctrl-C, and the server is gone on the server.
-- [ ] **P6. The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
+- [ ] **P6. (2026-12-02: tolken and moose done; buildbox4 is left, it was not set up.) The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
       inside `wk enter <ws>` on moose and on buildbox4 (no tailnet address, each naming `< /dev/null`).
 - [ ] **P7. Another device:** the URL opened on a second device on the tailnet, and which browsers there show it
       (STATUS.md says which should and which cannot).
 
-- [ ] **P8. An agent profiles:** `wk ai claude <ws> -- -p "Profile <a script> with wk samply and say which three
+- [x] **P8. (2026-12-02) An agent profiles:** `wk ai claude <ws> -- -p "Profile <a script> with wk samply and say which three
       functions have the most self time"` on moose and on tolken: it records in its own session (in the
       container on Linux), the output ends with the two paths, nothing listens after, and its answer names
       JavaScriptCore functions. `wk samply <ws> -- <script> | cat` from ante does the same through ssh.
