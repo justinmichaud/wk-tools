@@ -15,7 +15,7 @@ from wk.agent import session
 from wk.creds import human
 from wk.core.machine import Result
 from wk.tasks import sizing
-from wk.workspace import mirror
+from wk.workspace import lifecycle, mirror
 from wk.workspace.drivers import ENTER, GUARD, INSIDE
 
 HOME = "/home/u/wk"
@@ -62,6 +62,9 @@ def machine(w, name):
     m.on(("id", "-un"), "u\n")
     m.on(("git", "clone"), lambda call: (f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n", call.argv[-1] + "/.git/config": WIRED}),
                                          clean(m, call.argv[-1])) and None)
+    m.on(tuple(lifecycle.ANONYMOUS) + ("clone",),
+         lambda call: (f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n",
+                                 call.argv[-1] + "/.git/config": '[remote "origin"]\n\turl = %s\n' % call.argv[-2]}), clean(m, call.argv[-1])) and None)
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
     m.on(("sh", "-c", 'cd "$0" && exec "$@"'), lambda call: inside(w, name, list(call.argv[4:])))
     if kind == "mac":
@@ -104,6 +107,7 @@ RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --use
        "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --env HOME=/home/u "
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
+JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
 BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]}
 
 
@@ -197,6 +201,36 @@ class TestYourServers(EndToEnd):
 
     def test_a_mac_server_from_provisioned_to_a_build_and_an_agent_in_its_checkout_and_back(self):
         self.journey("mac", [])
+
+    def another(self, name, removed):
+        """A workspace of another repository, from the workstation: made, listed, entered, given an agent, and removed, on
+        the server's real driver; what is WebKit's refuses it or leaves it alone."""
+        w = world()
+        made = self.ok(w.wk("--on", name, "new", "x", JSPI))
+        self.assertEqual(made.effects, ["[vault] PUT /ws/x", "[%s] lock %s/.making" % (name, WS),
+                                        "[%s] env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone %s %s" % (name, JSPI_HTTPS, SRC),
+                                        "[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+                         + ["[%s] write %s/.ready" % (name, WS)])
+        self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", JSPI_HTTPS])
+        for words in (["build", "x", "jsc-release", "--detach"], ["run", "x", "--", "-e", "1"], ["test", "x"]):
+            self.assertIn("is for WebKit's alone: `wk enter x -- <command>`", self.ok(w.wk(*words, on=name), 1).err)
+        self.assertEqual(self.ok(w.wk("build", "x", "jsc-release"), 1).effects, [])
+        self.assertEqual((added(w, name), self.ok(w.wk("status", "x", on=name)).out), ([], ""))
+        entered = self.ok(w.wk("enter", "x", "--", "make", on=name))
+        self.assertEqual((len(entered.effects), entered.effects[0], entered.effects[1].endswith(" -c make")), (2, "[vault] POST /logins", True), entered.effects)
+        self.assertEqual(self.agent(w, name).err, "==> starting claude in x\n")
+        self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n" % name)
+        self.assertEqual(self.ok(w.wk("sync", "x")).effects, ["[%s] git -C %s fetch --all --prune --jobs=4" % (name, SRC)])
+        self.assertEqual(self.ok(w.wk("zed", "x")).effects, ["[desk] zed ssh://%s%s" % (name, SRC)])
+        self.assertEqual(self.ok(w.wk("rm", "x", "--yes")).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed
+                         + ["[%s] remove %s" % (name, WS), "[%s] write /home/u/.claude.json" % name, "[vault] DELETE /ws/x"])
+        self.assertEqual((self.ok(w.wk("ls")).out, self.ok(w.wk("gc", on=name)).out), ("", "nothing to reclaim\n"))
+
+    def test_a_workspace_of_another_repository_on_a_linux_server_from_the_workstation_and_back(self):
+        self.another("lin", ["[lin] podman rm --force --ignore wk-x"])
+
+    def test_a_workspace_of_another_repository_on_a_mac_server_from_the_workstation_and_back(self):
+        self.another("mac", [])
 
     def test_the_controller_holds_no_workspace_and_reports_its_secrets_the_injector_and_its_tools(self):
         w = world()
