@@ -158,16 +158,56 @@ def linux_ccache(out):
     return ["CCACHE_DIR=%s/ccache" % out, "CCACHE_SLOPPINESS=" + SLOPPINESS, "CCACHE_NOHASHDIR=true", "CCACHE_DEPEND=true"]
 
 
-def run_argv(preset, out, args):
-    built = products(preset, out)
+def run_argv(preset, out, args, under=()):
+    """The program `wk run` starts. `under` is the command that starts it in its place (`samply record ... --`), which
+    is given the program's own words alone: a Mac hands the profiler nothing through a system program (`env`)."""
+    built, under = products(preset, out), list(under)
     if not preset.jsc_only:
-        return ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out), "Tools/Scripts/run-minibrowser"] + list(preset.flags) + list(args)
+        return ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out)] + under + ["Tools/Scripts/run-minibrowser"] + list(preset.flags) + list(args)
     if preset.kinds == MAC:
-        return ["env", "DYLD_FRAMEWORK_PATH=" + built, built + "/jsc", "--validateOptions=1"] + list(args)
+        return ["env", "DYLD_FRAMEWORK_PATH=" + built] + under + [built + "/jsc", "--validateOptions=1"] + list(args)
     # Not run-jsc, which adds --useDollarVM=1 and hands jsc its arguments as one shell string. The products' lib/ goes
     # before the SDK image's own LD_LIBRARY_PATH, which the build linked against, rather than replacing it.
-    return (["sh", "-c", 'export LD_LIBRARY_PATH="$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" && exec "$0/bin/jsc" "$@"', built,
-             "--validateOptions=1"] + list(args))
+    return (under + ["sh", "-c", 'export LD_LIBRARY_PATH="$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" && exec "$0/bin/jsc" "$@"', built,
+                     "--validateOptions=1"] + list(args))
+
+
+def samply_bin(home):
+    """The pinned samply, in the wk home's cache (the samply role). A Linux workspace's container holds the wk home at
+    the server's own path, so it is the same program inside."""
+    return "%s/cache/samply-%s/samply" % (home, VARS["wk_samply_version"])
+
+
+def profile(out):
+    """Where `wk samply` has samply save a workspace's profile, under its build directory: one file, replaced by the
+    next. `syms` is what samply writes beside it on Linux, by its own naming."""
+    return out + "/profile.json.gz"
+
+
+def syms(out):
+    return out + "/profile.json.syms.json"
+
+
+def record_argv(preset, home, out, args):
+    """`run_argv` started by `samply record`, which saves the profile when the program ends and serves nothing."""
+    if preset.kinds == MAC and not preset.jsc_only:
+        # Measured on tolken (macOS 27.2.1, samply 0.13.1): `samply record -- /usr/bin/env <program>` and
+        # `-- /bin/sh -c 'exec <program>'` both end "Could not obtain the root task". samply is handed a process's task
+        # port by a library it has dyld insert, and macOS strips that from a system program's environment.
+        die("samply cannot record %s on a Mac: the browser is started by run-minibrowser, a script of the system's perl, and macOS "
+            "lets samply into nothing a system program starts\n    a jsc preset is recorded: `--preset jsc-release`" % preset.name)
+    record = [samply_bin(home), "record", "--save-only", "--output", profile(out)]
+    # On Linux the program runs in the workspace's container and the profile is served outside it, where the image's
+    # libraries are not: samply writes what it resolved of every frame beside the profile, and `samply load` answers
+    # the profiler from that (measured on ante with the SDK's image: the container's libc resolved with it and not
+    # without). The flag is samply's own word for it at the pinned version.
+    return run_argv(preset, out, args, record + (["--unstable-presymbolicate"] if preset.kinds == LINUX else []) + ["--"])
+
+
+def serve_argv(home, out, address):
+    """samply serving the saved profile on `address` until it is interrupted. It prints the profiler's URL itself,
+    which names the address for the profile and for its symbols."""
+    return [samply_bin(home), "load", "--no-open", "--address", address, profile(out)]
 
 
 def paths(args):

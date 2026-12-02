@@ -9,7 +9,7 @@ section of the design.
 
 | Machine | Commands |
 | --- | --- |
-| a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `test`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
+| a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `samply`, `test`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
 | the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk gc`, and `claude`; every server command, typed there through ssh |
 | the controller (`alce`) | `wk machine setup|install|check|save|ls`, `wk key ...`, `wk doctor`, `wk gc` |
 
@@ -20,6 +20,7 @@ server the controller says holds it; `--on <machine>` names the machine for one 
 wk new fix --on moose        # made on moose in seconds: today's main; origin, wpe, fork and forkwpe fetched
 wk build fix jsc-release     # the controller says moose holds fix: typed there through ssh
 wk status fix --follow
+wk samply fix -- bench.js    # jsc recorded by samply; then a profiler URL on the tailnet, until ctrl-C
 wk enter fix                 # a shell in its container, with your logins
 wk zed fix                   # the checkout, in Zed's remote project
 wk status                    # the tasks of every server that holds a workspace

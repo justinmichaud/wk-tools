@@ -36,6 +36,7 @@ EXEMPT = {
     "machine save": "its one effect is ansible-playbook of save.yml, which fetches files into this checkout for a person to commit",
     "machine setup": "its one effect is ansible-playbook of site.yml: converging a half-run play is Ansible's, proven by a real run",
     "run": "it runs what the workspace built: wk writes nothing",
+    "samply": "it removes the workspace's last profile, then samply writes the next: killed, there is none or a cut one, which the next run removes first",
     "serve": "it answers requests until killed; each request's change is one file made or removed",
     "zed": "it starts Zed on the workstation: wk writes nothing",
 }
