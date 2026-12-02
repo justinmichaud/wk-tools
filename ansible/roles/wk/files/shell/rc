@@ -62,6 +62,28 @@ if [ -r "${WK_HOME:-${HOME-}/wk}/secrets/env.sh" ]; then
   . "${WK_HOME:-${HOME-}/wk}/secrets/env.sh"
 fi
 
+# Zed's terminal in a workspace's checkout is `wk enter`'s shell (DESIGN.md, Credentials): Zed marks a terminal's shell
+# ZED_TERM and starts it in the project, so the shell a person types in becomes `wk enter <ws>`, in the container on
+# Linux, with the logins the controller answers in its memory alone. Not a shell given a command (Zed's tasks, and its
+# reading of the environment for its language servers and its git), not one already entered, not an agent's. wk enter
+# is not exec'ed: one that could not open its shell says why and leaves this one, the server's own, to read it in.
+if [ -n "${ZED_TERM-}" ] && [ -z "${WK_WORKSPACE-}" ] && [ -z "${WK_AGENT-}" ] \
+   && [ -z "${BASH_EXECUTION_STRING-}" ] && [ -z "${ZSH_EXECUTION_STRING-}" ] && [ -t 0 ] && [ -t 1 ]
+then
+  case "${PWD-}/" in
+    "${WK_HOME:-${HOME-}/wk}/ws/"?*/src/*)
+      _wk_ws=${PWD#"${WK_HOME:-${HOME-}/wk}/ws/"}
+      _wk_ws=${_wk_ws%%/*}
+      _wk_rc=0
+      wk enter "$_wk_ws" || _wk_rc=$?
+      if [ "$_wk_rc" -eq 0 ]; then
+        exit 0
+      fi
+      echo "wk: \`wk enter $_wk_ws\` ended with exit $_wk_rc, so this is the shell of the server itself, which holds no login" >&2
+      unset _wk_ws _wk_rc ;;
+  esac
+fi
+
 if [ -n "${ZSH_VERSION-}" ]; then   # HISTFILE stays on local disk: a synced directory would be clobbered by two machines writing at once
   HISTFILE="$HOME/.zsh_history"
 elif [ -n "${BASH_VERSION-}" ]; then

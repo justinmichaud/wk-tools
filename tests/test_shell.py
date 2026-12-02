@@ -197,6 +197,68 @@ class TestTheShellsStartupFiles(unittest.TestCase):
         code, out = terminal([ZSH, "-l"], self.env(), SAYS)
         self.assertEqual((code, SAID.findall(out)), (7, [("zsh", "", "sourced")]), out)
 
+    def zed(self, shell, cwd, flags=("-l",), typed=None, code=0, **more):
+        """Zed's terminal as its remote server starts one (`cd <dir> && exec env ... ZED_TERM=true ... <shell> -l`), with
+        a wk that writes down its words and ends with `code`: (the status, what was printed, wk's words)."""
+        log = self.home + "/wk.log"
+        if os.path.exists(log):
+            os.remove(log)
+        with open(self.bin + "/wk", "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "$HOME/wk.log"\necho "IN=$PWD"\nexit %d\n' % code)
+        os.chmod(self.bin + "/wk", 0o755)
+        os.makedirs(cwd, exist_ok=True)
+        env = self.env(**dict({"ZED_TERM": "true", "TERM_PROGRAM": "zed", "ZED_ENVIRONMENT": "worktree-shell"}, **more))
+        status, out = terminal(["/bin/sh", "-c", 'cd "$0" && exec "$@"', cwd, shell] + list(flags), env, typed)
+        if not os.path.exists(log):
+            return status, out, ""
+        with open(log) as f:
+            return status, out, f.read()
+
+    def test_zeds_terminal_in_a_workspaces_checkout_is_wk_enters_shell_and_ends_with_it(self):
+        self.env_sh()
+        src = self.home + "/wk/ws/x/src"
+        for shell in SHELLS:
+            for cwd in (src, src + "/Source/JavaScriptCore"):
+                with self.subTest(shell=shell, cwd=cwd):
+                    status, out, words = self.zed(shell, cwd)
+                    self.assertEqual((status, words), (0, "enter x\n"), out)
+                    self.assertIn("IN=" + cwd, out)
+                    self.assertNotIn("wk:", out)
+        elsewhere = self.home + "/elsewhere"
+        os.makedirs(elsewhere)
+        os.symlink(self.bin, elsewhere + "/bin")
+        status, out, words = self.zed(SHELLS[0], elsewhere + "/ws/y/src", WK_HOME=elsewhere)
+        self.assertEqual((status, words), (0, "enter y\n"), out)
+
+    def test_a_wk_enter_that_fails_is_said_and_leaves_the_servers_own_shell(self):
+        self.env_sh()
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                status, out, words = self.zed(shell, self.home + "/wk/ws/x/src", typed=SAYS, code=3)
+                self.assertEqual((status, words), (7, "enter x\n"), out)
+                self.assertIn("wk: `wk enter x` ended with exit 3, so this is the shell of the server itself, which holds no login", out)
+                self.assertEqual(len(SAID.findall(out)), 1, out)
+
+    def test_only_a_persons_terminal_of_zeds_in_a_checkout_is_entered(self):
+        """Not a shell outside a checkout or outside Zed, not one already entered (a loop), not an agent's, and not a
+        shell given a command: Zed's tasks (`-i -c`, on a terminal, marked ZED_TERM) and its reading of the environment
+        for its language servers and git (`-l -i -c`, no terminal)."""
+        self.env_sh()
+        src = self.home + "/wk/ws/x/src"
+        for shell in SHELLS:
+            for cwd, more in ((self.home, {}), (self.home + "/wk/ws", {}), (self.home + "/wk/ws/x", {}), (self.home + "/wk/ws/x/build", {}),
+                              (src, {"ZED_TERM": ""}), (src, {"WK_WORKSPACE": "x"}), (src, {"WK_AGENT": "claude"})):
+                with self.subTest(shell=shell, cwd=cwd, more=more):
+                    status, out, words = self.zed(shell, cwd, typed=SAYS, **more)
+                    self.assertEqual((status, words, len(SAID.findall(out))), (7, "", 1), out)
+            for flags in (["-i", "-c", SAYS], ["-l", "-i", "-c", SAYS]):
+                with self.subTest(shell=shell, flags=flags):
+                    status, out, words = self.zed(shell, src, flags)
+                    self.assertEqual((status, words, len(SAID.findall(out))), (7, "", 1), out)
+                    r = subprocess.run([shell] + flags, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=src,
+                                       env=self.env(ZED_TERM="true"), timeout=60)
+                    self.assertEqual((r.returncode, os.path.exists(self.home + "/wk.log")), (7, False), r.stderr)
+
     def test_zsh_sources_both_files_whole_under_set_eu(self):
         if not ZSH:
             self.skipTest("this machine has no zsh")
