@@ -34,6 +34,7 @@ wk_tools:
 # Where loginwindow reads the password of the user it logs in by itself (quiet.yml).
 wk_kcpassword: /etc/kcpassword
 wk_xcode_developer: /Applications/Xcode.app/Contents/Developer
+wk_xcode_licence: /Applications/Xcode.app/Contents/Resources/LicenseInfo
 wk_xcodebuild: "{{ wk_xcode_developer }}/usr/bin/xcodebuild"
 # How often the controller asks a Mac that is updating itself for its version (macos.yml), in seconds.
 wk_macos_poll: 30
