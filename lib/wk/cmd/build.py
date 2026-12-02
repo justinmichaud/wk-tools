@@ -13,7 +13,7 @@ from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
 from wk.tasks import launch
 
-COMMAND = Command(on=SERVERS, takes=("ws", "preset?"),
+COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
 
 

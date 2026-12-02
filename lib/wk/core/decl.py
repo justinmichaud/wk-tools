@@ -53,6 +53,7 @@ class Command:
     readonly: bool = False
     destructive: bool = False
     default: bool = False
+    more: object = None        # a function of nothing giving lines the help ends its own part with
 
 
 def usage(words, cmd):

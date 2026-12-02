@@ -81,6 +81,13 @@ def names(kind=None):
     return list(dict.fromkeys(p.name for p in PRESETS if kind is None or kind in p.kinds))
 
 
+def presets_help():
+    """The presets and the kind of server each builds on, for the help of a command that takes one."""
+    width = max(len(name) for name in names())
+    return ["presets:"] + ["  %-*s  builds on %s" % (width, name, " and ".join(k for p in PRESETS if p.name == name for k in p.kinds))
+                           for name in names()]
+
+
 def resolve(name, kind):
     found = [p for p in PRESETS if p.name == name]
     if not found:

@@ -92,7 +92,8 @@ def help_text(key, module):
     cmd = module.COMMAND
     width = max([len(o.flag) for o in cmd.opts] or [0])
     options = ["options:"] + ["  %-*s  %s" % (width, o.flag, o.help) for o in cmd.opts] + [""] if cmd.opts else []
-    return "\n".join([decl.usage(key, cmd), "", module.__doc__.strip(), ""] + options + [GLOBAL_HELP])
+    more = cmd.more() + [""] if cmd.more else []
+    return "\n".join([decl.usage(key, cmd), "", module.__doc__.strip(), ""] + options + more + [GLOBAL_HELP])
 
 
 def main(argv, inv):

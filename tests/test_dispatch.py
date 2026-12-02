@@ -4,6 +4,7 @@ import unittest
 from tests import toy
 from tests.world import World
 from wk.core.errors import Bug
+from wk import webkit
 
 
 class Typed(unittest.TestCase):
@@ -52,6 +53,16 @@ class TestParsing(Typed):
         self.assertTrue(r.out.startswith("usage: wk echo [--loud] [--to-path <path>] <first> [<second>] [-- <args>]\n\n"
                                          "Print the arguments as parsed.\n\nThe second paragraph.\n\n"
                                          "options:\n  --loud     say it loudly\n  --to-path  where to\n\nglobal flags:\n"), r.out)
+
+    def test_the_help_of_build_run_and_test_ends_its_own_part_with_every_preset_and_where_it_builds(self):
+        w = World()
+        for command in ("build", "run", "test"):
+            r = w.wk(command, "--help")
+            self.assertEqual((r.code, r.calls), (0, []))
+            listed = r.out[r.out.index("\npresets:\n"):r.out.index("\nglobal flags:\n")]
+            self.assertEqual([line.split()[0] for line in listed.strip().splitlines()[1:]], webkit.names(), command)
+            self.assertIn("  jsc-release  builds on linux and mac\n", listed)
+            self.assertIn("  mac-debug    builds on mac\n", listed)
 
     def test_a_bare_wk_lists_the_commands(self):
         self.assertIn("wk machine ls", self.w.wk().out)

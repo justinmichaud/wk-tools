@@ -7,7 +7,7 @@ from wk import webkit
 from wk.core.decl import SERVERS, Command, Opt
 from wk.tasks import launch
 
-COMMAND = Command(on=SERVERS, takes=("ws",), opts=(Opt("--preset", "the build to run, not the last one", "preset"),), tail=True)
+COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",), opts=(Opt("--preset", "the build to run, not the last one", "preset"),), tail=True)
 
 
 def main(args, inv):

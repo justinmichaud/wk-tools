@@ -12,7 +12,7 @@ from wk.core.act import barrier, die
 from wk.core.decl import SERVERS, Command, Opt
 from wk.tasks import launch
 
-COMMAND = Command(on=SERVERS, takes=("ws",),
+COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",),
                   opts=(Opt("--preset", "the build to test, not the last one", "preset"), Opt("--detach", "return once the run is queued")),
                   tail=True)
 
