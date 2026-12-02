@@ -85,10 +85,12 @@ two is a bug.
   exports. It is the person's own machine, used by hand, and the way through
   must not depend on the controller answering. Whatever runs there as the
   person, their `claude` included, can read them: the person decided so.
-- A human session is a login shell from `wk enter`. `git push`, `git-webkit`
+- A human session is a login shell from `wk enter`, and Zed's terminal in a
+  workspace is one (Credentials). `git push`, `git-webkit`
   and `gh` work in it unmodified, with no wrapper, prompt or approval. An
   agent running on the same server could read what that shell holds, so
-  `wk enter` says so and goes on: the person decides.
+  `wk enter` says so and goes on: the person decides. `wk ai` typed in it
+  starts an agent that inherits none of it.
 - An agent's session is marked `WK_AGENT`, and `wk enter` under that mark is
   given no credentials. That stops an agent's mistake, not an agent that
   means to: agents are not malicious.
@@ -333,8 +335,10 @@ converges. A half-made workspace is wiped, never repaired.
   - `plain`: Mac. Commands run in the checkout.
 - `wk enter <ws> [-- <command>]` is a login shell in the checkout (inside the
   container on Linux) that has sourced `secrets/env.sh`, with the person's
-  logins in its environment (Credentials). In Zed's terminal,
-  `wk enter <ws>` is the door to a push or `git-webkit pr`.
+  logins in its environment (Credentials). Zed's terminal in a workspace
+  opened by `wk zed` is that shell, with nothing typed: a push and
+  `git-webkit pr` work there. On a Mac it is marked `WK_WORKSPACE` as the
+  container's is, so its prompt names the workspace too.
 - `wk ls` asks the controller for every name and its server; on a server,
   `wk ls` lists that server's own workspaces with their state.
 - `wk zed <ws>` on the workstation asks the controller which server holds
@@ -522,9 +526,9 @@ left at rest, nothing another user of the machine can reach.
   secret. It configures git to push to GitHub over HTTPS (`pushInsteadOf` for
   `git@github.com:` and `ssh://git@github.com/`) through a credential helper
   that answers with the session's token, and with nothing in a shell that has
-  none (an agent's, or one `wk enter` did not open: Zed's terminal, a plain
-  ssh), where it first says so and names `wk enter <ws>`: git's own words
-  for the refusal name nothing. An interactive shell's rc sources it, and the rc is a
+  none (an agent's, or one `wk enter` did not open: a plain ssh), where it
+  first says so and names `wk enter <ws>`: git's own words for the refusal
+  name nothing. An interactive shell's rc sources it, and the rc is a
   link into the checkout (Provisioning): no line in a dotfile names it.
   pi's `litellm-key` sits in `~/.pi/agent/models.json`.
   A Mac server also holds its own account's password, in root's
@@ -536,6 +540,23 @@ left at rest, nothing another user of the machine can reach.
   takes by name. Nothing is written: they leave with the shell. An agent's
   session (`WK_AGENT`) is given none. A running agent could read the shell's
   environment, so `wk enter` says so and goes on.
+- **Zed.** Of all Zed runs on a server, the terminal a person types in holds
+  the logins and nothing else does. The shell's rc makes it so, with no file
+  of Zed's in the checkout and no setting: an interactive shell with no
+  command, on a terminal, marked `ZED_TERM` (Zed marks its terminals so) and
+  started under `ws/<name>/src`, runs `wk enter <name>` and ends with it, so
+  the terminal is the container's shell on Linux and holds what `wk enter`
+  asked for, in memory alone. Zed's tasks (a shell given a command, `-i -c`),
+  its language servers and its git integration (started from an environment
+  Zed reads with `-l -i -c`, on no terminal, unmarked) are the server's own
+  processes with no login, outside the container: a fetch works there and a
+  push is refused with the helper's words. A terminal opened in a
+  subdirectory starts at the checkout's root. A `wk enter` that ends in
+  failure (the workspace not made, the container not starting, or the
+  shell's own last command) says so and leaves the server's shell, which
+  holds nothing. `wk ai` typed in the terminal starts the agent under `env`
+  with every login variable unset, so the agent holds none and its push is
+  refused by name; what it could read of the person's shell is as above.
 - **The workstation** holds the same logins at rest: its setup writes
   `secrets/env.sh` (0600, in a 0700 directory) with each login the controller
   holds exported under the name `git-webkit` and `gh` read it by, and the
