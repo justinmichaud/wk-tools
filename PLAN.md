@@ -810,7 +810,12 @@ before, and is typed by hand with upstream's tools until a measurement asks for 
 `Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
 <speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release` in
 the logged-in session; A and B interleaved with the order flipped each round; the first leg of each arm thrown away;
-60 s of rest before a leg; a leg is void if `pmset -g therm` shows a `CPU_Speed_Limit` under 100 before or after it.
+60 s of rest before a leg; a leg is void unless `sudo powermetrics --samplers thermal -n 1` says "Current pressure
+level: Nominal" both before and after it (`Moderate` or `Heavy` either side voids it). This Mac never reports
+throttling in `pmset -g therm` (its three "No ... has been recorded" notes stood through a whole-port build at
+`Heavy`, STATUS.md 2026-12-02), so pmset is not read for it. After a restart, rest past Apple's update scan (a load
+average of 48 in its first seconds, `LastSuccessfulMSUScanDate` that minute) before any leg: wait until `uptime`'s
+one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours after the restart).
 
 - [ ] **Q1. (In code 2026-12-01; proven by M2 and M3.) The Mac's state, declared.** A task file of the Mac's
       role, root's steps by `become`, each read first: `pmset -a` `sleep 0`, `displaysleep 0`, `disksleep 0`,
@@ -824,7 +829,7 @@ the logged-in session; A and B interleaved with the order flipped each round; th
       it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
       day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
       same build as A and as B. Record for each the per-round spread, the difference A against A that the rounds
-      resolve, `pmset -g therm` and `uptime`'s load around every leg, and `top -l 1 -o cpu` at the start of each
+      resolve, the thermal pressure level and `uptime`'s load around every leg, and `top -l 1 -o cpu` at the start of each
       round (what else ran). The previous tree's figures to stand beside: Speedometer 3 per-round spread 0.36 to
       0.40%, 0.57% resolved at 8 rounds; run-to-run sd 1.4% (Speedometer), 0.97% (JetStream), 3.5% (MotionMark).
 - [ ] **Q3. What `run-benchmark` asks of the session.** In Q2(b), write down every panel, prompt or refusal:
@@ -840,10 +845,11 @@ the logged-in session; A and B interleaved with the order flipped each round; th
       raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
       line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
       STATUS.md as measured and left.
-- [ ] **Q5. Heat.** tolken has no fan. Measure how long after a cold `jsc-release` build `pmset -g therm` and a
-      short `jsc` benchmark's score return to rest, and how many Speedometer legs in a row run before the score
-      drifts. The rest between legs and the rule "no build while a benchmark runs" (pueue runs one task at a time:
-      a benchmark typed as a task is that rule already) come from this.
+- [ ] **Q5. Heat.** tolken has no fan. Measure how long after a cold `jsc-release` build the thermal pressure
+      level (powermetrics, above) is `Nominal` again and a short `jsc` benchmark's score returns to rest, and how
+      many Speedometer legs in a row run before the score drifts. The rest between legs and the rule "no build
+      while a benchmark runs" (pueue runs one task at a time: a benchmark typed as a task is that rule already)
+      come from this.
 - [ ] **Q6. For the person, after Q2 to Q5:** whether the by-hand method stays by hand, or Pass 2's pipeline begins
       with the Mac. Not started without that word.
 
