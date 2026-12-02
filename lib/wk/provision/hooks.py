@@ -15,14 +15,12 @@ def doctor(inv, conf, ws):
 
 
 def pins(inv, conf):
-    """The downloads no other lane owns. A workstation's: samply. A Mac's: its build tools. The controller's: websocat,
-    the Xcode a Mac is installed from, and Ubuntu's image for each Linux server's release and architecture."""
-    if conf.kind == "workstation":
-        return ["samply-" + VARS["wk_samply_version"]]
-    if conf.kind == "mac":
-        return ["%s-%s" % (name, VARS["wk_%s_version" % name]) for name in webkit.MAC_TOOLS]
+    """The downloads no other lane owns. samply: a workstation's and a server's, but a shared machine off the tailnet,
+    which is given none. A Mac's build tools. The controller's: websocat, the Xcode a Mac is installed from, and
+    Ubuntu's image for each Linux server's release and architecture."""
     if conf.kind != "controller":
-        return []
+        tools = ["%s-%s" % (name, VARS["wk_%s_version" % name]) for name in webkit.MAC_TOOLS] if conf.kind == "mac" else []
+        return tools + ([] if conf.gateway else ["samply-" + VARS["wk_samply_version"]])
     images = {VARS["wk_ubuntu"][c.get("os")][c.get("arch")]["url"].rsplit("/", 1)[-1] for c in inv.fleet.machines()
               if c.kind == "linux" and c.get("os") in VARS["wk_ubuntu"] and c.get("arch") in VARS["wk_ubuntu"][c.get("os")]}
     return ["websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"]] + sorted(images)

@@ -35,7 +35,7 @@ CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=
          "vault": "kind=controller\ninjector_port=3129\nlitellm_url=https://llm.example/v1"}
 PLAYBOOK = ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py"]
 SITE = [ROOT + "/ansible/site.yml"]
-ROLES = ["agents", "controller", "credentials", "gateway", "mirror", "pueue", "sdk", "wk", "workstation", "xcode"]
+ROLES = ["agents", "controller", "credentials", "gateway", "mirror", "pueue", "samply", "sdk", "wk", "workstation", "xcode"]
 INSTALL = "    sudo apt install ansible\n"
 
 
@@ -182,7 +182,7 @@ class TestThePlaybook(unittest.TestCase):
         self.assertEqual((shared["wk_cmake_version"], shared["wk_ninja_version"], shared["wk_ccache_version"]), ("4.1.6", "1.13.2", "4.12.3"))
         digests = [d for assets in (shared["wk_pueue_assets"], shared["wk_websocat_assets"], shared["wk_samply_assets"]) for asset in assets.values()
                    for name, d in asset.items() if name != "target"] + [shared["wk_%s_sha256" % name] for name in webkit.MAC_TOOLS]
-        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (12, []))
+        self.assertEqual((len(digests), [d for d in digests if not re.fullmatch("[0-9a-f]{64}", d)]), (13, []))
 
     def test_the_fork_is_pushed_to_over_https_with_the_sessions_token_on_every_server(self):
         self.assertTrue(PROJECT["fork"].startswith("https://github.com/"))
@@ -341,9 +341,9 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
 
 
 class TestWhatAWorkstationIsGiven(unittest.TestCase):
-    """The workstation role's samply.yml, gnome.yml and claude.yml, each run alone by a real Ansible on this machine:
-    samply from a release the test makes, GNOME's settings into a `dconf` of the test's, and the person's `claude` from
-    a controller's home of the test's, with a Claude Code of the test's where the pinned one is installed."""
+    """The workstation role's gnome.yml and claude.yml, each run alone by a real Ansible on this machine: GNOME's
+    settings into a `dconf` of the test's, and the person's `claude` from a controller's home of the test's, with a
+    Claude Code of the test's where the pinned one is installed."""
 
     def setUp(self):
         self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
@@ -363,61 +363,15 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         with open(self.tmp + "/play.yml", "w") as f:
             f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
                     "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
-                    "    - ansible.builtin.include_role:\n        name: workstation\n        tasks_from: %s\n        public: true\n"
-                    "    - ansible.builtin.debug:\n        msg: \"from {{ wk_samply_url }} {{ wk_samply_assets[wk_samply_platform].sha256 }}\"\n" % tasks)
+                    "    - ansible.builtin.include_role:\n        name: workstation\n        tasks_from: %s\n" % tasks)
         with open(self.tmp + "/vars.json", "w") as f:
-            json.dump(dict({"wk_home": self.tmp + "/wk", "wk_samply_platform": "Linux x86_64", "wk_user_bus": {"XDG_RUNTIME_DIR": self.tmp + "/run"}},
-                           **more), f)
+            json.dump(dict({"wk_home": self.tmp + "/wk", "wk_user_bus": {"XDG_RUNTIME_DIR": self.tmp + "/run"}}, **more), f)
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
                             "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
                            env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
                                     ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
         return r.returncode, r.stdout.decode()
-
-    def release(self):
-        """A release as upstream packs one: samply-<target>/samply in a tar.xz. Its URL and its digest."""
-        os.makedirs(self.tmp + "/pack/samply-toy")
-        with open(self.tmp + "/pack/samply-toy/samply", "w") as f:
-            f.write("#!/bin/sh\necho samply 0.13.1\n")
-        os.chmod(self.tmp + "/pack/samply-toy/samply", 0o755)
-        with tarfile.open(self.tmp + "/samply-toy.tar.xz", "w:xz") as tar:
-            tar.add(self.tmp + "/pack/samply-toy", "samply-toy")
-        with open(self.tmp + "/samply-toy.tar.xz", "rb") as f:
-            return "file://" + self.tmp + "/samply-toy.tar.xz", hashlib.sha256(f.read()).hexdigest()
-
-    def test_live_a_linux_workstations_samply_is_upstreams_pinned_release_for_its_architecture(self):
-        os.makedirs(self.tmp + "/wk/cache/samply-0.13.1")
-        with open(self.tmp + "/wk/cache/samply-0.13.1/samply", "w") as f:
-            f.write("")
-        os.makedirs(self.tmp + "/wk/bin")
-        code, out = self.play("samply")
-        self.assertEqual(code, 0, out)
-        self.assertIn("from https://github.com/mstange/samply/releases/download/samply-v0.13.1/samply-x86_64-unknown-linux-gnu.tar.xz "
-                      "61875daad67888798690dea3cb2748279df6ac299c5c6a857d67eed7642473d9", out)
-        code, out = self.play("samply", wk_samply_platform="Linux riscv64")
-        self.assertEqual(code, 2, out)
-        self.assertIn("samply 0.13.1 has no pinned release for localhost (Linux riscv64): a workstation is one of Linux x86_64, Linux aarch64", out)
-
-    def test_live_samply_is_fetched_verified_unpacked_under_cache_and_linked_into_bin_once(self):
-        url, digest = self.release()
-        how = {"wk_samply_url": url, "wk_samply_assets": {"Linux x86_64": {"target": "toy", "sha256": digest}}}
-        self.assertEqual(self.play("samply", "--check", **how)[0], 0)
-        self.assertFalse(os.path.exists(self.tmp + "/wk"))
-        code, out = self.play("samply", **how)
-        self.assertEqual(code, 0, out)
-        self.assertEqual(os.readlink(self.tmp + "/wk/bin/samply"), self.tmp + "/wk/cache/samply-0.13.1/samply")
-        self.assertEqual(subprocess.run([self.tmp + "/wk/bin/samply"], stdout=subprocess.PIPE).stdout, b"samply 0.13.1\n")
-        self.assertEqual(os.listdir(self.tmp + "/wk/cache"), ["samply-0.13.1"])
-        code, out = self.play("samply", **how)
-        self.assertEqual((code, "changed=0" in out), (0, True), out)
-
-    def test_live_a_release_of_another_digest_is_refused_and_nothing_is_linked(self):
-        url, digest = self.release()
-        code, out = self.play("samply", wk_samply_url=url, wk_samply_assets={"Linux x86_64": {"target": "toy", "sha256": "0" * 64}})
-        self.assertEqual(code, 2, out)
-        self.assertIn(digest, out)
-        self.assertFalse(os.path.lexists(self.tmp + "/wk/bin/samply") or os.path.exists(self.tmp + "/wk/cache/samply-0.13.1"))
 
     def test_live_the_gnome_settings_are_merged_over_the_session_bus_and_changed_only_when_they_change_any(self):
         with open(self.tmp + "/run/bus", "w") as f:
@@ -623,6 +577,140 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
     def test_live_a_dry_run_on_a_workstation_with_no_wk_home_yet_writes_nothing(self):
         code, out = self.claude("--check", installed=False)
         self.assertEqual((code, os.path.exists(self.tmp + "/wk")), (0, False), out)
+
+
+# The kernel's setting as `sysctl` reads it and root alone writes it: a file of the test's. Who asked what goes to `calls`.
+SYSCTL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} sysctl $*" >> $T/calls\ncase "$*" in\n"-n kernel.perf_event_paranoid") cat $T/paranoid ;;\n'
+          '"-w kernel.perf_event_paranoid="*) [ -n "${WK_T_ROOT-}" ] || { echo "sysctl: permission denied" >&2; exit 1; }; echo "${2#*=}" > $T/paranoid ;;\n'
+          '*) exit 64 ;;\nesac\n')
+
+
+class TestWhatProfiles(unittest.TestCase):
+    """The samply role, played alone by a real Ansible on this machine: samply from a release the test makes, and on
+    Linux the kernel's setting, which is a file a `sysctl` of the test's reads and root alone writes; `become` reaches
+    a `sudo` of the test's, which asks nothing. The kernel here starts as Ubuntu's does, at 4."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        os.makedirs(self.tmp + "/bin")
+        os.makedirs(self.tmp + "/etc")
+        for name, script in (("sudo", SUDO), ("sysctl", SYSCTL % self.tmp)):
+            with open("%s/bin/%s" % (self.tmp, name), "w") as f:
+                f.write(script)
+            os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
+        self.kernel(4)
+
+    def kernel(self, level=None):
+        """The running kernel's kernel.perf_event_paranoid, set first when a level is given."""
+        if level is not None:
+            with open(self.tmp + "/paranoid", "w") as f:
+                f.write("%d\n" % level)
+        with open(self.tmp + "/paranoid") as f:
+            return int(f.read())
+
+    def calls(self):
+        """What was asked of `sysctl` since the last asking, and by whom."""
+        if not os.path.exists(self.tmp + "/calls"):
+            return []
+        with open(self.tmp + "/calls") as f:
+            lines = f.read().splitlines()
+        os.remove(self.tmp + "/calls")
+        return lines
+
+    def play(self, *extra, **more):
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.setup:\n        gather_subset: [min]\n"
+                    "    - ansible.builtin.include_role:\n        name: samply\n        public: true\n"
+                    "    - ansible.builtin.debug:\n        msg: \"from {{ wk_samply_url }} {{ wk_samply_assets[wk_samply_platform].sha256 }}\"\n")
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump(dict({"wk_home": self.tmp + "/wk", "wk_samply_platform": "Linux x86_64", "wk_samply_sysctl": self.tmp + "/etc/60-wk-samply.conf"},
+                           **more), f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        return r.returncode, r.stdout.decode()
+
+    def release(self):
+        """A release as upstream packs one: samply-<target>/samply in a tar.xz. Its URL and its digest."""
+        os.makedirs(self.tmp + "/pack/samply-toy")
+        with open(self.tmp + "/pack/samply-toy/samply", "w") as f:
+            f.write("#!/bin/sh\necho samply 0.13.1\n")
+        os.chmod(self.tmp + "/pack/samply-toy/samply", 0o755)
+        with tarfile.open(self.tmp + "/samply-toy.tar.xz", "w:xz") as tar:
+            tar.add(self.tmp + "/pack/samply-toy", "samply-toy")
+        with open(self.tmp + "/samply-toy.tar.xz", "rb") as f:
+            return "file://" + self.tmp + "/samply-toy.tar.xz", hashlib.sha256(f.read()).hexdigest()
+
+    def installed(self, says="samply 0.13.1"):
+        """A samply already in the cache, so nothing is fetched."""
+        os.makedirs(self.tmp + "/wk/cache/samply-0.13.1", exist_ok=True)
+        os.makedirs(self.tmp + "/wk/bin", exist_ok=True)
+        with open(self.tmp + "/wk/cache/samply-0.13.1/samply", "w") as f:
+            f.write("#!/bin/sh\necho %s\n" % says)
+        os.chmod(self.tmp + "/wk/cache/samply-0.13.1/samply", 0o755)
+
+    def test_live_samply_is_upstreams_pinned_release_for_a_linux_machine_of_either_architecture_and_an_arm_mac(self):
+        self.installed()
+        for platform, target, digest in (("Linux x86_64", "x86_64-unknown-linux-gnu", "61875daad67888798690dea3cb2748279df6ac299c5c6a857d67eed7642473d9"),
+                                         ("Linux aarch64", "aarch64-unknown-linux-gnu", "aa465162b62830168775b7ff4804bc35049436dcbc29bb3d1ea9f580380ea06a"),
+                                         ("Darwin arm64", "aarch64-apple-darwin", "7597239aa3769e75058be5ed359dbfe067f5e7714a5f052c45dd81d509aec17f")):
+            code, out = self.play(wk_samply_platform=platform)
+            self.assertEqual(code, 0, out)
+            self.assertIn("from https://github.com/mstange/samply/releases/download/samply-v0.13.1/samply-%s.tar.xz %s" % (target, digest), out)
+        code, out = self.play(wk_samply_platform="Linux riscv64")
+        self.assertEqual(code, 2, out)
+        self.assertIn("samply 0.13.1 has no pinned release for localhost (Linux riscv64): the pinned ones are for Linux x86_64, Linux aarch64, Darwin arm64", out)
+
+    def test_live_samply_is_fetched_verified_unpacked_under_cache_linked_into_bin_and_asked_its_version_once(self):
+        url, digest = self.release()
+        how = {"wk_samply_url": url, "wk_samply_assets": {"Linux x86_64": {"target": "toy", "sha256": digest}}}
+        self.assertEqual(self.play("--check", **how)[0], 0)
+        self.assertFalse(os.path.exists(self.tmp + "/wk") or os.listdir(self.tmp + "/etc"))
+        code, out = self.play(**how)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(os.readlink(self.tmp + "/wk/bin/samply"), self.tmp + "/wk/cache/samply-0.13.1/samply")
+        self.assertEqual(subprocess.run([self.tmp + "/wk/bin/samply"], stdout=subprocess.PIPE).stdout, b"samply 0.13.1\n")
+        self.assertEqual(os.listdir(self.tmp + "/wk/cache"), ["samply-0.13.1"])
+        code, out = self.play(**how)
+        self.assertEqual((code, "changed=0" in out), (0, True), out)
+
+    def test_live_a_release_of_another_digest_is_refused_and_nothing_is_linked(self):
+        url, digest = self.release()
+        code, out = self.play(wk_samply_url=url, wk_samply_assets={"Linux x86_64": {"target": "toy", "sha256": "0" * 64}})
+        self.assertEqual(code, 2, out)
+        self.assertIn(digest, out)
+        self.assertFalse(os.path.lexists(self.tmp + "/wk/bin/samply") or os.path.exists(self.tmp + "/wk/cache/samply-0.13.1"))
+
+    def test_live_a_samply_that_does_not_run_or_says_another_version_fails_the_setup(self):
+        for says in ("killed >&2; exit 137", "samply 0.13.10"):
+            self.installed(says)
+            code, out = self.play()
+            self.assertEqual((code, "failed=1" in out), (2, True), out)
+
+    def test_live_on_linux_root_tells_the_kernel_once_and_writes_it_for_the_next_start_and_a_kernel_set_lower_is_left(self):
+        if not sys.platform.startswith("linux"):
+            self.skipTest("the kernel's setting is Linux's")
+        self.installed()
+        kept = self.tmp + "/etc/60-wk-samply.conf"
+        self.assertEqual((self.play("--check")[0], self.calls(), self.kernel(), os.path.exists(kept)),
+                         (0, ["user sysctl -n kernel.perf_event_paranoid"], 4, False))
+        code, out = self.play()
+        self.assertEqual((code, self.calls(), self.kernel()), (0, ["user sysctl -n kernel.perf_event_paranoid", "root sysctl -w kernel.perf_event_paranoid=1"], 1), out)
+        with open(kept) as f:
+            self.assertEqual(f.read().splitlines()[-1], "kernel.perf_event_paranoid = 1")
+        code, out = self.play()
+        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, ["user sysctl -n kernel.perf_event_paranoid"]), out)
+        self.kernel(-1)
+        code, out = self.play()
+        self.assertEqual((code, "changed=0" in out, self.calls(), self.kernel()), (0, True, ["user sysctl -n kernel.perf_event_paranoid"], -1), out)
 
 
 class TestTheInjectorsLoginDelivery(unittest.TestCase):

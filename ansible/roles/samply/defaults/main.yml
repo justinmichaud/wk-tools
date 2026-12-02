@@ -4,3 +4,5 @@ wk_samply_name: "samply-{{ wk_samply_assets[wk_samply_platform].target }}"
 wk_samply_url: "https://github.com/mstange/samply/releases/download/samply-v{{ wk_samply_version }}/{{ wk_samply_name }}.tar.xz"
 wk_samply_dir: "{{ wk_home }}/cache/samply-{{ wk_samply_version }}"
 wk_samply_stage: "{{ wk_home }}/cache/samply.stage"
+# Where the kernel reads, at its start, that a user may profile their own processes (tasks/main.yml).
+wk_samply_sysctl: /etc/sysctl.d/60-wk-samply.conf

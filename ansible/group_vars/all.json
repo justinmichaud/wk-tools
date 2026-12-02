@@ -105,6 +105,10 @@
     "Linux aarch64": {
       "target": "aarch64-unknown-linux-gnu",
       "sha256": "aa465162b62830168775b7ff4804bc35049436dcbc29bb3d1ea9f580380ea06a"
+    },
+    "Darwin arm64": {
+      "target": "aarch64-apple-darwin",
+      "sha256": "7597239aa3769e75058be5ed359dbfe067f5e7714a5f052c45dd81d509aec17f"
     }
   },
   "wk_homebrew_install": "https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh",

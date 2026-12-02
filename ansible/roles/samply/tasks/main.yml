@@ -1,13 +1,16 @@
 ---
 # samply, the profiler: upstream's release, pinned and checksummed, unpacked once under cache/ and linked into bin,
-# which is on the login's PATH. `wk gc` keeps it and reclaims an earlier pin's.
+# which is on the login's PATH. `wk gc` keeps it and reclaims an earlier pin's. A workstation's is the person's, typed
+# by hand; a server's is what `wk samply` records and serves a workspace's program with, found by its pinned
+# directory (lib/wk/webkit, samply_bin), which a Linux workspace's container holds at the same path. A shared machine
+# off the tailnet is given none: no device could reach a profile served there, and its kernel is not wk's to set.
 
 - name: Assert this platform has a pinned samply
   ansible.builtin.assert:
     that: wk_samply_platform in wk_samply_assets
     fail_msg: >-
       samply {{ wk_samply_version }} has no pinned release for {{ inventory_hostname }} ({{ wk_samply_platform }}):
-      a workstation is one of {{ wk_samply_assets | join(', ') }}
+      the pinned ones are for {{ wk_samply_assets | join(', ') }}
     quiet: true
 
 - name: Look for the pinned samply
@@ -15,8 +18,7 @@
     path: "{{ wk_samply_dir }}/samply"
   register: wk_samply_found
 
-# Unpacked in a staging directory that is then moved into place whole, so a pinned samply is never half of one. The
-# wk role, which runs after this one, makes cache and bin too.
+# Unpacked in a staging directory that is then moved into place whole, so a pinned samply is never half of one.
 - name: Install samply {{ wk_samply_version }}
   when: not wk_samply_found.stat.exists and not ansible_check_mode
   block:
@@ -60,3 +62,40 @@
     dest: "{{ wk_home }}/bin/samply"
     state: link
   when: wk_samply_found.stat.exists or not ansible_check_mode
+
+# The proof that the machine runs what was fetched, as a Mac's build tools are asked (the xcode role's tools.yml): on
+# tolken (macOS 27.2.1) the release ran as fetched, ad-hoc signed, with no quarantine and no `samply setup`.
+- name: Ask samply for its version
+  ansible.builtin.command:
+    argv: ["{{ wk_samply_dir }}/samply", --version]
+  register: wk_samply_says
+  changed_when: false
+  failed_when: wk_samply_says.rc != 0 or wk_samply_version not in wk_samply_says.stdout.split()
+
+# Linux lets a user open perf events on their own processes only where kernel.perf_event_paranoid is 1 or lower, and
+# Ubuntu's kernel starts at 4, Debian's at 3: at 4 samply refused to record on moose, on the server and in a
+# container alike (STATUS.md). The file is the setting at the kernel's next start. The running kernel is asked, and
+# told only while it says more than 1: a machine set lower is left as it is.
+- name: Let a user profile their own processes from the kernel's next start
+  ansible.builtin.copy:
+    content: |
+      # Written by wk's samply role: samply records with perf events, which a user may open at 1 or lower.
+      kernel.perf_event_paranoid = 1
+    dest: "{{ wk_samply_sysctl }}"
+    mode: "0644"
+  become: true
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Ask the running kernel who may profile
+  ansible.builtin.command:
+    argv: [sysctl, -n, kernel.perf_event_paranoid]
+  register: wk_samply_paranoid
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Let a user profile their own processes now
+  ansible.builtin.command:
+    argv: [sysctl, -w, kernel.perf_event_paranoid=1]
+  become: true
+  when: ansible_facts['system'] == 'Linux' and wk_samply_paranoid.stdout | int > 1

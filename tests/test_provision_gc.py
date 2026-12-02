@@ -158,8 +158,9 @@ SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"
 # to install another download is given its pin by its lane, and its row here.
 INSTALLED = {
     "desk": [CLAUDE, SAMPLY],
-    "lin": SERVER,
-    "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"]] + SERVER[-1:],
+    "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:],
+    "box": SERVER,
+    "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"], SAMPLY] + SERVER[-1:],
     "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
               VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],
 }
@@ -167,7 +168,8 @@ INSTALLED = {
 
 class TestEachKindPinsWhatItsRolesInstall(unittest.TestCase):
     def test_the_pins_of_each_kind_of_machine_are_exactly_what_its_roles_install_in_its_cache(self):
-        w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04"))
+        """`box` is a shared machine off the tailnet, which is given no samply."""
+        w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04", box="kind=linux\ngateway=gw.example:22"))
         self.assertEqual({name: hooks.collect("pins", w.inv(name), w.confs[name]) for name in INSTALLED}, INSTALLED)
 
 

@@ -146,7 +146,7 @@ two is a bug.
 - Tasks: `pueue`, one daemon per server.
 - Agents: Claude Code from its own installer and pi from npm, each as
   upstream ships it; node is nodejs.org's own tarball.
-- Profiling on a workstation: samply, its own release binary.
+- Profiling: samply, its own release binary, on a workstation and on every server on the tailnet.
 - Secrets: files on the controller, mode 0600, read by Ansible's `file`
   lookup. There is no secrets daemon.
 - Network, identity and ssh: Tailscale, with Tailscale SSH on every machine
@@ -780,11 +780,16 @@ All of it runs on the controller, typed by the person.
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised
   on the machine and its gateway),
+  `samply` (a workstation and every server on the tailnet: the pinned samply
+  under `cache/`, linked into `bin` and asked its version, and on Linux
+  `kernel.perf_event_paranoid` at 1, which the kernel needs before a user
+  may profile their own processes: root writes it for the kernel's next
+  start, and tells the running kernel only while it says more),
   `workstation` (Zed by its own per-user installer, the person's Zed settings
   and keymap, their GNOME settings, merged into their own dconf as them over
   their session's bus and left for the next setup when nobody is logged in,
   Nextcloud's client from apt, whose account is theirs to sign in to, the
-  pinned samply in `bin`, the person's `claude` through the injector (the
+  person's `claude` through the injector (the
   agents role's pinned Claude Code and the credentials role's CA and
   placeholder login, by those roles' own task files, a launcher in `bin`, and
   no claude.ai login at rest; none of the agents' instructions or settings),
@@ -1073,7 +1078,7 @@ ansible/check.yml       the end-to-end check of a server
 ansible/save.yml        a workstation's settings, fetched back into the workstation role
 ansible/inventory.py    prints `wk machine inventory`
 ansible/group_vars/     all.json: the pins and ports the playbooks and the program share
-ansible/roles/          wk, pueue, mirror, sdk, agents, credentials, xcode, controller, gateway, workstation
+ansible/roles/          wk, pueue, mirror, sdk, samply, agents, credentials, xcode, controller, gateway, workstation
 lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars,
                         known_hosts (ssh's KnownHostsCommand: the tailnet's host keys)
 lib/wk/cmd/             one module per command: COMMAND table + main

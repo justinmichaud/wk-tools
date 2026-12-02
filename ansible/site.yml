@@ -124,6 +124,18 @@
     - role: sdk
       tags: [sdk]
 
+# A shared machine off the tailnet is given none: `wk samply` serves on the tailnet, and its kernel is not wk's to set.
+- name: Install samply, and let a user profile on Linux
+  hosts: workstation:linux:mac
+  gather_facts: false
+  module_defaults: *defaults
+  vars: *vars
+  environment: *path
+  roles:
+    - role: samply
+      when: wk_gateway is not defined
+      tags: [samply]
+
 - name: Install the agents
   hosts: linux:mac
   gather_facts: false
