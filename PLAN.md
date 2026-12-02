@@ -958,6 +958,31 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
 - [ ] **O10. Optional, code only:** `mirror.py` and `lifecycle.checkout` are WebKit's and still live in
       `lib/wk/workspace/`; a pure move into `lib/wk/webkit/` was left out.
 
+## Track P: wk samply, live
+
+In code since 2026-12-02 (STATUS.md, wk samply); nothing below has run. Needs `rewrite` pushed.
+
+- [ ] **P1. Ansible plays the role's tests:** `./wk selftest` on alce: `TestWhatProfiles` (five tests, never run:
+      ante has no Ansible) and `test_live_ansible_accepts_the_playbooks_syntax` pass.
+- [ ] **P2. The role on each machine:** `wk machine setup moose`, `tolken` and `ante`, typed on alce: samply 0.13.1
+      under `~/wk/cache/samply-0.13.1`, linked in `~/wk/bin`; on moose `sysctl kernel.perf_event_paranoid` says 1
+      and `/etc/sysctl.d/60-wk-samply.conf` is there; a second setup reports no change; `wk gc` on each has nothing
+      to reclaim. buildbox4's setup skips the role.
+- [ ] **P3. jsc recorded on the Mac, from ante:** in a workspace on tolken that built `jsc-release`, `wk samply
+      <ws> -- <a script that runs some seconds>` prints samply's URL with tolken's `100.` address; opened in
+      Chromium on ante (allow the local network once) the call tree names JavaScriptCore's functions; ctrl-C on ante
+      returns the prompt, and on tolken `pgrep samply` and `lsof -nP -iTCP -sTCP:LISTEN | grep samply` say nothing.
+      Write the exit code beside the program's.
+- [ ] **P4. jsc recorded on Linux, in the container:** the same on moose. Note how long samply takes after the
+      program ends (`--unstable-presymbolicate` on a release jsc with split DWARF) and whether files and lines
+      show; if it is minutes, or the symbols are missing, say so in STATUS.md before changing anything.
+- [ ] **P5. ctrl-C while it runs, and a dropped ssh:** P3 with a script that loops: ctrl-C ends jsc and the profile
+      is served; then close the terminal's window instead of typing ctrl-C, and the server is gone on the server.
+- [ ] **P6. The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` with its output piped
+      (exit 4), and on buildbox4 (no tailnet address).
+- [ ] **P7. Another device:** the URL opened on a second device on the tailnet, and which browsers there show it
+      (STATUS.md says which should and which cannot).
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.

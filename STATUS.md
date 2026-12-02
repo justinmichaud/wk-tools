@@ -106,6 +106,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | `wk machine check`'s by-hand steps: upstream's test script against wk's build, `git-webkit --help`, the pinned pueue, `podman exec` (2026-12-01) | yes | the steps' scripts run for real against tools of the test's | yes: moose and buildbox4 from ante; the Mac's variants: no |
 | A Mac's build tools asserted and in its join line, Spotlight turned off by its setup, a `wk doctor` row for each (2026-11-30) | yes | yes; the Spotlight row against tolken's own `mdutil -a -s` | no: tolken's reinstall |
 | macOS itself at the pinned version: the setup's `softwareupdate` with the account's password, the restart waited for from the controller, `wk doctor`'s `macos` row (2026-12-01, the last section) | yes | yes; the role by a real Ansible on alce against shims of `sw_vers`, `softwareupdate` and `ssh` | no: the next `wk machine setup tolken` |
+| `wk samply <ws> -- <args>`: `wk run` recorded by the pinned samply, the profile served on the server's tailnet address until ctrl-C; the `samply` role on every server on the tailnet (2026-12-02, the last section) | yes | yes; ctrl-C and a hangup on a real pseudo-terminal; the role's tests need Ansible and have not run | no: samply by hand on moose, tolken and ante, and `wk samply` with the real samply on ante outside a workspace; nothing deployed, no jsc recorded |
 
 ## Verified live: moose installed from nothing, and ante
 
@@ -2242,3 +2243,82 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   a push from `wk enter`; `wk rm`'s question and `wk ls` there (the same code as any workspace's). A server's
   `env.sh` gains Igalia's helper and `pushInsteadOf` at its next setup; until then a push from `wk enter` there
   finds no helper for that host.
+
+## wk samply, 2026-12-02 (08194713, 95d67fd9; in code, deployed nowhere, no jsc recorded)
+
+The person asked: "wk samply should be just like wk run, but collecting a samply profile. It should give the profile
+url over the tailnet so it can be accessed anywhere until ctrl c kills the samply server". Everything below was typed
+on ante, or over ssh on moose and tolken in a scratch directory under `/tmp` that was removed after; nothing was
+installed and no setting changed on either server.
+
+- **samply's releases at the pin (0.13.1, still upstream's latest):** `samply-x86_64-unknown-linux-gnu.tar.xz`,
+  `samply-aarch64-unknown-linux-gnu.tar.xz`, `samply-aarch64-apple-darwin.tar.xz` (and an x86 Mac's, a musl one,
+  Windows'). Each of the three was fetched on ante and its sha256 is the one in upstream's `sha256.sum`; the Mac's,
+  `7597239a...`, is new in `group_vars/all.json`. Each unpacks to `samply-<target>/samply`.
+- **Its command line:** `samply record --save-only --output <file> -- <program>` records and serves nothing;
+  `samply load --no-open --address <address> [--port <n>] <file>` serves (the port is 3000, or the next free one)
+  and prints `Local server listening at http://<address>:<port>`, then
+  `https://profiler.firefox.com/from-url/http%3A%2F%2F<address>%3A<port>%2F<token>%2Fprofile.json/?symbolServer=http%3A%2F%2F<address>%3A<port>%2F<token>`,
+  then `Press Ctrl+C to stop.` With `--address` the tailnet address, both URLs inside name it. The server answers
+  any `Host`, sends `access-control-allow-origin: *`, and 404 without the token. SIGINT ends it with exit 0.
+- **On moose (Ubuntu 24.04 arm64):** `kernel.perf_event_paranoid` is 4, and `samply record` exits 1 saying it needs
+  1 or lower, on the server and in a container made as wk makes one (`--userns=keep-id`, `seccomp=unconfined`,
+  under `wk.slice`) alike: no recording was possible there. The role sets it; nothing was set by hand. `samply
+  load --address $(tailscale ip -4)` of a profile copied there listened on `100.113.9.14:3000`, ante fetched it
+  (200), and SIGINT left nothing listening. buildbox4 (Debian, shared) says 3 and its sudo asks a password.
+- **On ante (Debian 13 x86_64, `perf_event_paranoid` 1, the SDK's image in podman):** in a container made with wk's
+  flags, `samply record` of a C program recorded 242 samples in 236 ms, and through `sh -c '... exec'` as `wk run`
+  starts jsc it followed the exec. Served by `samply load` outside the container, the program's own frames
+  resolved either way (its path is the same on both sides), the container's libc and loader only with the file
+  `--unstable-presymbolicate` writes beside the profile (`profile.json.syms.json`: names, files, lines and inlined
+  frames). SIGINT to the terminal's group while recording: the program dies, samply saves (1861 samples) and exits
+  0. **samply on Linux exits 0 whatever the program's status was** (a program that exits 7: 0).
+- **On tolken (macOS 27.2.1, arm64, SIP on, developer mode off):** the release ran as fetched (ad-hoc signed, no
+  quarantine) with no `samply setup`, which is for attaching to a running process. `samply record -- ./program`
+  recorded (59 samples in 220 ms: about 270 a second, not the 1000 asked); the program's exit status is samply's
+  (3). `samply record -- /usr/bin/env FOO=1 ./program` and `-- /bin/sh -c 'exec ./program'` both end `Could not
+  obtain the root task`, exit 1, no profile: so `env DYLD_FRAMEWORK_PATH=... samply record -- <jsc>` and never the
+  reverse, and a Mac's whole port (run-minibrowser, the system's perl) is refused. SIGINT to the group while
+  recording: `Stopping profile.`, saved, exit 0. `samply load --address 100.117.239.37` was fetched from ante (200).
+- **The browser, which decided the design.** Run headless on ante against a `samply load` there, the profile of a
+  C program with an inlined frame:
+  - plain HTTP at the tailnet address, Chromium 156: with nothing granted, the request is refused with
+    "Permission was denied for this request to access the `local` address space" (headless can show no prompt);
+    with the Local Network Access permission given to `https://profiler.firefox.com` in the profile's preferences,
+    `profile.json` and `symbolicate/v5` are both fetched and the call tree shows the program's functions, the
+    inlined one too (a screenshot was read). With that check switched off altogether
+    (`--disable-features=LocalNetworkAccessChecks`) it is blocked as mixed content: the exemption is the
+    permission's.
+  - plain HTTP at the tailnet address, Firefox 153 ESR: "Could not download the profile", nothing reaches the
+    server. With `security.mixed_content.block_active_content` false it waits (its own local-network prompt, which
+    headless cannot answer: inferred); with `network.lna.blocking` false as well, both requests arrive and the
+    profile shows.
+  - HTTPS at the tailnet's name (a proxy of the test's with a certificate of the test's, Chromium told to accept
+    it; `tailscale serve` itself was not run, since it would have a certificate issued for the node): the profile
+    loads and **no symbol is asked of the server**. Firefox Profiler's `_shouldAllowSymbolServerUrl`
+    (`src/selectors/url-state.ts`, at 568f303c) takes a `symbolServer` only when `isLocalURL` (loopback, the private
+    ranges, 100.64.0.0/10, link-local, a name with no dot or ending `.local`) or one of four hosts of Mozilla's,
+    and otherwise asks Mozilla's server, which has no jsc. A certificate names neither an address nor a bare name,
+    so no HTTPS URL is both trusted by the browser and allowed by the profiler.
+  - So: the address, plain HTTP, samply's own URL. It works in Chromium-based browsers after one prompt, in
+    Firefox only with the preference above, and **not, by the same rules, in Safari or any iOS browser** (they
+    block mixed content and have no such permission: inferred, not tried).
+- **ctrl-C.** `./wk selftest test_samply`: the command typed as a real process on a pseudo-terminal, with a samply
+  of the test's; `0x03` written to the terminal while the program is recorded ends the program and wk goes on;
+  written again it ends the server, wk exits with the recording's code, samply's process is gone and its port
+  refuses. Closing the terminal instead (what sshd does when a connection drops) kills both. The real `samply
+  load` on a pseudo-terminal: ctrl-C exit 0, a hangup kills it, the port closed each time. And once by hand,
+  `wk samply` (a Mac's plain driver, typed on ante) with the real samply and a real program: recorded, served at
+  `http://100.87.5.118:3000`, `profile.json` fetched, ctrl-C, exit 0, nothing listening, no samply left.
+- **Proven on ante:** `./wk selftest`, 962 tests, 48 skipped. The skipped include the samply role's five
+  (`TestWhatProfiles`): ante has no Ansible, so **the role has never been played**, not even against the test's
+  shims; its YAML parses.
+- **What cddf0d2d holds of this:** the role's two files were moved with `git mv` here, and another agent's commit
+  of the index took the bare move; between it and 08194713 the workstation role imported a file that had left.
+- **Not proven until it is deployed and typed** (PLAN.md, Track P): the role on moose, tolken and ante; a recording
+  on moose at all (arm64, its kernel at 1, in a workspace's container under `wk.slice`); a jsc recorded on either
+  server, its JIT frames and, on Linux, its split DWARF (`DEBUG_FISSION`) read by samply; how long
+  `--unstable-presymbolicate` takes on a release jsc; the ctrl-C and the dropped connection through a real ssh from
+  ante; a Linux port's browser recorded; a real browser's prompt clicked on another device.
+- **Left out:** a `wk doctor` row for samply and for the kernel's setting (`wk samply` refuses naming the stage
+  for each); `wk samply` without a terminal, so an agent cannot type it.
