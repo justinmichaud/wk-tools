@@ -3,8 +3,9 @@
 `wk enter <ws>` is a login shell in the checkout, the person's: it asks the controller for their GitHub and Bugzilla
 logins and holds them in its environment alone, nothing written, so `git push` (over HTTPS, with the token),
 `git-webkit` and `gh` work in it. An agent session running on this server could read that environment, which is said.
-A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout runs
-`git-webkit setup --defaults` there, once. `wk enter <ws> -- <command>` has that
+A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout of WebKit runs
+`git-webkit setup --defaults` there, once; a workspace of another repository has no such setup, and its shell is
+the same one, with the same logins, in which that repository's own scripts run. `wk enter <ws> -- <command>` has that
 shell run the command and returns its exit code; it gets a terminal when wk has one. A container that is not running
 is started first."""
 
@@ -15,16 +16,17 @@ from wk.core.decl import SERVERS, Command
 from wk.core.errors import NEEDS_PERSON
 from wk.core.seams import READY
 from wk.creds import human
-from wk.workspace import lifecycle
+from wk.workspace import lifecycle, repo
 
 COMMAND = Command(on=SERVERS, takes=("ws",), tail=True)
 
 
 def set_up(inv, ws, driver, logins=None):
-    """git-webkit's setup of the checkout, run once in a person's shell, which holds the GitHub login it verifies the
-    fork with. One that fails is said, and the shell opens all the same."""
+    """git-webkit's setup of a checkout of WebKit, run once in a person's shell, which holds the GitHub login it verifies
+    the fork with. One that fails is said, and the shell opens all the same. Another repository's checkout has none."""
     m = inv.here
-    if inv.env.get("WK_AGENT") or webkit.set_up(m.read(ws.path + "/src/.git/config")):
+    config = m.read(ws.path + "/src/.git/config")
+    if inv.env.get("WK_AGENT") or not webkit.owns(repo.remote(config, "origin")) or webkit.set_up(config):
         return
     info("setting up git-webkit in %s, once: `git-webkit setup --defaults`" % ws.name)
     r = m.act(driver.enter_argv(ws, webkit.SETUP_ARGV, False, inherit=logins or {}), stream=True, env=logins or None)

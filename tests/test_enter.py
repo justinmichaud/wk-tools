@@ -128,7 +128,14 @@ class TestGitWebkitSetup(unittest.TestCase):
         self.w = World(here="lin")
         self.w.workspace("x")
         self.lin = self.w.machines["lin"]
-        self.lin.files["/home/u/wk/ws/x/src/.git/config"] = "[core]\n\tbare = false\n"
+        self.lin.files["/home/u/wk/ws/x/src/.git/config"] = '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
+
+    def test_a_workspace_of_another_repository_is_not_set_up_and_its_shell_is_given_the_logins_all_the_same(self):
+        self.lin.files["/home/u/wk/ws/x/src/.git/config"] = '[remote "origin"]\n\turl = https://github.com/justinmichaud/jspi-tests.git\n'
+        self.w.secrets.values.update({"github-user": "me", "github-token": "ghp_" + "a" * 36})
+        r = self.w.wk("enter", "x", "--", "true")
+        self.assertEqual((r.code, r.effects), (0, [ASK, "[lin] fake-enter --env=GH_TOKEN --env=GITHUB_COM_TOKEN --env=GITHUB_COM_USERNAME x true"]))
+        self.assertNotIn("git-webkit", r.err)
 
     def test_it_runs_once_before_the_shell(self):
         r = self.w.wk("enter", "x", "--", "true")
