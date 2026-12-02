@@ -1,5 +1,8 @@
+import importlib
 import os
 import json
+import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -7,7 +10,10 @@ import unittest
 
 from tests import REAL_PATH, ROOT, agent_toy
 from tests.world import World
+import wk.cmd
+from wk import webkit
 from wk.agent import hooks, session
+from wk.core import decl, dispatch
 from wk.core.vars import VARS
 
 HOME = "/home/u/wk"
@@ -141,3 +147,36 @@ class TestGc(unittest.TestCase):
         self.assertEqual(sorted(p for p in lin.files if "/.claude/projects/" in p),
                          ["/home/u/.claude/projects/-home-u-elsewhere/s.jsonl", "/home/u/.claude/projects/-home-u-wk-ws-x-src/s.jsonl"])
         self.assertEqual(sorted(json.loads(lin.files["/home/u/.claude.json"])["projects"]), ["/home/u/other", "/home/u/wk/ws/x/src"])
+
+
+class TestTheInstructions(unittest.TestCase):
+    """What the agents' CLAUDE.md tells an agent to type is what wk takes, in a workspace of WebKit and of another repository."""
+
+    def setUp(self):
+        with open(os.path.join(FILES, "files", "CLAUDE.md")) as f:
+            self.text = f.read()
+
+    def test_every_wk_line_it_gives_is_a_command_wk_parses(self):
+        commands = dispatch.discover(wk.cmd)
+        lines = [line.split("#")[0].strip() for block in re.findall(r"```\n(.*?)```", self.text, re.S) for line in block.splitlines()]
+        self.assertEqual(len(lines), 8)
+        for line in lines:
+            words = shlex.split(line.replace("$WK_WORKSPACE", "x"))
+            head, _, tail = (words[1:words.index("--")], True, words[words.index("--") + 1:]) if "--" in words else (words[1:], False, None)
+            command = importlib.import_module(commands[(head[0],)]).COMMAND
+            self.assertEqual(decl.parse(command, head[1:], tail).ws, "x", line)
+
+    def test_the_commands_it_says_another_repository_is_refused_are_refused_there(self):
+        w = World(here="lin")
+        w.workspace("x", origin="https://github.com/justinmichaud/jspi-tests.git")
+        named = re.search(r"((?:`wk \w+`(?:, | and )?)+) are WebKit's and are refused here", self.text).group(1)
+        self.assertEqual(re.findall(r"`wk (\w+)`", named), ["build", "run", "test"])
+        for command in re.findall(r"`wk (\w+)`", named):
+            self.assertIn("is for WebKit's alone", w.wk(command, "x").err)
+
+    def test_the_paths_it_gives_for_a_jsc_another_workspace_built_are_where_wk_run_finds_it(self):
+        linux = webkit.run_argv(webkit.resolve("jsc-release", "linux"), "/ws/y/build", [])
+        mac = webkit.run_argv(webkit.resolve("jsc-release", "mac"), "/ws/y/build", [])
+        self.assertIn('exec "$0/bin/jsc"', linux[2])
+        for jsc in (linux[3] + "/bin/jsc", mac[2]):
+            self.assertIn("`~/wk/ws/<that workspace>/%s`" % jsc[len("/ws/y/"):], self.text)
