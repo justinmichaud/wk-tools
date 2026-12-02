@@ -10,6 +10,7 @@ from unittest import mock
 from tests.credsworld import world
 from tests.test_agent_session import make
 from tests.test_trust import git_env
+from tests.world import World
 from wk.agent import session
 from wk.creds import human, rules
 
@@ -62,6 +63,14 @@ class TestAHostAdded(unittest.TestCase):
         # The line an agent is started under, run for real from a shell that holds the login: nothing of it is left.
         r = subprocess.run(session.env_line({}) + ["env"], env=dict(HELD, PATH=os.environ["PATH"]), capture_output=True, text=True)
         self.assertEqual([line for line in r.stdout.splitlines() if line.split("=")[0] in HELD], [])
+
+    def test_wk_new_makes_a_workspace_of_a_repository_on_it_and_refuses_one_on_a_host_with_no_entry_naming_both_it_holds(self):
+        w = World(here="lin")
+        r = w.wk("new", "x", "git@git.example.test:o/n.git")
+        self.assertEqual((r.code, r.effects[2]), (0, "[lin] env GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone https://git.example.test/o/n.git /home/u/wk/ws/x/src"))
+        r = w.wk("new", "y", "git@codeberg.org:o/n.git")
+        self.assertEqual((r.code, r.calls), (1, []))
+        self.assertIn("is on codeberg.org, and wk holds a login for GitHub and the forge alone", r.err)
 
     def test_wk_key_set_stores_each_half_checked_by_the_entrys_own_rule(self):
         w = world()

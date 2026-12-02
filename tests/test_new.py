@@ -157,6 +157,12 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         self.assertEqual(r.err, "error: %s is an HTTPS address, and a repository is named by its ssh one: %s\n" % (JSPI_HTTPS, JSPI))
         self.assertEqual((self.w.wk("new", "x", "justinmichaud/jspi-tests").code, self.w.machines["vault"].files), (1, {}))
 
+    def test_a_repository_on_another_host_is_refused_before_the_name_is_reserved(self):
+        r = self.w.wk("new", "x", "git@codeberg.org:owner/name.git")
+        self.assertEqual((r.code, r.calls, self.w.machines["vault"].files), (1, [], {}))
+        self.assertEqual(r.err, "error: git@codeberg.org:owner/name.git is on codeberg.org, and wk holds a login for GitHub alone: "
+                                "a repository on another host cannot be a workspace\n")
+
     def test_a_clone_that_fails_says_public_repositories_alone_and_leaves_no_ready(self):
         self.w.machines["lin"].on(tuple(lifecycle.ANONYMOUS) + ("clone",),
                                   Result(128, "", "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n"))

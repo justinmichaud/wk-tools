@@ -10,23 +10,28 @@ class TestOrigin(unittest.TestCase):
             repo.origin(typed)
         return str(caught.exception)
 
-    def test_an_ssh_address_of_either_form_on_any_host_is_the_same_host_and_path_over_https(self):
+    def test_an_ssh_address_of_either_form_on_github_is_the_same_host_and_path_over_https(self):
         for typed, want in (("git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"),
                             ("ssh://git@github.com/justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"),
                             ("git@GitHub.com:WebKit/WebKit.git", "https://github.com/WebKit/WebKit.git"),
-                            ("git@gitlab.example.org:group/sub/name.git", "https://gitlab.example.org/group/sub/name.git"),
-                            ("ssh://codeberg.org/owner/name", "https://codeberg.org/owner/name"),
-                            ("git@git.sr.ht:~owner/name", "https://git.sr.ht/~owner/name")):
+                            ("ssh://github.com/owner/name", "https://github.com/owner/name")):
             self.assertEqual(repo.origin(typed), want, typed)
+
+    def test_any_other_host_is_refused_whatever_the_form_since_wk_holds_a_login_for_github_alone(self):
+        for typed, host in (("git@gitlab.example.org:group/sub/name.git", "gitlab.example.org"), ("ssh://codeberg.org/owner/name", "codeberg.org"),
+                            ("git@git.sr.ht:~owner/name", "git.sr.ht"), ("https://example.org/a/b", "example.org"),
+                            ("ssh://git@example.org:2222/owner/name.git", "example.org")):
+            self.assertEqual(self.refused(typed), "%s is on %s, and wk holds a login for GitHub alone: a repository on another host cannot "
+                                                  "be a workspace" % (typed, host))
 
     def test_an_https_address_is_refused_with_the_ssh_one_to_type(self):
         self.assertEqual(self.refused("https://github.com/justinmichaud/jspi-tests.git"),
                          "https://github.com/justinmichaud/jspi-tests.git is an HTTPS address, and a repository is named by its ssh "
                          "one: git@github.com:justinmichaud/jspi-tests.git")
-        self.assertIn("git@example.org:a/b", self.refused("http://example.org/a/b"))
+        self.assertIn("git@github.com:a/b", self.refused("http://github.com/a/b"))
 
     def test_a_port_is_refused_since_https_has_another(self):
-        for typed in ("ssh://git@example.org:2222/owner/name.git", "ssh://git@example.org:owner/name.git"):
+        for typed in ("ssh://git@github.com:2222/owner/name.git", "ssh://git@github.com:owner/name.git"):
             self.assertIn("names a port", self.refused(typed), typed)
 
     def test_a_word_that_is_no_ssh_address_is_refused_with_the_two_forms(self):

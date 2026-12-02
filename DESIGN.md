@@ -331,10 +331,12 @@ converges. A half-made workspace is wiped, never repaired.
   workspace of any git repository, in the same `ws/<ws>/src`, with the same
   reservation, lock, container and `.ready`. With no `<repo>` it is WebKit's,
   as above, and a `<repo>` that is WebKit's own is that too: one way. The
-  person names a repository by its ssh address, on any host
-  (`git@<host>:<owner>/<name>.git`, `ssh://git@<host>/<owner>/<name>.git`);
-  an `https://` address is refused with the ssh one to type, and there is no
-  shorthand. A server holds no ssh key and wk's ssh forwards no agent, so the
+  person names a repository by its ssh address
+  (`git@<host>:<owner>/<name>.git`, `ssh://git@<host>/<owner>/<name>.git`),
+  on a host wk holds a login for, which is GitHub alone (Credentials): a
+  repository on any other host is refused before the name is reserved,
+  since a person's session could push nothing there. An `https://` address
+  is refused with the ssh one to type, and there is no shorthand. A server holds no ssh key and wk's ssh forwards no agent, so the
   checkout's `origin` is the same host and path over HTTPS, which `wk new`
   says: a plain `git clone` of it, no mirror, the branch the clone checks
   out, `origin` alone. It is cloned with no login at all (git's prompt off
@@ -342,9 +344,8 @@ converges. A half-made workspace is wiped, never repaired.
   typed it): a public repository alone can be a workspace, and one that asks
   for a login ends `wk new` at once, saying so. Private repositories are
   never supported: the person decided so, and the token's scope stays
-  `public_repo`. A person's push from `wk enter` goes to GitHub over HTTPS
-  with the session's token, as every push does; the controller holds a login
-  for no other host, so a push to one asks the person for it.
+  `public_repo`. A person's push from `wk enter` goes there over HTTPS
+  with the session's token, as every push does.
 - Whether a workspace is WebKit's is read from its checkout's `origin` at
   each command and stored nowhere: the controller's record is a name and its
   server, as before. `wk enter`, `wk zed`, `wk ai`, `wk rm`, `wk gc`, `wk
@@ -611,6 +612,17 @@ left at rest, nothing another user of the machine can reach.
   no command of wk's and no controller. A changed credential reaches it at
   the workstation's next setup.
 - There are no push keys: the session's token pushes to the forks.
+- **A git host is one entry.** The hosts wk holds a login for are a table
+  in `lib/wk/creds/rules.py` (`HOSTS`), and GitHub is its one entry: the
+  host, the two names its login has in the store with how each is checked,
+  and the session's variables that hold each. Everything wk does for a host
+  is derived from its entry: the address `wk new` accepts, the credential
+  helper and `pushInsteadOf` in `env.sh`, the variables `wk enter` gives a
+  session and a workstation's `env.sh` exports, those `wk ai` unsets, and
+  what `wk key set` and `wk key check` store and probe. No other code names
+  a host. Adding one is an entry there, `wk key set` of its two names on
+  the controller, and a setup of each machine for its `env.sh`. Bugzilla is
+  no git host, and its login stays beside the table.
 - The injector is a forward proxy on the controller, reachable only on the
   tailnet. For Claude's hosts it terminates TLS with its own CA and replaces
   the placeholder with the real login, which it alone refreshes. Every other
