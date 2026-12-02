@@ -1,6 +1,48 @@
 ---
-# What root does to an installed Xcode, each step asked first and run only while it is not yet so: it is selected, its
-# licence accepted and its first launch run.
+# What root does to an installed Xcode, each step asked first and run only while it is not yet so: its licence is
+# accepted, its first launch run, and last it is selected. The order is the point. /usr/bin/python3 and git are the
+# selected developer directory's, and under a selected Xcode whose licence is not accepted each of them asks the
+# licence's question of whoever is typing and waits: Ansible's own python among them, so no later task ever answers.
+# Until the last step the Command Line Tools Homebrew installed stay selected, and Xcode's own xcodebuild is run by
+# its path, with an input that ends.
+
+- name: Ask whether the licence is accepted
+  ansible.builtin.command:
+    argv: ["{{ wk_xcodebuild }}", -license, check]
+    stdin: "\n"
+  environment:
+    DEVELOPER_DIR: "{{ wk_xcode_developer }}"
+  register: wk_xcode_licence
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Accept the licence
+  become: true
+  ansible.builtin.command:
+    argv: ["{{ wk_xcodebuild }}", -license, accept]
+  environment:
+    DEVELOPER_DIR: "{{ wk_xcode_developer }}"
+  when: wk_xcode_licence.rc != 0
+
+- name: Ask whether the first launch has run
+  ansible.builtin.command:
+    argv: ["{{ wk_xcodebuild }}", -checkFirstLaunchStatus]
+    stdin: "\n"
+  environment:
+    DEVELOPER_DIR: "{{ wk_xcode_developer }}"
+  register: wk_xcode_launched
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Run the first launch
+  become: true
+  ansible.builtin.command:
+    argv: ["{{ wk_xcodebuild }}", -runFirstLaunch]
+  environment:
+    DEVELOPER_DIR: "{{ wk_xcode_developer }}"
+  when: wk_xcode_launched.rc != 0
 
 - name: Ask which developer directory is selected
   ansible.builtin.command:
@@ -14,35 +56,4 @@
   become: true
   ansible.builtin.command:
     argv: [xcode-select, --switch, /Applications/Xcode.app]
-  when: wk_xcode_selected.stdout != '/Applications/Xcode.app/Contents/Developer'
-
-# An Xcode whose licence is not accepted asks its question of whoever is typing and waits for the answer: with nobody
-# to read from it says so and ends.
-- name: Ask whether the licence is accepted
-  ansible.builtin.command:
-    argv: [xcodebuild, -license, check]
-    stdin: "\n"
-  register: wk_xcode_licence
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Accept the licence
-  become: true
-  ansible.builtin.command:
-    argv: [xcodebuild, -license, accept]
-  when: wk_xcode_licence.rc != 0
-
-- name: Ask whether the first launch has run
-  ansible.builtin.command:
-    argv: [xcodebuild, -checkFirstLaunchStatus]
-  register: wk_xcode_launched
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Run the first launch
-  become: true
-  ansible.builtin.command:
-    argv: [xcodebuild, -runFirstLaunch]
-  when: wk_xcode_launched.rc != 0
+  when: wk_xcode_selected.stdout != wk_xcode_developer

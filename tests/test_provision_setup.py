@@ -721,7 +721,7 @@ SUDO = '#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in -u) shift 2 ;; -*) shift 
 MAC_TOOL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/calls\n'
             'root() { [ -n "${WK_T_ROOT-}" ] || { echo "$0 $*: not root" >&2; exit 77; }; }\n')
 MAC_TOOLS = {
-    "xcode-select": 'case "$1" in\n--print-path) cat $T/state/selected ;;\n--switch) root "$@"; echo "$2/Contents/Developer" > $T/state/selected ;;\nesac\n',
+    "xcode-select": 'case "$1" in\n--print-path) cat $T/state/selected ;;\n--switch) root "$@"; test -e $T/state/licence || { echo "selected before its licence: every tool now waits" >&2; exit 70; }; echo "$2/Contents/Developer" > $T/state/selected ;;\nesac\n',
     "xcodebuild": 'case "$*" in\n"-license check") test -e $T/state/licence || { while read -r x; do :; done; exit 69; } ;;\n"-license accept") root "$@"; touch $T/state/licence ;;\n'
                   '-checkFirstLaunchStatus) test -e $T/state/launched ;;\n-runFirstLaunch) root "$@"; touch $T/state/launched ;;\n*) exit 64 ;;\nesac\n',
     "mdutil": 'off() { echo "$T/state/spotlight$(echo "$1" | tr / _)"; }\ncase "$1 $2" in\n'
@@ -825,7 +825,7 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                     "    - ansible.builtin.include_role:\n        name: xcode\n        tasks_from: %s\n" % tasks)
         with open(self.tmp + "/vars.json", "w") as f:
             json.dump(dict({"wk_home": self.tmp + "/wk", "wk_root": ROOT, "wk_store": self.tmp + "/store",
-                            "wk_kcpassword": self.tmp + "/state/kcpassword"}, **more), f)
+                            "wk_kcpassword": self.tmp + "/state/kcpassword", "wk_xcodebuild": "xcodebuild"}, **more), f)
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
                             "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
@@ -907,7 +907,7 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual((code, self.calls()), (0, []), out)
         code, out = self.play("select")
         self.assertEqual((code, "changed=3" in out), (0, True), out)
-        self.assertEqual(self.calls(), ["xcode-select --switch /Applications/Xcode.app", "xcodebuild -license accept", "xcodebuild -runFirstLaunch"])
+        self.assertEqual(self.calls(), ["xcodebuild -license accept", "xcodebuild -runFirstLaunch", "xcode-select --switch /Applications/Xcode.app"])
         code, out = self.play("select")
         self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, []), out)
 
