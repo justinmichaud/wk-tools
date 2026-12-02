@@ -2658,3 +2658,67 @@ installed and no setting changed on either server.
 - **Not proven:** the clone, `wk sync`, a push from `wk enter`, the token absent from `.git`, the agent's refusal,
   whether GitLab takes the user name `wk`.
 
+- **The setup that gave it (alce's `~/tolken-setup-10.log`, which overwrote an older log of that name: the newest
+  before it was `-12`; then `-13`):** exit 0, `changed=5` (the pyobjc block's four, and wk's checkout), then
+  `ok=61 changed=0`. On tolken `pip freeze --user` says `pyobjc-core==11.1`, `pyobjc-framework-Cocoa==11.1`,
+  `pyobjc-framework-Quartz==11.1`, in `~/Library/Python/3.9/lib/python/site-packages`.
+
+## Track Q on tolken, 2026-12-02 evening (Q2, Q3, Q5; tolken at macOS 27.2.1, on its charger at 80%, Wi-Fi)
+
+Workspace `bench` (WebKit 39d44ee622db), its `jsc-release` (`build/cmake-mac/Release`) and a `mac-release` built
+for Q2(b) in 43m42s (build-webkit's words; task 1, 20:23 to 21:07). Scripts and every raw file are on tolken in
+`~/wk/ws/bench/build/q/` (`q2a*.sh`, `leg.sh`, `probe.sh`, `mon.sh`, `short.js`, `windows.swift`), started under
+`nohup` or as pueue tasks (by hand: `~/wk/cache/pueue-4.0.5/pueue --config ~/wk/pueue/pueue.yml add ...`), never in
+the foreground of an ssh; every result was read from its log (M9). The thermal pressure is powermetrics' (PLAN Q).
+
+**Q2(a): `run-jsc-benchmarks` of the one `jsc-release` as `a` and as `b`** (SunSpider, SunSpider-CompileTime,
+V8Spider, V8Spider-CompileTime, TailBench, SlowMicrobenchmarks; `--outer 20`; one gc() between samples). Per-round
+spread is the sd of the 20 rounds' values over their mean; "resolved" is the 95% half-width of the per-round b/a
+difference (t, 19 degrees).
+
+| run | started, how | took | pressure before/after | scaled result a / b | per-round sd a / b | b/a | resolved |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 19:18, the previous agent's (`q2a.sh`; how it was started is not recorded) | 607 s | Nominal / Nominal | 13.126 / 13.135 | 0.54% / 0.64% | +0.07% | 0.43% |
+| 2 | 22:32, `nohup` from ssh (jsc at priority 20) | 703 s | Nominal / Nominal | 15.084 / 15.137 | 2.20% / 1.57% | +0.35% | 1.15% |
+| 3 | 22:49, a pueue task (jsc at priority 37) | 598 s | Nominal / Nominal | 12.948 / 12.939 | 0.31% / 0.33% | -0.07% | 0.21% |
+
+- By suite, runs 1 and 3: per-round sd 0.25 to 2.0% (SlowMicrobenchmarks tightest, V8Spider loosest), resolved
+  0.16 to 1.5%. Of the report's 108 benchmark lines, "definitely" (the script's significant) says nothing in runs
+  1 and 2 and one line in run 3 (`earley-boyer`, "definitely 1.0078x faster", A against A: a false positive).
+- **Run 2 was 15% slower in every suite at once** (SunSpider 1.641 against 1.421 and 1.403 ms, TailBench 178 against
+  159 and 156) and four times as noisy, at Nominal before and after, with nothing at the top of `top` at either end.
+  Not explained. Ruled out afterwards: the launch path (`short.js`, one thread, gives 455 ms from ssh at priority 20
+  and from pueue at priority 37 alike; a 4-round SunSpider and V8Spider run gave 1.394 and 1.386 ms, 10.52 and 10.52
+  from `nohup` and from pueue, 15 minutes after run 2); the P cluster read 3.9 to 4.1 GHz through run 3. What
+  preceded run 2 and no other: two Speedometer legs of a freshly built MiniBrowser (their first launch of
+  WebKit.framework from this build) and a setup. Run 3 sampled `top` every 30 s and caught `runningboardd` 52% and
+  `PerfPowerService` 39% of a core once; it still had the lowest spread. So a run is to be read with its neighbours:
+  an episode like run 2 is not seen from its two ends, and a whole run of 10 minutes can shift by 15%.
+- **`top -l 1` reports 0.0% for every process** (the previous agent's run 1 state); `top -l 2 -s 1`'s second sample
+  is what is read now. Always present, never off: WindowServer 8 to 9%, `WallpaperAerialsExtension` 6% (32 CPU
+  minutes in 9 hours), kernel_task 5%, VTDecoderXPCService 3% (below).
+- The previous tree's figures beside: run-to-run sd 1.4% Speedometer, 0.97% JetStream, 3.5% MotionMark; Speedometer
+  per round 0.36 to 0.40%. The jsc shell's per-round 0.31 to 0.64% (runs 1, 3) is the same order; run 2 is not.
+
+**Q2(b) and Q3: blocked, the screen is locked.** `ioreg -n Root -d1`: `CGSSessionScreenIsLocked` true, locked at
+14:04:20, 25 minutes after automatic login at 13:39; `sysadminctl -screenLock status`: "screenLock delay is
+immediate". The windows on screen (a program of the agent's that lists owner, layer and size through
+`CGWindowListCopyWindowInfo`, which needs no consent; no screenshot was taken): loginwindow's two at layers 2001 and
+2004 over the whole display, a `UserNotificationCenter` panel of 410x368 at layer 8 (its process started 13:39:24,
+at the login; what it says cannot be read without a consent, and the log did not say who asked for it), the menu
+bar, and `lsappinfo front` says loginwindow. The aerial wallpaper animates behind the lock (above).
+- **A Speedometer 3 leg started from ssh under `nohup`** (`leg.sh`, plan's count 4, `--diagnose-directory ''`):
+  run-benchmark closed MiniBrowser and the Dock (its own step, "Closing all processes with name Dock"), started its
+  HTTP server and MiniBrowser; MiniBrowser's window appeared at 776x608 (not the screen's size the driver writes to
+  its defaults), behind the lock, and never in front. Its three WebContent processes used 0.1 to 0.2 s of CPU in
+  ten minutes; at the plan's 600 s: "Timeout alarm was triggered", exit 1, and MiniBrowser left running.
+- **The same as a pueue task** (pueued is the login session's launchd agent; `probe.sh`, one iteration, 150 s): the
+  same, to the CPU second. So both ways reach the session's window server, and neither page ran while the screen
+  was locked: that a locked screen is what stops it is likely (WebKit holds an occluded page's timers and animation
+  frames) and unproven until a leg runs unlocked.
+- `--diagnose-directory ''` skips the failure's `screencapture` ("Diagnose directory is not specified, will skip
+  diagnosing"), so no Screen Recording consent was asked. No panel was raised by either leg.
+- **For the person (M-P, step 2), at tolken's screen:** unlock it; System Settings, Lock Screen: "Start Screen Saver
+  when inactive" Never and "Require password after screen saver begins or display is turned off" Never (the lock
+  at 14:04 says one of them was not); read and dismiss the `UserNotificationCenter` panel, and say what it asked;
+  Wallpaper: a still picture, not an aerial (6% of a core, always). Then Q2(b) and Q3 can run, from ssh or pueue.
