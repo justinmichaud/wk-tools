@@ -2722,3 +2722,32 @@ bar, and `lsappinfo front` says loginwindow. The aerial wallpaper animates behin
   when inactive" Never and "Require password after screen saver begins or display is turned off" Never (the lock
   at 14:04 says one of them was not); read and dismiss the `UserNotificationCenter` panel, and say what it asked;
   Wallpaper: a still picture, not an aerial (6% of a core, always). Then Q2(b) and Q3 can run, from ssh or pueue.
+
+**Q5, heat.** `mon.sh` read, every 20 s, the pressure level, the P cluster's frequency and the CPU's power
+(powermetrics' `thermal,cpu_power`, a 1 s sample), the load, and every third line ran `short.js` once: a jsc script
+of fixed work (a loop of arithmetic, a sort of 1.5 million numbers, string building, a Map), 2 iterations thrown
+away and the median of 8 printed, some 450 ms each, run with `bench`'s `jsc-release`. At rest it says 448 to 453
+(five in a row at 20:20: 448, 450, 451, 450, 453; one thread, priority makes no difference, above).
+
+| after | build took | `Moderate` / `Heavy` from its start | `Nominal` after its end | `short.js` after its end (rest 448 to 453) |
+| --- | --- | --- | --- | --- |
+| `mac-release` (bench, warm tree, 10 jobs) | 43m42s | 3m31s / 3m54s, then `Heavy` to the end (the P cluster at 1.7 to 2.0 GHz, 4.6 to 5.3 W) | 37 s | 472 at 1.3 min, 467 at 4.5, 461 at 5.7, 457 at 6.8, 455 from 9.5 to 12.6 min |
+| cold `jsc-release` (a new workspace `heat`, ccache empty) | 178 s (M3a: 162 s) | none / 2m11s | 44 s | 467 at 1.2 min, 464 at 2.3, 461.5 at 3.5, 456 at 4.6, 455.6 at 5.8, 453.6 at 7, then 451 to 454 to 18.5 min |
+
+- **The pressure level is no sign of rest:** it is `Nominal` within 45 s of either build, while a short benchmark is
+  still 4% slow, and is 1% slow five to seven minutes after a jsc build and over 12 minutes after a whole-port one.
+  The plan's 60 s of rest before a leg is too little after a build: a leg after a jsc build waits 8 minutes, after a
+  whole-port build 15 (and a check of `short.js` against its rest says when). The pressure stays the leg's void
+  rule (a leg that crosses `Moderate` is void), not its start signal.
+- During the `heat` build's first minutes the CPU said 100 to 240 mW at rest after it (23:07 to 23:12), 30 to 40 mW
+  from 23:13: something of the system's ran for five minutes after the build (not identified).
+- **Speedometer legs in a row before the score drifts: not measured** (Q2(b)'s lock). `heat` was removed (`wk rm
+  heat --yes`); `bench` is kept for Q2(b) with both builds.
+
+**Q4, without a person or a screen:** nothing adopted. Bluetooth off (no command-line tool of the system's for it),
+Wi-Fi off with Ethernet (a cable), brightness (MotionMark, at the screen), and `sshd-keygen-wrapper` under Developer
+Tools (a GUI step) each need the person. `kern.maxvnodes` acts on builds and git, not on a benchmark's spread, and was
+not measured. A fixed 120 s rest: Q5 says rest is measured in minutes after a build; between legs it waits for
+Q2(b). **One measure found for the list:** the aerial wallpaper's extension and its video decoder take 9% of a core
+at all times (`WallpaperAerialsExtension` 6%, `VTDecoderXPCService` 3%, beside WindowServer's 8 to 9%), a still
+picture is the person's choice in System Settings (above).

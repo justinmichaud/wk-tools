@@ -829,27 +829,33 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
       `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
       (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.
-- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** After M3a, with nobody touching
+- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** (2026-12-02: (a) three runs,
+      STATUS.md: 0.31 to 0.64% per round and 0.21 to 0.43% resolved in two, a third 15% slow in every suite; (b)
+      blocked: tolken's screen is locked, and MiniBrowser's page does not run behind it.) After M3a, with nobody touching
       it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
       day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
       same build as A and as B. Record for each the per-round spread, the difference A against A that the rounds
       resolve, the thermal pressure level and `uptime`'s load around every leg, and `top -l 1 -o cpu` at the start of each
       round (what else ran). The previous tree's figures to stand beside: Speedometer 3 per-round spread 0.36 to
       0.40%, 0.57% resolved at 8 rounds; run-to-run sd 1.4% (Speedometer), 0.97% (JetStream), 3.5% (MotionMark).
-- [ ] **Q3. What `run-benchmark` asks of the session.** In Q2(b), write down every panel, prompt or refusal:
+- [ ] **Q3. What `run-benchmark` asks of the session.** (2026-12-02: pyobjc, now the setup's; no consent asked with
+      `--diagnose-directory ''`; from ssh or pueue alike MiniBrowser starts behind the lock screen and never runs;
+      a `UserNotificationCenter` panel since the login. The rest waits for the person's unlock, STATUS.md.) In Q2(b), write down every panel, prompt or refusal:
       Screen Recording's consent (its `screencapture` on a failure raised one that sat over the browser for four
       hours before: find its option that takes no screenshot, or do not pass `--diagnose-directory`), MiniBrowser in
       front for the whole leg (started from ssh: does it take the front, or does it need to be started by the
       session, as a launchd agent's job?), notifications drawn over it. Each one is settled by not causing it or by
       one more line in M-P, never by a script that clicks.
-- [ ] **Q4. One measure at a time, against Q2's floor, adopted only if the spread falls** (each is "measure before
+- [ ] **Q4. One measure at a time, against Q2's floor, adopted only if the spread falls** (2026-12-02: nothing adopted;
+      each left needs the person or Q2(b); the aerial wallpaper, 9% of a core, added to the list) (each is "measure before
       adopting" in STATUS.md's record, with its source): `sshd-keygen-wrapper` under Privacy's Developer Tools
       (a GUI step; time the first run of a freshly linked `jsc` and a cold build before and after); Wi-Fi off with
       Ethernet; Bluetooth off; the display's brightness fixed and automatic brightness off (MotionMark); `kern.maxvnodes`
       raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
       line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
       STATUS.md as measured and left.
-- [ ] **Q5. Heat.** tolken has no fan. Measure how long after a cold `jsc-release` build the thermal pressure
+- [ ] **Q5. Heat.** (2026-12-02: `Nominal` 40 s after a build, a short jsc score at rest 8 minutes after a jsc
+      build and not 12 minutes after a whole-port one; Speedometer's drift waits for Q2(b).) tolken has no fan. Measure how long after a cold `jsc-release` build the thermal pressure
       level (powermetrics, above) is `Nominal` again and a short `jsc` benchmark's score returns to rest, and how
       many Speedometer legs in a row run before the score drifts. The rest between legs and the rule "no build
       while a benchmark runs" (pueue runs one task at a time: a benchmark typed as a task is that rule already)
