@@ -264,7 +264,8 @@ HOSTS = (
          ("GITHUB_COM_USERNAME",)),
     Host("Igalia GitLab", "gitlab.igalia.com",
          Rule("igalia-gitlab-token", "a personal access token of gitlab.igalia.com (scopes read_repository and write_repository), which a "
-              "person's clone, fetch and push there go with", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com")),
+              "person's clone, fetch and push there go with; this page makes one with its name and scopes filled in: "
+              "https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com")),
          ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429),
 )
 OTHERS = (
