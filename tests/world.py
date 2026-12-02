@@ -79,12 +79,13 @@ class World:
     def tasks(self, name):
         return self._tasks[name]
 
-    def workspace(self, name, on="lin", state=seams.READY):
-        """The files of a ready workspace, or of a broken one: a checkout with no `.ready`; and its name reserved."""
+    def workspace(self, name, on="lin", state=seams.READY, origin="https://github.com/WebKit/WebKit.git"):
+        """The files of a ready workspace, or of a broken one: a checkout with no `.ready`; and its name reserved. It is
+        WebKit's, set up by git-webkit, unless `origin` names another repository's address."""
         path = "/home/u/wk/ws/" + name
         self.reserve(name, on)
         self.machines[on].files[path + "/src/.git/HEAD"] = "ref: refs/heads/main\n"
-        self.machines[on].files[path + "/src/.git/config"] = "[core]\n\tbare = false\n[webkitscmpy]\n\tsetup = true\n"
+        self.machines[on].files[path + "/src/.git/config"] = '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n[webkitscmpy]\n\tsetup = true\n' % origin
         if state == seams.READY:
             self.machines[on].files[path + "/.ready"] = ""
             self.made.add((on, name))

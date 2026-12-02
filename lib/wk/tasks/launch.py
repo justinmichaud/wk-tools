@@ -1,10 +1,22 @@
-"""What `wk build`, `wk run` and `wk test` share: choosing the workspace's preset, and starting a sized task and
-reporting how it ended."""
+"""What `wk build`, `wk run` and `wk test` share: the workspace, which is WebKit's, choosing its preset, and starting a
+sized task and reporting how it ended."""
 
 from wk import webkit
 from wk.core import seams
 from wk.core.act import die, info
 from wk.tasks import sizing
+from wk.workspace import lifecycle
+
+
+def workspace(inv, name, command):
+    """The ready workspace `name` for `wk <command>`: a checkout of WebKit. The presets, the sizing and the scripts are
+    WebKit's, so a workspace of another repository is refused before anything is read of its tasks or queued."""
+    ws = lifecycle.need(inv, name)
+    origin = lifecycle.origin(inv.here, ws)
+    if not webkit.owns(origin):
+        die("%s is a workspace of %s, and `wk %s` is for WebKit's alone: `wk enter %s -- <command>` runs that repository's own "
+            "commands in it" % (name, origin or "no repository git names an origin for", command, name))
+    return lifecycle.up(ws)
 
 
 def builds(tasks, ws):

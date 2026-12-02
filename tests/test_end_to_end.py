@@ -22,6 +22,10 @@ HOME = "/home/u/wk"
 WS = HOME + "/ws/x"
 SRC, OUT = WS + "/src", WS + "/build"
 MIRROR = HOME + "/git/WebKit.git"
+# A checkout's config as `wk new` wires it, which the fake git writes at the clone.
+WIRED = ('[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n'
+         '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n'
+         '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n')
 SECRETS = HOME + "/secrets"
 PUEUE = "%s/cache/pueue-4.0.5/pueue --config %s/pueue/pueue.yml" % (HOME, HOME)
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
@@ -56,7 +60,7 @@ def machine(w, name):
               "/home/u/.claude/CLAUDE.md": "", "/home/u/.claude/settings.json": "{}", PLACEHOLDER: "-rw-------", CA: "-rw-r--r--"})
     f.update(DELIVERED)
     m.on(("id", "-un"), "u\n")
-    m.on(("git", "clone"), lambda call: f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n"}))
+    m.on(("git", "clone"), lambda call: f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n", call.argv[-1] + "/.git/config": WIRED}))
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
     m.on(("sh", "-c", 'cd "$0" && exec "$@"'), lambda call: inside(w, name, list(call.argv[4:])))
     if kind == "mac":
@@ -171,12 +175,8 @@ class TestYourServers(EndToEnd):
             doctor = self.ok(w.wk("doctor", on=on))
             self.assertEqual([line for line in doctor.out.splitlines() if not line.startswith(" ")], [on])
             self.assertEqual([line for line in doctor.out.splitlines() if line.startswith(" ") and not line.startswith("  ok  ")], [])
-        # The fake git writes no config: here is the one `wk new` wires and a person's first `wk enter` sets up.
-        w.machines[name].files[SRC + "/.git/config"] = ('[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
-                                                        '[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n'
-                                                        '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n'
-                                                        '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n'
-                                                        '[webkitscmpy]\n\tsetup = true\n')
+        # The fake git-webkit sets nothing up: here is the checkout as a person's first `wk enter` leaves it.
+        w.machines[name].files[SRC + "/.git/config"] = WIRED + "[webkitscmpy]\n\tsetup = true\n"
         self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n"
                          "  ok       remotes\n  ok       git-webkit\n" % name)
         self.assertIn("error: workspace x has a running task (x:build:jsc-release)", self.ok(w.wk("rm", "x", "--yes", on=name), 2).err)

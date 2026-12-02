@@ -12,14 +12,13 @@ from wk.core.act import barrier, info
 from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
 from wk.tasks import launch
-from wk.workspace import lifecycle
 
 COMMAND = Command(on=SERVERS, takes=("ws", "preset?"),
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
 
 
 def main(args, inv):
-    ws = lifecycle.ready(inv, args.ws)
+    ws = launch.workspace(inv, args.ws, "build")
     tasks = inv.tasks(inv.here)
     building = [t for t in tasks.status() if t.group == "build" and not t.ended]
     mine = launch.builds(building, ws.name)

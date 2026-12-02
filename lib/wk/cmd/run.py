@@ -6,13 +6,12 @@ runs the port's MiniBrowser instead. `--preset` chooses another build. The exit 
 from wk import webkit
 from wk.core.decl import SERVERS, Command, Opt
 from wk.tasks import launch
-from wk.workspace import lifecycle
 
 COMMAND = Command(on=SERVERS, takes=("ws",), opts=(Opt("--preset", "the build to run, not the last one", "preset"),), tail=True)
 
 
 def main(args, inv):
-    ws = lifecycle.ready(inv, args.ws)
+    ws = launch.workspace(inv, args.ws, "run")
     preset = launch.preset(inv, ws, args.preset)
     tty = inv.stdin.isatty()
     argv = inv.driver(ws.driver, inv.here).exec_argv(ws, webkit.run_argv(preset, ws.path + "/build", args.tail), tty=tty)

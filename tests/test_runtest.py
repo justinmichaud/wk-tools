@@ -117,3 +117,35 @@ class TestTest(unittest.TestCase):
     def test_it_converges_killed_at_any_point_and_its_dry_run_is_its_plan(self):
         converges(self, built, "test", "x", "--detach")
         dry_run_is_the_plan(self, built, "test", "x", "--detach")
+
+
+class TestAWorkspaceOfAnotherRepository(unittest.TestCase):
+    """Build, run and test are WebKit's: each refuses a workspace whose origin is another repository's, and queues nothing."""
+
+    def setUp(self):
+        self.w = world(here="lin")
+        self.w.workspace("x", origin="https://github.com/justinmichaud/jspi-tests.git")
+
+    def test_each_is_refused_in_one_line_that_names_wk_enter_and_nothing_is_queued_or_asked_of_the_tasks(self):
+        for words in (["build", "x", "jsc-release"], ["build", "x"], ["build", "x", "--kill"], ["run", "x", "--", "-e", "1"], ["test", "x", "--detach"]):
+            r = self.w.wk(*words)
+            self.assertEqual((r.code, r.effects, r.calls), (1, [], []), words)
+            self.assertEqual(r.err, "error: x is a workspace of https://github.com/justinmichaud/jspi-tests.git, and `wk %s` is for WebKit's "
+                                    "alone: `wk enter x -- <command>` runs that repository's own commands in it\n" % words[0], words)
+        self.assertEqual(self.w.pueue["lin"].tasks, {})
+
+    def test_it_is_refused_so_whether_its_container_runs_or_not_and_force_crosses_nothing(self):
+        self.w.made.clear()
+        r = self.w.wk("build", "x", "jsc-release", "--force")
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertIn("is for WebKit's alone", r.err)
+
+    def test_a_checkout_with_no_origin_is_refused_too(self):
+        self.w.machines["lin"].files["/home/u/wk/ws/x/src/.git/config"] = "[core]\n\tbare = false\n"
+        self.assertIn("error: x is a workspace of no repository git names an origin for, and `wk test` is for WebKit's alone", self.w.wk("test", "x").err)
+
+    def test_webkits_own_origin_in_any_case_with_git_or_without_is_webkits(self):
+        for origin, owned in (("https://github.com/WebKit/WebKit.git", True), ("https://github.com/webkit/webkit", True),
+                              ("https://github.com/WebKit/WebKit.git/", True), ("https://github.com/justinmichaud/WebKit.git", False),
+                              ("https://example.org/WebKit/WebKit.git", False), ("", False), (None, False)):
+            self.assertEqual(webkit.owns(origin), owned, origin)

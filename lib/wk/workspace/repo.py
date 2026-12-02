@@ -37,3 +37,9 @@ def origin(typed):
                 "says nothing: name it without one, %s" % (typed, FORMS))
     return "https://%s/%s" % (host.lower(), path)
 
+
+def remote(config, name):
+    """The url of the remote `name` in a .git/config's text, or None."""
+    found = re.search(r'^\[remote "%s"\]\n((?:[ \t].*\n?)*)' % re.escape(name), config or "", re.M)
+    url = found and re.search(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", found.group(1), re.M)
+    return url.group(1) if url else None

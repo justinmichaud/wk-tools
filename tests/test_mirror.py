@@ -6,6 +6,7 @@ from unittest import mock
 
 from tests.world import World
 from tests.ws import HOME, MIRROR, git
+from wk import webkit
 from wk.core import act, seams
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
@@ -105,6 +106,9 @@ class TestRealGit(unittest.TestCase):
                           "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/wpe/wpe-work"])
         self.assertEqual(self.git("-C", src, "log", "--format=%s", "-1", "wpe/wpe-work"), "of wpe")
         self.assertEqual([self.git("-C", src, "remote", "get-url", name) for name, _ in mirror.REMOTES], [url for _, url in mirror.REMOTES])
+        # Its origin, read from the config git wrote, is what says the workspace is WebKit's.
+        origin = lifecycle.origin(self.m, seams.Workspace("x", "mac", self.home + "/ws/x", "plain", seams.READY))
+        self.assertEqual((origin, webkit.owns(origin)), ("https://github.com/WebKit/WebKit.git", True))
         self.assertEqual([self.git("-C", src, "config", "--get-all", "remote.%s.fetch" % name) for name, _ in mirror.REMOTES],
                          ["+refs/heads/*:refs/remotes/%s/*" % name for name, _ in mirror.REMOTES])
         # The checkout borrows nothing: its objects are the mirror's files, hard-linked.

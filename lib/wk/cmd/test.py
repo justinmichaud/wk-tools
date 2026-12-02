@@ -11,7 +11,6 @@ from wk import webkit
 from wk.core.act import barrier, die
 from wk.core.decl import SERVERS, Command, Opt
 from wk.tasks import launch
-from wk.workspace import lifecycle
 
 COMMAND = Command(on=SERVERS, takes=("ws",),
                   opts=(Opt("--preset", "the build to test, not the last one", "preset"), Opt("--detach", "return once the run is queued")),
@@ -19,7 +18,7 @@ COMMAND = Command(on=SERVERS, takes=("ws",),
 
 
 def main(args, inv):
-    ws = lifecycle.ready(inv, args.ws)
+    ws = launch.workspace(inv, args.ws, "test")
     preset = launch.preset(inv, ws, args.preset)
     named = webkit.paths(args.tail)
     if named and not preset.jsc_only:

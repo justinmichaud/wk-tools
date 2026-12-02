@@ -1,13 +1,11 @@
 """What doctor reports and gc reclaims for workspaces: the mirror, the container driver's build environment (podman,
 subordinate ids and the SDK image), one workspace's state, remotes and git-webkit setup, and half-made workspaces."""
 
-import re
-
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow, GcRow
 from wk import webkit
 from wk.api import client
 from wk.core.seams import BROKEN, READY
-from wk.workspace import lifecycle, mirror
+from wk.workspace import lifecycle, mirror, repo
 from wk.webkit import PROJECT
 from wk.workspace.place import image, place
 
@@ -35,18 +33,11 @@ def environment(m, conf):
             subids(m), sdk(m, conf)]
 
 
-def remote(config, name):
-    """The url of the remote `name` in a .git/config's text, or None."""
-    found = re.search(r'^\[remote "%s"\]\n((?:[ \t].*\n?)*)' % re.escape(name), config, re.M)
-    url = found and re.search(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", found.group(1), re.M)
-    return url.group(1) if url else None
-
-
 def one(m, ws):
     """A workspace's rows: its state, its remotes as `wk new` wires them, and git-webkit's setup of its checkout."""
     config = m.read(ws.path + "/src/.git/config") or ""
     wrong = ["%s is %s, not %s" % (name, url or "absent", want)
-             for name, want in (("origin", PROJECT["upstream"]),) + mirror.REMOTES for url in [remote(config, name)]
+             for name, want in (("origin", PROJECT["upstream"]),) + mirror.REMOTES for url in [repo.remote(config, name)]
              if url != want]
     return [DoctorRow("workspace", OK if ws.state == READY else MISSING, ws.state, "`wk enter %s` starts its container" % ws.name),
             DoctorRow("remotes", MISSING if wrong else OK, "; ".join(wrong),

@@ -8,7 +8,7 @@ from wk.core.act import barrier, die, info, must
 from wk.core.errors import Refused
 from wk.core.seams import ABSENT, BROKEN, CREATING, READY, Workspace
 from wk.webkit import PROJECT
-from wk.workspace import mirror
+from wk.workspace import mirror, repo
 from wk.workspace.place import place
 
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -64,12 +64,22 @@ def need(inv, name):
     return ws
 
 
-def ready(inv, name):
-    """The ready workspace `name` on this server: what a build, a run and an agent session start from."""
-    ws = need(inv, name)
+def up(ws):
+    """The made workspace `ws`, its driver's part running: what a build, a run and an agent session start from."""
     if ws.state != READY:
-        barrier("workspace %s on %s is %s, not ready\n    `wk enter %s` starts its container" % (name, ws.server, ws.state, name))
+        barrier("workspace %s on %s is %s, not ready\n    `wk enter %s` starts its container" % (ws.name, ws.server, ws.state, ws.name))
     return ws
+
+
+def ready(inv, name):
+    """The ready workspace `name` on this server."""
+    return up(need(inv, name))
+
+
+def origin(m, ws):
+    """The address of the checkout's origin, or None where it has none: which repository a workspace is of is read here
+    each time and stored nowhere."""
+    return repo.remote(m.read(ws.path + "/src/.git/config"), "origin")
 
 
 def wipe(inv, m, ws):
