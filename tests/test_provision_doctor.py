@@ -284,8 +284,8 @@ class TestMacRows(unittest.TestCase):
         self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.SoftwareUpdate", "AutomaticDownload"), "1\n")
         self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.commerce", "AutoUpdate"), Result(1, "", "does not exist\n"))
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], updates=("missing", "not off: AutomaticDownload, AutoUpdate", MAC_SETUP))))
-        self.assertEqual([c.argv[2:] for c in self.mac.calls if c.argv[:2] == ("defaults", "read")][:6],
-                         [(domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys])
+        asked = [(domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
+        self.assertEqual([c.argv[2:] for c in self.mac.calls if c.argv[:2] == ("defaults", "read")][:len(asked)], asked)
 
     def test_a_mac_that_logs_nobody_or_somebody_else_in_is_missing_and_setup_switches_it_on_once_the_controller_holds_the_password(self):
         fix = "`wk key set mac/mac/password`, then " + MAC_SETUP

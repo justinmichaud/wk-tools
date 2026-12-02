@@ -978,11 +978,13 @@ out of reach.
    lists with another value (pmset applies nothing at all when one key of a
    call is unknown to the model), and `disablesleep 1` while `pmset -g` does
    not say `SleepDisabled 1`. Nothing updates itself: the system's
-   `com.apple.SoftwareUpdate` preferences `AutomaticCheckEnabled`,
-   `AutomaticDownload`, `AutomaticallyInstallMacOSUpdates`,
-   `ConfigDataInstall` and `CriticalUpdateInstall` and `com.apple.commerce`'s
-   `AutoUpdate` are false (`community.general.osx_defaults`). The lists are
-   in `group_vars/all.json`. Last, the Mac logs its user in by itself:
+   `com.apple.SoftwareUpdate` preferences `AutomaticDownload`,
+   `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall` and
+   `CriticalUpdateInstall` and `com.apple.commerce`'s `AutoUpdate` are false
+   (`community.general.osx_defaults`). `AutomaticCheckEnabled` is not among
+   them: `softwareupdated` erases it when the Mac starts, so the Mac still
+   asks Apple what there is, and fetches and installs none of it. The lists
+   are in `group_vars/all.json`. Last, the Mac logs its user in by itself:
    pueued is the login session's launchd agent, and a benchmark's browser
    needs its window server. The switch takes the account's password, which
    the controller holds as `mac/<machine>/password` (`wk key set`): the

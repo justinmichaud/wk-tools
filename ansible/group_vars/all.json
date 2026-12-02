@@ -42,8 +42,8 @@
   "wk_charge_limit": 80,
   "wk_pmset": {"sleep": 0, "displaysleep": 0, "disksleep": 0, "powernap": 0, "lowpowermode": 0},
   "wk_updates_off": {
-    "/Library/Preferences/com.apple.SoftwareUpdate": ["AutomaticCheckEnabled", "AutomaticDownload", "AutomaticallyInstallMacOSUpdates",
-                                                      "ConfigDataInstall", "CriticalUpdateInstall"],
+    "/Library/Preferences/com.apple.SoftwareUpdate": ["AutomaticDownload", "AutomaticallyInstallMacOSUpdates", "ConfigDataInstall",
+                                                      "CriticalUpdateInstall"],
     "/Library/Preferences/com.apple.commerce": ["AutoUpdate"]
   },
   "wk_pi_package": "@earendil-works/pi-coding-agent",

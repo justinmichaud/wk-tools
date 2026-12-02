@@ -738,12 +738,13 @@ MAC_TOOLS = {
              '"-a disablesleep 1") root "$@"; echo 1 > SleepDisabled ;;\n'
              '"-a "*) root "$@"; [ -e "$2" ] || { echo "Usage: pmset" >&2; exit 64; }; echo "$3" > "$2" ;;\n*) exit 64 ;;\nesac\n',
     # A preference is a file under state/defaults, its domain's slashes dots; a boolean reads 1 or 0, and the one
-    # string is the user loginwindow logs in.
+    # string is the user loginwindow logs in. AutomaticCheckEnabled is not kept: softwareupdated erases it when the Mac
+    # starts (tolken, 2026-12-02), so a setup that wrote it would report a change after every restart.
     # The licence Xcode holds is EA1, and the one agreed to is it once root has accepted.
     "defaults": 'at="$T/state/defaults/$(echo "$2" | tr / .)/$3"\ncase "$1 $3" in\n"read licenseID") echo EA1; exit ;;\n'
                 '"read IDELastGMLicenseAgreedTo") test -e $T/state/licence || exit 1; echo EA1; exit ;;\nesac\ncase "$1" in\nread) cat "$at" 2>/dev/null || exit 1 ;;\n'
                 'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; *) echo "Type is boolean" ;; esac ;;\n'
-                'write) root "$@"; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*) echo "$5" > "$at" ;; '
+                'write) root "$@"; [ "$3" != AutomaticCheckEnabled ] || exit 0; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*) echo "$5" > "$at" ;; '
                 '*) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
     "sw_vers": 'case "$*" in\n-productVersion) cat $T/state/macos ;;\n*) exit 64 ;;\nesac\n',
     # What Apple offers is state/offered. An install keeps its words, one a line, and what it read, and the version
