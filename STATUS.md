@@ -2204,3 +2204,41 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   (the controller role). `gh` and git-webkit read a host's login from the variables the entry names, so a host
   whose tools read others names them there.
 - **Not proven:** nothing here ran on a server; a second real host has never been added.
+
+## Igalia's GitLab, and a login for a clone, 2026-12-02 (cddf0d2d; in code, no token exists and nothing ran on a server)
+
+- **The person asked:** "Add support for igalia.com hosts: ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git
+  is one example".
+- **Measured, with no login, 2026-12-02:** from ante, `git ls-remote
+  https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git` with the prompt off ends "could not read Username for
+  'https://gitlab.igalia.com'", and the same request by curl is `401`, `www-authenticate: Basic realm="GitLab"`, with
+  GitLab's `x-gitlab-meta` header: git over HTTPS is served on 443 and the repository is not public (or is absent:
+  GitLab answers both alike). `GET /api/v4/user` and `/api/v4/personal_access_tokens/self` answer `401
+  {"message":"401 Unauthorized"}` with no token and with a made-up one. `ssh -p 4429 git@gitlab.igalia.com` answers
+  "Permission denied (publickey,password)": ssh is there on 4429. From moose and tolken, `curl -sI
+  https://gitlab.igalia.com/users/sign_in` is `HTTP/2 200`: both servers reach it. The name resolves to
+  `fanzine-balancer.igalia.com`. No other git host of Igalia's was looked for or added.
+- **Read in GitLab's documentation the same day:** beside a personal access token, git over HTTPS takes "any string
+  that is not empty" as the user name; `read_repository` clones and fetches, `write_repository` pushes, `api` grants
+  both; a token is asked about itself at `GET /personal_access_tokens/self` (header `PRIVATE-TOKEN`); the prefix
+  `glpat-` is a default an instance may change. Which scopes that request needs the page does not say: where this
+  instance refuses it to a repository-only token, `wk key set` stores the token and says it is unverified.
+- **In code:** the entry `Igalia GitLab` in `HOSTS` (`gitlab.igalia.com`, ssh port 4429, `igalia-gitlab-token`,
+  `GITLAB_IGALIA_COM_TOKEN`, no account's name); the table carries the port and an optional account's name; `wk new
+  <ws> <repo>` and `wk sync` of a repository that is not WebKit's ask the controller for the person's logins and run
+  git with each host's helper on its own line and the logins as its environment; an agent's ask for nothing.
+- **One rule, not one per host:** every such clone and fetch may be answered a login. For GitHub that changes
+  nothing a person can reach: the token is a classic one of scope `public_repo`, which reads no private repository.
+  It does mean `wk new <ws> <repo>` now asks the controller (`POST /logins`) where it did not; a controller that
+  does not answer is said and the clone goes on with no login.
+- **Proven on ante:** `./wk selftest`, 943 tests, 46 skipped; three of them fail at this commit for another agent's
+  work in flight (the samply role's move, whose two renames this commit took with it by mistake: they were staged
+  in the shared index). `tests/forge.py` is a git host on this machine over HTTPS whose `private/` asks for a
+  login: the real git, typed by `lifecycle.make` and `fetch_other`, clones and fetches with the token, leaves it
+  in no file under `.git` and not in the environment, is refused in the same checkout with none, and an agent's
+  commands reach the public half alone.
+- **Not proven until the person stores a token:** that this GitLab takes the user name `wk` beside the token; that
+  `/personal_access_tokens/self` answers a token of the two repository scopes; the real clone on moose and tolken;
+  a push from `wk enter`; `wk rm`'s question and `wk ls` there (the same code as any workspace's). A server's
+  `env.sh` gains Igalia's helper and `pushInsteadOf` at its next setup; until then a push from `wk enter` there
+  finds no helper for that host.

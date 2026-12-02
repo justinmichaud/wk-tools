@@ -945,6 +945,16 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
       wk holds a login for GitHub alone, and `wk ls` on ante does not list `nope`. Adding a host is one entry in
       `lib/wk/creds/rules.py` (`HOSTS`), `wk key set` of its two names, and a setup of each machine (STATUS.md,
       GitHub alone, and a host is one entry); none is planned.
+- [ ] **O11. The person's repository on Igalia's GitLab** (in code, cddf0d2d; STATUS.md, Igalia's GitLab, and a
+      login for a clone). The person: on gitlab.igalia.com, avatar, Edit profile, Access, Personal access tokens,
+      generate a (legacy) token with `read_repository` and `write_repository`; on alce `wk key set
+      igalia-gitlab-token` (pasted at the prompt), `wk key check`. Then push `rewrite` and `wk machine setup` of
+      each server and of ante. Then, from ante: `wk new comcast
+      ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git --on moose` ends ready; `wk ls --on moose`
+      shows `https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git`; `wk sync comcast`; `wk enter comcast -- git
+      push --dry-run origin HEAD:refs/heads/wk-check` exits 0; `grep -r glpat ~/wk/ws/comcast/src/.git` on moose
+      finds nothing; `wk ai claude comcast -- -p "run git fetch and say what it printed"` reports the refusal.
+      Record whether the token's probe said ok or unverified, and whether the user name `wk` was accepted.
 - [ ] **O10. Optional, code only:** `mirror.py` and `lifecycle.checkout` are WebKit's and still live in
       `lib/wk/workspace/`; a pure move into `lib/wk/webkit/` was left out.
 
