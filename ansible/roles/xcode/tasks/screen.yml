@@ -1,0 +1,58 @@
+---
+# The logged-in session's screen, which a benchmark's browser draws in, as the user's own settings: no screen saver, no
+# password to wake it, and a still picture on the desktop. Each is read first. The fresh tolken started its screen
+# saver after macOS's default 20 minutes and locked at once behind it ("screenLock delay is immediate"), and
+# MiniBrowser's page never ran behind the lock (STATUS.md, 2026-12-02). Its default desktop is an aerial video, whose
+# extension and decoder took 9% of a core all the time.
+
+# The screen saver's idle time is the user's preference for this Mac alone (-currentHost), what System Settings' "Start
+# Screen Saver when inactive: Never" writes. The display never sleeps already (wk_pmset's displaysleep 0).
+- name: Never start the screen saver
+  community.general.osx_defaults:
+    domain: com.apple.screensaver
+    host: currentHost
+    key: idleTime
+    type: int
+    value: 0
+
+# Whether a password is asked after the screen saver or the display's sleep is the user's keybag's, which no
+# preference file holds: Apple's `sysadminctl -screenLock` sets it with the account's password, given on its standard
+# input as `-password -` asks. Where the controller holds no password nothing is written, and `wk doctor`'s row says so.
+- name: Ask whether waking the screen asks for a password
+  ansible.builtin.command:
+    argv: [sysadminctl, -screenLock, status]
+  register: wk_screen_lock
+  changed_when: false
+  check_mode: false
+
+- name: Ask for no password to wake the screen
+  when: >-
+    (wk_store ~ '/mac/' ~ inventory_hostname ~ '/password') is file
+    and (wk_screen_lock.stdout ~ wk_screen_lock.stderr) is not search(wk_screen_lock_off)
+  block:
+    - name: Switch the password off
+      ansible.builtin.command:
+        argv: [sysadminctl, -screenLock, "off", -password, "-"]
+        stdin: >-
+          {{ lookup('ansible.builtin.file', wk_store ~ '/mac/' ~ inventory_hostname ~ '/password', rstrip=false) | regex_replace('\n$', '') }}
+      no_log: true
+      when: not ansible_check_mode
+
+    # sysadminctl's status is what it was given back, read again: a refusal it does not exit on is not taken for a change.
+    - name: Read it back
+      ansible.builtin.command:
+        argv: [sysadminctl, -screenLock, status]
+      register: wk_screen_lock_then
+      changed_when: false
+      failed_when: (wk_screen_lock_then.stdout ~ wk_screen_lock_then.stderr) is not search(wk_screen_lock_off)
+      when: not ansible_check_mode
+
+# The desktop shows a still picture (wk_wallpaper), set through AppKit's NSWorkspace as System Settings sets it, with
+# the pyobjc the user's python3 was given (pyobjc.yml), and read back on every screen. It prints `set` when it set it.
+- name: Show a still picture on the desktop
+  ansible.builtin.script:
+    cmd: wallpaper.py {{ wk_wallpaper | quote }}
+    executable: "{{ wk_mac_python }}"
+  register: wk_wallpaper_set
+  changed_when: wk_wallpaper_set.stdout_lines == ['set']
+  when: not ansible_check_mode

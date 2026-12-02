@@ -2751,3 +2751,30 @@ not measured. A fixed 120 s rest: Q5 says rest is measured in minutes after a bu
 Q2(b). **One measure found for the list:** the aerial wallpaper's extension and its video decoder take 9% of a core
 at all times (`WallpaperAerialsExtension` 6%, `VTDecoderXPCService` 3%, beside WindowServer's 8 to 9%), a still
 picture is the person's choice in System Settings (above).
+
+## tolken's screen: no screen saver, no password to wake it, a still desktop; the panel since the login, 2026-12-02
+
+- **Read on tolken first** (screen locked since 14:04, as above): `defaults -currentHost read com.apple.screensaver`
+  holds no domain, so macOS's default idle time (1200 s) started the screen saver 20 minutes after a login that left
+  the session idle, and `sysadminctl -screenLock status` says "screenLock delay is immediate", which locked it at
+  once. `pmset`'s `displaysleep 0` was already the setup's. The desktop: `~/Library/Application
+  Support/com.apple.wallpaper/Store/Index.plist` names the `default` provider for desktop and screen saver alike
+  (linked), NSWorkspace says `file:///System/Library/CoreServices/DefaultDesktop.heic`, and
+  `WallpaperAerialsExtension` had used 36 CPU minutes and `VTDecoderXPCService` 18 since 13:39 (7% and 3% of a core).
+- **In code (the xcode role's `screen.yml`, after `pyobjc.yml`):** the screen saver's `idleTime` 0 for this Mac
+  (`community.general.osx_defaults`, `host: currentHost`, the user's); `sysadminctl -screenLock off -password -` with
+  the store's `mac/<machine>/password` on its standard input (`no_log`), where the status does not say
+  `wk_screen_lock_off` and the controller holds the password, then the status read back and the task failed unless it
+  says it; and the desktop set to `wk_wallpaper` (`/System/Library/Desktop Pictures/Solid Colors/Black.png`) through
+  AppKit's `NSWorkspace` by `roles/xcode/files/wallpaper.py`, run with the user's python3 and pyobjc, which sets each
+  screen showing another picture and reads every screen back. `wk doctor`'s new `screen lock` row reads the idle time
+  and the status. A wrong password, tried by hand with `sysadminctl -screenLock off -password -` and a wrong one on
+  its standard input, exits 239 with "### MKBDeviceSetGracePeriod error -17" and changes nothing: so the option
+  reads its standard input, and a refusal is not taken for a change.
+- **The panel on screen since the login is IOUIAgent's USB-C accessory prompt** ("Allow accessory to connect?"):
+  `sudo lsmp -p` of `uncd` (the system's `com.apple.UserNotificationCenter`, started 13:39:24.71 by a Mach message)
+  holds a reply right of `IOUIAgent`'s, and IOUIAgent's log at 13:39:24.70 has a port of `PortDescription
+  Port-USB-C@2`, `BuiltIn 1`, `AuthorizationRequired 1`, `UserAuthorizationPending 1`, the status "No Action".
+  `ioreg` says the same of that port now. What is plugged in there: an Apple USB 3.1 hub (05ac:1018, and its USB 2
+  half 05ac:1017, serial DLC936308AYKD56AD), with nothing behind it that `system_profiler SPUSBHostDataType` lists.
+  macOS's accessory security asks a person once per new accessory; it was not answered or dismissed here.

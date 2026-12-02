@@ -829,6 +829,13 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
       `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
       (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.
+- [ ] **Q1a. (Asked 2026-12-02, after Q2(b) found the screen locked; in code the same day.) The session's screen,
+      declared** (the xcode role's `screen.yml`): the screen saver's `idleTime` 0 for this Mac, the user's; no password
+      to wake the screen (`sysadminctl -screenLock off` with the store's `mac/<machine>/password` on its standard
+      input, read back); a still desktop (`wk_wallpaper`) through NSWorkspace, read back. `wk doctor`'s `screen lock`
+      row. Done when `wk machine setup tolken` sets all three and a second run changes nothing, the doctor row is ok,
+      and, once the person has unlocked the screen (or after a restart with automatic login), it is still unlocked
+      after 30 idle minutes; then step 3's Lock Screen line goes from `wk machine install`'s steps.
 - [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** (2026-12-02: (a) three runs,
       STATUS.md: 0.31 to 0.64% per round and 0.21 to 0.43% resolved in two, a third 15% slow in every suite; (b)
       blocked: tolken's screen is locked, and MiniBrowser's page does not run behind it.) After M3a, with nobody touching

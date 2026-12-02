@@ -95,6 +95,8 @@ QUIET = {"lowpowermode": 0, "sleep": 0, "displaysleep": 0, "disksleep": 0}
 SLEEP_DISABLED = "System-wide power settings:\n SleepDisabled\t\t%d\nCurrently in use:\n standby              1\n"
 
 
+# sysadminctl's status, on its standard error as macOS 27.2.1 writes it: "delay is immediate" read on tolken, 2026-12-02.
+SCREEN_LOCK = "2026-12-02 23:27:46.918 sysadminctl[46824:806703] screenLock %s\n"
 BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
 CHARGING = ("sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", "/Library/Preferences/com.apple.powerd.charging.plist")
 
@@ -123,6 +125,8 @@ def mac(m):
     m.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), "u\n")
     m.on(("id", "-un"), "u\n")
     m.on(("fdesetup", "status"), "FileVault is Off.\n")
+    m.on(("defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"), "0\n")
+    m.on(("sysadminctl", "-screenLock", "status"), Result(0, "", SCREEN_LOCK % "is off"))
     m.on(("sudo", "-n", "true"), "")
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")

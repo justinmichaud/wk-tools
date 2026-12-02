@@ -138,6 +138,22 @@ def login(m, remedy):
                      "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
 
 
+def screen(m, remedy):
+    """A Mac's session never locks its screen behind a benchmark's browser: no screen saver starts, and waking the
+    screen asks no password. The setup sets both (the xcode role's screen.yml), the second with the account's password,
+    where the controller holds it."""
+    idle = m.run(["defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"])
+    lock = m.run(["sysadminctl", "-screenLock", "status"])
+    said = " ".join((lock.out + lock.err).split())
+    if "screenLock" not in said:
+        return DoctorRow("screen lock", UNKNOWN, said or "`sysadminctl -screenLock status` said nothing")
+    wrong = [] if idle.out.strip() == "0" else ["the screen saver starts after %s s" % (idle.out.strip() or "1200")]
+    if VARS["wk_screen_lock_off"] not in said:
+        wrong.append(said[said.index("screenLock"):])
+    return DoctorRow("screen lock", MISSING if wrong else OK, ", ".join(wrong) or "no screen saver, no password to wake it",
+                     "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
+
+
 def charge(m):
     """A Mac with a battery is on its charger for good, and holds its charge at the pinned limit to spare the battery.
     macOS has no command that sets the limit, so it is a person's, in System Settings; powerd keeps it as the
@@ -225,7 +241,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy)] + charge(m)
+    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy), screen(m, remedy)] + charge(m)
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

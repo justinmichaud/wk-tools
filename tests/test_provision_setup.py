@@ -900,15 +900,23 @@ MAC_TOOLS = {
              '-g) echo "System-wide power settings:"; echo " SleepDisabled		$(cat SleepDisabled)"; echo "Currently in use:" ;;\n'
              '"-a disablesleep 1") root "$@"; echo 1 > SleepDisabled ;;\n'
              '"-a "*) root "$@"; [ -e "$2" ] || { echo "Usage: pmset" >&2; exit 64; }; echo "$3" > "$2" ;;\n*) exit 64 ;;\nesac\n',
-    # A preference is a file under state/defaults, its domain's slashes dots; a boolean reads 1 or 0, and the one
-    # string is the user loginwindow logs in. AutomaticCheckEnabled is not kept: softwareupdated erases it when the Mac
-    # starts (tolken, 2026-12-02), so a setup that wrote it would report a change after every restart.
+    # A preference is a file under state/defaults, its domain's slashes dots (a -currentHost one's under ByHost); a
+    # boolean reads 1 or 0, the one integer is the screen saver's idle time, and the one string is the user loginwindow
+    # logs in. A domain of /Library is root's to write. AutomaticCheckEnabled is not kept: softwareupdated erases it
+    # when the Mac starts (tolken, 2026-12-02), so a setup that wrote it would report a change after every restart.
     # The licence Xcode holds is EA1, and the one agreed to is it once root has accepted.
-    "defaults": 'at="$T/state/defaults/$(echo "$2" | tr / .)/$3"\ncase "$1 $3" in\n"read licenseID") echo EA1; exit ;;\n'
+    "defaults": 'by=\n[ "$1" != -currentHost ] || { by=ByHost.; shift; }\nat="$T/state/defaults/$by$(echo "$2" | tr / .)/$3"\ncase "$1 $3" in\n"read licenseID") echo EA1; exit ;;\n'
                 '"read IDELastGMLicenseAgreedTo") test -e $T/state/licence || exit 1; echo EA1; exit ;;\nesac\ncase "$1" in\nread) cat "$at" 2>/dev/null || exit 1 ;;\n'
-                'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; *) echo "Type is boolean" ;; esac ;;\n'
-                'write) root "$@"; [ "$3" != AutomaticCheckEnabled ] || exit 0; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*) echo "$5" > "$at" ;; '
+                'read-type) [ -e "$at" ] || exit 1; case "$3" in autoLoginUser) echo "Type is string" ;; idleTime) echo "Type is integer" ;; *) echo "Type is boolean" ;; esac ;;\n'
+                'write) case "$2" in /Library/*) root "$@" ;; esac; [ "$3" != AutomaticCheckEnabled ] || exit 0; mkdir -p "${at%/*}"; case "$4 $5" in "-bool FALSE") echo 0 > "$at" ;; "-string "*|"-int "*) echo "$5" > "$at" ;; '
                 '*) exit 64 ;; esac ;;\n*) exit 64 ;;\nesac\n',
+    # Whether waking the screen asks for a password, as macOS 27.2.1 says it on its standard error (read on tolken,
+    # 2026-12-02), and switched off by the user with the account's password on its standard input, which is
+    # state/password; another is refused with the error and status a wrong one had there, and changes nothing.
+    "sysadminctl": 'case "$*" in\n"-screenLock status") test -e $T/state/unlocked && echo "sysadminctl[1:2] screenLock is off" >&2 || '
+                   'echo "sysadminctl[1:2] screenLock delay is immediate" >&2 ;;\n"-screenLock off -password -") cat > $T/state/typed; '
+                   'cmp -s $T/state/typed $T/state/password || { echo "sysadminctl[1:2] ### MKBDeviceSetGracePeriod error -17" >&2; exit 239; }; touch $T/state/unlocked ;;\n'
+                   '*) exit 64 ;;\nesac\n',
     "sw_vers": 'case "$*" in\n-productVersion) cat $T/state/macos ;;\n*) exit 64 ;;\nesac\n',
     # What Apple offers is state/offered. An install keeps its words, one a line, and what it read, and the version
     # in its label is the Mac's once it has restarted, which is the first ssh after it.
@@ -922,6 +930,46 @@ MAC_TOOLS = {
            '[ ! -e $T/state/next ] || { mv $T/state/next $T/state/macos; echo "ssh: connect to host: Operation timed out" >&2; exit 255; }\n'
            'exec "$@"\n',
 }
+# AppKit's screens and NSWorkspace as wallpaper.py calls them, after pyobjc: a screen's picture is state/desktop-<n>, and
+# a setting returns (done, error).
+AERIAL = "/System/Library/CoreServices/DefaultDesktop.heic"
+FAKE_APPKIT = '''
+class URL:
+    def __init__(self, path):
+        self.at = path
+
+    def path(self):
+        return self.at
+
+
+class NSScreen:
+    def __init__(self, n):
+        self.n = n
+
+    @staticmethod
+    def screens():
+        with open(T + "/state/screens") as f:
+            return [NSScreen(n) for n in range(int(f.read()))]
+
+
+class NSWorkspace:
+    @staticmethod
+    def sharedWorkspace():
+        return NSWorkspace()
+
+    def desktopImageURLForScreen_(self, screen):
+        with open("%s/state/desktop-%d" % (T, screen.n)) as f:
+            return URL(f.read())
+
+    def setDesktopImageURL_forScreen_options_error_(self, url, screen, options, error):
+        import os
+        with open(T + "/calls", "a") as f:
+            f.write("user setDesktopImageURL %d %s\\n" % (screen.n, url.path()))
+        if not os.path.exists(T + "/state/stuck"):
+            with open("%s/state/desktop-%d" % (T, screen.n), "w") as f:
+                f.write(url.path())
+        return True, None
+'''
 LOGIN_WRITE = "defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string %s"
 UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
 
@@ -1196,6 +1244,73 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual((code, "changed=1" in out, self.changes()), (0, True, []), out)
         with open(made, "rb") as f:
             self.assertEqual(f.read(), kcpassword.encode("another"))
+
+    def screen(self, *extra, screens=2, shown=(), password=None, held=None):
+        """The screen task file, its wallpaper.py run by this machine's python3 against an AppKit of the test's: a Mac
+        with `screens` screens, the first ones showing the pictures `shown` and the rest the aerial default, where nothing
+        has been shown yet; a setting
+        of a picture is a call of the user's, and does nothing where state/stuck is. The account's password is
+        state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one."""
+        os.makedirs(self.tmp + "/pyobjc", exist_ok=True)
+        with open(self.tmp + "/pyobjc/AppKit.py", "w") as f:
+            f.write("T = %r\n" % self.tmp + FAKE_APPKIT)
+        with open(self.tmp + "/pyobjc/Foundation.py", "w") as f:
+            f.write("from AppKit import URL\n\nclass NSURL:\n    fileURLWithPath_ = URL\n")
+        with open(self.tmp + "/bin/python3-mac", "w") as f:
+            f.write("#!/bin/sh\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n" % (self.tmp, sys.executable))
+        os.chmod(self.tmp + "/bin/python3-mac", 0o755)
+        with open(self.tmp + "/state/screens", "w") as f:
+            f.write("%d\n" % screens)
+        for n in range(screens):
+            if not os.path.exists("%s/state/desktop-%d" % (self.tmp, n)):
+                with open("%s/state/desktop-%d" % (self.tmp, n), "w") as f:
+                    f.write(shown[n] if n < len(shown) else AERIAL)
+        if password is not None:
+            with open(self.tmp + "/state/password", "w") as f:
+                f.write(password + "\n")
+        if held is not None:
+            os.makedirs(self.tmp + "/store/mac/localhost", exist_ok=True)
+            with open(self.tmp + "/store/mac/localhost/password", "w") as f:
+                f.write(held + "\n")
+        return self.play("screen", *extra, wk_mac_python=self.tmp + "/bin/python3-mac")
+
+    def shown(self):
+        return [open("%s/state/desktop-%d" % (self.tmp, n)).read() for n in range(2)]
+
+    def test_live_the_session_is_given_no_screen_saver_no_password_to_wake_it_and_a_still_desktop_each_once(self):
+        """The password is one a template could take for a list and trim: it arrives as its own bytes and a newline."""
+        password, still = "[1e5] ", VARS["wk_wallpaper"]
+        code, out = self.screen("--check", password=password, held=password)
+        self.assertEqual((code, [c for c in self.every_call() if " read" not in c and "status" not in c]), (0, []), out)
+        self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown()), (False, [AERIAL, AERIAL]))
+        code, out = self.screen()
+        self.assertEqual((code, "changed=3" in out), (0, True), out)
+        self.assertEqual([c for c in self.every_call() if " read" not in c and "status" not in c],
+                         ["user defaults -currentHost write com.apple.screensaver idleTime -int 0", "user sysadminctl -screenLock off -password -",
+                          "user setDesktopImageURL 0 " + still, "user setDesktopImageURL 1 " + still])
+        with open(self.tmp + "/state/defaults/ByHost.com.apple.screensaver/idleTime") as f:
+            self.assertEqual(f.read(), "0\n")
+        with open(self.tmp + "/state/typed") as f:
+            self.assertEqual(f.read(), password + "\n")
+        self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown(), password in out), (True, [still, still], False))
+        code, out = self.screen()
+        self.assertEqual((code, "changed=0" in out, [c for c in self.every_call() if " read" not in c and "status" not in c]), (0, True, []), out)
+
+    def test_live_only_a_screen_showing_another_picture_is_set_and_with_no_password_held_waking_is_left_as_it_is(self):
+        still = VARS["wk_wallpaper"]
+        code, out = self.screen(shown=(still,), password="hunter2")
+        self.assertEqual((code, "changed=2" in out), (0, True), out)
+        self.assertEqual([c for c in self.every_call() if "setDesktop" in c or "sysadminctl" in c],
+                         ["user sysadminctl -screenLock status", "user setDesktopImageURL 1 " + still])
+        self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown()), (False, [still, still]))
+
+    def test_live_a_password_sysadminctl_refuses_or_a_picture_that_does_not_stay_fails_the_setup_and_prints_no_password(self):
+        code, out = self.screen(password="hunter2", held="hunter3")
+        self.assertEqual((code, "failed=1" in out, "hunter" in out, os.path.exists(self.tmp + "/state/unlocked")), (2, True, False, False), out)
+        shutil.rmtree(self.tmp + "/store")
+        open(self.tmp + "/state/stuck", "w").close()
+        code, out = self.screen(password="hunter2")
+        self.assertEqual((code, "failed=1" in out, "a screen still shows %s" % AERIAL in out), (2, True, True), out)
 
     def macos(self, version, *offered):
         """A Mac on `version` that Apple offers the labels `offered`, and the variables its role is played with: the
