@@ -776,7 +776,9 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       build speed"). With each: `sw_vers`, Xcode's build, the three tools' versions, which python3 CMake found,
       `ps -o pri` of a clang (31), and `pmset -g therm` before and after. A build slower than the old tolken's is
       looked into before anything else is measured on the Mac.
-- [ ] **M4.** `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
+- [ ] **M4.** (2026-12-02: `wk machine check tolken` on alce exits 0, twice. `--from ante` fails at its first
+      ssh: ante's `~/.ssh/config` names tolken's old login until `wk machine setup ante`; then this again.)
+      `wk machine check tolken --from ante`: exit 0 (it builds `jsc-release` and `mac-release`).
 - [x] **M5. (2026-12-02: it logs in by itself, 37 s.) With nobody at tolken's console, and after a reboot:** reboot tolken, log nobody in at its screen;
       from ante `ssh tolken wk status` answers (pueued's launchd agent). If it does not, the agent needs a
       logged-in session: record that, and ask the person whether tolken logs in automatically; do not add a

@@ -2132,6 +2132,29 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   still read 0. As M2 says, the key is taken out of the list (the role's shim of `defaults` now loses it as the Mac
   does): the Mac asks what there is at each start, which Track Q's rest after a login has to cover, and fetches
   none of it.
+- **Setups 7 and 8 (92c98f6c), after that restart:** exit 0 with `changed=3` (wk's checkout, the agent's
+  instructions and `env.sh`, each another commit's of the day), then `ok=55 changed=0`; `wk doctor`: every row ok,
+  `updates` among them.
+- **Check 3 (92c98f6c), `wk machine check tolken` on alce: exit 0,** `ok=24 changed=10 failed=0`, the day's step of a
+  workspace of another repository among them.
+- **`wk rm m3a`:** with no terminal and no `--yes` it declines (exit 4, "not asked: there is no terminal"); with
+  `--yes` the 87 GB (four builds) are gone in 32 s, the name is released (`wk ls` on ante no longer has it), no task
+  of it is left, and `wk gc` has nothing to reclaim.
+- **M4 is not done: check 4, `wk machine check tolken --from ante`, exit 2 at its first step,** `ssh -o
+  BatchMode=yes tolken ...` typed on ante: "tailnet policy does not permit you to SSH as user "justinmichaud"".
+  ante's `~/.ssh/config` is its last setup's and names the erased install's login; nothing of tolken's or the
+  check's is at fault. `wk machine setup ante`, then the check again, is what is left (it was not run here: ante's
+  setup checks out the checkout this was written in).
+- **What Track Q takes from this day.** Throttling is not in `pmset -g therm` on this Mac: read `sudo powermetrics
+  --samplers thermal -n 1` ("Current pressure level": `Nominal`, `Moderate`, `Heavy`), which needs root, and Q's
+  rule for a void leg is to be written in its words. A whole-port build reaches `Heavy` in four minutes and the P
+  cluster falls to about 2 GHz; around the `jsc` builds of one to three minutes pmset said nothing and
+  powermetrics was not read. How long `Heavy` takes to fall back was not measured (Q5).
+  A restart is followed by Apple's update scan and a load average of 48 in its first seconds. WebKitTestRunner
+  starts from an ssh command in the logged-in session with nothing asked; MiniBrowser and `run-benchmark` were not
+  started. Q2 needs a workspace with `jsc-release` (3 minutes) and `mac-release` (41 minutes from rest). The
+  conditions of the day: on its charger, held at 80%, Wi-Fi (`en0`), macOS 27.2.1 (26B131), Xcode 27.2 (27B52),
+  Metal toolchain 27B47.
 
 ## A workspace of any git repository, 2026-12-02 (d914d824 to ab84d7a9; in code, nothing run on a server)
 
