@@ -1,7 +1,9 @@
 # wk: design
 
 `wk` gives a WebKit engineer, or an AI agent working for them, a named
-workspace on a server, and builds, runs and tests WebKit in it. The person
+workspace on a server, and builds, runs and tests WebKit in it. A workspace
+may be of any other git repository instead: wk gives it the same checkout,
+container, shell and agent, and builds nothing in it. The person
 works on a server through Zed's remote projects; every server is cattle,
 reinstalled from nothing by one command on the controller.
 
@@ -91,6 +93,12 @@ two is a bug.
   agent running on the same server could read what that shell holds, so
   `wk enter` says so and goes on: the person decides. `wk ai` typed in it
   starts an agent that inherits none of it.
+- A workspace of somebody else's repository is entered the same way: `wk
+  enter` there puts the person's GitHub and Bugzilla logins in a shell where
+  that repository's own scripts, hooks and build run, and whatever the person
+  starts in it can read them. One model, with no switch per repository: the
+  person decided so, and enters a repository they do not trust with that in
+  mind.
 - An agent's session is marked `WK_AGENT`, and `wk enter` under that mark is
   given no credentials. That stops an agent's mistake, not an agent that
   means to: agents are not malicious.
@@ -152,7 +160,7 @@ two is a bug.
 | workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest and an ssh key of its own for a shared machine, and builds JavaScriptCore by hand. |
 | controller | The one machine that holds the credentials and the injector, and provisions, installs and checks servers. |
 | server | A machine that holds workspaces: `linux` or `mac`. Cattle. |
-| workspace | A named, disposable checkout for one task, on one server. |
+| workspace | A named, disposable checkout of one git repository for one task, on one server: WebKit's, unless `wk new` named another. |
 | driver | How a workspace's commands run: `container` (Linux) or `plain` (Mac). |
 | mirror | A server's one bare WebKit repository. Every workspace clones from it. |
 | task | Anything that outlives its terminal. A pueue task. |
@@ -269,7 +277,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `run/` | shared machine | `api.sock` and `injector.sock`, the tunnel's two forwards, 0600 |
 | `limits` | Linux server | wk's share, which the container driver gives each container; no container without it |
 | `git/WebKit.git` | server | the mirror; `gc.auto 0`, since a repack would stop its objects sharing disk with the checkouts |
-| `ws/<name>/src` | server | the checkout: `git clone` from the mirror, its objects hard-linked, borrowing nothing |
+| `ws/<name>/src` | server | the checkout: WebKit's is a `git clone` from the mirror, its objects hard-linked, borrowing nothing; another repository's is a clone of its own address |
 | `ws/<name>/build` | server | build output, a directory per preset, and the workspace's ccache |
 | `ws/<name>/.ready` | server | written last by `wk new`; absent means half-made |
 | `ws/<name>/.making` | server | the file `wk new` holds locked (`flock`) while it runs: locked means one is making it |
@@ -319,9 +327,39 @@ converges. A half-made workspace is wiped, never repaired.
   --defaults` there, under the system's `PATH` first (a login's newer
   `python3` lacks archives WebKit pins), with their GitHub login: WebKit's git configuration and
   hooks, and their fork verified. `git-webkit pr` then asks nothing.
+- **A workspace of another repository:** `wk new <ws> <repo>` makes a
+  workspace of any git repository, in the same `ws/<ws>/src`, with the same
+  reservation, lock, container and `.ready`. With no `<repo>` it is WebKit's,
+  as above, and a `<repo>` that is WebKit's own is that too: one way. The
+  person names a repository by its ssh address, on any host
+  (`git@<host>:<owner>/<name>.git`, `ssh://git@<host>/<owner>/<name>.git`);
+  an `https://` address is refused with the ssh one to type, and there is no
+  shorthand. A server holds no ssh key and wk's ssh forwards no agent, so the
+  checkout's `origin` is the same host and path over HTTPS, which `wk new`
+  says: a plain `git clone` of it, no mirror, the branch the clone checks
+  out, `origin` alone. It is cloned with no login at all (git's prompt off
+  and every credential helper dropped for that one command, whatever shell
+  typed it): a public repository alone can be a workspace, and one that asks
+  for a login ends `wk new` at once, saying so. Private repositories are
+  never supported: the person decided so, and the token's scope stays
+  `public_repo`. A person's push from `wk enter` goes to GitHub over HTTPS
+  with the session's token, as every push does; the controller holds a login
+  for no other host, so a push to one asks the person for it.
+- Whether a workspace is WebKit's is read from its checkout's `origin` at
+  each command and stored nowhere: the controller's record is a name and its
+  server, as before. `wk enter`, `wk zed`, `wk ai`, `wk rm`, `wk gc`, `wk
+  status`, `wk stop` and `wk doctor` work for any workspace. `wk build`, `wk
+  run` and `wk test` are WebKit's: for another repository each is refused in
+  one line that names `wk enter <ws> -- <command>`, and nothing is queued or
+  sized. What is built in such a workspace is typed by hand or by its agent,
+  in the same SDK container on Linux, under wk's share; a `jsc` another
+  workspace built is run there by its path. `wk enter` runs no `git-webkit
+  setup` in it, and `wk doctor <ws>` has no `remotes` or `git-webkit` row
+  for it: those, and the server's `mirror` row, are the WebKit lane's.
 - `wk sync [<ws>]` fetches the mirror from GitHub, then every remote in one
   workspace or in every one. Only remote-tracking branches move. Every setup
-  of a server runs it.
+  of a server runs it. `wk sync <ws>` of another repository's workspace
+  fetches its remotes and leaves the mirror alone.
 - The workstation's own checkout, `~/src/WebKit`, is its setup's: made once
   with the same clone and remotes from a copy of the mirror of the fleet's
   seed (the controller's conf, `seed=<server>`), taken as files through ssh
@@ -340,7 +378,8 @@ converges. A half-made workspace is wiped, never repaired.
   `git-webkit pr` work there. On a Mac it is marked `WK_WORKSPACE` as the
   container's is, so its prompt names the workspace too.
 - `wk ls` asks the controller for every name and its server; on a server,
-  `wk ls` lists that server's own workspaces with their state.
+  `wk ls` lists that server's own workspaces with their state and the
+  repository each is a checkout of (its `origin`).
 - `wk zed <ws>` on the workstation asks the controller which server holds
   `<ws>` and opens `ssh://<server>/<checkout>` in Zed. Every other command of
   a workspace's typed there (`wk build <ws>`, `wk status <ws>`, `wk enter
@@ -348,7 +387,11 @@ converges. A half-made workspace is wiped, never repaired.
   --on <server>` makes one.
 - `wk rm <ws>` refuses under a queued or running task, asks, then removes
   container and directory, and releases the name last. The `.ready` marker
-  goes first.
+  goes first. Its one question names what the removal would lose, for any
+  workspace: how many files of the tree differ from the last commit (`git
+  status --porcelain`) and how many commits are on no remote, with their
+  branches (`git log HEAD --branches --not --remotes`). A checkout git
+  cannot read is said so in the question and removed all the same.
 - `wk machine install <server>` releases every name the server held: its
   disk is gone.
 
@@ -408,6 +451,9 @@ converges. A half-made workspace is wiped, never repaired.
   `lib/wk/webkit/webkit-fast-build.cmake`, is included at the top of the
   project. The test programs are not built until the whole suite is asked
   for. `mac-debug` and `mac-release`, the whole port, stay Xcode's.
+- `wk build`, `wk run` and `wk test` are for a workspace of WebKit alone
+  (Workspaces): there is no preset, sizing or script of wk's for another
+  repository.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the
@@ -637,9 +683,10 @@ left at rest, nothing another user of the machine can reach.
   injector cannot serve, the way through is the pinned binary typed by its
   path and `/login`; `wk machine setup <workstation>` removes the login that
   leaves at rest.
-- An agent's instructions say to build, run and test through `wk`, which is
-  what sizes the jobs. The kernel enforces wk's share whatever an agent runs
-  in its container.
+- An agent's instructions say to build, run and test WebKit through `wk`,
+  which is what sizes the jobs, and that a workspace of another repository
+  is built with that repository's own tools, sized by the agent. The kernel
+  enforces wk's share whatever an agent runs in its container.
 - Claude Code is pinned and fetched once per server. pi is set up on every
   server too, with no package of a package manager's: node is nodejs.org's
   official tarball, pinned and checksummed like pueue's binaries and
@@ -978,9 +1025,11 @@ ansible/roles/          wk, pueue, mirror, sdk, agents, credentials, xcode, cont
 lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars,
                         known_hosts (ssh's KnownHostsCommand: the tailnet's host keys)
 lib/wk/cmd/             one module per command: COMMAND table + main
-lib/wk/workspace/       drivers, mirror, place, lifecycle (git wiring)
+lib/wk/workspace/       drivers, mirror, place, lifecycle (git wiring), repo (a repository's ssh address, and the
+                        HTTPS one a server fetches)
 lib/wk/tasks/           pueue client, launch (what build, run and test share), sizing, status
-lib/wk/webkit/          project.json, presets, Tools/Scripts command lines (the only WebKit names)
+lib/wk/webkit/          project.json, presets, Tools/Scripts command lines (the only WebKit names), which workspace
+                        is WebKit's, and the doctor rows of WebKit alone
 lib/wk/creds/           store (the secrets files), rules, human (a person's logins), agent (an agent's
                         environment), net (wk's one HTTP client), injector, relay (the injector in a shared
                         machine's container)
