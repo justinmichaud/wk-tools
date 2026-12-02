@@ -33,6 +33,12 @@ from wk.creds import net
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "box": "kind=mac", "vault": "kind=controller"}
 
 
+def clean(machine, src):
+    """Script git for the checkout `src`: a tree with nothing to commit and no commit of its own, until a test scripts another."""
+    for words in ("status", "log"):
+        machine.on(("git", "-C", src, words), "")
+
+
 class Stdin(io.StringIO):
     def __init__(self, text, tty):
         super().__init__(text)
@@ -86,6 +92,7 @@ class World:
         self.reserve(name, on)
         self.machines[on].files[path + "/src/.git/HEAD"] = "ref: refs/heads/main\n"
         self.machines[on].files[path + "/src/.git/config"] = '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n[webkitscmpy]\n\tsetup = true\n' % origin
+        clean(self.machines[on], path + "/src")
         if state == seams.READY:
             self.machines[on].files[path + "/.ready"] = ""
             self.made.add((on, name))

@@ -82,6 +82,25 @@ def origin(m, ws):
     return repo.remote(m.read(ws.path + "/src/.git/config"), "origin")
 
 
+def unsaved(m, ws):
+    """What removing the workspace would lose, in words for `wk rm`'s question, or "" for nothing: the files of its tree
+    that differ from the last commit or are in none, and the commits that are on no remote, with the branches they are
+    on. A checkout git cannot read is said to be one: nothing is known of it, and it is removed all the same."""
+    src = ws.path + "/src"
+    if not m.exists(src + "/.git"):
+        return ""
+    tree = m.run(["git", "-C", src, "status", "--porcelain"])
+    # %D is each commit's ref names: a line per commit, empty but at a branch's tip. HEAD too, for commits made on no branch.
+    ahead = m.run(["git", "-C", src, "log", "HEAD", "--branches", "--not", "--remotes", "--format=%D"])
+    if not (tree.ok and ahead.ok):
+        return "a checkout git cannot read"
+    files, commits = len(tree.out.splitlines()), ahead.out.splitlines()
+    branches = sorted({ref.split(" -> ")[-1] for line in commits for ref in line.split(", ") if ref and ref != "HEAD" and not ref.startswith("tag: ")})
+    return " and ".join(
+        ["%d file%s not committed" % (files, "s" * (files != 1))] * bool(files)
+        + ["%d commit%s on no remote%s" % (len(commits), "s" * (len(commits) != 1), " (%s)" % ", ".join(branches) if branches else "")] * bool(commits))
+
+
 def wipe(inv, m, ws):
     m.remove(ws.path + "/.ready")
     inv.driver(ws.driver, m).destroy(ws)

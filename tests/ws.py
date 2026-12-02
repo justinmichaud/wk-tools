@@ -1,5 +1,6 @@
 """What the workspace lane's tests share: a server whose mirror is made and fetched, and git scripted to leave files."""
 
+from tests.world import clean
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
 from wk.core.machine import Result
@@ -37,6 +38,7 @@ def git(machine, fetched=True):
 
     def clone(call):
         machine.files[call.argv[-1] + "/.git/HEAD"] = "ref: refs/heads/main\n"
+        clean(machine, call.argv[-1])
     machine.on(("git", "init"), init)
     machine.on(("git", "clone"), clone)
     machine.on(("env", "GIT_TERMINAL_PROMPT=0", "git", "-c", "credential.helper=", "clone"), clone)

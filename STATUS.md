@@ -2083,3 +2083,30 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   deployed: a server's rc, its wk and its `env.sh` are the setup's.
 - **A shell that ends in failure** (the person's last command failed, then ctrl-D) leaves the server's own shell
   with a line saying so, as a `wk enter` that could not start does: the rc cannot tell the two apart.
+- **Setup 6 (fb1734eb), alce's `~/tolken-setup-6.log`: exit 0, `changed=2`,** the download and wk's own checkout.
+  The user's `xcodebuild -downloadComponent MetalToolchain -buildVersion 27B47`, its input `/dev/null`, asked
+  nothing, wanted no root and took under two minutes; after it `-showComponent -json` says `"status" :
+  "installed"`, `toolchainIdentifier` `com.apple.dt.toolchain.Metal.32023.922.4`, mounted by the system under
+  `/private/var/run/com.apple.security.cryptexd/mnt/`. `wk doctor`: every row ok.
+- **Check 2 (fb1734eb), `wk machine check tolken` on alce: exit 0,** `ok=21 changed=8 failed=0`, the ten skipped
+  being Linux's two, pi (no `litellm_url`) and the workstation's seven. On the Mac, in order: the workspace, the dry
+  run, the refusal, the kill of a compiling `jsc-release`, `jsc-release` and `mac-release` built (build-webkit: "WebKit
+  is now built (40m:56s)", 10 jobs), `wk run` printing 2, Claude answering `OK` through the injector, an agent's
+  shell refused the push, a person's dry-run push to the fork over HTTPS, git-webkit's setup, `git pull` at GitHub's
+  main, the four remotes, no credential at rest, one stress test by `wk test` and by upstream's script against the
+  Xcode build, `git-webkit --help`, pueue by hand, the workspace removed, nothing left and nothing to reclaim.
+- **Heat, seen during that `mac-release`:** four minutes in, `sudo powermetrics --samplers thermal,cpu_power -n 1`
+  said `Current pressure level: Heavy`, the P cluster at 2077 MHz and later 1920 MHz, 6 to 7 W, while `pmset -g
+  therm` still printed its three "No ... has been recorded" notes. So on this Mac throttling is read from
+  powermetrics (root), not from pmset; before the build it said `Nominal`.
+- **M6: `wk build m3a mac-debug --detach`, killed 20 s after its first compile** (one `xcodebuild`, nine `clang`):
+  1 s after `wk build m3a --kill` four `clang` were left, at 2 s none, and none of `xcodebuild`, `swift-frontend`
+  or the build service to 30 s; `wk status` says `killed`. No guard is needed on a Mac.
+- **M8, typed in a login shell on tolken:** `wk enter m3a -- git push --dry-run fork HEAD:refs/heads/x` exits 0 in
+  18 s, the first person's shell running git-webkit's setup first ("Setup succeeded!", `webkitscmpy.setup` true);
+  the push went to `https://github.com/justinmichaud/WebKit.git` with the session's token. The fresh Mac's keychain
+  holds no `github.com` login (`security find-internet-password -s github.com`: not found), so "never asks the
+  keychain" was not put to a keychain that holds one.
+- **From ante, wk's own commands reach a tolken workspace:** `wk ls` names `m3a` on tolken, `wk status m3a` prints
+  its tasks, `wk doctor m3a` its rows, `wk --dry-run zed m3a` would open
+  `ssh://jmichaud@tolken/Users/jmichaud/wk/ws/m3a/src`.

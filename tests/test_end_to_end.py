@@ -9,7 +9,7 @@ import unittest
 from tests import ROOT, provision
 from tests.credsworld import TOKEN, URL, Http, injector_says, login
 from tests.pueue import LINUX, MAC, FakePueue, added
-from tests.world import CONFS, World
+from tests.world import CONFS, World, clean
 from wk import tasks, webkit, workspace
 from wk.agent import session
 from wk.creds import human
@@ -60,7 +60,8 @@ def machine(w, name):
               "/home/u/.claude/CLAUDE.md": "", "/home/u/.claude/settings.json": "{}", PLACEHOLDER: "-rw-------", CA: "-rw-r--r--"})
     f.update(DELIVERED)
     m.on(("id", "-un"), "u\n")
-    m.on(("git", "clone"), lambda call: f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n", call.argv[-1] + "/.git/config": WIRED}))
+    m.on(("git", "clone"), lambda call: (f.update({call.argv[-1] + "/.git/HEAD": "ref: refs/heads/main\n", call.argv[-1] + "/.git/config": WIRED}),
+                                         clean(m, call.argv[-1])) and None)
     m.on(("git", "-C", MIRROR, "rev-parse"), lambda call: Result(0 if MIRROR + "/refs/heads/main" in f else 1))
     m.on(("sh", "-c", 'cd "$0" && exec "$@"'), lambda call: inside(w, name, list(call.argv[4:])))
     if kind == "mac":
