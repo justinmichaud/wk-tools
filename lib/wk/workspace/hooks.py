@@ -1,13 +1,12 @@
-"""What doctor reports and gc reclaims for workspaces: the mirror, the container driver's build environment (podman,
-subordinate ids and the SDK image), one workspace's state, remotes and git-webkit setup, and half-made workspaces."""
+"""What doctor reports and gc reclaims for workspaces: the container driver's build environment (podman, subordinate
+ids and the SDK image), one workspace's state, and half-made workspaces. What is WebKit's alone (the mirror, a
+checkout's remotes and git-webkit's setup) is the webkit lane's."""
 
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow, GcRow
-from wk import webkit
 from wk.api import client
 from wk.core.seams import BROKEN, READY
-from wk.workspace import lifecycle, mirror, repo
-from wk.webkit import PROJECT
-from wk.workspace.place import image, place
+from wk.workspace import lifecycle
+from wk.workspace.place import image
 
 
 def subids(m):
@@ -33,28 +32,12 @@ def environment(m, conf):
             subids(m), sdk(m, conf)]
 
 
-def one(m, ws):
-    """A workspace's rows: its state, its remotes as `wk new` wires them, and git-webkit's setup of its checkout."""
-    config = m.read(ws.path + "/src/.git/config") or ""
-    wrong = ["%s is %s, not %s" % (name, url or "absent", want)
-             for name, want in (("origin", PROJECT["upstream"]),) + mirror.REMOTES for url in [repo.remote(config, name)]
-             if url != want]
-    return [DoctorRow("workspace", OK if ws.state == READY else MISSING, ws.state, "`wk enter %s` starts its container" % ws.name),
-            DoctorRow("remotes", MISSING if wrong else OK, "; ".join(wrong),
-                      "`wk enter %s -- git remote set-url <remote> <url>`, or `wk rm %s` and `wk new %s`" % ((ws.name,) * 3)),
-            DoctorRow("git-webkit", OK if webkit.set_up(config) else MISSING, "" if webkit.set_up(config) else "the checkout is not set up",
-                      "a person's first `wk enter %s` sets it up" % ws.name)]
-
-
 def doctor(inv, conf, ws):
     if not conf.holds_workspaces:
         return []
     if ws is not None:
-        return one(inv.machine(conf.name), ws)
-    m = inv.machine(conf.name)
-    home = place(inv, m)[1]
-    held = m.read(mirror.where(home) + "/config") == mirror.CONFIG and mirror.fetched(m, home)
-    return [DoctorRow("mirror", OK if held else MISSING, mirror.where(home), "wk sync")] + environment(m, conf)
+        return [DoctorRow("workspace", OK if ws.state == READY else MISSING, ws.state, "`wk enter %s` starts its container" % ws.name)]
+    return environment(inv.machine(conf.name), conf)
 
 
 def reclaim(inv, m, ws):

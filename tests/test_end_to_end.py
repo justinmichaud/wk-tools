@@ -177,8 +177,8 @@ class TestYourServers(EndToEnd):
             self.assertEqual([line for line in doctor.out.splitlines() if line.startswith(" ") and not line.startswith("  ok  ")], [])
         # The fake git-webkit sets nothing up: here is the checkout as a person's first `wk enter` leaves it.
         w.machines[name].files[SRC + "/.git/config"] = WIRED + "[webkitscmpy]\n\tsetup = true\n"
-        self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n"
-                         "  ok       remotes\n  ok       git-webkit\n" % name)
+        self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       remotes\n  ok       git-webkit\n"
+                         "  ok       workspace      ready\n" % name)
         self.assertIn("error: workspace x has a running task (x:build:jsc-release)", self.ok(w.wk("rm", "x", "--yes", on=name), 2).err)
         self.ok(w.wk("build", "x", "--kill", on=name))
         self.assertEqual(self.ok(w.wk("rm", "x", "--yes", on=name)).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed

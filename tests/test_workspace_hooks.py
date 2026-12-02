@@ -2,7 +2,7 @@ import unittest
 from unittest import mock
 
 from tests.world import World
-from tests.ws import MIRROR, WIPE, git, inv, server
+from tests.ws import WIPE, inv, server
 from wk.core import seams
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.core.machine import Result
@@ -33,52 +33,30 @@ class TestDoctor(unittest.TestCase):
 
     def test_a_provisioned_linux_server_is_all_ok(self):
         linux(self.w)
-        self.assertEqual([(r.name, r.status) for r in self.rows("lin")],
-                         [("mirror", OK), ("podman", OK), ("subordinate ids", OK), ("sdk image", OK)])
+        self.assertEqual([(r.name, r.status) for r in self.rows("lin")], [("podman", OK), ("subordinate ids", OK), ("sdk image", OK)])
 
     def test_each_missing_thing_is_a_row_with_its_remedy(self):
         m = linux(self.w, image=1)
-        del m.files[MIRROR + "/config"], m.files["/etc/subuid"]
+        del m.files["/etc/subuid"]
         m.on(("podman", "--version"), Result(127))
         self.assertEqual(self.rows("lin"), [
-            DoctorRow("mirror", MISSING, MIRROR, "wk sync"),
             DoctorRow("podman", MISSING, "", "install podman on lin"),
             DoctorRow("subordinate ids", MISSING, "no range for u in /etc/subuid", USERMOD),
             DoctorRow("sdk image", MISSING, IMAGE, "wk machine setup lin")])
 
-    def test_a_mirror_never_fetched_is_missing_and_an_image_podman_cannot_look_for_is_unknown(self):
-        m = linux(self.w, image=125)
-        git(m, fetched=False)
-        rows = self.rows("lin")
-        self.assertEqual((rows[0].status, rows[3]), (MISSING, DoctorRow("sdk image", UNKNOWN, "podman failed (exit 125): Error: storage is corrupt",
-                                                                        "wk machine setup lin")))
+    def test_an_image_podman_cannot_look_for_is_unknown(self):
+        linux(self.w, image=125)
+        self.assertEqual(self.rows("lin")[2], DoctorRow("sdk image", UNKNOWN, "podman failed (exit 125): Error: storage is corrupt", "wk machine setup lin"))
 
-    def test_a_plain_server_is_its_mirror_alone(self):
+    def test_a_plain_server_has_no_build_environment_of_the_drivers(self):
         server(self.w, "mac")
-        self.assertEqual([(r.name, r.status) for r in self.rows("mac")], [("mirror", OK)])
+        self.assertEqual(self.rows("mac"), [])
 
-    def wired(self, ws, origin="https://github.com/WebKit/WebKit.git", fork="https://github.com/justinmichaud/WebKit.git", setup=True):
-        self.w.machines["lin"].files[ws.path + "/src/.git/config"] = (
-            '[core]\n\tbare = false\n[remote "origin"]\n\turl = %s\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n'
-            '[remote "fork"]\n\turl = %s\n\ttagOpt = --no-tags\n' % (origin, fork)
-            + '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n'
-            + '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n' + "[webkitscmpy]\n\tsetup = true\n" * setup)
-        return ws
-
-    def test_a_ready_workspace_wired_and_set_up_is_all_ok(self):
-        ws = self.wired(self.w.workspace("x"))
-        self.assertEqual(self.rows("lin", ws), [
-            DoctorRow("workspace", OK, "ready", "`wk enter x` starts its container"),
-            DoctorRow("remotes", OK, "", "`wk enter x -- git remote set-url <remote> <url>`, or `wk rm x` and `wk new x`"),
-            DoctorRow("git-webkit", OK, "", "a person's first `wk enter x` sets it up")])
-
-    def test_a_broken_workspace_a_wrong_remote_and_no_setup_are_each_missing(self):
-        ws = self.wired(self.w.workspace("x", state=seams.BROKEN), origin="https://example.test/w.git", fork="", setup=False)
-        self.assertEqual([(r.name, r.status, r.detail) for r in self.rows("lin", ws)], [
-            ("workspace", MISSING, "broken"),
-            ("remotes", MISSING, "origin is https://example.test/w.git, not https://github.com/WebKit/WebKit.git; "
-                                 "fork is absent, not https://github.com/justinmichaud/WebKit.git"),
-            ("git-webkit", MISSING, "the checkout is not set up")])
+    def test_a_workspace_of_any_repository_is_its_state(self):
+        for origin in ("https://github.com/WebKit/WebKit.git", "https://github.com/justinmichaud/jspi-tests.git"):
+            self.assertEqual(self.rows("lin", self.w.workspace("x", origin=origin)), [DoctorRow("workspace", OK, "ready", "`wk enter x` starts its container")])
+        self.assertEqual([(r.name, r.status, r.detail) for r in self.rows("lin", self.w.workspace("y", state=seams.BROKEN))],
+                         [("workspace", MISSING, "broken")])
 
 
 class TestGc(unittest.TestCase):
