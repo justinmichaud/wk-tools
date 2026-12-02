@@ -106,7 +106,7 @@ moose, ante and alce; the tolken rows on tolken and alce, provisioned from alce.
 | `wk machine check`'s by-hand steps: upstream's test script against wk's build, `git-webkit --help`, the pinned pueue, `podman exec` (2026-12-01) | yes | the steps' scripts run for real against tools of the test's | yes: moose and buildbox4 from ante; the Mac's variants: no |
 | A Mac's build tools asserted and in its join line, Spotlight turned off by its setup, a `wk doctor` row for each (2026-11-30) | yes | yes; the Spotlight row against tolken's own `mdutil -a -s` | no: tolken's reinstall |
 | macOS itself at the pinned version: the setup's `softwareupdate` with the account's password, the restart waited for from the controller, `wk doctor`'s `macos` row (2026-12-01, the last section) | yes | yes; the role by a real Ansible on alce against shims of `sw_vers`, `softwareupdate` and `ssh` | no: the next `wk machine setup tolken` |
-| `wk samply <ws> -- <args>`: `wk run` recorded by the pinned samply, the profile served on the server's tailnet address until ctrl-C; the `samply` role on every server on the tailnet (2026-12-02, the last section) | yes | yes; ctrl-C and a hangup on a real pseudo-terminal; the role's tests need Ansible and have not run | no: samply by hand on moose, tolken and ante, and `wk samply` with the real samply on ante outside a workspace; nothing deployed, no jsc recorded |
+| `wk samply <ws> -- <args>`: `wk run` recorded by the pinned samply, the profile served on the server's tailnet address until ctrl-C, and with no terminal recorded alone, its two paths printed; the `samply` role on every server on the tailnet (2026-12-02, the last section) | yes | yes; ctrl-C and a hangup on a real pseudo-terminal; the role's tests need Ansible and have not run | no: samply by hand on moose, tolken and ante, and `wk samply` with the real samply on ante outside a workspace; nothing deployed, no jsc recorded |
 
 ## Verified live: moose installed from nothing, and ante
 
@@ -2321,4 +2321,38 @@ installed and no setting changed on either server.
   `--unstable-presymbolicate` takes on a release jsc; the ctrl-C and the dropped connection through a real ssh from
   ante; a Linux port's browser recorded; a real browser's prompt clicked on another device.
 - **Left out:** a `wk doctor` row for samply and for the kernel's setting (`wk samply` refuses naming the stage
-  for each); `wk samply` without a terminal, so an agent cannot type it.
+  for each). `wk samply` without a terminal was refused in 95d67fd9; the next section is its end.
+
+## wk samply without a terminal, and the tailnet's short name, 2026-12-02 (09a52410; in code, deployed nowhere)
+
+- **The person objected** to the refusal without a terminal: "Why does it need a terminal? Agents have used it
+  before." **Why it was there:** for the server alone. `samply load` serves until it is interrupted, and with no
+  terminal nothing interrupts it: through an ssh with no pty, or under an agent, it would have listened for ever.
+  The refusal was put before the recording, which never needed a terminal on either system, and so took the
+  recording away with the serving. That was the mistake.
+- **Now:** without a terminal the same program is recorded (`podman exec` with no `--tty` on Linux), stdout ends
+  `profile <ws>/build/profile.json.gz` and `symbols <ws>/build/profile.json.syms.json`, the exit code is the
+  recording's, and no server is started and no tailnet address asked for. Typed in the workspace's own container
+  (an agent's session on Linux) the recording is the line `wk run` runs there with samply's words before the
+  program's, and podman and tailscale are not asked. On a terminal with no tailnet address (in a container, on a
+  shared machine) it is refused before recording, naming `< /dev/null` as the way to record alone.
+- **The symbols file on a Mac too:** `samply record --save-only --unstable-presymbolicate` on tolken, typed over
+  ssh with no pty and stdin `/dev/null`, recorded and wrote `pre.json.syms.json` with the program's functions, its
+  inlined one and its source file. So the flag is on both systems and an agent reads the same two files on either.
+  (The scratch directory was removed again.)
+- **What an agent is told** (the agents' `CLAUDE.md`): the command, the two paths, and how the two files fit: read
+  on ante with a script of twenty lines against a profile recorded in the SDK's container, which gave
+  `spin_inner 240` as the self time. The previous tree's instructions (`origin/main:claude/CLAUDE.md`) named `wk
+  profile` and no format; its `jsc-marker-trace` skill used the same `--save-only` and presymbolicate, and a
+  script of its own to split a trace.
+- **The tailnet's short name in the URL, asked by the person, does not work.** `samply load --address moose`:
+  "Could not parse address as IpAddr". And with the URL rewritten to a name with no dot that resolves to ante's
+  tailnet address (`http://antex:3777/...`, Chromium's `--host-resolver-rules`, the profile directory that had
+  fetched the address with the Local Network Access permission given): "Mixed Content ... This request has been
+  blocked; the content must be served over HTTPS", and nothing reached the server. Firefox Profiler would take
+  such a name for its symbol server; Chromium exempts an address and not a name. The URL keeps the address.
+- **Proven on ante:** `./wk selftest`, 964 tests, 48 skipped: the command on a real pipe with a samply of the
+  test's (recorded, the two paths last on stdout, exit 5 as the recording's, no `load` ever started), in the
+  scripted world on Linux and a Mac, and inside a container with the real container driver.
+- **Not proven:** an agent's own `wk samply` in a real workspace, and its reading of a real jsc's two files (PLAN.md,
+  P8); JIT-compiled frames are addresses in both files.

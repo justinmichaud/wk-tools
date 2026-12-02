@@ -978,10 +978,15 @@ In code since 2026-12-02 (STATUS.md, wk samply); nothing below has run. Needs `r
       show; if it is minutes, or the symbols are missing, say so in STATUS.md before changing anything.
 - [ ] **P5. ctrl-C while it runs, and a dropped ssh:** P3 with a script that loops: ctrl-C ends jsc and the profile
       is served; then close the terminal's window instead of typing ctrl-C, and the server is gone on the server.
-- [ ] **P6. The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` with its output piped
-      (exit 4), and on buildbox4 (no tailnet address).
+- [ ] **P6. The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
+      inside `wk enter <ws>` on moose and on buildbox4 (no tailnet address, each naming `< /dev/null`).
 - [ ] **P7. Another device:** the URL opened on a second device on the tailnet, and which browsers there show it
       (STATUS.md says which should and which cannot).
+
+- [ ] **P8. An agent profiles:** `wk ai claude <ws> -- -p "Profile <a script> with wk samply and say which three
+      functions have the most self time"` on moose and on tolken: it records in its own session (in the
+      container on Linux), the output ends with the two paths, nothing listens after, and its answer names
+      JavaScriptCore functions. `wk samply <ws> -- <script> | cat` from ante does the same through ssh.
 
 ## Not planned
 
