@@ -2061,3 +2061,25 @@ Typed on alce; the logs are alce's `~/tolken-check-<n>.log`.
   the status is not `installed`, the user running `xcodebuild -downloadComponent MetalToolchain -buildVersion
   27B47`; `wk doctor`'s `xcode` row asks the same. Not known when written: the word Xcode says once it is installed
   (`installed` is a guess the second setup proves or not), and whether the download wants root.
+
+## Zed's terminal is `wk enter`'s shell, 2026-12-02 (b94ddaf4 to 3969c3fd)
+
+- **What was reported:** `git push` in Zed's terminal on moose (opened by `wk zed on-moose`) ended "credential helper
+  ... told us to quit". Nothing was broken: that terminal was the server's own `bash -l` (`ps` on moose: started by
+  Zed's remote server, `ZED_TERM=true`, no `GITHUB_COM_TOKEN` among what it was given), alce's `wk key check` said
+  `github-token` ok, and `wk enter on-moose -- sh -c 'test -n "$GITHUB_COM_TOKEN"'` on moose held it. The design
+  said to type `wk enter` there; the person decided the terminal is that shell.
+- **Proven on ante:** `./wk selftest`, 879 tests, 46 skipped. The rc's tests run bash alone here (ante, alce and moose
+  have no zsh). The agent's start line is run by the real `env` and the real git.
+- **Proven on moose, with nothing installed there:** the line Zed's remote server runs for a terminal (`cd
+  <checkout> && exec env ZED_TERM=true ... bash -i`, over `ssh -tt`), with the new rc as a file in /tmp: the prompt
+  `on-moose:ws`, inside the container, both logins there, `git credential fill` answering a password (counted, not
+  printed), and `exit` ending the ssh with 0. A task's line (`-i -c`) stayed the server's shell with no token.
+- **Proven on tolken:** `zsh -n` of the rc, and an interactive zsh marked `ZED_TERM` under `<WK_HOME>/ws/x/src`
+  running `wk enter x` against a wk that only prints, in /tmp.
+- **Not proven:** a terminal opened in Zed itself (1.30.2 on ante; what its remote server runs was read from its
+  source at that commit and from moose's `ps`, not watched after the change); a real push or `git-webkit pr` from
+  it; `wk ai claude` typed in it with a real agent trying to push; a Mac's real `wk enter` from Zed. Nothing is
+  deployed: a server's rc, its wk and its `env.sh` are the setup's.
+- **A shell that ends in failure** (the person's last command failed, then ctrl-D) leaves the server's own shell
+  with a line saying so, as a `wk enter` that could not start does: the rc cannot tell the two apart.
