@@ -970,6 +970,7 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
       login for a clone). The person: on gitlab.igalia.com, avatar, Edit profile, Access, Personal access tokens,
       generate a (legacy) token with `read_repository` and `write_repository`; on alce `wk key set
       igalia-gitlab-token` (pasted at the prompt), `wk key check`. Then push `rewrite` and `wk machine setup` of
+      alce (its `wk-api` serves the commit it was started at, and `POST /logins` answers from that code's hosts), of
       each server and of ante. Then, from ante: `wk new comcast
       ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git --on moose` ends ready; `wk ls --on moose`
       shows `https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git`; `wk sync comcast`; `wk enter comcast -- git

@@ -2637,3 +2637,24 @@ installed and no setting changed on either server.
   test_provision`: 191 tests, OK on ante).
 - **Also found:** a `mac-release` build's products are at `<ws>/build/Release/Release` (where `MiniBrowser.app`
   is), not `<ws>/build/Release` as PLAN's Track Q line says.
+
+## O11 begun: the token is stored, and the controller's API predates it, 2026-12-02 (not passed)
+
+- **The token:** `igalia-gitlab-token` is in alce's store; `wk key check` says "gitlab.igalia.com accepts it, with
+  read_repository, write_repository, until 2027-01-01". The probe (`/personal_access_tokens/self`) answers a token of
+  the two repository scopes. **It expires on 2027-01-01**: watch `wk key check` in December and store a new one before.
+- **`wk machine setup moose`, typed on alce** (`~/moose-setup-o11.log`): exit 0, `ok=52 changed=1` (the checkout).
+  moose's `env.sh` already held Igalia's helper and `pushInsteadOf` (from the O8 setup); no token is written there.
+- **`wk new igalia-o11 ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git --on moose`, from ante:** exit 1
+  in 1.5 s. The session's logins were GitHub's and Bugzilla's alone, no `GITLAB_IGALIA_COM_TOKEN`, so the helper
+  refused ("this shell holds no Igalia GitLab login") and the clone ended; `wk ls` said `broken`, `wk rm igalia-o11
+  --yes --on moose` removed it.
+- **Why:** alce's `wk-api` has run since 2026-12-01 08:45 and serves 5b1e3a3e (`~/wk/api-commit`), which predates the
+  entry (cddf0d2d): `POST /logins` answers from the `HOSTS` it loaded then. The controller role restarts `wk-api` when
+  the commit changes; `wk --dry-run machine setup alce` on alce shows that and nothing else (`changed=2`: the
+  recorded commit and the unit's restart; the injector untouched). PLAN O11 named the setup of the servers and of
+  ante, not of the controller. The setup of alce was not run (not authorised in that session): it is the next step,
+  then the clone again.
+- **Not proven:** the clone, `wk sync`, a push from `wk enter`, the token absent from `.git`, the agent's refusal,
+  whether GitLab takes the user name `wk`.
+
