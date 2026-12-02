@@ -1,9 +1,9 @@
 ---
 # Xcode on a Mac, from the .xip a person downloads once into the controller's cache: Apple's download needs an Apple
 # Account. It is installed where /Applications/Xcode.app is absent; then root selects it, accepts its licence and runs
-# its first launch (select.yml) and declares the Mac's own state (quiet.yml). Root's steps are plain tasks: the line
-# a person typed to join the tailnet gave the user sudo with no password (lib/wk/provision/join.py), as a Linux
-# server's install does. Before any of it, macOS itself is brought to its pinned version, which the pinned Xcode
+# its first launch (select.yml) and declares the Mac's own state (quiet.yml), and last the user's python3 is given
+# pyobjc (pyobjc.yml). Root's steps are plain tasks: the line a person typed to join the tailnet gave the user sudo
+# with no password (lib/wk/provision/join.py), as a Linux server's install does. Before any of it, macOS itself is brought to its pinned version, which the pinned Xcode
 # needs (macos.yml), and the build tools Xcode does not hold are installed (tools.yml).
 
 - name: Bring macOS to its pinned version
@@ -68,3 +68,6 @@
 
 - name: Declare the Mac's own state
   ansible.builtin.import_tasks: quiet.yml
+
+- name: Give the user's python3 the pyobjc run-benchmark imports
+  ansible.builtin.import_tasks: pyobjc.yml

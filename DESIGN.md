@@ -872,7 +872,8 @@ All of it runs on the controller, typed by the person.
   when the controller's conf has `litellm_url`, and no claude.ai login at
   rest),
   `xcode` (Mac: macOS itself at its pinned version, the pinned cmake, ninja
-  and ccache, Xcode, and the Mac's own state), `controller` (websocat, the agents role's pinned Claude Code
+  and ccache, Xcode, the Mac's own state, and pyobjc for the user's python3, pinned by digest, which
+  upstream's `run-benchmark` imports), `controller` (websocat, the agents role's pinned Claude Code
   for `wk key login`, the injector and the API, `wk serve`),
   `gateway` (a shared machine: the controller's key and ssh config for it,
   its tunnel unit, and the controller's and each workstation's key authorised

@@ -32,6 +32,11 @@
   "wk_metal_toolchain": "27B47",
   "wk_macos_version": "27.2.1",
   "wk_macos_minutes": 180,
+  "wk_pyobjc_wheels": {
+    "pyobjc-core": {"version": "11.1", "sha256": "4a99e6558b48b8e47c092051e7b3be05df1c8d0617b62f6fa6a316c01902d157"},
+    "pyobjc-framework-cocoa": {"version": "11.1", "sha256": "bbee71eeb93b1b31ffbac8560b59a0524a8a4b90846a260d2c4f2188f3d4c721"},
+    "pyobjc-framework-quartz": {"version": "11.1", "sha256": "9b1f451ddb5243d8d6316af55f240a02b0fffbfe165bff325628bf73f3df7f44"}
+  },
   "wk_cmake_version": "4.1.6",
   "wk_cmake_sha256": "7a91286ce968455d5121d566b2c7f9f30e9f384d3fd4f0a07032e38c3198d744",
   "wk_ninja_version": "1.13.2",

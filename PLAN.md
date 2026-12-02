@@ -811,7 +811,7 @@ Asked for by the person on 2026-12-01. This is not Pass 2's bench lab (no boards
 is the Mac's own state, and the measurements that say what that state is worth. The method is the one that worked
 before, and is typed by hand with upstream's tools until a measurement asks for more:
 `Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
-<speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release` in
+<speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release/Release --diagnose-directory ''` in
 the logged-in session; A and B interleaved with the order flipped each round; the first leg of each arm thrown away;
 60 s of rest before a leg; a leg is void unless `sudo powermetrics --samplers thermal -n 1` says "Current pressure
 level: Nominal" both before and after it (`Moderate` or `Heavy` either side voids it). This Mac never reports

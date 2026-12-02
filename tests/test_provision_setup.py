@@ -1096,6 +1096,50 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         again = self.calls("user")
         self.assertEqual((code, "changed=0" in out, again.count(ask), again.count(get)), (0, True, 1, 0), out)
 
+    def pyobjc(self, *extra, says=None):
+        """The pyobjc task file against a python3 of the test's: pip's freeze reads state/pip, an install writes there
+        each line of the file it is given as pip freeze names it (the wheel's own capitals), and the import says the
+        pyobjc-core held, or what the test makes it say, or fails as Xcode's python3 does with none."""
+        script = (MAC_TOOL % self.tmp) + (
+            'case "$*" in\n'
+            '"-m pip --disable-pip-version-check freeze --user") cat $T/state/pip 2>/dev/null; true ;;\n'
+            '"-m pip "*" install "*) for a; do f=$a; done; cp "$f" $T/state/asked; '
+            'sed "s/ .*//; s/cocoa/Cocoa/; s/quartz/Quartz/" "$f" > $T/state/pip ;;\n'
+            '"-c "*) %s ;;\n*) exit 64 ;;\nesac\n') % (
+            'echo %s' % says if says else
+            'v=$(sed -n "s/^pyobjc-core==//p" $T/state/pip 2>/dev/null); [ -n "$v" ] || { echo "ModuleNotFoundError: No module named objc" >&2; exit 1; }; echo $v')
+        with open(self.tmp + "/bin/python3.9", "w") as f:
+            f.write(script)
+        os.chmod(self.tmp + "/bin/python3.9", 0o755)
+        return self.play("pyobjc", *extra, wk_mac_python=self.tmp + "/bin/python3.9")
+
+    def test_live_the_users_python3_is_given_the_pinned_pyobjc_by_digest_once_and_imports_it(self):
+        code, out = self.pyobjc("--check")
+        self.assertEqual((code, self.calls("user")), (0, ["python3.9 -m pip --disable-pip-version-check freeze --user"]), out)
+        code, out = self.pyobjc()
+        self.assertEqual(code, 0, out)
+        installs = [call for call in self.calls("user") if " install " in call]
+        self.assertEqual(len(installs), 1, out)
+        self.assertRegex(installs[0], r"^python3\.9 -m pip --disable-pip-version-check --no-cache-dir install --user --no-warn-script-location "
+                                      r"--require-hashes --only-binary :all: --index-url https://pypi\.org/simple -r \S+/requirements\.txt$")
+        with open(self.tmp + "/state/asked") as f:
+            self.assertEqual(f.read(), "".join("%s==%s --hash=sha256:%s\n" % (name, wheel["version"], wheel["sha256"])
+                                               for name, wheel in VARS["wk_pyobjc_wheels"].items()))
+        self.assertEqual(sorted(name for name in VARS["wk_pyobjc_wheels"]), ["pyobjc-core", "pyobjc-framework-cocoa", "pyobjc-framework-quartz"])
+        code, out = self.pyobjc()
+        self.assertEqual((code, "changed=0" in out, [c for c in self.calls("user") if " install " in c]), (0, True, []), out)
+
+    def test_live_another_pyobjc_held_is_replaced_by_the_pins_and_an_import_that_says_another_version_fails_the_setup(self):
+        with open(self.tmp + "/state/pip", "w") as f:
+            f.write("pyobjc-core==10.3\npyobjc-framework-Cocoa==10.3\n")
+        code, out = self.pyobjc()
+        self.assertEqual((code, len([c for c in self.calls("user") if " install " in c])), (0, 1), out)
+        code, out = self.pyobjc(says="10.3")
+        self.assertEqual((code, "failed=1" in out), (2, True), out)
+        os.remove(self.tmp + "/state/pip")
+        code, out = self.pyobjc("--check")
+        self.assertEqual((code, "No module named" in out), (0, False), out)
+
     def test_live_a_step_already_taken_is_not_taken_again(self):
         for name in ("licence", "launched"):
             with open("%s/state/%s" % (self.tmp, name), "w") as f:

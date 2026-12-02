@@ -2605,3 +2605,22 @@ installed and no setting changed on either server.
 - **O9:** `wk new nope git@codeberg.org:forgejo/forgejo.git --on moose`: "is on codeberg.org, and wk holds a login
   for GitHub and Igalia GitLab alone", exit 1, and `wk ls` on ante has no `nope`.
 - **O11 not done:** the controller holds no `igalia-gitlab-token` (`wk key check`: absent).
+
+## run-benchmark on the fresh Mac needs pyobjc, 2026-12-02 (Track Q; in code, then the setup below)
+
+- **Seen:** the first Speedometer 3 leg on tolken (`run-benchmark --plan speedometer3 --browser minibrowser --platform
+  osx --build-directory ~/wk/ws/bench/build/Release/Release`, started from ssh under `nohup`) ended 6 s in, at its
+  first iteration, before any browser: `ModuleNotFoundError: No module named 'objc'`, in
+  `osx_browser_driver.py` `_terminate_processes` (prepare_env closes the browsers through AppKit).
+  `webkitpy/autoinstalled/pyobjc_frameworks.py` begins with a bare `import objc`, and autoinstalls Cocoa and Quartz
+  at the version pyobjc-core says only after it: pyobjc-core is expected on the python3. Xcode 27.2's python3
+  (3.9.6) holds none. The previous tree installed 11.1 of the three into the user's site-packages
+  (`bench/mac-pyobjc.sh` on origin/main).
+- **The fix is the setup's** (the xcode role's `pyobjc.yml`): pyobjc-core, pyobjc-framework-Cocoa and -Quartz
+  11.1, the cp39 universal2 wheels pinned by sha256 in `group_vars/all.json` (`wk_pyobjc_wheels`, digests read from
+  PyPI's JSON the same day), installed by `/usr/bin/python3 -m pip install --user --require-hashes --only-binary
+  :all:` while `pip freeze --user` lacks a pin, and proven by importing `objc, AppKit, Quartz`. Two tests play the
+  task file with a real Ansible against a python3 of the test's (`./wk selftest pyobjc`: 2 tests; `./wk selftest
+  test_provision`: 191 tests, OK on ante).
+- **Also found:** a `mac-release` build's products are at `<ws>/build/Release/Release` (where `MiniBrowser.app`
+  is), not `<ws>/build/Release` as PLAN's Track Q line says.
