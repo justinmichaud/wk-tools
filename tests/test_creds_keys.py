@@ -30,6 +30,16 @@ class TestKeySet(unittest.TestCase):
             r = self.set("github-token", "", GOOD, tty=True)
         self.assertEqual((r.code, self.w.secrets.values["github-token"]), (0, TOKEN))
         self.assertRegex(asked.call_args[0][0], r"^github-token \(a classic GitHub personal access token")
+        self.assertIn("==> github-token makes one, its name and scopes filled in: https://github.com/settings/tokens/new?scopes=public_repo&description=wk\n", r.err)
+
+    def test_a_credential_an_issuer_makes_at_a_page_is_given_that_page_when_asked_for_and_when_absent(self):
+        page = "https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository"
+        with mock.patch("getpass.getpass", return_value="glpat-" + "x" * 20), mock.patch("wk.creds.rules.ask", return_value=(200, {"scopes": ["read_repository", "write_repository"], "active": True})):
+            r = self.set("igalia-gitlab-token", "", {}, tty=True)
+        self.assertIn("==> igalia-gitlab-token makes one, its name and scopes filled in: %s\n" % page, r.err)
+        with Http({}).patch():
+            r = world().wk("key", "check")
+        self.assertIn("`wk key set igalia-gitlab-token`, made at %s\n" % page, r.out)
 
     def test_a_value_of_the_wrong_shape_is_refused_unstored_and_unasked(self):
         r = self.set("github-token", "hunter2-not-a-token", {})

@@ -49,6 +49,7 @@ class Rule:
     check: Callable
     probe: Callable
     how: str = ""       # how a person stores it, when not `wk key set <name>`
+    page: str = ""      # where its issuer makes one, filled in as far as the issuer's URL allows
 
     @property
     def set_by(self):
@@ -258,14 +259,14 @@ INSTALL_ASKS = "it is first used by `wk machine install`, whose --dry-run asks t
 HOSTS = (
     Host("GitHub", "github.com",
          Rule("github-token", "a classic GitHub personal access token (scope public_repo), for git-webkit, gh and a person's push",
-              github_token_check, github_token_probe),
+              github_token_check, github_token_probe, page="https://github.com/settings/tokens/new?scopes=public_repo&description=wk"),
          ("GITHUB_COM_TOKEN", "GH_TOKEN"),
          Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
          ("GITHUB_COM_USERNAME",)),
     Host("Igalia GitLab", "gitlab.igalia.com",
          Rule("igalia-gitlab-token", "a personal access token of gitlab.igalia.com (scopes read_repository and write_repository), which a "
-              "person's clone, fetch and push there go with; this page makes one with its name and scopes filled in: "
-              "https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com")),
+              "person's clone, fetch and push there go with", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com"),
+              page="https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository"),
          ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429),
 )
 OTHERS = (

@@ -17,7 +17,7 @@ def main(args, inv):
     for name in [r.name for r in rules.every()] + rules.named(held):
         rule = rules.find(name)
         if name not in held:
-            print("%-28s %-8s %-8s %s: %s" % (name, "absent", "-", rule.what, rule.set_by))
+            print("%-28s %-8s %-8s %s: %s" % (name, "absent", "-", rule.what, rule.set_by + (", made at %s" % rule.page if rule.page else "")))
             continue
         verdict, detail = rule.probe(store.get(name), ctx)
         bad = bad or verdict == rules.BAD

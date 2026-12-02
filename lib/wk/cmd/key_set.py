@@ -22,6 +22,8 @@ COMMAND = Command(on=CONTROLLER, takes=("name",))
 
 def main(args, inv):
     rule = rules.find(args.name)
+    if rule.page and inv.stdin.isatty():
+        info("%s makes one, its name and scopes filled in: %s" % (rule.name, rule.page))
     value = (getpass.getpass("%s (%s): " % (rule.name, rule.what)) if inv.stdin.isatty() else inv.stdin.read()).strip()
     said = rules.keep(inv, rule, value)
     # The claude.ai login goes to the injector, here, and to no server.
