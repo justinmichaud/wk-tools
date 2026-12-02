@@ -180,7 +180,7 @@ def samply_bin(home):
 
 def profile(out):
     """Where `wk samply` has samply save a workspace's profile, under its build directory: one file, replaced by the
-    next. `syms` is what samply writes beside it on Linux, by its own naming."""
+    next. `syms` is what samply resolved of its frames, written beside it by samply's own naming."""
     return out + "/profile.json.gz"
 
 
@@ -196,12 +196,12 @@ def record_argv(preset, home, out, args):
         # port by a library it has dyld insert, and macOS strips that from a system program's environment.
         die("samply cannot record %s on a Mac: the browser is started by run-minibrowser, a script of the system's perl, and macOS "
             "lets samply into nothing a system program starts\n    a jsc preset is recorded: `--preset jsc-release`" % preset.name)
-    record = [samply_bin(home), "record", "--save-only", "--output", profile(out)]
-    # On Linux the program runs in the workspace's container and the profile is served outside it, where the image's
-    # libraries are not: samply writes what it resolved of every frame beside the profile, and `samply load` answers
-    # the profiler from that (measured on ante with the SDK's image: the container's libc resolved with it and not
-    # without). The flag is samply's own word for it at the pinned version.
-    return run_argv(preset, out, args, record + (["--unstable-presymbolicate"] if preset.kinds == LINUX else []) + ["--"])
+    # The profile holds addresses, and samply writes what it resolved of every frame beside it: an agent reads the two
+    # with no browser, and `samply load` answers the profiler from the second. On Linux nothing else could: the program
+    # runs in the workspace's container and the profile is served outside it, where the image's libraries are not
+    # (measured on ante with the SDK's image: the container's libc resolved with it and not without). The flag is
+    # samply's own word for it at the pinned version.
+    return run_argv(preset, out, args, [samply_bin(home), "record", "--save-only", "--unstable-presymbolicate", "--output", profile(out), "--"])
 
 
 def serve_argv(home, out, address):

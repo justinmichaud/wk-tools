@@ -159,7 +159,7 @@ class TestTheInstructions(unittest.TestCase):
     def test_every_wk_line_it_gives_is_a_command_wk_parses(self):
         commands = dispatch.discover(wk.cmd)
         lines = [line.split("#")[0].strip() for block in re.findall(r"```\n(.*?)```", self.text, re.S) for line in block.splitlines()]
-        self.assertEqual(len(lines), 8)
+        self.assertEqual(len(lines), 9)
         for line in lines:
             words = shlex.split(line.replace("$WK_WORKSPACE", "x"))
             head, _, tail = (words[1:words.index("--")], True, words[words.index("--") + 1:]) if "--" in words else (words[1:], False, None)
@@ -170,7 +170,7 @@ class TestTheInstructions(unittest.TestCase):
         w = World(here="lin")
         w.workspace("x", origin="https://github.com/justinmichaud/jspi-tests.git")
         named = re.search(r"((?:`wk \w+`(?:, | and )?)+) are WebKit's and are refused here", self.text).group(1)
-        self.assertEqual(re.findall(r"`wk (\w+)`", named), ["build", "run", "test"])
+        self.assertEqual(re.findall(r"`wk (\w+)`", named), ["build", "run", "samply", "test"])
         for command in re.findall(r"`wk (\w+)`", named):
             self.assertIn("is for WebKit's alone", w.wk(command, "x").err)
 

@@ -498,23 +498,31 @@ converges. A half-made workspace is wiped, never repaired.
   for it ("just like wk run, but collecting a samply profile. It should give
   the profile url over the tailnet so it can be accessed anywhere until ctrl
   c kills the samply server"). The same program, of the same preset, is
-  started on the person's terminal by the server's pinned `samply record
-  --save-only`, in the container on Linux, which holds the wk home and so
-  samply at the server's own path. The profile is the workspace's
-  `build/profile.json.gz`: the last one is removed first, so what is served
-  is this run's or nothing. When the program ends, `samply load --no-open
-  --address <the server's tailnet address>` serves the profile, on the
-  server itself (a container's network is its own), and prints
-  profiler.firefox.com's URL, which names that address for the profile and
-  for its symbols. ctrl-C ends the server and the command, and nothing is
-  left running or listening.
+  started by the server's pinned `samply record --save-only
+  --unstable-presymbolicate`, in the container on Linux, which holds the wk
+  home and so samply at the server's own path. The profile is the
+  workspace's `build/profile.json.gz`, and what samply resolved of its
+  frames is `build/profile.json.syms.json` beside it (the flag is samply's
+  own word at the pinned version): the last ones are removed first, so what
+  is left is this run's or nothing. On a terminal, when the program ends,
+  `samply load --no-open --address <the server's tailnet address>` serves
+  the profile, on the server itself (a container's network is its own),
+  and prints profiler.firefox.com's URL, which names that address for the
+  profile and for its symbols. ctrl-C ends the server and the command, and
+  nothing is left running or listening.
+  - **Without a terminal** (an agent's session, a pipe, a task) it records
+    the same and ends: its last two lines of output are `profile <path>`
+    and `symbols <path>`, and nothing is served, since no ctrl-C could end
+    a server. That is how an agent profiles, from its own session in the
+    workspace's container too, where the recording runs as `wk run` does:
+    it reads the two files with a script of its own (the agents'
+    instructions say how). Recording needs no terminal on either system.
   - **ctrl-C** while the program is recorded is the program's: wk does not
     end at it, samply saves what it recorded (measured on both systems) and
     the profile is served. Typed on the workstation, the command runs on the
     server under ssh's terminal, so the ctrl-C typed there reaches the
     server's wk and samply, and a terminal that goes away (a dropped ssh)
-    hangs both up. It needs a terminal: with none nothing would end the
-    server, and the command needs a person (4) before anything runs.
+    hangs both up.
   - **The exit code** is `samply record`'s: on a Mac the program's own, on
     Linux 0 whatever the program's was (samply 0.13.1, measured). A recording
     that leaves no profile ends the command with samply's code, and nothing
@@ -531,13 +539,13 @@ converges. A half-made workspace is wiped, never repaired.
     permission given beforehand); Firefox refuses it as mixed content while
     `about:config` has `security.mixed_content.block_active_content` true,
     and with it false has its own local-network check to pass (measured,
-    153 ESR: `STATUS.md`).
+    153 ESR: `STATUS.md`). The tailnet's short name in place of the
+    address (`http://moose:3000`), which the profiler would take, the same
+    Chromium blocked as mixed content, and samply binds no name.
     The profile is at a path samply makes of a random token, served to
     whichever nodes the tailnet's policy lets reach the server.
-  - **On Linux** the recording also writes what samply resolved of every
-    frame beside the profile (`--unstable-presymbolicate`, samply's own word
-    at the pinned version): the server outside the container has not the
-    image's libraries, and answers the profiler from that file. The kernel
+  - **On Linux** the server outside the container has not the image's
+    libraries, and answers the profiler from the symbols file. The kernel
     must let a user profile (`kernel.perf_event_paranoid` 1 or lower, the
     samply role's); where it does not, the command is refused naming the
     stage.
@@ -547,8 +555,10 @@ converges. A half-made workspace is wiped, never repaired.
     its framework path set outside it, and the whole port, which
     `run-minibrowser` starts with the system's perl, is refused. No `samply
     setup` is needed for a program samply starts.
-  - **A shared machine** off the tailnet has no address to serve on, and is
-    refused so; it is given no samply.
+  - **Serving needs a tailnet address,** asked for before anything is
+    recorded: a terminal inside a workspace's container, or on a shared
+    machine off the tailnet, is refused naming the way to record alone. A
+    shared machine is given no samply.
 
 ## Where wk departs from upstream
 

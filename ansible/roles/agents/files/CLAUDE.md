@@ -15,6 +15,7 @@ wk build $WK_WORKSPACE <preset>            # jsc-release, gtk-debug, wpe-release
 wk build $WK_WORKSPACE <preset> --detach   # returns at once; the build goes on as a task on the server
 wk build $WK_WORKSPACE --kill              # stop it
 wk run $WK_WORKSPACE -- <args>             # run jsc from the current build
+wk samply $WK_WORKSPACE -- <args>          # the same run, recorded by samply, a sampling profiler
 wk test $WK_WORKSPACE -- <tests>           # run tests
 wk status $WK_WORKSPACE                    # what is running; the exit code is machine-readable (2 is busy)
 wk status $WK_WORKSPACE --wait             # block until it is not busy, instead of polling
@@ -24,13 +25,25 @@ wk status $WK_WORKSPACE --log              # the build log
 `wk` derives the job count from the memory the server has free: a raw `ninja -j$(nproc)` has taken servers down.
 Build, run and test through it.
 
+`wk samply` in your session records and ends; it serves nothing. Its last two lines of output are `profile <path>`
+and `symbols <path>`: `build/profile.json.gz` and `build/profile.json.syms.json` in the workspace, each replaced by
+the next run. Read them with a script of your own, no browser. The profile is gzipped JSON in Firefox Profiler's
+processed format and holds addresses, not names: in each of `threads`, a sample's `samples.stack[i]` indexes
+`stackTable` (`frame`, and `prefix`, the caller's stack or null), a frame's `frameTable.address[f]` is its offset in
+the library `libs[resourceTable.lib[funcTable.resource[frameTable.func[f]]]]`, and `samples.weight[i]` (1 where
+there is none) is how many samples the row stands for. The symbols file names the offsets: for the entry of `data`
+whose `debug_name` is the library's `debugName`, the function is the `symbol_table` row with `rva <= address < rva
++ size`, and its name is `string_table[symbol]`. Sum weights by function for where the time went, the leaf frame for
+self time and every frame of the stack for total. JIT-compiled JavaScript has no library and stays an address. The
+exit code is not the program's on Linux (it is 0). The person, on a terminal, gets the same profile in a browser.
+
 A build is tens of minutes and outlives the command that started it: start it with `--detach`, then wait with
 `wk status $WK_WORKSPACE --wait` and read `--log` when it ends. One build runs on a server at a time; yours may
 queue behind another.
 
 ## In a workspace of another repository
 
-`wk build`, `wk run` and `wk test` are WebKit's and are refused here. Build and test with the repository's own
+`wk build`, `wk run`, `wk samply` and `wk test` are WebKit's and are refused here. Build and test with the repository's own
 tools, as its README says, typed in your shell: on Linux you are in the same container a WebKit workspace has,
 with its compilers. Nothing sizes these for you, so do not start a build on every core (`make -j$(nproc)`,
 `ninja` with no `-j`) without knowing what one job costs in memory: other work runs on this server.

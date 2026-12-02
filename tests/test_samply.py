@@ -17,16 +17,17 @@ import unittest
 from tests import ROOT
 from tests.pueue import world
 from tests.test_runtest import HOME, OUT, SRC, built, made
-from wk import webkit
+from wk import webkit, workspace
 from wk.core.machine import Result
 from wk.core.vars import VARS
+from wk.workspace.drivers import INSIDE
 
 SAMPLY = "%s/cache/samply-%s/samply" % (HOME, VARS["wk_samply_version"])
 PROFILE, SYMS = OUT + "/profile.json.gz", OUT + "/profile.json.syms.json"
 ADDRESS = "100.64.0.7"
 WIPE = ["[%s] remove " + PROFILE, "[%s] remove " + SYMS]
-RECORD = SAMPLY + " record --save-only --output " + PROFILE
-JSC = ("[lin] fake-exec -t x %s %s --unstable-presymbolicate -- sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && "
+RECORD = SAMPLY + " record --save-only --unstable-presymbolicate --output " + PROFILE
+JSC = ("[lin] fake-exec -t x %s %s -- sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && "
        "exec \"$0/bin/jsc\" \"$@\"' %s/JSCOnly/Release --validateOptions=1" % (SRC, RECORD, OUT))
 SERVE = "[%s] " + SAMPLY + " load --no-open --address " + ADDRESS + " " + PROFILE
 SERVING = "==> serving the profile on the tailnet: the URL below opens on any of your devices, until ctrl-C here\n"
@@ -46,6 +47,8 @@ def server(w, on="lin", rc=0, profile=True, paranoid="1\n"):
             m.files[PROFILE] = "a profile"
         return Result(rc)
     m.on(("fake-exec", "-t", "x", SRC), record)
+    m.on(("fake-exec", "x", SRC, SAMPLY), record)
+    m.on(("fake-exec", "x", SRC, "env", "DYLD_FRAMEWORK_PATH=%s/cmake-mac/Release" % OUT, SAMPLY), record)
     return w
 
 
@@ -83,10 +86,10 @@ class TestSamply(unittest.TestCase):
 
     def test_preset_chooses_another_build_and_a_linux_port_is_recorded_from_its_browsers_script_on(self):
         r = server(built()).wk("samply", "x", "--preset", "gtk-debug", "--", "https://webkit.org", tty=True)
-        self.assertEqual((r.code, r.effects[2:]), (0, ["[lin] fake-exec -t x %s env WEBKIT_OUTPUTDIR=%s/GTK/Debug %s --unstable-presymbolicate -- "
+        self.assertEqual((r.code, r.effects[2:]), (0, ["[lin] fake-exec -t x %s env WEBKIT_OUTPUTDIR=%s/GTK/Debug %s -- "
                                                        "Tools/Scripts/run-minibrowser --gtk --debug https://webkit.org" % (SRC, OUT, RECORD), SERVE % "lin"]))
 
-    def test_on_a_mac_samply_is_given_jsc_itself_with_the_framework_path_set_outside_it_and_no_sidecar_is_asked_for(self):
+    def test_on_a_mac_samply_is_given_jsc_itself_with_the_framework_path_set_outside_it(self):
         r = server(made("jsc-release", "mac"), on="mac").wk("samply", "x", "--", "-e", "print(1+1)", tty=True)
         self.assertEqual((r.code, r.effects), (0, [line % "mac" for line in WIPE] + [
             "[mac] fake-exec -t x %s env DYLD_FRAMEWORK_PATH=%s/cmake-mac/Release %s -- %s/cmake-mac/Release/jsc --validateOptions=1 -e 'print(1+1)'"
@@ -98,11 +101,31 @@ class TestSamply(unittest.TestCase):
         self.assertEqual(r.err, "error: samply cannot record mac-release on a Mac: the browser is started by run-minibrowser, a script of the system's perl, "
                                 "and macOS lets samply into nothing a system program starts\n    a jsc preset is recorded: `--preset jsc-release`\n")
 
-    def test_without_a_terminal_it_needs_a_person_and_nothing_runs(self):
-        r = server(built()).wk("samply", "x")
-        self.assertEqual((r.code, r.effects), (4, []))
-        self.assertEqual(r.err, "error: `wk samply` serves the profile until ctrl-C, and there is no terminal to type it on: nothing would end "
-                                "samply's server\n    type it in a terminal\n")
+    def test_without_a_terminal_it_records_the_same_program_prints_where_the_profile_is_and_ends_serving_nothing(self):
+        for on, rc in (("lin", 0), ("mac", 3)):
+            w = server(made("jsc-release", on), on=on, rc=rc)
+            w.machines[on].on(("tailscale", "ip", "-4"), Result(127, "", "not asked"))
+            r = w.wk("samply", "x", "--", "-e", "print(1)")
+            self.assertEqual((r.code, r.err, r.out), (rc, "", "profile %s\nsymbols %s\n" % (PROFILE, SYMS)), on)
+            self.assertEqual(r.effects[2:], [{"lin": JSC.replace(" -t x ", " x ") + " -e 'print(1)'",
+                                              "mac": "[mac] fake-exec x %s env DYLD_FRAMEWORK_PATH=%s/cmake-mac/Release %s -- %s/cmake-mac/Release/jsc "
+                                                     "--validateOptions=1 -e 'print(1)'" % (SRC, OUT, RECORD, OUT)}[on]])
+            self.assertEqual([c for c in r.calls if "tailscale" in c or " load " in c], [])
+
+    def test_an_agent_in_the_workspaces_own_container_records_there_as_wk_run_runs_there(self):
+        w = server(built())
+        m = w.machines["lin"]
+        w.seams["driver"] = workspace.driver
+        m.files[INSIDE] = ""
+        direct = ("sh", "-c", 'cd "$0" && exec "$@"', SRC)
+        m.on(direct, lambda call: None)
+        ran = w.wk("run", "x", "--", "-e", "1", env={"WK_WORKSPACE": "x"}).effects
+        m.on(direct + (SAMPLY,), lambda call: m.files.update({PROFILE: "a profile"}))
+        r = w.wk("samply", "x", "--", "-e", "1", env={"WK_WORKSPACE": "x"})
+        self.assertEqual((r.code, r.out, r.err), (0, "profile %s\nsymbols %s\n" % (PROFILE, SYMS), ""))
+        # The same line as `wk run`'s there, with samply's words before the program's.
+        self.assertEqual((len(ran), r.effects[2:]), (1, [ran[0].replace(" %s sh -c " % SRC, " %s %s -- sh -c " % (SRC, RECORD))]))
+        self.assertEqual([c for c in r.calls if "podman" in c or "tailscale" in c], [])
 
     def test_a_machine_with_no_tailnet_address_is_refused_before_anything_is_recorded(self):
         w = server(built())
@@ -110,7 +133,8 @@ class TestSamply(unittest.TestCase):
         r = w.wk("samply", "x", tty=True)
         self.assertEqual((r.code, r.effects), (1, []))
         self.assertEqual(r.err, "error: lin has no tailnet address to serve a profile on, so no device could open it: `tailscale ip -4` said "
-                                "sh: tailscale: not found\n    `wk samply` is typed on a server on the tailnet, outside a workspace's container\n")
+                                "sh: tailscale: not found\n    on a terminal `wk samply` is typed on a server on the tailnet, outside a workspace's container; "
+                                "with no terminal (`wk samply x ... < /dev/null`) it records and serves nothing\n")
 
     def test_a_linux_kernel_that_lets_no_user_profile_is_refused_naming_the_stage_that_sets_it_and_a_mac_is_not_asked(self):
         r = server(built(), paranoid="4\n").wk("samply", "x", tty=True)
@@ -163,8 +187,8 @@ class TestSamply(unittest.TestCase):
         self.assertIn("\n".join(webkit.presets_help()), out)
 
 
-# samply as `wk samply` needs it, for a terminal of the test's: `record` waits for ctrl-C as a program would run, then
-# saves a profile and exits 5; `load` listens on the address it is given, says so as samply does, and exits 0 at
+# samply as `wk samply` needs it: on a terminal `record` waits for ctrl-C as a program would run, and with none ends at
+# once; it then saves a profile and exits 5; `load` listens on the address it is given, says so as samply does, and exits 0 at
 # ctrl-C. Each writes its words to `said`, and `load` its pid and port to `serving`.
 SHIM = '''#!/usr/bin/env python3
 import os, signal, socket, sys, time
@@ -175,7 +199,7 @@ if sys.argv[1] == "record":
     stopped = []
     signal.signal(signal.SIGINT, lambda number, frame: stopped.append(number))
     print("recording", flush=True)
-    while not stopped:
+    while not stopped and sys.stdin.isatty():
         time.sleep(0.02)
     with open(sys.argv[sys.argv.index("--output") + 1], "w") as f:
         f.write("a profile")
@@ -209,9 +233,9 @@ sys.exit(dispatch.main(["samply", "x", "--preset", "jsc-release", "--", "-e", "1
 '''
 
 
-class TestCtrlCOnARealTerminal(unittest.TestCase):
-    """The command as a process on a pseudo-terminal, where ctrl-C is the byte a person types and the kernel signals
-    the terminal's foreground processes: wk, and the samply it started."""
+class TestAsARealProcess(unittest.TestCase):
+    """The command as a process. On a pseudo-terminal ctrl-C is the byte a person types, and the kernel signals the
+    terminal's foreground processes: wk, and the samply it started. On a pipe, as an agent types it, nothing is served."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -228,21 +252,26 @@ class TestCtrlCOnARealTerminal(unittest.TestCase):
                 f.write(text)
         for path in (self.samply, self.tmp + "/bin/tailscale"):
             os.chmod(path, 0o755)
+        self.typed = [sys.executable, "-I", self.tmp + "/typed.py"]
+        self.env = dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + os.environ["PATH"])
+        self.master = self.wk = None
+        self.seen = b""
+        self.addCleanup(self.end)
+
+    def terminal(self):
         self.master, slave = pty.openpty()
         # A session of its own whose terminal is the pseudo-terminal: what is typed there is typed at wk.
-        self.wk = subprocess.Popen([sys.executable, "-I", self.tmp + "/typed.py"], stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
-                                   preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
-                                   env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + os.environ["PATH"]))
+        self.wk = subprocess.Popen(self.typed, stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
+                                   preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0), env=self.env)
         os.close(slave)
-        self.addCleanup(self.end)
-        self.seen = b""
 
     def end(self):
         if self.master is not None:
             os.close(self.master)
-        if self.wk.poll() is None:
-            self.wk.kill()
-        self.wk.wait()
+        if self.wk is not None:
+            if self.wk.poll() is None:
+                self.wk.kill()
+            self.wk.wait()
 
     def until(self, text):
         """Read the terminal until it has shown `text`."""
@@ -275,6 +304,7 @@ class TestCtrlCOnARealTerminal(unittest.TestCase):
         return False
 
     def test_ctrl_c_ends_the_program_then_the_server_and_wk_exits_with_the_recordings_code_leaving_nothing_listening(self):
+        self.terminal()
         self.until(b"recording")
         os.write(self.master, b"\x03")
         pid, port = self.serving()
@@ -283,13 +313,26 @@ class TestCtrlCOnARealTerminal(unittest.TestCase):
         self.assertEqual((self.wk.wait(20), self.gone(pid, port)), (5, True))
         out = self.home + "/ws/x/build"
         with open(os.path.dirname(self.samply) + "/said") as f:
-            self.assertEqual(f.read().splitlines(), ["record --save-only --output %s/profile.json.gz -- %s/cmake-mac/Release/jsc --validateOptions=1 -e 1" % (out, out),
+            self.assertEqual(f.read().splitlines(), ["record --save-only --unstable-presymbolicate --output %s/profile.json.gz -- %s/cmake-mac/Release/jsc --validateOptions=1 -e 1" % (out, out),
                                                      "load --no-open --address 127.0.0.1 %s/profile.json.gz" % out])
 
     def test_a_terminal_that_goes_away_as_a_dropped_ssh_does_ends_the_server_too(self):
+        self.terminal()
         self.until(b"recording")
         os.write(self.master, b"\x03")
         pid, port = self.serving()
         os.close(self.master)
         self.master = None
         self.assertEqual((self.wk.wait(20), self.gone(pid, port)), (-signal.SIGHUP, True))
+
+    def test_on_a_pipe_it_records_prints_the_two_paths_last_and_exits_with_the_recordings_code_and_no_server_was_started(self):
+        r = subprocess.run(self.typed, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env, timeout=60)
+        out, beside = self.home + "/ws/x/build", os.path.dirname(self.samply)
+        self.assertEqual((r.returncode, r.stdout.decode(), r.stderr.decode()),
+                         (5, "recording\nprofile %s/profile.json.gz\nsymbols %s/profile.json.syms.json\n" % (out, out), ""))
+        with open(out + "/profile.json.gz") as f:
+            self.assertEqual(f.read(), "a profile")
+        with open(beside + "/said") as f:
+            self.assertEqual(f.read().splitlines(), ["record --save-only --unstable-presymbolicate --output %s/profile.json.gz -- %s/cmake-mac/Release/jsc "
+                                                     "--validateOptions=1 -e 1" % (out, out)])
+        self.assertFalse(os.path.exists(beside + "/serving"))
