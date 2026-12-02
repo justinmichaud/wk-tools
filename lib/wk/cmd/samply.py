@@ -26,11 +26,13 @@ from wk import webkit
 from wk.core import act
 from wk.core.act import die, info
 from wk.core.decl import SERVERS, Command, Opt
+from wk.core.vars import VARS
 from wk.tasks import launch
 
 COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",), opts=(Opt("--preset", "the build to record, not the last one", "preset"),), tail=True)
 ADDRESS_TIMEOUT = 10
 PARANOID = "/proc/sys/kernel/perf_event_paranoid"
+MLOCK = "/proc/sys/kernel/perf_event_mlock_kb"
 
 
 def address(inv, ws):
@@ -55,6 +57,13 @@ def allowed(inv):
         die("the kernel of %s lets no user profile: kernel.perf_event_paranoid is %s, and samply needs 1 or lower\n"
             "    `wk machine setup %s --stage samply`, typed on %s, sets it"
             % (inv.fleet.hostname, level, inv.fleet.hostname, inv.fleet.controller.name))
+    # samply maps 1 MB and a page of perf buffer for every core; with less allowed for each, a machine of many cores
+    # refuses one of the mappings and samply says only "mmap failed" (moose, 80 cores: STATUS.md).
+    each = (inv.here.read(MLOCK) or "").strip()
+    if each.isdigit() and int(each) < VARS["wk_samply_mlock_kb"]:
+        die("the kernel of %s gives a user %s kB of perf buffer for each core, and samply maps %d: kernel.perf_event_mlock_kb\n"
+            "    `wk machine setup %s --stage samply`, typed on %s, sets it"
+            % (inv.fleet.hostname, each, VARS["wk_samply_mlock_kb"], inv.fleet.hostname, inv.fleet.controller.name))
 
 
 @contextlib.contextmanager

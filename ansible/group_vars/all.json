@@ -110,6 +110,7 @@
     "resolvelib": {"version": "1.2.1", "sha256": "fb06b66c8da04172d9e72a21d7d06186d8919e32ae5ab5cdf5b9d920be805ac2"}
   },
   "wk_samply_version": "0.13.1",
+  "wk_samply_mlock_kb": 1028,
   "wk_samply_assets": {
     "Linux x86_64": {
       "target": "x86_64-unknown-linux-gnu",

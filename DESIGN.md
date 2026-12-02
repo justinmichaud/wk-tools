@@ -554,9 +554,11 @@ converges. A half-made workspace is wiped, never repaired.
     whichever nodes the tailnet's policy lets reach the server.
   - **On Linux** the server outside the container has not the image's
     libraries, and answers the profiler from the symbols file. The kernel
-    must let a user profile (`kernel.perf_event_paranoid` 1 or lower, the
-    samply role's); where it does not, the command is refused naming the
-    stage.
+    must let a user profile (`kernel.perf_event_paranoid` 1 or lower) and
+    give them samply's buffer for each core (`kernel.perf_event_mlock_kb`
+    1028 or more: at the kernel's 516 samply's mappings were refused on
+    moose's 80 cores), both the samply role's; where it does not, the
+    command is refused naming the stage.
   - **On a Mac** a jsc preset alone is recorded. samply is handed a
     process's task port by a library it has dyld insert, which macOS strips
     from a system program's environment: jsc is started by samply itself,
@@ -856,8 +858,9 @@ All of it runs on the controller, typed by the person.
   `samply` (a workstation and every server on the tailnet: the pinned samply
   under `cache/`, linked into `bin` and asked its version, and on Linux
   `kernel.perf_event_paranoid` at 1, which the kernel needs before a user
-  may profile their own processes: root writes it for the kernel's next
-  start, and tells the running kernel only while it says more),
+  may profile their own processes, and `kernel.perf_event_mlock_kb` at 1028,
+  the buffer samply maps for each core: root writes both for the kernel's
+  next start, and tells the running kernel each only while it is stricter),
   `workstation` (the pinned Ansible the tests run, with `ansible-playbook`
   and `ansible` linked into `bin`, Zed by its own per-user installer, the person's Zed settings
   and keymap, their GNOME settings, merged into their own dconf as them over

@@ -76,11 +76,19 @@
 # Ubuntu's kernel starts at 4, Debian's at 3: at 4 samply refused to record on moose, on the server and in a
 # container alike (STATUS.md). The file is the setting at the kernel's next start. The running kernel is asked, and
 # told only while it says more than 1: a machine set lower is left as it is.
+#
+# And a user's perf buffers are bounded: kernel.perf_event_mlock_kb for each core (516 as the kernel starts: 512 kB
+# and a page), and the user's locked-memory limit (8 MB) once for all of them. samply maps 1 MB and a page for every
+# core, 1028 kB, so the 8 MB paid the difference for 16 cores and no more: on moose (80 cores) the 49th mapping was
+# refused and samply ended "mmap failed" (measured with strace: STATUS.md). At 1028 each core's buffer is within the
+# kernel's own allowance, on a machine of any size. A machine set higher is left as it is.
 - name: Let a user profile their own processes from the kernel's next start
   ansible.builtin.copy:
     content: |
-      # Written by wk's samply role: samply records with perf events, which a user may open at 1 or lower.
+      # Written by wk's samply role: samply records with perf events, which a user may open at 1 or lower, and maps
+      # 1 MB and a page of buffer for each core.
       kernel.perf_event_paranoid = 1
+      kernel.perf_event_mlock_kb = {{ wk_samply_mlock_kb }}
     dest: "{{ wk_samply_sysctl }}"
     mode: "0644"
   become: true
@@ -99,3 +107,17 @@
     argv: [sysctl, -w, kernel.perf_event_paranoid=1]
   become: true
   when: ansible_facts['system'] == 'Linux' and wk_samply_paranoid.stdout | int > 1
+
+- name: Ask the running kernel how much perf buffer a user has for each core
+  ansible.builtin.command:
+    argv: [sysctl, -n, kernel.perf_event_mlock_kb]
+  register: wk_samply_mlock
+  changed_when: false
+  check_mode: false
+  when: ansible_facts['system'] == 'Linux'
+
+- name: Give a user samply's buffer for each core now
+  ansible.builtin.command:
+    argv: [sysctl, -w, "kernel.perf_event_mlock_kb={{ wk_samply_mlock_kb }}"]
+  become: true
+  when: ansible_facts['system'] == 'Linux' and wk_samply_mlock.stdout | int < wk_samply_mlock_kb

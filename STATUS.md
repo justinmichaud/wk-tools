@@ -2456,3 +2456,33 @@ installed and no setting changed on either server.
   server's" is false for a Mac until this is settled.
 - **Not changed:** nothing in wk. A status carried beside the ssh by wk itself would be a second channel made for
   one server's daemon; the choices are the person's (PLAN.md, M9).
+
+## wk samply, live, 2026-12-02 (Track P; the setups are alce's `~/moose-setup-1.log`, `tolken-setup-9.log`, `ante-setup-1.log`)
+
+- **P1.** alce's `./wk selftest` at 10e03cc5: 966 tests, 5 skipped; the samply role's five tests and the playbooks'
+  syntax among those that ran. On ante, since its Ansible, the same five run in 38 s.
+- **P2, the role on each machine (28cad192).** moose: samply fetched, unpacked and linked, `kernel.perf_event_paranoid`
+  written and set (4 before, 1 after, `/etc/sysctl.d/60-wk-samply.conf` there). tolken: samply alone. ante: the
+  sysctl file (its kernel was at 1 already). `samply --version` says 0.13.1 on the three, the second setup of each
+  says `changed=0`, `wk gc` on each has nothing to reclaim. buildbox4 was not set up (below).
+- **P3, jsc recorded on the Mac from ante, on a terminal** (`wk samply bench -- <a script of 6 s>`, typed on a
+  pseudo-terminal on ante, so through the real ssh hop; workspace `bench`, `jsc-release` built in 172 s):
+  the URL names `http://100.117.239.37:3000/<token>`, printed 8.5 s after the start (2.5 s after jsc ended); ante
+  fetched `profile.json` over the tailnet (97 kB of JSON, 0.04 s): 11 threads, 1367 samples on jsc's own in 6.01 s,
+  **227 a second where 1000 were asked** (samply on macOS; the same shortfall as measured by hand before). ctrl-C
+  returned at once, `pgrep samply` and `lsof -iTCP -sTCP:LISTEN | grep samply` on tolken say nothing. The exit
+  code read on ante was 0, which says nothing on a Mac (M9).
+- **What the Mac's two files name:** of the samples on jsc's thread, 584 are `JSC::arrayProtoFuncSort`, then
+  `fun_18ff62c` and `fun_18ff6c0` (148 and 86: JavaScriptCore addresses samply found no symbol for, its own
+  placeholder name), then **JIT-compiled frames as bare addresses with no library** (`0x11f370044`, some 50 samples
+  each): 14278 of 14721 weighted samples are named, the rest are the JIT's. The waiting threads' samples carry
+  weights, so a reader sums weights by thread, not rows.
+- **P4, on moose, failed first: `Failed to start profiling: mmap failed`,** exit 1, in the container and on the
+  server alike, for `sleep` as for jsc. **Measured with strace:** samply opens a perf event for each of the 80 cores
+  and maps 1052672 bytes (1 MB and a page, 257 pages) for each; the 49th `mmap` is `EPERM`. The kernel's rule: a
+  user's perf buffers may lock `kernel.perf_event_mlock_kb` (516) for each core, and the user's own locked-memory
+  limit (`ulimit -l`: 8192 kB) on top, once. 80 x 129 pages and 2048 more are 12368 pages, 48 buffers of 257:
+  exactly what was seen. So on any machine of more than 16 cores samply cannot record at the kernel's default.
+  ante (Debian, fewer cores) never showed it. **The fix is the role's:** `kernel.perf_event_mlock_kb = 1028`
+  (`wk_samply_mlock_kb`), in the same sysctl file and told to the running kernel while it is lower; `wk samply`
+  refuses a Linux server below it naming the stage, where samply said only "mmap failed".

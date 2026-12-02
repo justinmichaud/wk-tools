@@ -33,13 +33,14 @@ SERVE = "[%s] " + SAMPLY + " load --no-open --address " + ADDRESS + " " + PROFIL
 SERVING = "==> serving the profile on the tailnet: the URL below opens on any of your devices, until ctrl-C here\n"
 
 
-def server(w, on="lin", rc=0, profile=True, paranoid="1\n"):
+def server(w, on="lin", rc=0, profile=True, paranoid="1\n", mlock="1028\n"):
     """`on` as its setup leaves it for samply: on the tailnet, the pinned samply in its cache, a kernel that lets a user
     profile. The recording exits `rc` and leaves a profile, or none."""
     m = w.machines[on]
     m.files[SAMPLY] = "samply"
     if w.confs[on].kind == "linux":
         m.files["/proc/sys/kernel/perf_event_paranoid"] = paranoid
+        m.files["/proc/sys/kernel/perf_event_mlock_kb"] = mlock
     m.on(("tailscale", "ip", "-4"), ADDRESS + "\n")
 
     def record(call):
@@ -143,6 +144,12 @@ class TestSamply(unittest.TestCase):
                                 "    `wk machine setup lin --stage samply`, typed on vault, sets it\n")
         for paranoid in ("1\n", "-1\n"):
             self.assertEqual(server(built(), paranoid=paranoid).wk("samply", "x", tty=True).code, 0)
+        # The kernel's own 516 kB of buffer for each core, where samply maps 1028: on many cores a mapping is refused.
+        r = server(built(), mlock="516\n").wk("samply", "x", tty=True)
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertEqual(r.err, "error: the kernel of lin gives a user 516 kB of perf buffer for each core, and samply maps 1028: kernel.perf_event_mlock_kb\n"
+                                "    `wk machine setup lin --stage samply`, typed on vault, sets it\n")
+        self.assertEqual(server(built(), mlock="4096\n").wk("samply", "x", tty=True).code, 0)
         self.assertEqual(server(made("jsc-debug", "mac"), on="mac").wk("samply", "x", tty=True).code, 0)
 
     def test_a_server_without_the_pinned_samply_is_refused_naming_the_stage_that_installs_it(self):

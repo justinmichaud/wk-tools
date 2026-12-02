@@ -652,14 +652,17 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
 
 
 SYSCTL = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} sysctl $*" >> $T/calls\ncase "$*" in\n"-n kernel.perf_event_paranoid") cat $T/paranoid ;;\n'
+          '"-n kernel.perf_event_mlock_kb") cat $T/mlock ;;\n'
           '"-w kernel.perf_event_paranoid="*) [ -n "${WK_T_ROOT-}" ] || { echo "sysctl: permission denied" >&2; exit 1; }; echo "${2#*=}" > $T/paranoid ;;\n'
+          '"-w kernel.perf_event_mlock_kb="*) [ -n "${WK_T_ROOT-}" ] || { echo "sysctl: permission denied" >&2; exit 1; }; echo "${2#*=}" > $T/mlock ;;\n'
           '*) exit 64 ;;\nesac\n')
 
 
 class TestWhatProfiles(unittest.TestCase):
     """The samply role, played alone by a real Ansible on this machine: samply from a release the test makes, and on
     Linux the kernel's setting, which is a file a `sysctl` of the test's reads and root alone writes; `become` reaches
-    a `sudo` of the test's, which asks nothing. The kernel here starts as Ubuntu's does, at 4."""
+    a `sudo` of the test's, which asks nothing. The kernel here starts as Ubuntu's does, at 4, with 516 kB of perf
+    buffer for each core."""
 
     def setUp(self):
         self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
@@ -674,15 +677,16 @@ class TestWhatProfiles(unittest.TestCase):
             with open("%s/bin/%s" % (self.tmp, name), "w") as f:
                 f.write(script)
             os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
-        self.kernel(4)
+        self.kernel(4, 516)
 
-    def kernel(self, level=None):
-        """The running kernel's kernel.perf_event_paranoid, set first when a level is given."""
-        if level is not None:
-            with open(self.tmp + "/paranoid", "w") as f:
-                f.write("%d\n" % level)
-        with open(self.tmp + "/paranoid") as f:
-            return int(f.read())
+    def kernel(self, level=None, mlock=None):
+        """The running kernel's kernel.perf_event_paranoid and kernel.perf_event_mlock_kb, each set first when given."""
+        for name, value in (("paranoid", level), ("mlock", mlock)):
+            if value is not None:
+                with open("%s/%s" % (self.tmp, name), "w") as f:
+                    f.write("%d\n" % value)
+        with open(self.tmp + "/paranoid") as f, open(self.tmp + "/mlock") as g:
+            return int(f.read()), int(g.read())
 
     def calls(self):
         """What was asked of `sysctl` since the last asking, and by whom."""
@@ -766,22 +770,22 @@ class TestWhatProfiles(unittest.TestCase):
             code, out = self.play()
             self.assertEqual((code, "failed=1" in out), (2, True), out)
 
-    def test_live_on_linux_root_tells_the_kernel_once_and_writes_it_for_the_next_start_and_a_kernel_set_lower_is_left(self):
+    def test_live_on_linux_root_tells_the_kernel_each_setting_once_and_writes_them_for_the_next_start_and_a_kernel_set_freer_is_left(self):
         if not sys.platform.startswith("linux"):
             self.skipTest("the kernel's setting is Linux's")
         self.installed()
-        kept = self.tmp + "/etc/60-wk-samply.conf"
-        self.assertEqual((self.play("--check")[0], self.calls(), self.kernel(), os.path.exists(kept)),
-                         (0, ["user sysctl -n kernel.perf_event_paranoid"], 4, False))
+        kept, asked = self.tmp + "/etc/60-wk-samply.conf", ["user sysctl -n kernel.perf_event_paranoid", "user sysctl -n kernel.perf_event_mlock_kb"]
+        self.assertEqual((self.play("--check")[0], self.calls(), self.kernel(), os.path.exists(kept)), (0, asked, (4, 516), False))
         code, out = self.play()
-        self.assertEqual((code, self.calls(), self.kernel()), (0, ["user sysctl -n kernel.perf_event_paranoid", "root sysctl -w kernel.perf_event_paranoid=1"], 1), out)
+        self.assertEqual((code, self.calls(), self.kernel()),
+                         (0, [asked[0], "root sysctl -w kernel.perf_event_paranoid=1", asked[1], "root sysctl -w kernel.perf_event_mlock_kb=1028"], (1, 1028)), out)
         with open(kept) as f:
-            self.assertEqual(f.read().splitlines()[-1], "kernel.perf_event_paranoid = 1")
+            self.assertEqual(f.read().splitlines()[-2:], ["kernel.perf_event_paranoid = 1", "kernel.perf_event_mlock_kb = 1028"])
         code, out = self.play()
-        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, ["user sysctl -n kernel.perf_event_paranoid"]), out)
-        self.kernel(-1)
+        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, asked), out)
+        self.kernel(-1, 4096)
         code, out = self.play()
-        self.assertEqual((code, "changed=0" in out, self.calls(), self.kernel()), (0, True, ["user sysctl -n kernel.perf_event_paranoid"], -1), out)
+        self.assertEqual((code, "changed=0" in out, self.calls(), self.kernel()), (0, True, asked, (-1, 4096)), out)
 
 
 class TestTheInjectorsLoginDelivery(unittest.TestCase):
