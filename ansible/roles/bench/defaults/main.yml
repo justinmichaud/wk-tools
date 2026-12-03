@@ -1,0 +1,4 @@
+---
+wk_jetstream3_url: "https://github.com/WebKit/JetStream/archive/{{ wk_jetstream3.commit }}.tar.gz"
+wk_jetstream3_dir: "{{ wk_home }}/cache/jetstream3-{{ wk_jetstream3.commit }}"
+wk_jetstream3_stage: "{{ wk_home }}/cache/jetstream3.stage"

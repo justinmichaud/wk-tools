@@ -84,6 +84,18 @@ class Tasks:
         """Every task the machine remembers, oldest first, as Task values."""
         raise NotImplementedError
 
+    def paused(self):
+        """The groups that start no task."""
+        raise NotImplementedError
+
+    def pause(self, group):
+        """Let `group` start no task; those running go on to their end."""
+        raise NotImplementedError
+
+    def resume(self, group):
+        """Let `group` start its tasks again."""
+        raise NotImplementedError
+
     def log(self, id):
         """The task's output so far."""
         raise NotImplementedError

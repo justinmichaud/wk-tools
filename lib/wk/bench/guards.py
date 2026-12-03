@@ -17,10 +17,12 @@ import re
 from typing import Callable
 
 from wk import webkit
+from wk.core import seams
 from wk.core.errors import Refused, Unreachable
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS, DoctorRow
 from wk.core.vars import VARS
 from wk.provision import rows
+from wk.tasks import BENCH
 
 BAD = MISSING
 MAC, LINUX = ("mac",), ("linux",)
@@ -47,12 +49,14 @@ DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
 
 @dataclasses.dataclass(frozen=True)
 class Context:
-    """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures."""
+    """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures; `task`, read
+    by a benchmark's own task, whose group is BENCH."""
     inv: object
     conf: object
     m: object
     ws: object = None
     preset: object = None
+    task: bool = False
 
     @property
     def setup(self):
@@ -224,8 +228,9 @@ def rest(c):
 
 
 def tasks(c):
-    """No other task of wk's runs or waits on this machine: a build beside a leg is the leg's heat and load."""
-    busy = [t for t in c.inv.tasks(c.m).status() if not t.ended]
+    """No other task of wk's runs or waits on this machine: a build beside a leg is the leg's heat and load. Read by a
+    benchmark's task, only those running outside its group count: the builds and tests queued meanwhile wait for it."""
+    busy = [t for t in c.inv.tasks(c.m).status() if not t.ended and not (c.task and (t.state != seams.RUNNING or t.group == BENCH))]
     if busy:
         return DoctorRow("other tasks", BAD, ", ".join("%s %s" % (t.label or t.id, t.state) for t in busy),
                          "wait for them: `wk status` on %s lists them" % c.conf.name)
@@ -303,10 +308,11 @@ GUARDS = (
 )
 
 
-def read(inv, conf, ws=None, preset=None):
-    """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` when they are given. A read that
-    wk itself refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
-    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset), []
+def read(inv, conf, ws=None, preset=None, task=False):
+    """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` when they are given, by its own
+    task when `task`. A read that wk itself refuses (pueue not answering) is unknown; a machine that does not answer is
+    that, for the caller."""
+    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset, task), []
     for guard in GUARDS:
         if conf.kind not in guard.kinds or (guard.bench and preset is None):
             continue

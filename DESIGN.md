@@ -524,9 +524,27 @@ converges. A half-made workspace is wiped, never repaired.
   Before it queues it reads the benchmark guards: a bad or unread one
   refuses, naming each and its remedy, through `barrier`, so `--force`
   crosses it and says so; one only time ends is waited for. An agent's
-  session (WK_AGENT) may not force it. The task itself is K3's: until then
-  `wk bench` queues nothing and says so, and `--dry-run` says what it would
-  queue.
+  session (WK_AGENT) may not force it. Past the guards it queues itself:
+  a pueue task in the `bench` group, `<ws>:bench:<suite>`, which is `wk
+  bench` again with the words it was typed with; it knows itself by the
+  group pueue gives a task (`PUEUE_GROUP`, the one variable of pueue's a
+  task keeps). The task pauses the build and test groups (`pueue pause
+  --wait`: what runs ends, nothing starts) and starts them again at its
+  end; a build typed meanwhile says it waits, and a group a killed
+  benchmark left paused is started by the next build or test. Before each
+  leg it reads the guards: one only time ends is waited for, each poll
+  logged, up to `wk_bench_wait`; one bad or unread voids the leg unless
+  forced. After the leg, a bad or unread guard, or another task that ran,
+  voids it; the rest, the load and the uptime are then the leg's own. A
+  void leg is run again after `wk_bench_poll`, up to `wk_bench_retries`
+  times. A leg is the suite's own runner, as upstream runs it: JetStream's
+  `cli.js` in jsc (JetStream 2 from the checkout; JetStream 3 from its own
+  repository at a pinned commit, `wk_jetstream3`, which the bench role
+  fetches into the cache), JSTests/microbenchmarks through
+  `run-jsc-benchmarks --outer 1 --brief`; its output goes to a file in the
+  run's directory, `<ws>/build/bench/<n>-<suite>/` (`log`, `legs.json`,
+  `summary.txt`, `leg-<k>.out`), and the summary is printed last and by
+  `wk bench <ws> --last`.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the

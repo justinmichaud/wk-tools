@@ -194,7 +194,7 @@ class FakeTasks(seams.Tasks):
     """A task runs, printing nothing, from the moment it is added until a test calls `finish(id, rc, log)`."""
 
     def __init__(self, machine, clock, journal):
-        self.machine, self.clock, self.journal, self.tasks, self.logs = machine, clock, journal, [], {}
+        self.machine, self.clock, self.journal, self.tasks, self.logs, self.groups = machine, clock, journal, [], {}, set()
 
     def _set(self, id, **changes):
         self.tasks[id] = dataclasses.replace(self.tasks[id], **changes)
@@ -211,6 +211,15 @@ class FakeTasks(seams.Tasks):
 
     def status(self):
         return [t for t in self.tasks if t is not None]
+
+    def paused(self):
+        return set(self.groups)
+
+    def pause(self, group):
+        self.journal.gate(self.machine.name, "task pause %s" % group, lambda: self.groups.add(group))
+
+    def resume(self, group):
+        self.journal.gate(self.machine.name, "task resume %s" % group, lambda: self.groups.discard(group))
 
     def forget(self, ids):
         def do():

@@ -102,7 +102,7 @@
       when: wk_gateway is defined
       tags: [gateway]
 
-- name: Install pueue and keep its daemon running, and make the mirror
+- name: Install pueue and keep its daemon running, make the mirror, and fetch what a benchmark runs
   hosts: linux:mac
   gather_facts: false
   module_defaults: *defaults
@@ -113,6 +113,8 @@
       tags: [pueue]
     - role: mirror
       tags: [mirror]
+    - role: bench
+      tags: [bench]
 
 - name: Prepare the SDK container's build environment
   hosts: linux

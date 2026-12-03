@@ -6,6 +6,8 @@ Coded against pueue VERSION; tests/data/pueue-status.json is its pueue_lib/tests
     status                   {"Queued" | "Stashed" | "Locked": {...}} | {"Running" | "Paused": {start}} | {"Done": {end, result}}
     result                   "Success" | {"Failed": rc} | "Killed" | {"FailedToSpawn": text} | "Errored" | "DependencyFailed"
     log <id> --json --full   {"<id>": {"output": text}}
+    groups                   {name: {"status": "Running" | "Paused", "parallel_tasks": n}}
+    pause --group <g> --wait the group starts no task, and lets those running end; `start --group <g>` undoes it
     add --print-task-id      prints the id; the command is one string, run by `sh -c`
     <pueue_directory>/task_logs/<id>.log is the task's output as it grows"""
 
@@ -20,11 +22,12 @@ from wk.core.act import die
 from wk.core.vars import VARS
 
 VERSION = VARS["wk_pueue_version"]
-LIMITS = {"build": 1}
+LIMITS = {"build": 1, "bench": 1}
 # pueue gives a task the environment `pueue add` ran in: a login's PATH, and on a Mac the SDKROOT, CPATH and
 # LIBRARY_PATH that Apple's /usr/bin/python3 exports to what it runs (measured: WebKit's Makefile turns SDKROOT into a
-# --sdk it refuses). A task starts from an empty environment with the system's PATH and these of the login's.
-KEPT = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "XDG_RUNTIME_DIR")
+# --sdk it refuses). A task starts from an empty environment with the system's PATH and these of the login's, and
+# PUEUE_GROUP, which pueue gives a task: `wk bench` re-entered in its task reads it.
+KEPT = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "XDG_RUNTIME_DIR", "PUEUE_GROUP")
 CLEAN = "env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin " + " ".join('${%s+"%s=$%s"}' % (k, k, k) for k in KEPT)
 MTIMES = """import os, sys
 for name in os.listdir(sys.argv[1]):
@@ -99,6 +102,17 @@ class Pueue(seams.Tasks):
 
     def status(self):
         return jobs(self.state())
+
+    def paused(self):
+        return {name for name, group in self.state()["groups"].items() if group.get("status") == "Paused"}
+
+    def pause(self, group):
+        if group in LIMITS:
+            self.limit(group, LIMITS[group])
+        self._act("pause", "--group", group, "--wait")
+
+    def resume(self, group):
+        self._act("start", "--group", group)
 
     def _one(self, id):
         return [j for j in self.status() if j.id == id][0]

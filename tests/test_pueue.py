@@ -77,9 +77,25 @@ class TestClient(unittest.TestCase):
 
     def test_a_task_starts_from_the_systems_path_and_a_few_of_the_logins_variables_alone(self):
         login = {"PATH": "/old/wk/bin:/usr/bin", "HOME": "/home/u", "LANG": "C.UTF-8", "SDKROOT": "/sdk", "CPATH": "/inc", "CLAUDECODE": "1",
-                 "SHELL": "/bin/zsh"}
+                 "SHELL": "/bin/zsh", "PUEUE_GROUP": "bench", "PUEUE_WORKER_ID": "0"}
         r = subprocess.run(["/bin/sh", "-c", CLEAN + " env"], stdout=subprocess.PIPE, universal_newlines=True, env=login)
-        self.assertEqual(sorted(r.stdout.splitlines()), ["HOME=/home/u", "LANG=C.UTF-8", "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "SHELL=/bin/zsh"])
+        self.assertEqual(sorted(r.stdout.splitlines()), ["HOME=/home/u", "LANG=C.UTF-8", "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "PUEUE_GROUP=bench",
+                                                         "SHELL=/bin/zsh"])
+
+    def test_a_paused_group_starts_nothing_until_it_is_started_again_and_the_bench_group_is_made_with_a_limit_of_one(self):
+        self.t.add(["make"], "x", group="build")
+        self.t.pause("build")
+        self.t.pause("default")
+        self.t.add(["make"], "y", group="build")
+        self.t.add(["ls"], "z")
+        self.assertEqual((self.t.paused(), [j.state for j in self.t.status()]), ({"build", "default"}, ["running", "queued", "queued"]))
+        self.t.pause("bench")
+        self.t.resume("build")
+        self.daemon.finish(0)
+        self.assertEqual((self.t.paused(), [j.state for j in self.t.status()]), ({"default", "bench"}, ["done", "running", "queued"]))
+        self.assertEqual([e for e in self.effects() if " add --print-task-id " not in e],
+                         ["[srv] pueue group add build --parallel 1", "[srv] pueue pause --group build --wait", "[srv] pueue pause --group default --wait",
+                          "[srv] pueue group add bench --parallel 1", "[srv] pueue pause --group bench --wait", "[srv] pueue start --group build"])
 
     def test_the_first_build_makes_the_build_group_with_a_limit_of_one(self):
         self.t.add(["make"], "x", group="build")

@@ -154,7 +154,8 @@ class TestPinnedPaths(unittest.TestCase):
 
 CLAUDE, SAMPLY = "agents/claude/" + VARS["wk_claude_version"], "samply-" + VARS["wk_samply_version"]
 ANSIBLE = "ansible-" + VARS["wk_ansible_wheels"]["ansible"]["version"]
-SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"], "pueue-" + VARS["wk_pueue_version"]]
+JETSTREAM3 = "jetstream3-" + VARS["wk_jetstream3"]["commit"]
+SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"], JETSTREAM3, "pueue-" + VARS["wk_pueue_version"]]
 # What each kind's roles install under cache/ (ansible/site.yml), which is what `wk gc` keeps there: a role that comes
 # to install another download is given its pin by its lane, and its row here.
 INSTALLED = {

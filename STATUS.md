@@ -2992,3 +2992,33 @@ picture is the person's choice in System Settings (above).
 - **Not proven:** that the level and the sensor's setting hold across a restart of tolken (corebrightnessd's plist holds
   them; no restart was made), and across a lid close and open; that the panel's floor (2 nits) spares it as the person
   hopes; whether WindowServer composites and paces frames at 0.0 as when lit (0.0 is not used). No benchmark ran.
+
+## wk bench runs: its task (K3), 2026-12-03
+
+- **K3, in code: the benchmark's task** (`lib/wk/bench/run.py`, `lib/wk/cmd/bench.py`, `lib/wk/bench/suites.py`).
+  Past the guards `wk bench <ws> <suite> [--preset p] [--rounds n] [--detach] [-- names]` adds a pueue task in the new
+  `bench` group (limit 1), labelled `<ws>:bench:<suite>`, whose command is `<wk home>/bin/wk bench <ws> <suite> --preset
+  <p> --rounds <n> [--force] [-- names]`; without `--detach` it follows it and exits as it did. In the task wk knows
+  itself by `PUEUE_GROUP=bench`, which pueue 4.0 gives every task (`spawn.rs`) and which the clean environment now
+  keeps. The task pauses the `build` and `default` groups with `pueue pause --group <g> --wait` and starts them again
+  at its end; `wk build`/`wk test` typed meanwhile say "<server> is benchmarking (...): <label> waits for it", and one
+  typed when a group is paused with no benchmark live (a killed one) starts it again. Inside, the `other tasks` guard
+  counts only tasks running outside the bench group, so the builds queued behind it do not hold it. Before each leg:
+  waits logged at each poll (`wk_bench_poll` 60 s, up to `wk_bench_wait` 2 h), a bad or unread guard voids the leg
+  unrun; after it, a bad or unread guard or another task that ran voids it (rest, load and uptime are the leg's own
+  then). A void leg is retried after the poll, `wk_bench_retries` 3 times; `wk_bench_leg_rest` 60 s before every leg
+  but the first (Track Q's); a leg's runner that fails, prints no score, or a round all void, ends the run (exit 1,
+  "NOT MEASURED"). Forced, nothing is voided and each leg records what it was forced past; the summary says FORCED
+  at its top. `<ws>/build/bench/<n>-<suite>/`: `log`, `legs.json`, `leg-<k>.out`, `summary.txt` (the mean, each leg's
+  score, the per-round spread and the mean's 95% half-width by Student's t, the void legs, the directory). `wk bench
+  <ws> --last` prints the latest summary.
+- **The legs:** js3 is `jsc --validateOptions=1 cli.js` (wk run's jsc line) in `<wk home>/cache/jetstream3-<commit>`,
+  JetStream 3 (github.com/WebKit/JetStream, the JetStream3.0 branch upstream's `jetstream3.plan` names, at
+  06785cf861ac, its archive's sha256 pinned in `wk_jetstream3`), which the new `bench` role fetches and unpacks once
+  (as samply's); the score is its "Overall Score ... pts" line. js2 is the same in the checkout's
+  `PerformanceTests/JetStream2` ("Total Score:"). micro is `Tools/Scripts/run-jsc-benchmarks --outer 1
+  --microbenchmarks --brief --output-name <run>/leg-<k> [--benchmarks ^Microbenchmarks/(names)$] <jsc>` in the
+  checkout (Linux: `LD_LIBRARY_PATH=<products>/lib`), its score the brief's mean in ms (lower is better). A leg runs
+  through the workspace's driver as a task does (a container's GUARD ends it with the task), its stdin the task's,
+  its output to `leg-<k>.out`.
+- `./wk selftest` on ante: 1025 tests OK. Not live yet (below).
