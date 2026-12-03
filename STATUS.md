@@ -3027,3 +3027,31 @@ picture is the person's choice in System Settings (above).
   terminal leaves them, carriage-return redraws taken), or "its log, <path>, is empty". The Tasks seam gains `path(id)`.
   Tests: a 40-line build log shows its last 30 and the path; a killed build with no log; a failed bench. `wk machine
   setup`'s failure is not changed (K6 stays open). `./wk selftest` on ante: 1025 tests OK.
+- **Live, 2026-12-03 (e32d9a77, pushed through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce: 1025
+  tests OK, 5 skipped):** `wk machine setup moose` and `wk machine setup tolken` typed on alce, exit 0 (moose
+  `changed=7`, tolken `changed=6`, logs `~/moose-setup-k3.log`, `~/tolken-setup-k3.log`); each holds
+  `cache/jetstream3-06785cf861ac.../cli.js`.
+  - **moose**, a fresh workspace `k3bench` (`wk new`, `wk build k3bench jsc-release`, exit 0): `wk-built` said
+    `c02c182b6ecc... jsc-release`, the checkout's HEAD (git in the container records it). From ante, `wk bench
+    k3bench js3 --rounds 2 --detach --on moose`: "the task waits for the rest: 0 min ...", queued task 23; pueue's
+    groups read `build` and `default` Paused while it ran, Running after; the log waited 8 polls for the rest, then
+    two legs of 155 s. `wk status k3bench --wait` exit 0, then `wk bench k3bench --last --on moose`:
+    "k3bench:bench:js3, JetStream 3 in jsc, the shell, of jsc-release at c02c182b6ecc on moose, 2 rounds / score:
+    128.170 pts (higher is better), the mean of 2 legs: 128.74, 127.6 / spread: 0.63% a round (sd 0.806); the mean
+    is within +-5.65% (95%, 2 rounds) / void: none". `wk bench k3bench micro --rounds 2 --on moose --
+    ArrayBuffer-DataView-alloc-long-lived ArrayBuffer-DataView-alloc-large-long-lived` (followed), exit 0: "score:
+    34.838 ms (lower is better), the mean of 2 legs: 34.3893, 35.2862 / spread: 1.82% ...". `wk rm k3bench`.
+  - **tolken**, lid open (ioreg `"AppleClamshellState" = No` at 11:20, 11:42 and after the run), `wk doctor` every
+    guard ok. `wk bench bench js3 --rounds 2 --detach --on tolken` first refused, exit 1: "products:
+    .../cmake-mac/Release/jsc records no commit it was built of / fix: wk build bench jsc-release" (built before the
+    record). The remedy, `wk build bench jsc-release --on tolken` (3 steps), recorded `39d44ee622db`. Then queued;
+    `wk status bench --wait` exit 0; `--last`: "bench:bench:js3, JetStream 3 in jsc, the shell, of jsc-release at
+    39d44ee622db on tolken, 2 rounds / score: 483.470 pts (higher is better), the mean of 2 legs: 485.41, 481.53 /
+    spread: 0.57% a round (sd 2.744); the mean is within +-5.10% (95%, 2 rounds) / void: none". Every leg's guards
+    before and after: lid open, Nominal, no process above 10%.
+  - An agent's force through `--on`, from ante: `env WK_AGENT=claude wk --dry-run bench bench js3 --force --on
+    tolken`, exit 4, the agent's refusal; nothing queued.
+- **Not proven live:** a void leg and its retry (no guard went bad during a leg), a build typed during a benchmark
+  saying it waits, a paused group restarted after a killed benchmark, the 30 lines of a failed task's log (no task
+  failed), the `wk doctor` remedies of rows.py by conf name (each shows only when its row is not ok), an agent's
+  fetch refused in the new words. Two rounds resolve little (the 95% interval is wide by construction).

@@ -864,7 +864,9 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
       with the lid closed, `wk bench <ws> js3 --on tolken` refuses naming the lid and its remedy, exits 1, queues
       nothing; with `--force` it says it was forced past (`--dry-run`, so nothing runs); an agent's `--force` is
       refused. Then the person opens the lid.
-- [ ] **K3. The task: legs, guards before and after, void legs, results directory, summary.** js3 and micro.
+- [x] **K3. The task: legs, guards before and after, void legs, results directory, summary.** js3 and micro.
+      (2026-12-03: and js2; `lib/wk/bench/run.py`, the bench role's JetStream 3; live on moose and on tolken, lid
+      open, STATUS.md; a void leg and its retry not seen live.)
 - [ ] **K4. A/B (`--against`), interleaved, flipped, first leg discarded, the interval.**
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac**, MiniBrowser in the logged-in session (Track Q's
       Q3 findings).
