@@ -1,8 +1,10 @@
 ---
 # A shared machine off the tailnet (its conf's gateway=): the controller's tunnel to it, and the workstation's key.
 # The tunnel is a systemd user unit on the controller, ssh with two remote forwards: <wk home>/run/api.sock on the
-# machine to the API's socket for that machine alone, and <wk home>/run/injector.sock to the injector. ssh makes both
-# sockets 0600, so no other user of the machine reaches either (DESIGN.md, Shared machines).
+# machine to the API's socket for that machine alone, which ssh makes 0600, so no other user of the machine reaches it;
+# and the machine's 127.0.0.1:<injector port> to the injector, which every container reaches in the host's network,
+# and so does every user of the machine: they can use the claude.ai login through it, never read it (the person:
+# they are trusted; DESIGN.md, Shared machines).
 
 - name: Read the controller's user and tailnet address
   ansible.builtin.command:
@@ -50,11 +52,16 @@
     XDG_RUNTIME_DIR: "/run/user/{{ wk_controller_ids.stdout_lines[0] }}"
   delegate_to: "{{ wk_controller }}"
 
-- name: Wait for the tunnel's sockets
+- name: Wait for the tunnel's socket
   ansible.builtin.wait_for:
-    path: "{{ item }}"
+    path: "{{ wk_gateway_run }}/api.sock"
     timeout: 60
-  loop: ["{{ wk_gateway_run }}/api.sock", "{{ wk_gateway_run }}/injector.sock"]
+
+- name: Wait for the tunnel's injector port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ wk_injector_port }}"
+    timeout: 60
 
 # The person at a workstation reaches the machine too, with the workstation's own key, which its role made.
 - name: Read each workstation's key

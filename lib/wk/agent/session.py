@@ -87,7 +87,7 @@ def start(inv, agent, name, tail):
 def through_tunnel(inv, agent):
     """On a shared machine off the tailnet the agent reaches claude.ai through the controller's tunnel: one that is down
     refuses the session, naming where to look, rather than leaving an agent that cannot answer."""
-    good, detail, answered = creds_hooks.through_tunnel(inv, inv.wk_home, TUNNEL_TIMEOUT)
+    good, detail, answered = creds_hooks.through_tunnel(inv, TUNNEL_TIMEOUT)
     if not answered:
         barrier("the injector does not answer through the controller's tunnel: %s, so %s would not reach claude.ai\n    %s"
                 % (detail, agent, client.tunnel(inv)), NEEDS_PERSON)

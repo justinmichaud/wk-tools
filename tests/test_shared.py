@@ -1,13 +1,11 @@
 """A shared machine off the tailnet (gateway=): a person's session holds the logins in its
-memory alone, nothing is written, an agent reaches the injector through its container's relay, and the API knows the
+memory alone, nothing is written, an agent reaches the injector at the machine's loopback, where the tunnel forwards it, and the API knows the
 machine by its tunnel's socket (DESIGN.md, Shared machines)."""
 
 import contextlib
 import io
 import os
-import re
 import shlex
-import socket
 import tempfile
 import threading
 import unittest
@@ -20,7 +18,7 @@ from wk.api import hooks as api_hooks
 from wk.core.conf import parse
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.core.machine import Result
-from wk.creds import hooks as creds_hooks, human, net, relay
+from wk.creds import hooks as creds_hooks, human, net
 from wk.workspace import driver
 from wk.workspace.drivers import ENTER
 
@@ -89,7 +87,7 @@ class TestAPersonsSession(unittest.TestCase):
 
 
 class TestAnAgent(unittest.TestCase):
-    def test_its_proxy_is_the_relay_in_its_container(self):
+    def test_its_proxy_is_the_tunnels_forward_on_the_machines_loopback(self):
         w = world(here="lin")
         w.workspace("x")
         m = w.machines["lin"]
@@ -113,7 +111,7 @@ class TestAnAgent(unittest.TestCase):
         r = w.wk("ai", "claude", "x", "--", "-p", "hi")
         self.assertEqual((r.code, r.effects), (4, []))
         self.assertIn("error: the injector does not answer through the controller's tunnel: nothing answers at "
-                      "/home/u/wk/run/injector.sock (ConnectionRefusedError: [Errno 111] Connection refused), so claude would not "
+                      "http://127.0.0.1:3128/ (ConnectionRefusedError: [Errno 111] Connection refused), so claude would not "
                       "reach claude.ai\n    " + TUNNEL + "\n    --force crosses this\n", r.err)
         r = w.wk("ai", "claude", "x", "--force", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
@@ -153,7 +151,7 @@ class TestDoctor(unittest.TestCase):
                              DoctorRow("injector", OK, "it holds the claude.ai login", "wk machine setup vault --stage controller"))
             w.machines["vault"].down = True
             self.assertEqual(creds_hooks.doctor(w.inv("lin"), w.confs["lin"], None)[1],
-                             DoctorRow("injector", UNKNOWN, "nothing answers at /home/u/wk/run/injector.sock (ConnectionRefusedError: "
+                             DoctorRow("injector", UNKNOWN, "nothing answers at http://127.0.0.1:3128/ (ConnectionRefusedError: "
                                        "[Errno 111] Connection refused)", TUNNEL))
             self.assertEqual(api_hooks.doctor(w.inv("lin"), w.confs["lin"], None)[0].remedy, TUNNEL)
 
@@ -170,39 +168,6 @@ class TestDoctor(unittest.TestCase):
         w = World(here="vault")
         with mock.patch.object(net, "request", w._api("vault")):
             self.assertEqual([row.name for row in api_hooks.doctor(w.inv("vault"), w.confs["vault"], None)], ["api"])
-
-
-class TestTheRelay(unittest.TestCase):
-    def relay(self, path):
-        """A relay to the socket at `path`, on a port of its own: a client connected to it."""
-        listener = relay.listen(0)
-        threading.Thread(target=relay.accept, args=(listener, path), daemon=True).start()
-        client = socket.create_connection(listener.getsockname(), timeout=5)
-        self.addCleanup(client.close)
-        return client
-
-    def test_it_carries_bytes_both_ways_between_its_port_and_the_socket(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = os.path.join(d, "injector.sock")
-            upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.addCleanup(upstream.close)
-            upstream.bind(path)
-            upstream.listen(1)
-
-            def echo():
-                conn, _ = upstream.accept()
-                conn.sendall(b"injector: " + conn.recv(100))
-                conn.close()
-            threading.Thread(target=echo, daemon=True).start()
-            client = self.relay(path)
-            client.sendall(b"CONNECT")
-            self.assertEqual((client.recv(100), client.recv(100)), (b"injector: CONNECT", b""))
-
-    def test_with_no_socket_behind_it_a_connection_is_closed_and_the_tunnel_is_named(self):
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stderr(io.StringIO()) as err:
-            path = os.path.join(d, "injector.sock")
-            self.assertEqual(self.relay(path).recv(100), b"")
-        self.assertRegex(err.getvalue(), r"^relay: %s: .*No such file or directory \(the controller's tunnel is down\)\n$" % re.escape(path))
 
 
 class TestHTTPOverAUnixSocket(unittest.TestCase):

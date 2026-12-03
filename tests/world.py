@@ -25,6 +25,7 @@ import wk.cmd
 from tests import ROOT
 from wk.api import client, server
 from wk.core import act, conf, dispatch, fakes, seams
+from wk.core.vars import VARS
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
 from wk.core.machine import Result
@@ -126,16 +127,17 @@ class World:
 
         def request(method, url, headers=None, body=None, timeout=net.TIMEOUT, **how):
             who = None
+            if controller and self.confs[caller].gateway and url == "http://127.0.0.1:%d/" % VARS["wk_injector_port"]:
+                # The injector through the tunnel's forward on a shared machine's loopback: a plain request is answered
+                # with its banner.
+                if self.machines[controller].down:
+                    raise net.NoAnswer("ConnectionRefusedError: [Errno 111] Connection refused")
+                self.journal.read(controller, "injector %s /" % method)
+                from tests.credsworld import injector_says      # which imports this module
+                return injector_says()
             if url.startswith("http+unix://"):
                 # A shared machine's tunnel socket: there only when its conf says gateway=, and its asker is that machine.
                 where, _, rest = url[len("http+unix://"):].partition("/")
-                if controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/injector.sock":
-                    # The injector through the tunnel: a plain request is answered with its banner.
-                    if self.machines[controller].down:
-                        raise net.NoAnswer("ConnectionRefusedError: [Errno 111] Connection refused")
-                    self.journal.read(controller, "injector %s /%s" % (method, rest))
-                    from tests.credsworld import injector_says      # which imports this module
-                    return injector_says()
                 if not (controller and self.confs[caller].gateway and urllib.parse.unquote(where) == "/home/u/wk/run/api.sock"):
                     raise net.NoAnswer("FileNotFoundError: no socket at %s" % urllib.parse.unquote(where))
                 path, who = "/" + rest, self.confs[caller]

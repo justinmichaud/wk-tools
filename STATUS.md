@@ -3557,3 +3557,31 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   `podman rm --force wk-<ws>`. Typed by the person on moose when nothing of theirs runs in it, then `wk enter <ws>`
   makes it with wkdev-create (the checkout, builds and ccache are in the wk home and stay). Afterwards, once no
   container uses it, `rm ~/.config/systemd/user/wk.slice` on moose (no migration code: PLAN rule 5).
+
+## The relay goes (U2), 2026-12-03
+
+- **In code:** every container is in the host's network (upstream's `--network host`), so the controller's tunnel
+  forwards the injector to the shared machine's own loopback (`-R 127.0.0.1:<injector port>:<controller>:<port>`)
+  in place of `run/injector.sock`, and an agent's proxy, `http://127.0.0.1:<port>`, is unchanged.
+  `lib/wk/creds/relay.py` and its tests are deleted; `wk doctor`'s injector row and `wk ai claude`'s check ask
+  `http://127.0.0.1:<port>/`. The gateway role waits for the port instead of the socket; the unit's `ExecStartPre`
+  removes `api.sock` alone. Every user of the machine can use the claude.ai login through that port, and none can
+  read it: the person's decision (its users are trusted).
+- **Not run on buildbox4** (the person's approval first). What `wk machine setup buildbox4` would change there, and
+  what to read before it:
+  1. Read first: `ssh buildbox4 'command -v nvidia-smi; lsmod | grep -c ^nvidia; ss -ltn "sport = :3128"; echo $HOME;
+     command -v xhost; systemctl --user is-enabled podman.socket'`. An NVIDIA GPU with `nvidia-smi` makes
+     wkdev-create run `wkdev-setup-nvidia-gpu-for-container` and `sudo tee /etc/modprobe.d/...` plus an initramfs
+     rebuild at each create: stop there (the machine is not wk's to change; no sudo there anyway). A port 3128 held
+     by another user makes the tunnel fail (`ExitOnForwardFailure`), its API socket with it: choose another
+     `injector_port`.
+  2. The user's own: `~/.config/systemd/user/user.slice.d/wk.conf` (the share, `memory=96G`, `cores=64`, the same
+     ceiling `wk.slice` had, now over every rootless container of the login), `wk-pueued.service` moved to
+     `user.slice`, `podman.socket` enabled and started, `~/wk/cache/webkit-container-sdk-<tag>` cloned. No system
+     unit, sysctl, package or file outside the home.
+  3. On alce: the tunnel's unit rewritten and restarted (`-R 127.0.0.1:3128:...`).
+  4. buildbox4's existing container `wk-on-buildbox4` (an earlier wk's, under `wk.slice`) is refused by `wk enter`
+     until the person types `podman rm --force wk-on-buildbox4`; the next `wk enter` makes it with wkdev-create.
+     Its relay ends with it. Then `rm ~/.config/systemd/user/wk.slice` there.
+- **Tests:** the agent's proxy, the tunnel check refusing a session and `--force`, the doctor row, against the fake
+  forward. `./wk selftest` on ante: 1051 tests OK (skipped=2).

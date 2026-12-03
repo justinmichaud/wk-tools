@@ -313,7 +313,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `injector/` | controller | the injector, its CA key and the real login |
 | `ws/<name>` | controller | the fleet's workspace names: the file holds the server's name |
 | `run/api-<machine>.sock` | controller | the API's socket for one shared machine, which its tunnel forwards to |
-| `run/` | shared machine | `api.sock` and `injector.sock`, the tunnel's two forwards, 0600 |
+| `run/` | shared machine | `api.sock`, the tunnel's forward of the API, 0600 |
 | `limits` | Linux server | wk's share, which the container driver gives each container; no container without it |
 | `git/WebKit.git` | server | the mirror; `gc.auto 0`, since a repack would stop its objects sharing disk with the checkouts |
 | `ws/<name>/src` | server | the checkout: WebKit's is a `git clone` from the mirror, its objects hard-linked, borrowing nothing; another repository's is a clone of its own address |
@@ -707,7 +707,9 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 A shared machine is a box wk borrows and others use too (`buildbox4`). wk
 supports building, running, testing, pushing, `git-webkit pr` and agents there,
 and is respectful: a bounded share of the machine, nothing of the person's
-left at rest, nothing another user of the machine can reach.
+left at rest, nothing of the person's another user of the machine can read
+(they can use the claude.ai login through the injector's port, below), and
+nothing done that changes the machine for them.
 
 - Its conf is `kind=linux` with `gateway=<host>:<port>`, the ssh gateway it
   is reached through (it is off the tailnet), and `memory` and `cores`, wk's
@@ -726,12 +728,15 @@ left at rest, nothing another user of the machine can reach.
   controller and each workstation (`ssh-keygen -R <machine>`,
   `ssh-keygen -R '[<gateway>]:<port>'`).
 - **The tunnel.** A systemd user unit on the controller,
-  `wk-tunnel-<machine>`, holds `ssh -N` with two remote forwards to Unix
-  sockets under `<wk home>/run/` on the machine, which ssh makes 0600:
-  `api.sock` to the API's own socket for that machine
-  (`<wk home>/run/api-<machine>.sock` on the controller), and `injector.sock`
-  to the injector. The socket is the API's asker: it cannot be spoofed by
-  another machine, and no other user of the shared machine reaches it.
+  `wk-tunnel-<machine>`, holds `ssh -N` with two remote forwards: the
+  Unix socket `<wk home>/run/api.sock` on the machine, which ssh makes
+  0600, to the API's own socket for that machine
+  (`<wk home>/run/api-<machine>.sock` on the controller); and the machine's
+  own `127.0.0.1:<injector port>` to the injector. The socket is the API's
+  asker: it cannot be spoofed by another machine, and no other user of the
+  shared machine reaches it. The injector's port every user of the machine
+  reaches: they can use the claude.ai login through it, never read it (the
+  person, 2026-12-03: its users are trusted).
 - **When the tunnel is down**, the unit starts it again every 15 s, removing
   the sockets a dropped connection left first; it is enabled under the
   controller's lingering login, so it comes back with the controller. A
@@ -741,13 +746,16 @@ left at rest, nothing another user of the machine can reach.
   opens a shell without the logins, and each names where to look:
   `systemctl --user status wk-tunnel-<machine>` on the controller. `wk doctor`
   asks the injector through the tunnel there, and reports each tunnel's unit
-  on the controller. A running container's relay connects to the socket for
-  each connection, so it works again once the tunnel is back, with no new
-  container.
-- **Agents.** Each workspace's container runs `lib/wk/creds/relay.py` as its
-  first process: the container's own `127.0.0.1:<injector port>`, in its own
-  network namespace, relayed to `injector.sock`. An agent's proxy is that
-  address, so the claude.ai login is reachable from the container alone.
+  on the controller. An agent's proxy is the forwarded port, so it works
+  again once the tunnel is back, with nothing done in its container.
+- **Agents.** Every container is in the host's network (upstream's
+  `wkdev-create`), so an agent's proxy is the machine's
+  `127.0.0.1:<injector port>`, the tunnel's forward.
+- **Nothing of wk's reaches the machine's other users:** the user's own
+  units, slice drop-in and podman socket, and containers under the user's
+  share. `wkdev-create` itself would run sudo where it finds an NVIDIA GPU
+  (`nvidia-smi`), and `xhost` where there is a display: a shared machine is
+  read for both before its first container.
 - **A person's credentials** are as on every server (Credentials): the
   session's memory alone. `wkdev-enter` takes them by name, never on a
   command line, which every user of the machine can read.
@@ -1301,8 +1309,7 @@ lib/wk/tasks/           pueue client, launch (what build, run and test share), s
 lib/wk/webkit/          project.json, presets, Tools/Scripts command lines (the only WebKit names), which workspace
                         is WebKit's, and the doctor rows of WebKit alone
 lib/wk/creds/           store (the secrets files), rules, human (a person's logins), agent (an agent's
-                        environment), net (wk's one HTTP client), injector, relay (the injector in a shared
-                        machine's container)
+                        environment), net (wk's one HTTP client), injector
 lib/wk/api/             the controller's API: server, client, names (the workspace names)
 lib/wk/agent/           session (`wk ai`, its tunnel check on a shared machine)
 lib/wk/bench/           guards (the conditions a benchmark runs in, one table; `wk doctor`'s benchmark rows)
@@ -1357,7 +1364,7 @@ Python, standard library only, 3.9 syntax. YAML only in `ansible/`.
    and at rest on the workstation alone); the push keys, their rotation (`wk key rotate`, its
    forced-command key, `POST /credentials` and `/revoke`) and the ssh aliases
    removed.
-7. A shared machine (`buildbox4`): the `gateway` role, the tunnel, the relay.
+7. A shared machine (`buildbox4`): the `gateway` role, the tunnel.
 
 **Pass 2: the bench lab.** Boards, images, boot selection, the benchmark
 pipeline and its statistics, driven from both servers.

@@ -76,14 +76,14 @@ def answering(inv, url, remedy):
     return DoctorRow("injector", OK if good else MISSING, detail, remedy_for(inv, good, detail, remedy))
 
 
-def through_tunnel(inv, wk, timeout=net.TIMEOUT):
-    """On a shared machine off the tailnet: (whether the injector answers through the tunnel's socket under `wk`, and
-    holds the login; what it said, or why no answer came; whether any answer came)."""
-    path = "%s/%s" % (wk, agent.INJECTOR_SOCKET)
+def through_tunnel(inv, timeout=net.TIMEOUT):
+    """On a shared machine off the tailnet: (whether the injector answers through the tunnel's forward to the machine's
+    loopback, and holds the login; what it said, or why no answer came; whether any answer came)."""
+    url = "http://127.0.0.1:%d/" % agent.port(inv)
     try:
-        good, detail = holds(*net.request("GET", net.unix_url(path, "/"), timeout=timeout))
+        good, detail = holds(*net.request("GET", url, timeout=timeout))
     except net.NoAnswer as e:
-        return False, "nothing answers at %s (%s)" % (path, e), False
+        return False, "nothing answers at %s (%s)" % (url, e), False
     return good, detail, True
 
 
@@ -112,7 +112,7 @@ def doctor(inv, conf, ws):
         return []
     m = inv.machine(conf.name)
     if conf.holds_workspaces and conf.gateway:
-        good, detail, answered = through_tunnel(inv, inv.wk_home_on(m))
+        good, detail, answered = through_tunnel(inv)
         setup = "wk machine setup %s --stage controller" % inv.fleet.controller.name
         remedy = remedy_for(inv, good, detail, setup) if answered else client.tunnel(inv)
         row = DoctorRow("injector", OK if good else MISSING if answered else UNKNOWN, detail, remedy)

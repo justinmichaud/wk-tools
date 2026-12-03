@@ -1169,7 +1169,7 @@ minimally invasive": one container path for every Linux server, no second driver
       selftest` passes; on a throwaway workspace on moose, `sudo -n true` exits 0 in `wk enter` and in `wk ai`'s
       shell, `wk build <ws> jsc-debug`, a quick `wk test`, `wk run`, `wk build --kill` leaving nothing, gdb
       attaching, and an agent's push refused.
-- [ ] **U2. The relay goes.** With the host's network in every container, the tunnel forwards the injector to
+- [x] **U2. The relay goes.** With the host's network in every container, the tunnel forwards the injector to
       the shared machine's own `127.0.0.1:<injector port>` (`ssh -R 127.0.0.1:<port>:<controller>:<port>`) in
       place of `injector.sock`, which every container reaches: `lib/wk/creds/relay.py` and its socket are deleted.
       Every user of the machine can then use the claude.ai login through that port (the person: they are
