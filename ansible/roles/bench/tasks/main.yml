@@ -64,3 +64,7 @@
     name: python3-scipy
   become: true
   when: "'linux' in group_names and wk_bench_scipy.rc != 0"
+
+- name: Ask for pueued's screen capture on a Mac
+  ansible.builtin.import_tasks: screen.yml
+  when: "'mac' in group_names"

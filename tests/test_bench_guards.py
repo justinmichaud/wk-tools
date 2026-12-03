@@ -73,8 +73,9 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (
             "missing", "pueued may not record the screen, and run-benchmark screenshots each run",
-            "at the screen of mac: System Settings, Privacy & Security, Screen & System Audio Recording: +, shift-command-G "
-            "/home/u/wk/cache/pueue-%s/pueued, Open, and pueued switched on" % VARS["wk_pueue_version"])})))
+            "at the screen of mac, answer the panel pueued raises during `wk machine setup mac` (typed on vault): Open System Settings, "
+            "and pueued switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, shift-command-G "
+            "/home/u/wk/cache/pueue-%s/pueued, Open" % VARS["wk_pueue_version"])})))
         self.m.on(tuple(guards.SCREEN), Result(124, "", "the task did not end in 60 s"))
         self.assertEqual(self.row("screen capture")[:2], ("unknown", "the task did not end in 60 s"))
         self.m.on(tuple(guards.SCREEN), "Traceback\n")

@@ -1121,6 +1121,114 @@ UNZIP = ('#!/usr/bin/env python3\nimport os, sys, zipfile\nwith zipfile.ZipFile(
          '        os.chmod(z.extract(member, sys.argv[4]), member.external_attr >> 16)\n')
 
 
+# pueue as the bench role's screen.yml calls it: `add` runs the task's command at once with sh -c, as `--immediate` starts
+# it, and keeps its output; `wait`, `log --json --full` and `remove` as pueue 4.0.5's. Every call is in `calls`, and the
+# tasks still held are state/task-<id>.
+FAKE_PUEUE = """#!/bin/sh
+T=%s
+echo "pueue $*" | head -n 1 | sed 's/ -c .*/ -c <script>/' >> $T/calls
+while [ "$1" = --config ]; do shift 2; done
+case "$1" in
+add) id=$(ls $T/state | grep -c '^task-'); while [ "$1" != -- ]; do shift; done; shift
+     sh -c "$1" > $T/state/task-$id 2>&1; echo $id ;;
+wait) ;;
+log) python3 -c 'import json, sys; print(json.dumps({sys.argv[1]: {"output": open(sys.argv[2]).read()}}))' "$2" $T/state/task-$2 ;;
+remove) rm $T/state/task-$2 ;;
+*) exit 64 ;;
+esac
+"""
+# CoreGraphics as screen_capture.py calls it through ctypes: pueued may record the screen where state/granted is, and a
+# request is a call in `calls`.
+FAKE_CG = '''
+import os
+
+
+class c_bool:
+    pass
+
+
+class Call:
+    def __init__(self, run):
+        self.run = run
+
+    def __call__(self, *args):
+        return self.run(*args)
+
+
+def requested():
+    with open(T + "/calls", "a") as f:
+        f.write("CGRequestScreenCaptureAccess\\n")
+    return False
+
+
+class CDLL:
+    def __init__(self, path):
+        self.CGPreflightScreenCaptureAccess = Call(lambda: os.path.exists(T + "/state/granted"))
+        self.CGRequestScreenCaptureAccess = Call(requested)
+'''
+
+
+class TestPueuedIsAskedForTheScreen(unittest.TestCase):
+    """The bench role's screen.yml played alone by a real Ansible on this machine as on a Mac, against a pueue and a
+    CoreGraphics of the test's: the request is made by a task of pueued's, only where it may not yet record the screen,
+    and the task is gone after."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        t = self.tmp = tmp.name
+        os.makedirs(t + "/state")
+        os.makedirs(t + "/fake")
+        with open(t + "/fake/ctypes.py", "w") as f:
+            f.write("T = %r\n" % t + FAKE_CG)
+        # Apple's python3 with the test's ctypes: -I would leave PYTHONPATH unread, so it is taken off here alone.
+        for path, text in ((t + "/pueue", FAKE_PUEUE % t),
+                           (t + "/python3-mac", '#!/bin/sh\n[ "$1" != -I ] || shift\nPYTHONPATH=%s/fake exec %s "$@"\n' % (t, sys.executable))):
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        with open(t + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.include_role:\n        name: bench\n        tasks_from: screen\n")
+        with open(t + "/vars.json", "w") as f:
+            json.dump({"wk_pueue": [t + "/pueue", "--config", t + "/pueue.yml"], "wk_mac_python": t + "/python3-mac"}, f)
+
+    def play(self, *extra):
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        calls = []
+        if os.path.exists(self.tmp + "/calls"):
+            with open(self.tmp + "/calls") as f:
+                calls = [line.replace(self.tmp, "T") for line in f.read().splitlines()]
+            os.remove(self.tmp + "/calls")
+        return r.returncode, r.stdout.decode(), calls
+
+    def test_live_a_task_of_pueueds_asks_where_it_may_not_record_the_screen_and_nothing_where_it_may(self):
+        pueue = "pueue --config T/pueue.yml "
+        code, out, calls = self.play()
+        self.assertEqual((code, "changed=1" in out), (0, True), out)
+        self.assertEqual(calls, [pueue + "add --immediate --print-task-id --group default --label wk:setup -- T/python3-mac -I -c <script>",
+                                 "CGRequestScreenCaptureAccess", pueue + "wait --quiet 0", pueue + "log 0 --json --full", pueue + "remove 0"])
+        self.assertEqual([n for n in os.listdir(self.tmp + "/state") if n.startswith("task-")], [])
+        open(self.tmp + "/state/granted", "w").close()
+        code, out, calls = self.play()
+        self.assertEqual((code, "changed=0" in out, "CGRequestScreenCaptureAccess" in calls, calls[-1]), (0, True, False, pueue + "remove 0"), out)
+        code, out, calls = self.play("--check")
+        self.assertEqual((code, calls), (0, []), out)
+
+    def test_live_a_task_that_says_neither_fails_the_setup_and_is_removed(self):
+        with open(self.tmp + "/fake/ctypes.py", "w") as f:
+            f.write("raise ImportError('no ctypes here')\n")
+        code, out, calls = self.play()
+        self.assertEqual((code, "failed=1" in out, calls[-1]), (2, True, "pueue --config T/pueue.yml remove 0"), out)
+
+
 class TestThePasswordLoginwindowReads(unittest.TestCase):
     """/etc/kcpassword as lib/wk/provision/kcpassword.py makes it. The expected bytes are worked by hand from the rule
     its sources publish (a zero byte after the password, zero bytes to a multiple of 12, each XOR-ed with the key's

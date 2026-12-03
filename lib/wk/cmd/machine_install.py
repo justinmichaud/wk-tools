@@ -16,8 +16,9 @@ and the pinned Xcode's .xip in its cache. Asked once, it retires the tailnet's n
 system's, so the new one is not <mac>-1 (one still connected is a barrier: that Mac is not erased), makes a one-off
 auth key good for 24 hours, and prints what a person does, in order: the erase, Setup Assistant with the conf's user,
 the lock screen, then the one line typed in Terminal there, which is all of its standard output (sudo with no
-password for that user, Homebrew, Tailscale, the join under its name), then `wk machine setup <mac>`, then Screen
-Recording for the setup's pueued (run-benchmark screenshots each run, and macOS asks the consent of the task's pueued). Typed again it
+password for that user, Homebrew, Tailscale, the join under its name), then `wk machine setup <mac>`, then the answer
+to the Screen Recording panel the setup's task raises for pueued (run-benchmark screenshots each run, and macOS asks the
+consent of the task's pueued). Typed again it
 makes another key. `--dry-run` reads the store and the tailnet and changes nothing.
 
 A server holding workspace names is a barrier: forced, its names are released, since its disk is gone. A rehearsal
@@ -58,8 +59,9 @@ STEPS = """installing %(name)s, in order (the line's key is good once, for %(hou
     4. On its charger, lid open.
     5. In Terminal there: the line below (it asks for the password once).
     6. Here, twice (the second changes nothing): wk machine setup %(name)s
-    7. At %(name)s's screen: System Settings, Privacy & Security, Screen & System Audio Recording: +, shift-command-G
-       /Users/%(user)s/wk/cache/pueue-%(pueue)s/pueued, Open, and pueued switched on (run-benchmark screenshots each run).
+    7. At %(name)s's screen: answer the panel pueued raised during the setup, Open System Settings, and switch pueued on in
+       Privacy & Security, Screen & System Audio Recording (run-benchmark screenshots each run). With no panel there: +,
+       shift-command-G /Users/%(user)s/wk/cache/pueue-%(pueue)s/pueued, Open, and pueued switched on.
     8. Here: wk machine check %(name)s, and again with --from <a workstation>; on %(name)s: wk doctor"""
 
 

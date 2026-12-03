@@ -3401,3 +3401,22 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   says `ok  screen capture  pueued may record the screen`, and sp3 is run again for K5. Not known until then: whether
   macOS asks again later for a non-bundled binary (Sequoia's periodic "bypass the private window picker" prompt), and
   whether a grant needs pueued restarted to reach its tasks (each task's capture is a new process, asked anew).
+
+## Screen Recording asked by the setup (N11's request), 2026-12-03
+
+- **Read on tolken by the coordinator (18:35):** a pueue task running `CGRequestScreenCaptureAccess()` through ctypes,
+  after `CGPreflightScreenCaptureAccess()` printed False (the request itself returned False at once), raised macOS's
+  consent panel for pueued; the person answered it ("It worked"), and `wk doctor --on tolken` then said `ok  screen
+  capture  pueued may record the screen`.
+- **In code:** the bench role's `screen.yml` (a Mac, after the pueue role): a one-shot task of pueued's (`pueue add
+  --immediate` in the default group, labelled `wk:setup`; `pueue wait`, cut at 60 s; `pueue log --json --full`; `pueue
+  remove` whatever happens) runs `roles/bench/files/screen_capture.py` under `wk_mac_python` (moved to
+  `group_vars/all.json`, shared by the xcode and bench roles): granted, it prints `granted` and asks nothing; else it
+  requests and prints `asked`, which is the task's `changed`. Anything else fails the setup. Check mode asks nothing.
+  The `screen capture` row's remedy and `wk machine install`'s step 7 (and PLAN's M-P step 6) are now: answer the panel
+  pueued raises during the setup (Open System Settings) and switch pueued on, with the +/shift-command-G path only for a
+  dismissed panel.
+- **Tests:** the task file played by a real Ansible against a pueue and a CoreGraphics of the test's (asked once and
+  changed, nothing asked and changed=0 once granted, nothing at all in check mode, the task removed after, a script that
+  says neither fails and is removed); the row's and the install's new words. `./wk selftest` on ante: 1044 tests OK
+  (skipped=2).

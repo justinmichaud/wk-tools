@@ -743,9 +743,10 @@ online is a barrier), makes the key and prints these steps with the line. The li
    today; Apple's download needs an Apple Account).
 5. Power and place: on its charger, lid open, on a hard surface, the same place every time (it has no fan). Wi-Fi or
    Ethernet is the person's choice; say which in STATUS.md, since it is part of every benchmark's conditions.
-6. After the first `wk machine setup`, at the Mac's screen (N11, decided 2026-12-03): System Settings, Privacy &
-   Security, Screen & System Audio Recording: +, shift-command-G `~/wk/cache/pueue-<version>/pueued`, Open, and pueued
-   switched on. run-benchmark screenshots every successful run (WebKit bug 292793) and macOS asks the consent of the
+6. During the first `wk machine setup`, at the Mac's screen (N11, decided 2026-12-03): the setup's one-shot task of
+   pueued's asks for Screen Recording, and macOS's panel appears: Open System Settings, and pueued switched on in Privacy
+   & Security, Screen & System Audio Recording. With no panel (dismissed): +, shift-command-G
+   `~/wk/cache/pueue-<version>/pueued`, Open, and pueued switched on. run-benchmark screenshots every successful run (WebKit bug 292793) and macOS asks the consent of the
    task's pueued; without it the panel sits over the browser. Again after a pueue pin moves (a new path).
 
 **What the setup then makes true** (each proven by an item below, each a `wk doctor` row on a Mac):

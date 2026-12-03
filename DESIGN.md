@@ -1028,7 +1028,9 @@ All of it runs on the controller, typed by the person.
   (whether the session's pueued may record the screen, which run-benchmark's
   screenshot of each run needs and macOS's TCC asks of the task's pueued: a
   one-shot task's `CGPreflightScreenCaptureAccess`, which raises no panel;
-  read for the browser suites, not the shell's), the charger, Low
+  read for the browser suites, not the shell's; where it is missing, a Mac's
+  setup asks once by a one-shot task's `CGRequestScreenCaptureAccess`, whose
+  panel a person answers), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
   setup's brightness with automatic brightness off (`wk_display_brightness`,
   DisplayServices), Spotlight and the software-update preferences, the

@@ -70,7 +70,7 @@ class TestTheGuardsBeforeQueuing(Bench):
         r = self.bench("bench", "x", "sp3")
         self.assertEqual(r.code, 1)
         self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
-                      "        fix: at the screen of mac: System Settings, Privacy & Security, Screen & System Audio Recording", r.err)
+                      "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
         self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
         self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
         self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])

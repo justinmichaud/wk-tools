@@ -1,0 +1,40 @@
+---
+# A Mac's pueued may record the screen: run-benchmark screenshots every successful run of a browser suite (WebKit bug
+# 292793), and macOS's TCC asks the consent of the process responsible for the screenshot, which for a task is pueued
+# (tccd's log on tolken, 2026-12-03; over ssh it is tailscaled, so the consent is asked from a task, not from Ansible's
+# own session). Where pueued has none, a one-shot task of its asks for it once (screen_capture.py), which raises
+# macOS's panel at the Mac's screen; answering it is a person's (`wk doctor`'s `screen capture` row). Where it has it,
+# the task asks nothing. The task is removed whatever happens, as `wk doctor`'s own read of it is.
+- name: Ask for pueued's screen capture where it has none
+  when: not ansible_check_mode
+  block:
+    - name: Start a one-shot task of pueued's that asks
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['add', '--immediate', '--print-task-id', '--group', 'default', '--label', 'wk:setup', '--',
+                  wk_mac_python ~ ' -I -c ' ~ (lookup('ansible.builtin.file', 'screen_capture.py') | quote)] }}"
+      register: wk_screen_task
+      changed_when: false
+
+    - name: Wait for it to end
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['wait', '--quiet', wk_screen_task.stdout | trim] }}"
+      timeout: 60
+      changed_when: false
+
+    # Changed when it asked: the panel is then on the Mac's screen, for a person to answer.
+    - name: Read what it said
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['log', wk_screen_task.stdout | trim, '--json', '--full'] }}"
+      register: wk_screen_log
+      changed_when: wk_screen_said == ['asked']
+      failed_when: wk_screen_log.rc != 0 or wk_screen_said not in [['asked'], ['granted']]
+      vars:
+        wk_screen_said: "{{ ((wk_screen_log.stdout | from_json)[wk_screen_task.stdout | trim].output | default('')).splitlines()[-1:]
+                            if wk_screen_log.rc == 0 else [] }}"
+
+  always:
+    - name: Remove the task
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['remove', wk_screen_task.stdout | trim] }}"
+      when: (wk_screen_task.stdout | default('') | trim).isdigit()
+      changed_when: false

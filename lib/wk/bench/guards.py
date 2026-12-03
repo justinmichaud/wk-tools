@@ -133,7 +133,8 @@ def screen_capture(c):
     responsible for it, which for a task is pueued itself (tccd's log on tolken, 2026-12-03: AUTHREQ_ATTRIBUTION
     responsible=.../pueue-<version>/pueued; over ssh it is tailscaled, so a read over ssh says nothing of a task's). So it
     is read as a task, by a one-shot task's preflight, which raises no panel. Without it the screenshot's consent panel
-    sits over the browser. Granting it is a person's, at the Mac's screen, once for each pueue pin."""
+    sits over the browser. The setup's task asks for it where it is missing (the bench role's screen.yml), which raises
+    macOS's panel; answering it is a person's, at the Mac's screen, once for each pueue pin."""
     pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
     r = c.inv.tasks(c.m).read(SCREEN, SCREEN_TIMEOUT)
     last = (r.out.splitlines() or [""])[-1].strip()
@@ -141,8 +142,9 @@ def screen_capture(c):
         return DoctorRow("screen capture", UNKNOWN, said(r, "a task's preflight") if not r.ok else "a task's preflight printed %r" % last)
     if last == "0":
         return DoctorRow("screen capture", BAD, "pueued may not record the screen, and run-benchmark screenshots each run",
-                         "at the screen of %s: System Settings, Privacy & Security, Screen & System Audio Recording: +, "
-                         "shift-command-G %s, Open, and pueued switched on" % (c.conf.name, pueued))
+                         "at the screen of %s, answer the panel pueued raises during `wk machine setup %s` (typed on %s): Open System "
+                         "Settings, and pueued switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, "
+                         "shift-command-G %s, Open" % (c.conf.name, c.conf.name, c.inv.fleet.controller.name, pueued))
     return DoctorRow("screen capture", OK, "pueued may record the screen")
 
 
