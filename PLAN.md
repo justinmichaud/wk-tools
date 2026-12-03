@@ -901,8 +901,10 @@ results directory and the log. What follows is the design after that decision.
       per arm, and pueued's Screen Recording, the `screen capture` guard. Live again once the person has granted it.)
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
-- [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
-      numbers), drift over consecutive legs.
+- [x] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
+      numbers), drift over consecutive legs. (2026-12-03 evening, tolken, 7 runs, STATUS.md: no run void, Nominal
+      throughout, the rests of 8 and 15 min enough, no threshold changed; the uptime's 15 min not measured; js3's
+      arms run in sequence, so a drift of about 0.5% falls on B: the person's.)
 - [x] **K8. A `panels` guard** (asked 2026-12-03, the person: "There are also notifications that need to be dismissed
       to prevent benchmarking noise", without enumerating them): a Mac's doctor row and browser-suite guard, read by a
       one-shot task, naming each notification, alert or system panel on screen by what draws it (an agent's window or

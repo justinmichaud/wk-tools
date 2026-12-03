@@ -3606,3 +3606,52 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   wkdev-enter). gdb: `gdb -p` on a sleep in the same shell is refused as the user (`ptrace`: Yama's scope 1, as
   before), `sudo gdb -p` attaches (upstream's `SYS_PTRACE` with its sudo). `wk rm u1probe --yes` removed it.
 - `./wk selftest` at 7f064c3a in a scratch clone on alce (`/tmp/wk-selftest-u12-1414443`, under `LC_ALL=C.UTF-8`: my ssh's locale is unknown there and made Ansible's tests fail at start): 1051 tests OK (skipped=7).
+
+## Track Q's measurements as `wk bench` runs, lid open (K7), 2026-12-03 evening (tolken at ff3caa16)
+
+Every number below is what `wk bench` and upstream printed (run-jsc-benchmarks' report, JetStream's cli.js score
+lines, compare-results); nothing was timed or computed by hand. Typed on alce as `wk bench bench <suite> ... --detach
+--on tolken`, waited with `wk status bench --wait`, read with `wk bench bench --last` and each run's `guards.json`.
+Workspace `bench` (39d44ee622db), its `jsc-release`; lid open, `wk doctor --on tolken` ok on every guard but `panels`
+(Notification Center, read by browser suites only). The run directories are `~/wk/ws/bench/build/bench/<n>-<suite>/`
+on tolken. No `--force`; no run VOID or NOT RUN; no guard refused but the one below.
+
+| run | what | upstream's result | guards at start / end |
+| --- | --- | --- | --- |
+| 5-js3 | A/A, 5 rounds an arm (A1..A5, then B1..B5, 41 s a leg) | a mean 480.870, b mean 478.244, p 0.116, 1.005 times worse, NOT significant | Nominal / Nominal; load 1.44 / 2.59 |
+| 6-micro | A/A, 20 rounds, 8 microbenchmarks (array-prototype-map array-push-0 for-of-iterate-array-values json-parse-double regexp-exec set-has string-replace-generic json-parse-leaf-object) | no "definitely"; `<geometric>` 8.2600+-0.0373 / 8.3045+-0.0377, "might be 1.0054x slower" (`string-replace-generic`, `set-has`, `for-of` "might be" 1.2 to 2.4% slower) | Nominal / Nominal; 2.00 / 2.21 |
+| 7-js3 | alone, 10 legs in a row, rested 4 h 41 min | 480.54, 478.64, 481.94, 480.16, 480.04, 478.91, 477.42, 475.55, 477.63, 477.55 | Nominal / Nominal; 2.16 / 2.45 |
+| 8-js3 | alone, 10 legs, queued behind a cold `jsc-release` of a throwaway workspace `k7heat` (657 steps, 2 min 49 s); the task waited for the load (5.52) then slept 6 min to the rest's 8 | 486.42, 478.82, 476.85, 480.37, 480.79, 478.16, 479.21, 477.12, 480.78, 477.90 | Nominal / Nominal; 1.50 / 2.50; rest 8 / 14 min |
+| 9-js3 | A/A, 5 rounds an arm | a mean 479.869, b mean 478.728, p 0.307, 1.002 times worse, NOT significant | Nominal / Nominal; 2.33 / 2.63 |
+| 10-micro | A/A, 40 rounds, the same 8 | no "definitely"; `<geometric>` 8.4570+-0.0234 / 8.4553+-0.0275, "might be 1.0002x faster" (`string-replace-generic` "might be 1.0105x slower" again) | Nominal / Nominal; 2.35 / 2.03 |
+| 11-js3 | alone, 10 legs, queued at the end of a `mac-release` of a throwaway `k7port` (40 min 7 s); the task slept 14 min to the rest's 15 | 478.39, 478.17, 484.33, 475.99, 476.49, 478.49, 478.34, 475.73, 481.34, 476.51 | Nominal / Nominal; 1.41 / 2.54; rest 15 / 21 min |
+
+- **Noise floor.** JetStream 3 in jsc: the 30 legs of 7-, 8- and 11-js3 (one build) lie in 475.55 to 486.42; two A/A of 5
+  rounds an arm say NOT significant (p 0.12, 0.31), each with B 0.2 to 0.5% lower. Microbenchmarks: an A/A of 20
+  rounds is resolved by upstream to about +-0.45% on the geometric mean, of 40 rounds to +-0.3%, and neither says
+  "definitely" (the moose A/A of 6 rounds did, above). **Run to run** the same 8 microbenchmarks moved more than a run's
+  own interval: geometric mean 8.2600+-0.0373 (6-micro) and 8.4570+-0.0234 (10-micro), 30 min apart, both arms alike.
+  So a difference is only to be read inside one run of upstream's (both arms interleaved), never across runs.
+- **Heat.** The thermal guard read Nominal at the start and end of all 7 runs, including 8 min after a jsc build and
+  15 min after a port build; it voided nothing. Not read during the builds.
+- **Rest (`wk_bench_rest` jsc 480 s, port 900 s).** After the rest, the first legs were 486.42 (the highest of the 30)
+  after the jsc build and 478.39 after the port build: no leg after either is outside the rested runs' range. So
+  neither rest is too lax. Whether they are too strict cannot be seen without a run started earlier, which only
+  `--force` (the person's) would do: left as they are. The load guard did work: it held 8-js3 at 5.52 after the build.
+- **Uptime (900 s):** not measured (no restart of tolken).
+- **Load (0.4 a core, 4.0 on tolken):** at rest and at each run's end the readings were 1.41 to 2.63, single-threaded
+  jsc running: the bound stands. **No threshold in `guards.py` is changed.**
+- **Drift over consecutive legs.** In each 10-leg run the first legs are the highest and the last ones lowest
+  (7-js3: 480.54 then 477.42 to 477.55 over legs 7 to 10; 8-js3: 486.42 then 477.12 to 480.78), at Nominal throughout.
+  `js2`/`js3`'s A/B runs the arms one after the other (A's rounds, then B's), so that drift falls on B: both A/A
+  put B lower (1.005 and 1.002 times worse), not significant at 5 rounds. **For the person:** whether `js2`/`js3`
+  alternate the arms' cli.js runs (A, B, A, B), which is interleaving that the 2026-12-03 decision took out of wk;
+  run-jsc-benchmarks (`micro`) interleaves by itself and is unaffected.
+- **Found:**
+  - The `cpu` guard refuses `wk bench` typed while a build runs (`xcodebuild takes 88% of a core`), where the
+    rest and other-task guards say "the task waits": a benchmark cannot be queued behind a running build. Queued
+    in the build's first seconds (8-js3) or at its end (11-js3), it was accepted. Not changed (not K7's).
+  - `wk rm` of a workspace removes its tasks from pueue's list, so the rest guard then names the build before it
+    (9-js3 read "5 h 7 min since bench:build:mac-release" one minute after `k7heat`'s removal): the known "a rest
+    guard sees only the tasks pueue still lists", seen live.
+- `k7heat` and `k7port` removed (`wk rm --yes`); tolken's workspaces are `bench` and `jspi`, as before.
