@@ -981,7 +981,7 @@ pushed and `wk machine setup` of each server, typed on alce, which also gives ag
       wk holds a login for GitHub alone, and `wk ls` on ante does not list `nope`. Adding a host is one entry in
       `lib/wk/creds/rules.py` (`HOSTS`), `wk key set` of its two names, and a setup of each machine (STATUS.md,
       GitHub alone, and a host is one entry); none is planned.
-- [ ] **O11. The person's repository on Igalia's GitLab** (in code, cddf0d2d; STATUS.md, Igalia's GitLab, and a
+- [x] **O11. (2026-12-03 on moose, workspace `igalia-o11`, removed after; the probe ok, the user name `wk` accepted) The person's repository on Igalia's GitLab** (in code, cddf0d2d; STATUS.md, Igalia's GitLab, and a
       login for a clone). The person: on gitlab.igalia.com, avatar, Edit profile, Access, Personal access tokens,
       generate a (legacy) token with `read_repository` and `write_repository`; on alce `wk key set
       igalia-gitlab-token` (pasted at the prompt), `wk key check`. Then push `rewrite` and `wk machine setup` of

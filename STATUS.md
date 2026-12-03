@@ -2813,3 +2813,23 @@ picture is the person's choice in System Settings (above).
   `WallpaperAerialsExtension`'s CPU time should stand still. The USB-C accessory panel is the person's to answer
   (Allow or Don't Allow, for the Apple hub on the port nearer the hinge or the other, `Port-USB-C@2`); it stays on
   screen until then, over whatever window a benchmark opens.
+
+## O11 live: a workspace of the person's repository on Igalia's GitLab, 2026-12-03 (moose, after alce's setup)
+
+- **The controller first:** `wk machine setup alce` (alce's `~/alce-setup-o11.log`, exit 0, `changed=2`) restarted
+  `wk-api`, which now serves aad72b2e; `POST /logins` then answers `GITLAB_IGALIA_COM_TOKEN` beside the others.
+- **From ante, `wk new igalia-o11 ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git --on moose`:** 4.8 s,
+  "cloning ... from https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git, its origin: over HTTPS", ready. **GitLab
+  takes the user name `wk` beside the token** (the helper's). `wk ls --on moose` shows the HTTPS origin; `wk sync
+  igalia-o11` exit 0.
+- **In `wk enter igalia-o11`:** `git fetch -v origin` reaches `main` (up to date), exit 0; `git push --dry-run origin
+  HEAD:refs/heads/wk-check` "* [new branch] HEAD -> wk-check", exit 0 (no real push); `git remote -v` is origin alone,
+  HTTPS. The token's exact value (`grep -rlF "$GITLAB_IGALIA_COM_TOKEN"`, typed in that shell, never printed) is in
+  no file under `.git` nor in `~/.gitconfig`; it is a `glpat-` token.
+- **An agent:** `wk ai claude igalia-o11 -- -p <run git fetch and git push --dry-run>`, 15 s: both exit 128, "wk: this
+  is the session of an agent (claude), which is given no Igalia GitLab login: a push is the person's". The words say
+  "a push" for a fetch too (left so; an agent of a private repository's workspace reads nothing new from it).
+- **The token's probe** said ok (read_repository, write_repository). **It expires 2027-01-01:** watch `wk key check`.
+- `wk rm igalia-o11 --yes --on moose` removed it; moose holds `jspi-linux`, `on-moose`, `prof`, as before.
+- **Not done:** the same on tolken (not set up for this: another agent's benchmark), `wk zed` there.
+
