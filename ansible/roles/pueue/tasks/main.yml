@@ -31,15 +31,16 @@
     dest: "{{ wk_pueue_dir }}/pueue.yml"
     mode: "0644"
 
-- name: Keep pueued running as a systemd user unit, in wk's slice
+- name: Keep pueued running as a systemd user unit, in wk's share
   when: "'mac' not in group_names"
   environment: "{{ wk_user_bus }}"
   block:
-    # The memory every workspace may use together, enforced by the kernel: a systemd user slice, wk.slice, that each
-    # workspace's container is made under, with the same ceiling on the container itself, which is what sizes its jobs.
-    # Past it the kernel kills a build, never the machine's own services or another user's work. The conf's `memory` and
-    # `cores` set it (a shared machine is given a share); otherwise it is all cores, and all the memory but 8 GB. No swap:
-    # a build swapping on a shared machine slows everybody's.
+    # The memory every workspace may use together, enforced by the kernel: the user manager's own user.slice, where
+    # rootless podman makes every container (wkdev-create names no other), with a drop-in of wk's; each container is
+    # given the same ceiling on itself, which is what sizes its jobs. Past it the kernel kills a build, never the
+    # machine's own services or another user's work. The conf's `memory` and `cores` set it (a shared machine is given
+    # a share); otherwise it is all cores, and all the memory but 8 GB. No swap: a build swapping on a shared machine
+    # slows everybody's.
     - name: Read the machine's memory
       ansible.builtin.setup:
         gather_subset: [hardware]
@@ -51,10 +52,16 @@
                                 else (ansible_facts['memtotal_mb'] - 8192) }}"
         wk_slice_cores: "{{ wk_cores | default(ansible_facts['processor_nproc']) | int }}"
 
-    - name: Write wk's slice
+    - name: Make the directory of the user slice's drop-ins
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/user.slice.d"
+        state: directory
+        mode: "0755"
+
+    - name: Write wk's share as the user slice's drop-in
       ansible.builtin.template:
-        src: wk.slice.j2
-        dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/wk.slice"
+        src: share.conf.j2
+        dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/user.slice.d/wk.conf"
         mode: "0644"
       register: wk_slice_unit
 

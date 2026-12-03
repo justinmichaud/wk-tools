@@ -3507,3 +3507,53 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   Not proven until then: that Notification Center's window, showing nothing, reads as no panel (its image's pixels).
 - The probes of this record in tolken's `/tmp` (`wk-windows.py`, `wk-winimg.py`, `wk-panels.py`, `wk-dnd.py`,
   `wk-astask.sh`, `wk-shot.png`) are removed.
+
+## Upstream's container: `wkdev-create` and `wkdev-enter` (U1), 2026-12-03
+
+- **Why:** the person, 2026-12-03: use upstream's `wkdev-create`/`wkdev-enter` outright, "we don't need extensive
+  sandboxing since the machines have nothing on them, we just need to protect credentials"; agents get upstream's
+  passwordless sudo; buildbox4 "trusted ... simple and minimally invasive", one path for every Linux server.
+- **In code:** the sdk role clones webkit-container-sdk (`wk_sdk_repo`) at `wkdev-sdk-<image tag>` into
+  `cache/webkit-container-sdk-<tag>` (`wk gc` keeps it, `wk doctor`'s `sdk checkout` row), asserts its
+  `print-sdk-version` is the image's tag, and enables the user's `podman.socket`. `wk new` runs `wkdev-create --name
+  wk-<ws> --home <home> --shared-dir <wk home> --shell /bin/bash --no-pull`, `podman update --memory --memory-swap
+  --cpus` with `limits`, then `wkdev-enter ... -- true`, which waits for upstream's initialisation. Every command,
+  shell and task is `env WKDEV_SDK=<sdk> <sdk>/scripts/host-only/wkdev-enter --quiet --exec --name wk-<ws> [--no-tty]
+  --additional-flags '--workdir <dir> --env WK_WORKSPACE=<ws> [--env <LOGIN>...]' -- <argv>`. The share is a drop-in
+  of the user manager's `user.slice` (`user.slice.d/wk.conf`, the same `MemoryMax`, no swap, `CPUQuota`), where
+  rootless podman makes every container (`CgroupParent` `user.slice`, read on moose); pueued runs there too, and
+  `wk.slice.j2` is gone. A container wkdev-create did not make (no `wkdev.home-path` label) is `broken`, and `wk
+  enter` refuses it naming `podman rm --force wk-<ws>`; wk never replaces it. Inside a container the machine is the
+  hostname without `wk-<ws>.`. Deleted: wk's `podman run` (`--init`, `--uts=host`, `--pids-limit=-1`, `seccomp`,
+  `--cgroup-parent=wk.slice`, the mounts, `HOME`).
+- **Measured on moose before the code, with a probe container `wk-probe` made by the tag's wkdev-create from a copy
+  of the checkout in `/tmp` (removed after):** create 1.7 s; the first `wkdev-enter` 21.6 s (upstream's 20 s retry
+  while `.wkdev-init` runs its apt update), later ones 1.0 s for `true`. Inside: `uid=1000`, hostname
+  `wk-probe.moose`, `HOME=/home/jmichaud`, `sudo -n true` exit 0, `/sys/fs/cgroup/memory.max` `max` (hence `podman
+  update`), the wk home at its own path; `--env NAME` in `--additional-flags` takes the value from wkdev-enter's
+  environment; argv after `--` arrives whole (spaces, a newline, `$HOME` and quotes unexpanded). `wkdev-create`
+  itself enabled `podman.socket`, which was `disabled`. A drop-in `user.slice.d/wk.conf` (written by hand, the same
+  values as `wk.slice`) reads back `MemoryMax=125735796736`, `MemorySwapMax=0`, `CPUQuotaPerSecUSec=1min 20s`, and
+  the cgroup's `memory.max` and `cpu.max` `8000000 100000`; the setup now writes it.
+- **Credentials, measured on moose with two probe containers:** with upstream's host pid namespace every process is
+  visible, but `/proc/<pid>/environ` of a host process and of a process in another container is `Permission denied`
+  from a container, under its sudo too (each container is its own user namespace); in the same container it is
+  read (as before, and as `wk enter`'s warning says). What the container now opens: `systemd-run --user` from inside
+  ran a command on the host (the session bus is mounted), and `podman-host ps` listed the host's containers,
+  `wk-on-moose`, `wk-jspi-linux` and `wk-prof` among them (the podman socket). So an agent in any workspace can
+  reach the person's other sessions on the server through the host; before, it could only by planting a file in
+  the writable home or wk's checkout for the person's next shell. DESIGN.md (Credentials) now says so: a login is
+  kept from an agent by never being given to it, and `wk enter` already names every agent on the server, not only
+  the workspace's. No person's login is in a server's process environment outside `wk enter`'s shell (and its host
+  side, `wk` and `wkdev-enter`), `wk new <ws> <repo>` and `wk sync`'s one git process. Masking `podman.socket`
+  would not close the session bus, so nothing is masked.
+- **Tests:** the driver's argv (create, update, wait; exec, enter, task; logins by name and never their values), its
+  state by the label, the refusal of an earlier wk's container, the end-to-end journeys with a fake wkdev-create
+  and wkdev-enter, the hostname in a container, the doctor row and the pin; the checkout task by a real Ansible
+  against a repository of the test's (cloned at the tag, `changed=0` again, a tag whose version is another refused).
+  `./wk selftest` on ante: 1051 tests OK (skipped=2), before the checkout test's two.
+- **Moving the person's workspaces** (`on-moose`, `jspi-linux`, `prof` on moose; buildbox4's when it is set up):
+  their containers keep running and wk leaves them, but `wk enter`, `wk build` and the rest refuse each, naming
+  `podman rm --force wk-<ws>`. Typed by the person on moose when nothing of theirs runs in it, then `wk enter <ws>`
+  makes it with wkdev-create (the checkout, builds and ccache are in the wk home and stay). Afterwards, once no
+  container uses it, `rm ~/.config/systemd/user/wk.slice` on moose (no migration code: PLAN rule 5).

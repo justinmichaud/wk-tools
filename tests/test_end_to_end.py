@@ -77,9 +77,20 @@ def machine(w, name):
         m.on(("podman", "image", "exists"), lambda call: Result(0 if "/podman/image" in f else 1))
         m.on(("podman", "container", "exists"), lambda call: Result(0 if "/podman/" + call.argv[3] in f else 1))
         m.on(("podman", "container", "inspect"), lambda call: f["/podman/" + call.argv[5]])
-        m.on(("podman", "run"), lambda call: f.update({"/podman/" + call.argv[call.argv.index("--name") + 1]: "running\n"}))
         m.on(("podman", "rm"), lambda call: f.pop("/podman/" + call.argv[4], None) and None)
-        m.on(("podman", "exec"), lambda call: inside(w, name, list(call.argv[call.argv.index("wk-x") + 1:])))
+        m.on(("podman", "update"), "")
+        f[SDK + "/.wkdev-sdk-root"] = ""
+        m.on(("env", "WKDEV_SDK=" + SDK), lambda call: upstream(w, name, call))
+
+
+def upstream(w, name, call):
+    """The SDK's scripts as they act: wkdev-create makes the container, labelled with the home it was given, and
+    wkdev-enter runs what follows its `--` there."""
+    script = call.argv[2].rsplit("/", 1)[1]
+    if script == "wkdev-create":
+        w.machines[name].files["/podman/" + call.argv[call.argv.index("--name") + 1]] = call.argv[call.argv.index("--home") + 1] + "\n"
+        return None
+    return inside(w, name, list(call.argv[call.argv.index("--") + 1:]))
 
 
 def world():
@@ -99,13 +110,17 @@ def world():
     return w
 
 
-PODMAN, PLAIN = ["podman", "exec", "--interactive", "--workdir", SRC, "wk-x"], ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
+SDK = HOME + "/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
+WKDEV_ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
+FLAGS = ["--additional-flags", "--workdir %s --env WK_WORKSPACE=x" % SRC, "--"]
+PODMAN, PLAIN = WKDEV_ENTER + ["--no-tty"] + FLAGS, ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
 EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
-EXEC_TTY = dict(EXEC, lin=PODMAN[:3] + ["--tty"] + PODMAN[3:])
-TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its podman exec
-RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=120320m --memory-swap=120320m --cpus=80 --volume /home/u:/home/u --volume {h}:{h} --env HOME=/home/u "
-       "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
+EXEC_TTY = dict(EXEC, lin=WKDEV_ENTER + FLAGS)
+TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its wkdev-enter
+RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-x --home /home/u --shared-dir {h} --shell /bin/bash "
+                   "--no-pull").format(s=SDK, h=HOME),
+                  "[%s] podman update --memory=120320m --memory-swap=120320m --cpus=80 wk-x",
+                  "[%s] " + shlex.join(PODMAN + ["true"])])
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
 RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release"],
@@ -135,7 +150,7 @@ class EndToEnd(unittest.TestCase):
                                             "[%s] git -C %s symbolic-ref HEAD refs/heads/main" % (name, MIRROR),
                                             "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 "
                                             "-c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (name, MIRROR, SRC)])
-        self.assertEqual(made.effects[13:], ["[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+        self.assertEqual(made.effects[13:], ["[%s] mkdir -p %s" % (name, OUT)] + (RUN.replace("%s", name).split("\n") if w.confs[name].driver == "container" else [])
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", "https://github.com/WebKit/WebKit.git"])
@@ -215,7 +230,7 @@ class TestYourServers(EndToEnd):
         made = self.ok(w.wk("--on", name, "new", "x", JSPI))
         self.assertEqual(made.effects, ["[vault] PUT /ws/x", "[vault] POST /logins", "[%s] lock %s/.making" % (name, WS),
                                         "[%s] %s clone %s %s" % (name, shlex.join(human.git()), JSPI_HTTPS, SRC),
-                                        "[%s] mkdir -p %s" % (name, OUT)] + [RUN % name] * (w.confs[name].driver == "container")
+                                        "[%s] mkdir -p %s" % (name, OUT)] + (RUN.replace("%s", name).split("\n") if w.confs[name].driver == "container" else [])
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", JSPI_HTTPS])
         for words in (["build", "x", "jsc-release", "--detach"], ["run", "x", "--", "-e", "1"], ["test", "x"]):
@@ -257,6 +272,6 @@ class TestYourServers(EndToEnd):
         w.machines["lin"].files[INSIDE] = ""
         run = self.ok(w.wk("build", "x", "jsc-release", "--detach", on="lin", env={"WK_WORKSPACE": "x"}))
         self.assertEqual([call.split(" 'if ")[0] for call in run.calls
-                          if ("podman" in call.split(" add ")[0] or "sh -c" in call) and " add --print-task-id " not in call],
+                          if ("wkdev-enter" in call.split(" add ")[0] or "sh -c" in call) and " add --print-task-id " not in call],
                          ["[lin] sh -c 'cd \"$0\" && exec \"$@\"' %s sh -c" % SRC])
         self.assertEqual(added(w, "lin")[0][:len(TASK["lin"])], TASK["lin"])

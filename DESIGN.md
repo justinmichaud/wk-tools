@@ -426,10 +426,23 @@ converges. A half-made workspace is wiped, never repaired.
   and removed after, and fetched at every setup. A checkout already there is
   the person's and is never remade.
 - Drivers:
-  - `container`: Linux. Rootless podman and the SDK image, one idle container
-    per workspace; a command is a `podman exec`. Two mounts at the server's
-    own paths (the home and the wk home, the mirror in it), `HOME` the
-    login's, hostname the server's: inside reads what the login reads.
+  - `container`: Linux. Upstream's own container (the person's decision of
+    2026-12-03): one per workspace, `wk-<ws>`, made by `wkdev-create` and
+    entered by `wkdev-enter` of webkit-container-sdk, the sdk role's checkout
+    at the SDK image's tag (`<wk home>/cache/webkit-container-sdk-<tag>`),
+    with everything upstream gives it: its initialisation (sudo with no
+    password, the apt cache), `SYS_PTRACE`, the host's pid, ipc and network
+    namespaces, its devices, buses and podman socket, the host's time zone and
+    ulimits. The login's home is upstream's `--home` (the container's
+    `/home/<user>`, the server's own path on a server) and the wk home its
+    `--shared-dir`, at its own path, the mirror in it: inside reads what the
+    login reads. A command, a shell and a task are `wkdev-enter --exec`, given
+    the directory, `WK_WORKSPACE` and a person's logins by name in its
+    `--additional-flags`. A stopped container is started by `wkdev-enter`. A
+    container `wkdev-create` did not make (an earlier wk's) is broken, and
+    never replaced by wk: `wk enter` names `podman rm --force wk-<ws>`, the
+    person's to type, and makes the new one after it. Inside, the hostname
+    is upstream's `wk-<ws>.<server>`, and wk takes the server's from it.
   - `plain`: Mac. Commands run in the checkout.
 - `wk enter <ws> [-- <command>]` is a login shell in the checkout (inside the
   container on Linux) that has sourced `secrets/env.sh`, with the person's
@@ -490,12 +503,15 @@ converges. A half-made workspace is wiped, never repaired.
   the log's path on the server (pueue's `task_logs/<id>.log`), in the
   failure itself.
 - **wk's share:** on a Linux server every workspace runs under one systemd
-  user slice, `wk.slice`, whose `MemoryMax` the kernel enforces, with no
-  swap: past it a build is killed, never the machine's own services or
-  another user's work. The share is the conf's `memory` and `cores`, or all
-  the cores and all the memory but 8 GB. Each container is made under the
-  slice with the same ceiling on itself, which job sizing reads; without the
-  slice's `limits` file no container is made.
+  slice, the user manager's own `user.slice`, where rootless podman makes
+  every container (`wkdev-create` names no other), with wk's drop-in
+  (`~/.config/systemd/user/user.slice.d/wk.conf`): a `MemoryMax` the kernel
+  enforces, with no swap, and a `CPUQuota`. Past it a build is killed, never
+  the machine's own services or another user's work. pueued runs there too.
+  The share is the conf's `memory` and `cores`, or all the cores and all the
+  memory but 8 GB. Each container is given the same ceiling on itself by
+  `podman update` as `wk new` makes it, which job sizing reads; without the
+  share's `limits` file no container is made.
 - **Job sizing:** jobs = min(cores, available memory / memory per job), with
   the measured figures (1536 MB JSC-only, 4608 MB other CMake ports, 3072 MB
   Xcode) and a reserve. A Mac's jsc presets are sized as JSC-only: ten jobs
@@ -681,7 +697,8 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | A task's environment is emptied to the system's `PATH` and a few of the login's variables | a login's `PATH`, or the `SDKROOT` Apple's `python3` exports, breaks WebKit's scripts (Tasks) |
 | `git-webkit setup --defaults` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
 | The checkout: cloned from the mirror with `--no-tags`, `origin` fetching `main` alone, commit-graph writing off | the measured fixes: tag negotiation, lock collisions (Workspaces) |
-| The container: wk's own `podman run` of the SDK image, not `wkdev-create`/`wkdev-enter` | `wkdev-create` takes no podman arguments, so a container could not be put under `wk.slice` with its ceiling; its `--network host` would open a shared machine's relay, and so the claude.ai login, to every user there; and its home is not the login's, where Claude's and git's settings are. The container runs with `--pids-limit=-1` and `seccomp=unconfined`: podman caps a container at 2048 processes, and its seccomp list refuses the `personality` call lldb and gdb launch with. The image itself is used unchanged: wk needs no change to the SDK |
+| The container: upstream's `wkdev-create` and `wkdev-enter`, with `--home <login's home> --shared-dir <wk home> --shell /bin/bash --no-pull`, then `podman update --memory --memory-swap --cpus` with wk's share | `wkdev-create` takes no podman argument: the share is given after, and the ceiling of every container together is the user slice podman makes them under. `--no-pull` because the sdk role pulled the image the checkout names. The home and the wk home at the server's paths, where Claude's and git's settings and the mirror are. The image itself and the SDK's scripts are used unchanged |
+| `wkdev-enter`'s additional flags: `--workdir`, `--env WK_WORKSPACE=<ws>` and a person's logins as `--env <NAME>` | the command runs in the checkout or the directory named, marked as a workspace's (the prompt, wk typed inside); a login reaches the container by name and is never on a command line |
 | A workstation's `claude` is a launcher in the wk home's `bin`, not Claude Code's own link in `~/.local/bin`: it execs the pinned binary under `env`, with the login variables unset and the variables `wk ai claude` sets (the injector as proxy, its CA, the placeholder login's directory, `DISABLE_AUTOUPDATER=1`) | the claude.ai login never rests on the workstation and nobody signs in there; the variables are that one process's, since a proxy exported in the login shell would send all of the workstation's HTTPS through the controller, and `~/.claude/settings.json` is the person's own file, whose `env` block was not shown to give Claude Code its proxy, CA and login directory at start-up; the pin is the fleet's, so it does not update itself |
 | A push to GitHub over HTTPS through a credential helper, and the logins as `git-webkit`'s `<HOST>_USERNAME`/`_TOKEN` variables | no credential at rest on a server (Credentials); `webkitcorepy`'s credentials read those variables before its keyring |
 
@@ -732,8 +749,8 @@ left at rest, nothing another user of the machine can reach.
   network namespace, relayed to `injector.sock`. An agent's proxy is that
   address, so the claude.ai login is reachable from the container alone.
 - **A person's credentials** are as on every server (Credentials): the
-  session's memory alone. `podman exec` takes them by name, never on a command
-  line, which every user of the machine can read.
+  session's memory alone. `wkdev-enter` takes them by name, never on a
+  command line, which every user of the machine can read.
 
 ## Credentials
 
@@ -765,10 +782,21 @@ left at rest, nothing another user of the machine can reach.
   it holds nothing sensitive.
 - **A person's credentials.** Every `wk enter` asks the API's `POST /logins`
   and gives the shell the logins (`github-token` and the Bugzilla login, as
-  `git-webkit` and `gh` read them) as its environment, which `podman exec`
-  takes by name. Nothing is written: they leave with the shell. An agent's
+  `git-webkit` and `gh` read them) as its environment, which `wkdev-enter`
+  takes by name (podman exec's `--env <NAME>`). Nothing is written: they
+  leave with the shell. An agent's
   session (`WK_AGENT`) is given none. A running agent could read the shell's
-  environment, so `wk enter` says so and goes on.
+  environment, so `wk enter` says so and goes on, naming every agent on the
+  server, not only the workspace's: what keeps a login from an agent is that
+  it is never given one, not the container. The agent is the person's user,
+  with the home and wk's checkout writable, and upstream's container gives
+  it the host's session bus and podman socket (`systemd-run --user` and
+  `podman-host` reach the host from inside: measured on moose, 2026-12-03).
+  What upstream's host pid namespace does not open: a process's environment
+  in another container, or on the host, is refused to a container even
+  under its sudo (each container is a user namespace of its own; measured).
+  The claude.ai login is never on a server, and GitHub's token is
+  `public_repo`.
 - **Zed.** Of all Zed runs on a server, the terminal a person types in holds
   the logins and nothing else does. The shell's rc makes it so, with no file
   of Zed's in the checkout and no setting: an interactive shell with no
@@ -858,7 +886,9 @@ left at rest, nothing another user of the machine can reach.
 ## Agent sessions
 
 - `wk ai claude|pi <ws>` on a server starts the agent in the workspace
-  (inside the container on Linux), its session marked `WK_AGENT` and every
+  (inside the container on Linux, where it has upstream's sudo with no
+  password, as a person's shell there has: the person accepted it), its
+  session marked `WK_AGENT` and every
   login variable unset, so one started from a person's shell inherits none.
   It runs with Remote Control on, named after the workspace, the injector as
   its proxy and its CA trusted. It asks the controller for nothing: there is
@@ -1007,8 +1037,8 @@ All of it runs on the controller, typed by the person.
   the checkout has its four remotes each fetched, one
   JSC stress test passes, the upstream tools typed by hand work (A way
   through: `run-javascriptcore-tests` told where wk's build is, `git-webkit
-  --help`, the pinned `pueue status` under wk's config, and on Linux `podman
-  exec` in the workspace's container), and the workspace is removed. `--from` types every
+  --help`, the pinned `pueue status` under wk's config, and on Linux
+  upstream's `wkdev-enter` in the workspace's container), and the workspace is removed. `--from` types every
   step on the workstation through wk's line (`wk --on <server> -- <step>`), as the person there does, and adds its
   own: `wk ls` names the workspace, a workspace's command typed there runs
   on the server, `wk zed` would open it, the workstation's `claude` answers a

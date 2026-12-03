@@ -18,6 +18,14 @@ class Typed(unittest.TestCase):
         return json.loads(r.out)
 
 
+class TestThisMachine(unittest.TestCase):
+    def test_it_is_the_hostnames_first_label_and_in_a_container_the_server_wkdev_create_names_after_its_own(self):
+        from wk.core.dispatch import hostname
+        self.assertEqual([hostname("Moose.lan", {}), hostname("wk-x.moose", {"WK_WORKSPACE": "x"}),
+                          hostname("wk-x.buildbox4.igalia.com", {"WK_WORKSPACE": "x"}), hostname("wk-x.moose", {}),
+                          hostname("tolken", {"WK_WORKSPACE": "x"})], ["moose", "moose", "buildbox4", "wk-x", "tolken"])
+
+
 class TestParsing(Typed):
     def test_positionals_options_and_the_tail_reach_main_as_declared(self):
         self.assertEqual(self.args("echo", "a", "--loud", "b", "--to-path", "/p", "--", "-x", "--yes"),

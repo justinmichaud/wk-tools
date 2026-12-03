@@ -1,0 +1,4 @@
+---
+# The image's tag, and upstream's checkout at it (lib/wk/workspace/place.py names the same directory).
+wk_sdk_tag: "{{ wk_project.sdk_image.rsplit(':', 1)[1] }}"
+wk_sdk: "{{ wk_home }}/cache/webkit-container-sdk-{{ wk_sdk_tag }}"

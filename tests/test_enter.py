@@ -7,6 +7,7 @@ from wk.core.machine import Result
 from wk.creds import human
 from wk.workspace import driver
 from wk.workspace.drivers import ENTER
+IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 
 SRC = "/home/u/wk/ws/x/src"
 ASK = "[vault] POST /logins"
@@ -52,13 +53,17 @@ class TestEnter(unittest.TestCase):
         self.assertEqual(r.err, 'error: no server holds a workspace named x: `wk ls` lists them, and `--on <server>` says where to make one (box, lin, mac)\n')
 
     def test_on_each_real_driver_with_and_without_a_terminal_it_is_the_one_wrapper_that_sources_the_delivered_environment(self):
-        for on, before in (("lin", "podman exec --interactive%s --workdir " + SRC + " wk-x env SHELL=/bin/bash "), ("mac", "%.0senv WK_WORKSPACE=x ")):
+        sdk = "/home/u/wk/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
+        upstream = ("env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-enter --quiet --exec --name wk-x%s --additional-flags "
+                    "'--workdir {src} --env WK_WORKSPACE=x' -- env SHELL=/bin/bash ")
+        for on, before in (("lin", upstream), ("mac", "%.0senv WK_WORKSPACE=x ")):
             w = World(here=on, seams={"driver": driver})
             w.workspace("x", on=on)
             w.machines[on].on(("podman", "container", "exists"), Result(0))
-            w.machines[on].on(("podman", "container", "inspect"), "running\n")
+            w.machines[on].on(("podman", "container", "inspect"), "/home/u\n")
             for tty in (False, True):
-                wrapper = "[%s] %ssh -c %s %s /home/u/wk/secrets/env.sh" % (on, before % (" --tty" * tty), shlex.quote(ENTER), SRC)
+                wrapper = "[%s] %ssh -c %s %s /home/u/wk/secrets/env.sh" % (
+                    on, before.format(s=sdk, src=SRC) % (" --no-tty" * (not tty)), shlex.quote(ENTER), SRC)
                 self.assertEqual(w.wk("enter", "x", "--", "git", "push", tty=tty).effects, [ASK, wrapper + " -c 'git push'"])
             self.assertEqual(w.wk("enter", "x", tty=True).effects, [ASK, wrapper])
 

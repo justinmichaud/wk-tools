@@ -53,18 +53,19 @@ class TestAPersonsSession(unittest.TestCase):
         self.assertNotIn("/home/u/wk/secrets/credentials.sh", self.w.machines["lin"].files)
         self.assertIn("==> this session holds the logins (%s) in its memory alone" % ", ".join(sorted(LOGINS)), r.err)
 
-    def test_the_logins_are_its_processs_environment_and_podman_takes_them_by_name(self):
+    def test_the_logins_are_its_processs_environment_and_wkdev_enter_takes_them_by_name(self):
         w = world(here="lin", seams={"driver": driver})
         w.workspace("x")
         m = w.machines["lin"]
         m.on(("podman", "container", "exists"), Result(0))
-        m.on(("podman", "container", "inspect"), "running\n")
+        m.on(("podman", "container", "inspect"), "/home/u\n")
         seen = []
-        m.on(("podman", "exec"), lambda call: seen.append(call) and None)
+        m.on(("env",), lambda call: seen.append(call) and None)
         r = w.wk("enter", "x", "--", "git", "push")
-        names = [w for name in sorted(LOGINS) for w in ("--env", name)]
-        self.assertEqual(r.effects[-1], "[lin] podman exec --interactive %s --workdir %s wk-x env SHELL=/bin/bash sh -c %s %s "
-                         "/home/u/wk/secrets/env.sh -c 'git push'" % (" ".join(names), SRC, shlex.quote(ENTER), SRC))
+        names = " ".join(w for name in sorted(LOGINS) for w in ("--env", name))
+        self.assertTrue(r.effects[-1].endswith(" --quiet --exec --name wk-x --no-tty --additional-flags '--workdir %s --env WK_WORKSPACE=x %s' "
+                                               "-- env SHELL=/bin/bash sh -c %s %s /home/u/wk/secrets/env.sh -c 'git push'"
+                                               % (SRC, names, shlex.quote(ENTER), SRC)), r.effects[-1])
         self.assertEqual(seen[-1].env, LOGINS)
         self.assertNotIn("ghp_t", " ".join(seen[-1].argv))
 
@@ -130,16 +131,6 @@ class TestAnAgent(unittest.TestCase):
         r = w.wk("ai", "claude", "x", "--", "-p", "hi")
         self.assertEqual(r.code, 0)
         self.assertNotIn("injector GET", " ".join(r.calls))
-
-    def test_the_container_runs_the_relay_first(self):
-        w = world(here="lin", seams={"driver": driver})
-        m = server(w)
-        m.files.update({"/home/u/wk/secrets/env.sh": "", "/home/u/wk/limits": "memory_mb 98304\ncores 64\n"})
-        m.on(("podman", "container", "exists"), Result(1))
-        r = w.wk("new", "x")
-        run = [e for e in r.effects if " podman run " in e][0]
-        self.assertTrue(run.endswith(" python3 -I /home/u/wk/tools/lib/wk/creds/relay.py 3128 /home/u/wk/run/injector.sock"), run)
-        self.assertIn("--memory=98304m", run)
 
 
 class TestTheAPI(unittest.TestCase):

@@ -14,31 +14,35 @@ from wk.core import seams
 from wk.core.errors import Refused
 from wk.core.machine import Local, Result
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER, GUARD, INSIDE, Container, Plain
+from wk.workspace.drivers import ENTER as WRAPPER, GUARD, INSIDE, Container, Plain
 from wk.workspace.place import place
 
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 X = seams.Workspace("x", "lin", HOME + "/ws/x", "container", seams.READY)
+SDK = HOME + "/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
 EXISTS = "[lin] podman container exists wk-x"
-STATUS = "[lin] podman container inspect --format '{{.State.Status}}' wk-x"
-RUN = ("[lin] podman run --detach --replace --pull=never --name wk-x --init --userns=keep-id --uts=host --pids-limit=-1 "
-       "--security-opt seccomp=unconfined --cgroup-parent=wk.slice --memory=98304m --memory-swap=98304m --cpus=64 --volume /home/u:/home/u --volume {h}:{h} "
-       "--env HOME=/home/u --env WK_WORKSPACE=x --workdir {ws}/src %s sleep infinity" % IMAGE).format(ws=X.path, h=HOME)
+LABEL = "[lin] podman container inspect --format '{{index .Config.Labels \"wkdev.home-path\"}}' wk-x"
+CREATE = ("[lin] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-x --home /home/u --shared-dir {h} --shell /bin/bash "
+          "--no-pull").format(s=SDK, h=HOME)
+UPDATE = "[lin] podman update --memory=98304m --memory-swap=98304m --cpus=64 wk-x"
+ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
+FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
+WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
 ENV_SH = HOME + "/secrets/env.sh"
 LIMITS = HOME + "/limits"
 
 
-def podman(machine, status):
-    """Script podman: the container wk-x is absent (None) or in `status`."""
-    machine.on(("podman", "container", "exists"), Result(1 if status is None else 0))
-    machine.on(("podman", "container", "inspect"), "%s\n" % status)
+def podman(machine, made):
+    """Script podman: the container wk-x is absent (None), made by wkdev-create (True) or by something else (False)."""
+    machine.on(("podman", "container", "exists"), Result(1 if made is None else 0))
+    machine.on(("podman", "container", "inspect"), "%s\n" % ("/home/u" if made else "<no value>"))
 
 
 class TestFactory(unittest.TestCase):
     def test_a_linux_server_gets_a_container_driver_on_the_projects_sdk_image(self):
         w = World()
         d = driver(inv(w), "container", w.machines["lin"])
-        self.assertEqual((type(d), d.kind, d.home, d.image), (Container, "container", HOME, IMAGE))
+        self.assertEqual((type(d), d.kind, d.home, d.image, d.sdk), (Container, "container", HOME, IMAGE, SDK))
 
     def test_a_mac_server_gets_the_plain_driver(self):
         w = World()
@@ -63,20 +67,22 @@ class TestContainer(unittest.TestCase):
     def lines(self):
         return [line for line, _ in self.w.journal.entries]
 
-    def test_create_runs_an_idle_container_with_the_logins_home_and_the_wk_home_mounted_under_the_hosts_name(self):
+    def test_create_is_wkdev_create_then_wks_share_then_wkdev_enter_waiting_for_its_initialisation(self):
         podman(self.m, None)
         self.d.create(X)
-        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, RUN], [RUN]))
+        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT], [CREATE, UPDATE, WAIT]))
 
-    def test_create_leaves_a_running_container_alone(self):
-        podman(self.m, "running")
+    def test_create_leaves_a_container_wkdev_create_made_alone_running_or_not(self):
+        podman(self.m, True)
         self.d.create(X)
-        self.assertEqual(self.lines(), [EXISTS, STATUS])
+        self.assertEqual(self.lines(), [EXISTS, LABEL])
 
-    def test_create_replaces_a_container_that_is_not_running(self):
-        podman(self.m, "exited")
-        self.d.create(X)
-        self.assertEqual(self.w.journal.effects(), [RUN])
+    def test_a_container_wkdev_create_did_not_make_is_never_replaced_and_the_refusal_names_what_the_person_types(self):
+        podman(self.m, False)
+        self.assertRaisesRegex(Refused, r"the container wk-x on lin was not made by wkdev-create, and wk enters no other: "
+                               r"`podman rm --force wk-x`, typed on lin, removes it \(what runs in it ends; the checkout and its "
+                               r"builds stay\), and `wk enter x` then makes it again", self.d.create, X)
+        self.assertEqual(self.w.journal.effects(), [])
 
     def test_create_without_delivered_secrets_is_refused_naming_the_delivery(self):
         podman(self.m, None)
@@ -96,40 +102,44 @@ class TestContainer(unittest.TestCase):
                                    self.d.create, X)
         self.assertEqual(self.w.journal.effects(), [])
 
-    def test_a_run_that_fails_is_refused_with_what_podman_said(self):
+    def test_a_create_that_fails_is_refused_with_what_wkdev_create_said(self):
         podman(self.m, None)
-        self.m.on(("podman", "run"), Result(125, "", "Error: image not known\n"))
-        self.assertRaisesRegex(Refused, r"\(exit 125\): Error: image not known\n    `wk doctor` names what the container needs; `wk machine setup` pulls the image",
-                               self.d.create, X)
+        self.m.on(("env",), Result(1, "", "[FATAL] Image ghcr.io/igalia/wkdev-sdk:x does not exist.\n"))
+        self.assertRaisesRegex(Refused, r"\(exit 1\): \[FATAL\] Image .* does not exist.\n    `wk doctor` names what the container needs; "
+                               r"`wk machine setup lin` clones the SDK and pulls its image", self.d.create, X)
+        self.assertEqual(self.w.journal.effects(), [CREATE])
 
     def test_destroy_removes_the_container_and_an_absent_one_is_no_error(self):
         self.d.destroy(X)
         self.assertEqual(self.w.journal.effects(), ["[lin] podman rm --force --ignore wk-x"])
 
-    def test_state_is_podmans_word(self):
-        for status, state in ((None, seams.ABSENT), ("running", seams.READY), ("exited", seams.BROKEN), ("created", seams.BROKEN)):
-            podman(self.m, status)
-            self.assertEqual(self.d.state(X), state, status)
+    def test_state_is_whether_wkdev_create_made_it_which_wkdev_enter_starts_when_stopped(self):
+        for made, state in ((None, seams.ABSENT), (True, seams.READY), (False, seams.BROKEN)):
+            podman(self.m, made)
+            self.assertEqual(self.d.state(X), state, made)
 
     def test_a_podman_that_does_not_answer_is_not_an_absent_container(self):
         self.m.on(("podman", "container", "exists"), Result(125, "", "Error: cannot connect\n"))
         self.assertRaisesRegex(Refused, r"podman did not answer on lin \(exit 125\): Error: cannot connect\n    `wk doctor`", self.d.state, X)
 
-    def test_a_command_is_a_podman_exec_from_the_checkout_or_the_directory_named(self):
-        self.assertEqual(self.d.exec_argv(X, ["make", "-j4"]),
-                         ["podman", "exec", "--interactive", "--workdir", X.path + "/src", "wk-x", "make", "-j4"])
-        self.assertEqual(self.d.exec_argv(X, ["ls"], cwd=X.path + "/build")[3:5], ["--workdir", X.path + "/build"])
-        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True)[:4], ["podman", "exec", "--interactive", "--tty"])
+    def test_a_command_is_wkdev_enter_from_the_checkout_or_the_directory_named_with_the_logins_by_name(self):
+        self.assertEqual(self.d.exec_argv(X, ["make", "-j4"]), ENTER + ["--no-tty", "--additional-flags", FLAGS, "--", "make", "-j4"])
+        self.assertEqual(self.d.exec_argv(X, ["ls"], cwd=X.path + "/build")[-4:-2],
+                         ["--additional-flags", "--workdir %s/build --env WK_WORKSPACE=x" % X.path])
+        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True), ENTER + ["--additional-flags", FLAGS, "--", "claude"])
+        argv = self.d.exec_argv(X, ["git", "push"], inherit={"GITHUB_TOKEN": "s3cret", "BUGZILLA_PASSWORD": "pw"})
+        self.assertEqual(argv[-5:-3], ["--additional-flags", FLAGS + " --env BUGZILLA_PASSWORD --env GITHUB_TOKEN"])
+        self.assertNotIn("s3cret", " ".join(argv))
 
     def test_the_persons_shell_is_the_one_wrapper_run_by_bash_in_the_container_on_the_terminal_when_there_is_one(self):
-        inside = ["env", "SHELL=/bin/bash", "sh", "-c", ENTER, X.path + "/src", ENV_SH]
-        self.assertEqual(self.d.enter_argv(X, tty=True), ["podman", "exec", "--interactive", "--tty", "--workdir", X.path + "/src", "wk-x"] + inside)
+        inside = ["env", "SHELL=/bin/bash", "sh", "-c", WRAPPER, X.path + "/src", ENV_SH]
+        self.assertEqual(self.d.enter_argv(X, tty=True), ENTER + ["--additional-flags", FLAGS, "--"] + inside)
         self.assertEqual(self.d.enter_argv(X, ["git", "push", "a b"]),
-                         ["podman", "exec", "--interactive", "--workdir", X.path + "/src", "wk-x"] + inside + ["-c", "git push 'a b'"])
+                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + inside + ["-c", "git push 'a b'"])
 
     def test_typed_inside_a_container_the_persons_shell_is_the_wrapper_with_no_podman(self):
         self.m.files[INSIDE] = ""
-        self.assertEqual(self.d.enter_argv(X, ["true"])[4:], ["env", "SHELL=/bin/bash", "sh", "-c", ENTER, X.path + "/src", ENV_SH, "-c", "true"])
+        self.assertEqual(self.d.enter_argv(X, ["true"])[4:], ["env", "SHELL=/bin/bash", "sh", "-c", WRAPPER, X.path + "/src", ENV_SH, "-c", "true"])
 
     def test_a_task_or_a_plain_command_never_sources_the_delivered_environment(self):
         for d in (self.d, Plain(HOME)):
@@ -141,11 +151,11 @@ class TestContainer(unittest.TestCase):
         self.assertEqual((d.state(X), d.state(dataclasses.replace(X, name="y"))), (seams.READY, seams.UNKNOWN))
         self.assertEqual([c for c in self.lines() if "podman" in c], [])
 
-    def test_typed_inside_a_container_a_command_runs_directly_and_only_a_task_is_a_podman_exec(self):
+    def test_typed_inside_a_container_a_command_runs_directly_and_only_a_task_is_wkdev_enter(self):
         self.m.files[INSIDE] = ""
         self.assertEqual(self.d.exec_argv(X, ["make"]), ["sh", "-c", 'cd "$0" && exec "$@"', X.path + "/src", "make"])
         self.assertEqual(self.d.exec_argv(X, ["make"], task=True),
-                         ["podman", "exec", "--interactive", "--workdir", X.path + "/src", "wk-x", "sh", "-c", GUARD, "wk-task", "make"])
+                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--", "sh", "-c", GUARD, "wk-task", "make"])
 
     def test_wk_new_and_wk_rm_drive_the_real_driver(self):
         w = World(seams={"driver": driver})
@@ -153,8 +163,8 @@ class TestContainer(unittest.TestCase):
         m.files[ENV_SH] = ""
         m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         podman(m, None)
-        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [RUN, MAKE[-1]])
-        podman(m, "running")
+        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [CREATE, UPDATE, WAIT, MAKE[-1]])
+        podman(m, True)
         self.assertEqual(w.wk("ls", on="lin").out.split()[:4], ["x", "lin", "container", "ready"])
         self.assertEqual(w.wk("rm", "x", "--yes", on="lin").effects[1], "[lin] podman rm --force --ignore wk-x")
 
@@ -175,8 +185,8 @@ class TestPlain(unittest.TestCase):
 
     def test_a_command_starts_in_the_checkout_and_the_persons_shell_is_the_one_wrapper(self):
         self.assertEqual(self.d.exec_argv(self.ws, ["make"]), ["sh", "-c", 'cd "$0" && exec "$@"', HOME + "/ws/x/src", "make"])
-        self.assertEqual(self.d.enter_argv(self.ws, tty=True), ["env", "WK_WORKSPACE=x", "sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH])
-        self.assertEqual(self.d.enter_argv(self.ws, ["echo", "a b"]), ["env", "WK_WORKSPACE=x", "sh", "-c", ENTER, HOME + "/ws/x/src", ENV_SH, "-c", "echo 'a b'"])
+        self.assertEqual(self.d.enter_argv(self.ws, tty=True), ["env", "WK_WORKSPACE=x", "sh", "-c", WRAPPER, HOME + "/ws/x/src", ENV_SH])
+        self.assertEqual(self.d.enter_argv(self.ws, ["echo", "a b"]), ["env", "WK_WORKSPACE=x", "sh", "-c", WRAPPER, HOME + "/ws/x/src", ENV_SH, "-c", "echo 'a b'"])
 
     def test_the_argv_really_runs_there(self):
         with tempfile.TemporaryDirectory() as tmp:

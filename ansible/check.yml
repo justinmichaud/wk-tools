@@ -116,21 +116,21 @@
               vars:
                 wk_args: [wk, rm, "{{ wk_check_ws }}-other", --yes]
 
-        # wk's share (DESIGN.md, Tasks): the container is made under wk.slice with the slice's ceiling on itself, so no
-        # build takes a machine down, a shared one least of all.
+        # wk's share (DESIGN.md, Tasks): the container is under the user manager's user.slice, which holds the share,
+        # with the share's ceiling on itself, so no build takes a machine down, a shared one least of all.
         - name: The workspace is bounded by wk's share of the machine
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
             wk_script: >-
-              test "$(podman container inspect --format '{{ '{{' }}.HostConfig.CgroupParent{{ '}}' }} {{ '{{' }}.HostConfig.Memory{{ '}}' }}' "wk-$0")"
-              = "wk.slice $(( $(sed -n 's/^memory_mb //p' "${WK_HOME:-$HOME/wk}/limits") * 1048576 ))"
+              m=$(( $(sed -n 's/^memory_mb //p' "${WK_HOME:-$HOME/wk}/limits") * 1048576 ))
+              && test "$(podman container inspect --format '{{ '{{' }}.HostConfig.CgroupParent{{ '}}' }} {{ '{{' }}.HostConfig.Memory{{ '}}' }}' "wk-$0")" = "user.slice $m"
             wk_args: ["{{ wk_check_ws }}"]
           when: "'linux' in group_names"
           changed_when: false
 
-        # pueue kills the podman exec on the server; what it started in the container must end with it (measured: a
-        # build went on there). The build is killed once it compiles, followed to its end, and nothing of it is left
+        # pueue kills the wkdev-enter and its podman exec on the server; what they started in the container must end with
+        # them (measured: a build went on there). The build is killed once it compiles, followed to its end, and nothing of it is left
         # within a minute: on a Mac a compile xcodebuild had started finishes its file (measured on tolken: one, gone
         # within 30 s); the container's guard ends them in seconds.
         - name: wk build --kill ends a running build, all of it, and --follow and --wait see it end
@@ -302,12 +302,14 @@
             wk_args: ["{{ wk_pueue_version }}"]
           changed_when: false
 
-        - name: By hand, podman runs a command in the workspace's container
+        - name: By hand, upstream's wkdev-enter runs a command in the workspace's container
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
-            wk_script: 'exec podman exec "wk-$0" true'
-            wk_args: ["{{ wk_check_ws }}"]
+            wk_script: >-
+              s="${WK_HOME:-$HOME/wk}/cache/webkit-container-sdk-$1";
+              WKDEV_SDK="$s" exec "$s/scripts/host-only/wkdev-enter" --quiet --exec --no-tty --name "wk-$0" -- true
+            wk_args: ["{{ wk_check_ws }}", "{{ wk_project.sdk_image.rsplit(':', 1)[1] }}"]
           when: "'linux' in group_names"
           changed_when: false
 

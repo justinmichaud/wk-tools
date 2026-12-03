@@ -1,0 +1,7 @@
+# Written by wk's pueue role: what every workspace on this machine may use together (DESIGN.md, Tasks). A drop-in of
+# the user manager's own user.slice, where rootless podman makes every container.
+[Slice]
+MemoryAccounting=yes
+MemoryMax={{ wk_slice_memory_mb }}M
+MemorySwapMax=0
+CPUQuota={{ wk_slice_cores | int * 100 }}%

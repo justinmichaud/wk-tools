@@ -1,15 +1,17 @@
-"""The two drivers: `container` (rootless podman and the SDK image) and `plain` (the checkout itself)."""
+"""The two drivers: `container` (upstream's wkdev-create and wkdev-enter, the SDK image) and `plain` (the checkout itself)."""
 
 import shlex
 
 from wk.core.act import die, must
 from wk.core.seams import ABSENT, BROKEN, READY, UNKNOWN, Driver
 from wk.tasks import sizing
+from wk.workspace.place import sdk
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
-# A task's command in the container. pueue kills the `podman exec` on the server, never what it started inside, which
-# went on building (measured: ninja and 39 compiles left running after `wk build --kill`). The container's side sees
-# its stdin end when that client dies, and when the command has ended. So a watcher, detached and reading that stdin,
+MADE = "wkdev.home-path"           # the label wkdev-create gives each container it makes
+# A task's command in the container. pueue kills the `wkdev-enter` and its `podman exec` on the server, never what they
+# started inside, which went on building (measured: ninja and 39 compiles left running after `wk build --kill`). The
+# container's side sees its stdin end when that client dies, and when the command has ended. So a watcher, detached and reading that stdin,
 # then ends every process marked WK_TASK=<this shell's pid>, which the command and all it starts carry, in whatever
 # group or session (ninja gives each compile a group of its own). dash gives a job started with `&` /dev/null for its
 # stdin, so the watcher reads it from fd 3; dash's kill takes no `--`.
@@ -37,43 +39,54 @@ def entered(ws, home, argv):
 
 
 class Container(Driver):
-    """One container per workspace, `wk-<name>`, idling so that every command is a `podman exec`. The login's home and
-    the wk home are mounted at the server's own paths, with the login's HOME and the host's name, so a session inside
-    reads what a login on the server reads (DESIGN.md, Workspaces). The mirror is in the wk home, so a checkout made
-    when wk cloned with `--shared` still reaches the objects it borrows.
-    Typed inside a container, wk has no podman: `own` ($WK_WORKSPACE) is the one workspace it can speak for."""
+    """One container per workspace, `wk-<name>`, made by upstream's `wkdev-create` and entered by its `wkdev-enter`, from
+    the sdk role's checkout of webkit-container-sdk at the image's tag (DESIGN.md, Workspaces). The login's home is the
+    container's `/home/<user>` and the wk home is at its own path, so a session inside reads what a login on the server
+    reads. The mirror is in the wk home, so a checkout made when wk cloned with `--shared` still reaches the objects it
+    borrows. Typed inside a container, wk has no podman: `own` ($WK_WORKSPACE) is the one workspace it can speak for."""
 
     kind = "container"
 
-    def __init__(self, machine, home, image, own=None, relay=None):
-        """`relay`: on a shared machine off the tailnet, the container's first process, which reaches the injector."""
-        self.m, self.home, self.image, self.own, self.relay = machine, home, image, own, relay
+    def __init__(self, machine, home, image, own=None):
+        self.m, self.home, self.image, self.own, self.sdk = machine, home, image, own, sdk(home)
 
     def inside(self):
         return self.m.exists(INSIDE)
 
+    def upstream(self, script, *words):
+        """`script` of the SDK checkout's host-only ones, with the checkout as its WKDEV_SDK."""
+        return ["env", "WKDEV_SDK=" + self.sdk, "%s/scripts/host-only/%s" % (self.sdk, script)] + list(words)
+
     def create(self, ws):
-        if self.state(ws) == READY:
+        state = self.state(ws)
+        if state == READY:
             return
+        if state == BROKEN:
+            die("the container wk-%s on %s was not made by wkdev-create, and wk enters no other: `podman rm --force wk-%s`, "
+                "typed on %s, removes it (what runs in it ends; the checkout and its builds stay), and `wk enter %s` then makes it "
+                "again" % (ws.name, self.m.name, ws.name, self.m.name, ws.name))
         env = self.home + "/secrets/env.sh"
         if not self.m.exists(env):
             die("%s has no %s for a shell in the container to source\n    `wk machine setup %s --stage credentials`, typed on the "
                 "controller, delivers it" % (self.m.name, env, self.m.name))
         memory_mb, cores = self.limits()
-        # podman caps a container at 2048 processes, threads included; its seccomp allow-list lacks
-        # personality(ADDR_NO_RANDOMIZE), which lldb and gdb launch a process with. The container is made under wk.slice,
-        # which bounds every workspace together, with the slice's ceiling on itself too: job sizing reads it inside.
-        must(self.m, ["podman", "run", "--detach", "--replace", "--pull=never", "--name", "wk-" + ws.name, "--init",
-                      "--userns=keep-id", "--uts=host", "--pids-limit=-1", "--security-opt", "seccomp=unconfined",
-                      "--cgroup-parent=wk.slice", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
-                      "--volume", "%s:%s" % (self.m.home, self.m.home), "--volume", "%s:%s" % (self.home, self.home),
-                      "--env", "HOME=" + self.m.home, "--env", "WK_WORKSPACE=" + ws.name,
-                      "--workdir", ws.path + "/src", self.image] + (self.relay or ["sleep", "infinity"]),
-             "`wk doctor` names what the container needs; `wk machine setup` pulls the image")
+        setup = "`wk doctor` names what the container needs; `wk machine setup %s` clones the SDK and pulls its image" % self.m.name
+        # The image is the checkout's own tag, which the sdk role pulled. The home is upstream's `--home`, mounted at
+        # /home/<user>; the wk home its `--shared-dir`, at its own path.
+        must(self.m, self.upstream("wkdev-create", "--name", "wk-" + ws.name, "--home", self.m.home, "--shared-dir", self.home,
+                                   "--shell", "/bin/bash", "--no-pull"), setup)
+        # wkdev-create takes no podman argument, so wk's share is given after: the ceiling of every container together
+        # is the user.slice they are all made under (the pueue role's), and each one's own is the same, which is what
+        # sizes its jobs inside. No swap.
+        must(self.m, ["podman", "update", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
+                      "wk-" + ws.name], setup)
+        # wkdev-enter waits for upstream's initialisation (its apt update, the sudoers line), so it ends here and not in
+        # the first command.
+        must(self.m, self.exec_argv(ws, ["true"]), "`podman logs wk-%s` says how its initialisation ended" % ws.name)
 
     def limits(self):
-        """(MB, cores) every workspace may use together: what the pueue role gave wk.slice, written to `limits`. A
-        container made without it would be bounded by nothing, which on a shared machine takes it down for everybody."""
+        """(MB, cores) every workspace may use together: what the pueue role gave the user's slice, written to `limits`.
+        A container made without it would be bounded by nothing, which on a shared machine takes it down for everybody."""
         path = self.home + "/limits"
         text = self.m.read(path) if self.m.exists(path) else ""
         got = sizing.fields(text)
@@ -88,6 +101,8 @@ class Container(Driver):
         must(self.m, ["podman", "rm", "--force", "--ignore", "wk-" + ws.name], "`wk doctor` names what podman needs")
 
     def state(self, ws):
+        """Ready once wkdev-create made it, running or not: wkdev-enter starts a stopped one. Broken when something else
+        made it (an earlier wk's own `podman run`)."""
         if self.inside():
             return READY if ws.name == self.own else UNKNOWN
         r = self.m.run(["podman", "container", "exists", "wk-" + ws.name])
@@ -95,16 +110,19 @@ class Container(Driver):
             return ABSENT
         if not r.ok:
             die("podman did not answer on %s (exit %d): %s\n    `wk doctor` names what it needs" % (self.m.name, r.rc, r.err.strip()))
-        status = self.m.run(["podman", "container", "inspect", "--format", "{{.State.Status}}", "wk-" + ws.name]).out.strip()
-        return READY if status == "running" else BROKEN
+        made = self.m.run(["podman", "container", "inspect", "--format", '{{index .Config.Labels "%s"}}' % MADE, "wk-" + ws.name]).out.strip()
+        return READY if made and made != "<no value>" else BROKEN
 
     def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=()):
-        """`inherit`: variables the command takes from podman's own environment by name, so a value (a session's login)
-        is never on a command line, which every user of a shared machine can read."""
+        """`inherit`: variables the command takes from wkdev-enter's own environment by name (podman exec's `--env
+        NAME`), so a value (a session's login) is never on a command line, which every user of a shared machine can
+        read."""
         if not task and self.inside():
             return direct(ws, argv, cwd)
-        return (["podman", "exec", "--interactive"] + ["--tty"] * tty + [w for name in sorted(inherit) for w in ("--env", name)]
-                + ["--workdir", cwd or ws.path + "/src", "wk-" + ws.name] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
+        # wkdev-enter splits its additional flags on blanks: a workspace's path has none.
+        flags = ["--workdir", cwd or ws.path + "/src", "--env", "WK_WORKSPACE=" + ws.name] + [w for name in sorted(inherit) for w in ("--env", name)]
+        return (self.upstream("wkdev-enter", "--quiet", "--exec", "--name", "wk-" + ws.name) + ["--no-tty"] * (not tty)
+                + ["--additional-flags", " ".join(flags), "--"] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
 
     def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         # podman exec sets no SHELL.

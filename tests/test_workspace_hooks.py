@@ -10,6 +10,7 @@ from wk.creds import net
 from wk.workspace import hooks as mine
 
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
+SDK = "/home/u/wk/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
 USERMOD = "on lin: sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 u"
 
 
@@ -20,6 +21,7 @@ def linux(w, image=0):
     m.on(("id", "-un"), "u\n")
     m.files["/etc/subuid"] = m.files["/etc/subgid"] = "other:100000:65536\nu:165536:65536\n"
     m.on(("podman", "image", "exists"), Result(image, "", "Error: storage is corrupt\n" if image > 1 else ""))
+    m.files[SDK + "/.wkdev-sdk-root"] = ""
     return m
 
 
@@ -33,16 +35,23 @@ class TestDoctor(unittest.TestCase):
 
     def test_a_provisioned_linux_server_is_all_ok(self):
         linux(self.w)
-        self.assertEqual([(r.name, r.status) for r in self.rows("lin")], [("podman", OK), ("subordinate ids", OK), ("sdk image", OK)])
+        self.assertEqual([(r.name, r.status) for r in self.rows("lin")], [("podman", OK), ("subordinate ids", OK), ("sdk image", OK),
+                                                                       ("sdk checkout", OK)])
 
     def test_each_missing_thing_is_a_row_with_its_remedy(self):
         m = linux(self.w, image=1)
         del m.files["/etc/subuid"]
         m.on(("podman", "--version"), Result(127))
+        del m.files[SDK + "/.wkdev-sdk-root"]
         self.assertEqual(self.rows("lin"), [
             DoctorRow("podman", MISSING, "", "install podman on lin"),
             DoctorRow("subordinate ids", MISSING, "no range for u in /etc/subuid", USERMOD),
-            DoctorRow("sdk image", MISSING, IMAGE, "wk machine setup lin")])
+            DoctorRow("sdk image", MISSING, IMAGE, "wk machine setup lin"),
+            DoctorRow("sdk checkout", MISSING, "no " + SDK, "wk machine setup lin")])
+
+    def test_the_sdk_checkout_is_a_container_servers_pin_alone(self):
+        self.assertEqual((mine.pins(self.inv, self.w.confs["lin"]), mine.pins(self.inv, self.w.confs["mac"])),
+                         ([SDK.rsplit("/", 1)[1]], []))
 
     def test_an_image_podman_cannot_look_for_is_unknown(self):
         linux(self.w, image=125)

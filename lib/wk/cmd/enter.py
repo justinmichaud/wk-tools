@@ -45,7 +45,7 @@ def main(args, inv):
         warn("an agent session runs on %s and can read this shell's credentials:\n    %s"
              % (inv.fleet.hostname, "\n    ".join(running)))
     # The logins are this session's environment alone: wk enter runs on the server itself, so env= is its own process's
-    # environment, and podman exec takes them by name, never on a command line.
+    # environment, and wkdev-enter takes them by name, never on a command line.
     if inv.env.get("WK_AGENT"):
         info("this shell is in %s's session (WK_AGENT), so it is given no credentials" % inv.env["WK_AGENT"])
         logins = {}

@@ -157,9 +157,17 @@ def main(argv, inv):
             act.warn("this command was forced past: %s" % message)
 
 
+def hostname(name, env):
+    """This machine's name: its hostname's first label. In a workspace's container the hostname is wkdev-create's,
+    `wk-<workspace>.<the server's>`, so that prefix is the container's and not the machine's."""
+    ours = "wk-%s." % env.get("WK_WORKSPACE")
+    name = name.lower()
+    return (name[len(ours):] if env.get("WK_WORKSPACE") and name.startswith(ours) else name).split(".")[0]
+
+
 def entry(root):
     import wk.cmd
     env = os.environ
     fleet = Fleet(lambda: load(env.get("WK_MACHINES_DIR") or os.path.join(root, "machines")),
-                  socket.gethostname().split(".")[0].lower(), lambda name: Ssh(name, fleet.get(name).get("user")), Local())
+                  hostname(socket.gethostname(), env), lambda name: Ssh(name, fleet.get(name).get("user")), Local())
     sys.exit(main(sys.argv[1:], Inv(root, env, fleet, Clock(), sys.stdin, discover(wk.cmd))))

@@ -1,8 +1,24 @@
 ---
-# The container driver's build environment: rootless podman with subordinate ids, and the SDK image.
+# The container driver's build environment: rootless podman with subordinate ids, the SDK image, and upstream's
+# webkit-container-sdk at the image's own tag, whose wkdev-create makes each workspace's container and wkdev-enter
+# enters it (DESIGN.md, Workspaces).
 
 - name: Pull the pinned SDK image
   ansible.builtin.import_tasks: pull.yml
+
+- name: Clone webkit-container-sdk at the image's tag
+  ansible.builtin.import_tasks: checkout.yml
+
+# What wkdev-create enables itself when it is not: declared here so that `wk new` changes nothing of the host's. Each
+# container is given the host's podman through it (upstream's podman-host). The user's own unit; lingering, which
+# wkdev-create also asks for, is the playbook's.
+- name: Run the user's podman socket
+  ansible.builtin.systemd_service:
+    name: podman.socket
+    scope: user
+    enabled: true
+    state: started
+  environment: "{{ wk_user_bus }}"
 
 # An image an earlier pin left is some 15 GB: each image but the pinned one goes, unless a workspace's container still
 # uses it, which keeps it until that workspace goes. `podman rmi` refuses an image in use.

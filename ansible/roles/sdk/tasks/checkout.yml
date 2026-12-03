@@ -1,0 +1,23 @@
+---
+# The checkout's tag is the image's: wkdev-create makes a container of the version its checkout declares, and of no
+# other. A new pin is a new directory; `wk gc` reclaims the one it superseded.
+- name: Clone webkit-container-sdk at the image's tag
+  ansible.builtin.git:
+    repo: "{{ wk_sdk_repo }}"
+    dest: "{{ wk_sdk }}"
+    version: "wkdev-sdk-{{ wk_sdk_tag }}"
+    depth: 1
+    single_branch: true
+
+- name: Read the version the checkout makes containers of
+  ansible.builtin.command:
+    argv: ["{{ wk_sdk }}/scripts/helpers/print-sdk-version"]
+  register: wk_sdk_version
+  changed_when: false
+  check_mode: false
+
+- name: Assert it is the image's
+  ansible.builtin.assert:
+    that: wk_sdk_version.stdout | trim == wk_sdk_tag
+    fail_msg: "{{ wk_sdk }} makes containers of {{ wk_sdk_version.stdout | trim }}, not of the pinned {{ wk_project.sdk_image }}"
+    quiet: true
