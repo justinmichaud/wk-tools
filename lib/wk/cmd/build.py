@@ -1,7 +1,7 @@
 """Build WebKit in a workspace, as a task in its server's build queue.
 
 `wk build <ws> <preset>` sizes the job count from the cores and free memory of the place it builds in, queues the build
-and follows its log. A server builds one thing at a time: a second build waits its turn. With no <preset> it repeats
+and follows its log. A server runs one task of wk's at a time, a build, a test or a benchmark: a second waits its turn. With no <preset> it repeats
 the one the workspace built last. A build that succeeds writes the commit it built and its preset in its output
 directory (`wk-built`), which `wk bench` reads. An unknown preset is refused with the list of them.
 
@@ -12,7 +12,7 @@ from wk import webkit
 from wk.core.act import barrier, info
 from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
-from wk.tasks import launch
+from wk.tasks import GROUP, launch
 
 COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
@@ -21,7 +21,7 @@ COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "build")
     tasks = inv.tasks(inv.here)
-    building = [t for t in tasks.status() if t.group == "build" and not t.ended]
+    building = [t for t in tasks.status() if t.group == GROUP and not t.ended]
     mine = launch.builds(building, ws.name)
     if args.kill:
         for t in mine:
@@ -33,6 +33,6 @@ def main(args, inv):
                 % (ws.name, mine[0].label, ws.name, ws.name), BUSY)
     preset = launch.preset(inv, ws, args.preset)
     if building:
-        info("%s is building %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
-    return launch.start(inv, ws, preset, "build", "build", args.detach,
+        info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
+    return launch.start(inv, ws, preset, "build", args.detach,
                         lambda jobs: webkit.recorded(preset, ws.path + "/build", webkit.build_argv(preset, inv.wk_home, ws.path + "/build", jobs)))

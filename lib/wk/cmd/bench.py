@@ -1,27 +1,28 @@
-"""Run a benchmark suite on a workspace's build, as a task, under guarded conditions.
+"""Run a benchmark suite on a workspace's build, as a task, under guarded conditions: upstream's runner does the
+measuring and the statistics, and wk the guards around it.
 
-`wk bench <ws> <suite>` measures the suite's preset of the workspace (`--preset` names another of the same kind), in
-`--rounds` legs (wk_bench_rounds by default). `micro` takes the names of JSTests/microbenchmarks after `--`; with none
-it runs them all.
-
-`--against <ws>` makes an A/B: A the workspace typed, B the one named, each built with the same preset. A round is a
-leg of each, interleaved, the order flipped each round; one more round than asked runs first, and its legs (the first
-of each arm) are discarded. The summary gives each arm's mean and spread, and B against A in % with its 95% interval
-(Welch's t); "no difference resolved" when the interval spans 0.
+`wk bench <ws> <suite>` measures the suite's preset of the workspace (`--preset` names another of the same kind).
+`--rounds` (wk_bench_rounds by default) is how many times upstream runs it: run-jsc-benchmarks' --outer for `micro`,
+JetStream's runs for js2 and js3. `micro` takes the names of JSTests/microbenchmarks after `--`; with none it runs them
+all. `--against <ws>` makes an A/B: A the workspace typed, B the one named, each built with the same preset; micro gives
+both jsc to run-jsc-benchmarks, which interleaves them itself and says "definitely" faster or slower where its 95%
+intervals do not overlap; js2 and js3 run each arm in turn and compare-results gives each mean, the p-value of Welch's
+t and "Results ARE (NOT) significant".
 
 Before anything is queued it reads the benchmark guards, the rows `wk doctor` begins with on this server: one that is
 bad, or that could not be read, refuses, naming each with its remedy; `--force` crosses that, and the run says what it
 was forced past. A guard only time ends (the rest after a build, the load, another task) does not refuse: the task
 waits for it. An agent's session (WK_AGENT) may not force a benchmark: it reports the guard to the person instead.
 
-The benchmark is a task in its own group, labelled <ws>:bench:<suite>: while it runs, builds and tests queue behind
-it, and it waits for those running. The task reads the guards again before and after every leg: a leg run under a bad
-one is void, and is run again. It writes <ws>/build/bench/<n>-<suite>/ (log, legs.json, summary.txt) and prints the
-summary last; `wk bench <ws> --last` prints the latest summary and its directory. Without --detach wk follows the
-task. An agent types `wk bench <ws> <suite> --detach`, waits with `wk status <ws> --wait`, reads `wk bench <ws>
---last`, and reports what went wrong; it never runs a suite, a browser or a measurement itself.
+The benchmark is a task in the one group of builds and tests, which pueue runs one at a time, labelled
+<ws>:bench:<suite>. The task reads the guards again at its start, sleeping out the rest, and at its end: a run that ends
+under a bad one is void, says so, and is run once more. It keeps upstream's outputs, the readings and its log in
+<ws>/build/bench/<n>-<suite>/, and prints the summary last, upstream's result under wk's lines; `wk bench <ws> --last`
+prints the latest. Without --detach wk follows the task. An agent types `wk bench <ws> <suite> --detach`, waits with
+`wk status <ws> --wait`, reads `wk bench <ws> --last`, and reports what went wrong; it never runs a suite, a browser
+or a measurement itself.
 
-Exit code: 0 measured, 1 refused by a guard, not measured or failed, 4 an agent's --force."""
+Exit code: 0 measured, 1 refused by a guard, void twice, not run or failed, 4 an agent's --force."""
 
 import os
 
@@ -33,16 +34,16 @@ from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import NEEDS_PERSON
 from wk.core.hooks import OK, WAITS
 from wk.core.vars import VARS
-from wk.tasks import BENCH, launch
+from wk.tasks import GROUP, launch
 
 # Agents' method for an A/B of microbenchmarks (PLAN.md, Track K), the help's last part.
 METHOD = """an A/B of microbenchmarks, for an agent:
   1. build both arms with the same preset: `wk build <a> jsc-release`, `wk build <b> jsc-release`
   2. `wk bench <a> micro --against <b> --rounds <n> --detach -- <name>...`, then `wk status <a> --wait`
-     and `wk bench <a> --last`
-  3. enough rounds that the interval is narrower than the effect sought; "no difference resolved" is an answer
-  4. never a conclusion from one run: run it again, and say both
-  5. a guard that refuses is the person's: report it and its remedy, never --force it"""
+     and `wk bench <a> --last`: run-jsc-benchmarks' report, B against A for each benchmark
+  3. rely on upstream's words: a difference is one its report calls "definitely" faster or slower
+  4. enough rounds (its --outer) that the interval is narrower than the effect sought; none "definitely" is an answer
+  5. a guard that refuses, or a run the summary calls VOID, is the person's: report it, never --force it"""
 
 
 def more():
@@ -51,7 +52,7 @@ def more():
 
 COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True,
                   opts=(Opt("--preset", "the build to measure, not the suite's", "preset"),
-                        Opt("--rounds", "the legs to measure, of each arm (wk_bench_rounds by default)", "n"),
+                        Opt("--rounds", "how many times upstream runs the suite (wk_bench_rounds by default)", "n"),
                         Opt("--against", "an A/B: measure the workspace against this one, built with the same preset", "ws"),
                         Opt("--detach", "return once the benchmark is queued"),
                         Opt("--last", "print the workspace's latest summary and its directory")))
@@ -68,7 +69,7 @@ def main(args, inv):
         die("%s takes no names after `--`" % suite.name)
     rounds = args.rounds or str(VARS["wk_bench_rounds"])
     if not rounds.isdigit() or int(rounds) < 1:
-        die("--rounds takes a number of legs, at least 1: %s is not one" % rounds)
+        die("--rounds takes a number of runs, at least 1: %s is not one" % rounds)
     if act.flags.force and inv.env.get("WK_AGENT"):
         die("this is the session of an agent (%s), and forcing a benchmark's guards is the person's: nothing is queued\n"
             "    say which guard refuses it, and its remedy, to the person" % inv.env["WK_AGENT"], NEEDS_PERSON)
@@ -77,7 +78,7 @@ def main(args, inv):
     preset = webkit.resolve(args.preset or suite.preset, here.kind)
     if preset.jsc_only != (suite.build == suites.JSC):
         die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
-    if inv.env.get("PUEUE_GROUP") == BENCH:
+    if inv.env.get("PUEUE_GROUP") == GROUP:
         return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against).main()
     readings = [row for _, row in guards.read(inv, here, ws, preset, against=against)]
     for row in readings:
@@ -93,7 +94,7 @@ def main(args, inv):
             + (["--against", against.name] if against else []) + ["--force"] * act.flags.force + (["--"] + args.tail if args.tail else []))
     tasks = inv.tasks(inv.here)
     info("%s: %s of %s%s, %s rounds" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds))
-    id = tasks.add(argv, label, group=BENCH)
+    id = tasks.add(argv, label, group=GROUP)
     if id is None:
         return 0
     if args.detach:

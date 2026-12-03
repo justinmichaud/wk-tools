@@ -38,10 +38,11 @@ wk_xcode_licence: /Applications/Xcode.app/Contents/Resources/LicenseInfo
 wk_xcodebuild: "{{ wk_xcode_developer }}/usr/bin/xcodebuild"
 # How often the controller asks a Mac that is updating itself for its version (macos.yml), in seconds.
 wk_macos_poll: 30
-# The python3 run-benchmark runs under (its `#!/usr/bin/env python3`): the selected Xcode's (pyobjc.yml).
+# The python3 run-benchmark and compare-results run under (their `#!/usr/bin/env python3`): the selected Xcode's
+# (wheels.yml).
 wk_mac_python: /usr/bin/python3
 # Each pinned wheel as `pip freeze` names it, and those the user's python3 does not hold (once it has been asked).
-wk_pyobjc_pins: "{{ wk_pyobjc_wheels | dict2items | map(attribute='key') | zip(wk_pyobjc_wheels | dict2items | map(attribute='value.version')) | map('join', '==') | list }}"
-wk_pyobjc_missing: "{{ wk_pyobjc_pins | difference(wk_pyobjc_holds.stdout_lines | map('lower') | map('replace', '_', '-')) }}"
+wk_mac_pins: "{{ wk_mac_wheels | dict2items | map(attribute='key') | zip(wk_mac_wheels | dict2items | map(attribute='value.version')) | map('join', '==') | list }}"
+wk_mac_missing: "{{ wk_mac_pins | difference(wk_mac_holds.stdout_lines | map('lower') | map('replace', '_', '-')) }}"
 # A command of root's that runs one of the user's in the logged-in session, where its settings are (screen.yml).
 wk_in_session: [launchctl, asuser, "{{ ansible_facts['user_uid'] }}", sudo, -n, -u, "{{ ansible_facts['user_id'] }}"]

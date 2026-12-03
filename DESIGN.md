@@ -475,7 +475,8 @@ converges. A half-made workspace is wiped, never repaired.
   it the environment `wk` was typed in, where a login's `PATH`, or the
   `SDKROOT` Apple's `/usr/bin/python3` exports, breaks WebKit's scripts.
 - `wk build <ws> [<preset>] [--detach]` adds a pueue task in the `build`
-  group, whose parallel limit is 1. With no preset it repeats the last.
+  group, whose parallel limit is 1, where `wk test` and `wk bench` add
+  theirs too. With no preset it repeats the last.
   The task reads the checkout's commit as it starts and, once the build
   has succeeded, writes it and the preset in the build's output directory
   (`wk-built`): `wk bench`'s products guard refuses a build of another
@@ -523,32 +524,41 @@ converges. A half-made workspace is wiped, never repaired.
   (Workspaces): there is no preset, sizing or script of wk's for another
   repository.
 - `wk bench <ws> <suite>` (PLAN.md Track K) measures a suite of the table
-  `lib/wk/bench/suites.py` (js3 first; the others say which item makes them
-  runnable) on the suite's preset (`--preset` names another of its kind).
-  Before it queues it reads the benchmark guards: a bad or unread one
-  refuses, naming each and its remedy, through `barrier`, so `--force`
-  crosses it and says so; one only time ends is waited for. An agent's
-  session (WK_AGENT) may not force it. Past the guards it queues itself:
-  a pueue task in the `bench` group, `<ws>:bench:<suite>`, which is `wk
-  bench` again with the words it was typed with; it knows itself by the
-  group pueue gives a task (`PUEUE_GROUP`, the one variable of pueue's a
-  task keeps). The task pauses the build and test groups (`pueue pause
-  --wait`: what runs ends, nothing starts) and starts them again at its
-  end; a build typed meanwhile says it waits, and a group a killed
-  benchmark left paused is started by the next build or test. Before each
-  leg it reads the guards: one only time ends is waited for, each poll
-  logged, up to `wk_bench_wait`; one bad or unread voids the leg unless
-  forced. After the leg, a bad or unread guard, or another task that ran,
-  voids it; the rest, the load and the uptime are then the leg's own. A
-  void leg is run again after `wk_bench_poll`, up to `wk_bench_retries`
-  times. A leg is the suite's own runner, as upstream runs it: JetStream's
-  `cli.js` in jsc (JetStream 2 from the checkout; JetStream 3 from its own
-  repository at a pinned commit, `wk_jetstream3`, which the bench role
-  fetches into the cache), JSTests/microbenchmarks through
-  `run-jsc-benchmarks --outer 1 --brief`; its output goes to a file in the
-  run's directory, `<ws>/build/bench/<n>-<suite>/` (`log`, `legs.json`,
-  `summary.txt`, `leg-<k>.out`), and the summary is printed last and by
-  `wk bench <ws> --last`.
+  `lib/wk/bench/suites.py` on the suite's preset (`--preset` names another
+  of its kind) by **upstream's own runner**; wk adds the guards around it
+  and nothing between. `micro` is `Tools/Scripts/run-jsc-benchmarks
+  --outer <rounds> --microbenchmarks` given one jsc, or A's and B's with
+  `--against` (each named by its letter, a Linux one with its products'
+  `lib/` for itself), which interleaves them and writes its report, its
+  95% intervals and "definitely" faster or slower: that report is the
+  result. run-jsc-benchmarks runs no JetStream, and run-benchmark runs
+  them in a browser alone, so `js2` and `js3` are JetStream's own
+  `cli.js` in jsc, `--rounds` times an arm (JetStream 2 from A's
+  checkout, JetStream 3 from its own repository at `wk_jetstream3`, which
+  the bench role fetches into the cache): alone each run's score line is
+  the result; in an A/B each dumps run-benchmark's JSON (JetStream's
+  flag) and `Tools/Scripts/compare-results` over them is, on the server
+  itself, with the scipy the bench role (Linux, the distribution's) or
+  the xcode role's wheels (a Mac) give its python3. Before it queues it
+  reads the benchmark guards: a bad or unread one refuses, naming each and
+  its remedy, through `barrier`, so `--force` crosses it and says so; one
+  only time ends is waited for. An agent's session (WK_AGENT) may not
+  force it. Past the guards it queues itself: a pueue task in the one
+  group of builds and tests (`build`, one at a time, so pueue keeps them
+  apart), `<ws>:bench:<suite>`, which is `wk bench` again with the words
+  it was typed with; it knows itself by the group pueue gives a task
+  (`PUEUE_GROUP`, the one variable of pueue's a task keeps). The task
+  reads the guards at its start (the load and other tasks again every
+  `wk_bench_poll`, then the rest and the uptime slept once to their
+  computed end, up to `wk_bench_wait`) and at its end: one still bad at
+  the start runs nothing; one bad at the end, or another task that ran,
+  voids the run (the rest, load and uptime are then its own), which says
+  so and is run once more, and a void run's numbers are never the result.
+  `<ws>/build/bench/<n>-<suite>/` keeps `log`, `guards.json`, each run's
+  upstream outputs (`1/`, and `2/` after a void one) and `summary.txt`
+  (wk's lines, then upstream's result), printed last and by `wk bench <ws>
+  --last`; an upstream command that fails ends it with the last 30 lines
+  of its output and the file's path.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the

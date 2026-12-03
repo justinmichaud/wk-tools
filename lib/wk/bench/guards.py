@@ -8,7 +8,8 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 
 `waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
-`bench`: read for a benchmark alone, which names the build it measures."""
+`left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
+once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures."""
 
 import dataclasses
 import os
@@ -22,7 +23,7 @@ from wk.core.errors import Refused, Unreachable
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS, DoctorRow
 from wk.core.vars import VARS
 from wk.provision import rows
-from wk.tasks import BENCH
+from wk.tasks import GROUP
 
 BAD = MISSING
 MAC, LINUX = ("mac",), ("linux",)
@@ -52,7 +53,7 @@ DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
 @dataclasses.dataclass(frozen=True)
 class Context:
     """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures, and in an
-    A/B the workspace it is measured against; `task`, read by a benchmark's own task, whose group is BENCH."""
+    A/B the workspace it is measured against; `task`, read by a benchmark's own task."""
     inv: object
     conf: object
     m: object
@@ -73,6 +74,7 @@ class Guard:
     read: Callable
     waits: bool = False
     bench: bool = False
+    left: Callable = None
 
 
 def said(r, what):
@@ -90,7 +92,7 @@ def lid(c):
     if not state:
         return None
     if state != ["No"]:
-        return DoctorRow("lid", BAD, "closed: a benchmark leg is void", "open the lid of %s, at it" % c.conf.name)
+        return DoctorRow("lid", BAD, "closed: a benchmark run is void", "open the lid of %s, at it" % c.conf.name)
     return DoctorRow("lid", OK, "open")
 
 
@@ -184,13 +186,19 @@ def minutes(seconds):
     return "%d h %d min" % (hours, left) if hours else "%d min" % left
 
 
-def uptime(c):
-    """Up past Apple's update scan after a restart: a load of 48 in its first seconds on tolken (Track Q)."""
+def booted(c):
+    """(the sysctl's result, the seconds the Mac has been up or None)."""
     r = c.m.run(["sysctl", "-n", "kern.boottime"])
     boot = re.search(r"\bsec = (\d+)", r.out)
-    if not r.ok or not boot:
+    return r, c.inv.clock.now() - int(boot.group(1)) if r.ok and boot else None
+
+
+def uptime(c):
+    """Up past Apple's update scan after a restart: a load of 48 in its first seconds on tolken (Track Q)."""
+    r, up = booted(c)
+    if up is None:
         return DoctorRow("uptime", UNKNOWN, said(r, "sysctl -n kern.boottime"))
-    up, need = c.inv.clock.now() - int(boot.group(1)), VARS["wk_bench_uptime"]
+    need = VARS["wk_bench_uptime"]
     if up < need:
         return DoctorRow("uptime", BAD, "up %s, and a benchmark waits until %s after a restart" % (minutes(up), minutes(need)),
                          "wait %s" % minutes(need - up + 59))
@@ -216,24 +224,42 @@ def kind(task):
     return "jsc" if any(p.jsc_only for p in webkit.PRESETS if p.name == name) else "port"
 
 
+def rested(c):
+    """(the last build or test this machine's task queue lists as ended, the seconds since, the rest it needs), or None."""
+    built = [t for t in c.inv.tasks(c.m).status() if t.ended and t.label.split(":")[1:2] in BUILT]
+    if not built:
+        return None
+    last = max(built, key=lambda t: t.at)
+    return last, c.inv.clock.now() - last.at, VARS["wk_bench_rest"][kind(last)]
+
+
 def rest(c):
     """The rest since the last build or test this machine's task queue lists ended: a jsc build's heat leaves a short
     benchmark slow for 8 minutes, a whole port's for 15 (Q5, provisional until K7)."""
-    built = [t for t in c.inv.tasks(c.m).status() if t.ended and t.label.split(":")[1:2] in BUILT]
-    if not built:
+    found = rested(c)
+    if found is None:
         return DoctorRow("rest", OK, "no build or test has ended")
-    last = max(built, key=lambda t: t.at)
-    since, need = c.inv.clock.now() - last.at, VARS["wk_bench_rest"][kind(last)]
+    last, since, need = found
     if since < need:
         return DoctorRow("rest", BAD, "%s since %s ended, and a benchmark rests %s after a %s build" % (minutes(since), last.label, minutes(need), kind(last)),
                          "wait %s" % minutes(need - since + 59))
     return DoctorRow("rest", OK, "%s since %s ended" % (minutes(since), last.label))
 
 
+def rest_left(c):
+    found = rested(c)
+    return max(0, found[2] - found[1]) if found else 0
+
+
+def uptime_left(c):
+    up = booted(c)[1]
+    return max(0, VARS["wk_bench_uptime"] - up) if up is not None else 0
+
+
 def tasks(c):
-    """No other task of wk's runs or waits on this machine: a build beside a leg is the leg's heat and load. Read by a
-    benchmark's task, only those running outside its group count: the builds and tests queued meanwhile wait for it."""
-    busy = [t for t in c.inv.tasks(c.m).status() if not t.ended and not (c.task and (t.state != seams.RUNNING or t.group == BENCH))]
+    """No other task of wk's runs or waits on this machine: a build beside a benchmark is its heat and load. Read by a
+    benchmark's task, only a task running outside wk's one group counts: pueue starts none of that group beside it."""
+    busy = [t for t in c.inv.tasks(c.m).status() if not t.ended and not (c.task and (t.state != seams.RUNNING or t.group == GROUP))]
     if busy:
         return DoctorRow("other tasks", BAD, ", ".join("%s %s" % (t.label or t.id, t.state) for t in busy),
                          "wait for them: `wk status` on %s lists them" % c.conf.name)
@@ -306,22 +332,26 @@ GUARDS = (
     Guard("display", MAC, display),
     Guard("spotlight", MAC, spotlight),
     Guard("updates", MAC, updates),
-    Guard("uptime", MAC, uptime, waits=True),
+    Guard("uptime", MAC, uptime, waits=True, left=uptime_left),
     Guard("load", SERVERS, load, waits=True),
-    Guard("rest", SERVERS, rest, waits=True),
+    Guard("rest", SERVERS, rest, waits=True, left=rest_left),
     Guard("other tasks", SERVERS, tasks, waits=True),
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
 )
 
 
-def read(inv, conf, ws=None, preset=None, task=False, against=None):
+def context(inv, conf, ws=None, preset=None, task=False, against=None):
+    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against)
+
+
+def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True):
     """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` (against the workspace `against`
-    in an A/B) when they are given, by its own task when `task`. A read that wk itself refuses (pueue not answering) is unknown; a machine that does not answer is
-    that, for the caller."""
-    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset, task, against), []
+    in an A/B) when they are given, by its own task when `task`; of the guards `which` takes. A read that wk itself
+    refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
+    c, found = context(inv, conf, ws, preset, task, against), []
     for guard in GUARDS:
-        if conf.kind not in guard.kinds or (guard.bench and preset is None):
+        if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
             continue
         try:
             row = guard.read(c)

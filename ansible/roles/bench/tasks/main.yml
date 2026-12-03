@@ -1,6 +1,7 @@
 ---
-# What `wk bench` runs that a workspace's checkout does not hold (lib/wk/bench/suites.py): JetStream 3, whose shell
-# runner is its own repository's cli.js (github.com/WebKit/JetStream, the JetStream3.0 branch upstream's
+# What `wk bench` runs that a workspace's checkout does not hold (lib/wk/bench/suites.py): on a Linux server the scipy
+# that Tools/Scripts/compare-results imports for an A/B, from the distribution (a Mac's user python3 is given it with
+# pyobjc, the xcode role's wheels.yml); and JetStream 3, whose shell runner is its own repository's cli.js (github.com/WebKit/JetStream, the JetStream3.0 branch upstream's
 # run-benchmark plan names), at a pinned commit, its archive checksummed, unpacked once under cache/. `wk gc` keeps it
 # and reclaims an earlier pin's. A Linux workspace's container holds the wk home at the server's own path, so a leg
 # reads the same files inside.
@@ -47,3 +48,19 @@
       ansible.builtin.file:
         path: "{{ wk_jetstream3_stage }}"
         state: absent
+
+# compare-results runs on the server itself, under the system's python3 (a task's PATH is the system's).
+- name: Ask the system's python3 whether it imports scipy
+  ansible.builtin.command:
+    argv: [/usr/bin/python3, -c, "import numpy, scipy.stats"]
+  register: wk_bench_scipy
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: "'linux' in group_names"
+
+- name: Install scipy for compare-results
+  ansible.builtin.apt:
+    name: python3-scipy
+  become: true
+  when: "'linux' in group_names and wk_bench_scipy.rc != 0"

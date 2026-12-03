@@ -100,7 +100,7 @@ class TestBuild(unittest.TestCase):
         w.workspace("y")
         w.wk("build", "x", "jsc-release", "--detach")
         r = w.wk("build", "y", "jsc-release", "--detach")
-        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> lin is building x:build:jsc-release: this build is queued behind it"))
+        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> lin runs x:build:jsc-release: this build is queued behind it"))
         self.assertEqual([list(t["status"]) for t in w.pueue["lin"].tasks.values()], [["Running"], ["Queued"]])
 
     def test_a_failed_build_exits_1_with_its_exit_code_the_last_30_lines_of_its_log_and_the_logs_path(self):

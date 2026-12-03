@@ -3222,3 +3222,50 @@ picture is the person's choice in System Settings (above).
   169 to 291). The workspace `kwait` (the waiting change's measure) is removed.
 - **Not proven:** that the udev rule sets it again when the interface reappears (no reboot nor driver reload was made),
   and that the autoinstall's `iw` is in the install medium's pool (no install was run).
+
+## wk bench is upstream's: the shell suites, 2026-12-03 (Track K, K3 and K4 reworked)
+
+- **The person's decision:** "always favour upstream". wk's own driver is deleted: the legs, rounds, interleaving with
+  the order flipped, the discarded first legs, Welch's t and its table, the void-leg retries, `legs.json`, and the
+  pausing of the build and test groups (`pueue pause/start`, the Tasks seam's `pause`/`resume`/`paused`, the fake's and
+  the fake daemon's, and `launch.waits`, which restarted a group a killed benchmark left paused). Pins removed:
+  `wk_bench_retries`, `wk_bench_leg_rest`; `wk_bench_leg_timeout` is `wk_bench_timeout` (4 h, a step's bound).
+- **What upstream offers, read in WebKit at 9886646db5bf:** `run-jsc-benchmarks` runs several VMs interleaved in
+  random order (`--outer`, `--inner`), with 95% intervals and "definitely N x faster/slower"; its suites are SunSpider,
+  LongSpider, V8, Kraken, JSBench, Octane, the microbenchmarks, DSP, AsmBench, browsermark, TailBench, BigIntBench,
+  compression, SixSpeed: **no JetStream 2 nor 3** (the person's brief thought JetStream 2 was there). `run-benchmark`
+  has plans `jetstream2`, `jetstream3`, `speedometer2/3`, `motionmark`, but runs a plan in a browser alone (its drivers
+  are browsers). `compare-results` takes run-benchmark JSON files (JetStream 2 and 3, Speedometer 2/3/4, MotionMark,
+  several merged per side) and prints each mean, the p-value of Welch's t (scipy) and "Results ARE (NOT) significant";
+  it imports scipy and numpy, which no server had (moose's host python3 3.12, the SDK image's, and tolken's Xcode
+  python3 3.9 all said `No module named 'scipy'`). JetStream's own `cli.js` dumps run-benchmark's JSON (JetStream 3's
+  `--dump-json-results`; JetStream 2's global `dumpJSONResults`), one score sample a run.
+- **In code:** `wk bench` queues one task in the one group of builds, tests and benchmarks (`build`, parallel 1;
+  `wk test` moved there from `default`), so pueue runs one at a time; a build typed meanwhile says "<server> runs
+  <label>: this build is queued behind it". The task (`wk bench` re-entered, PUEUE_GROUP `build`) runs the suite's
+  upstream commands (`lib/wk/bench/suites.py`, each a Step: argv, output file, in the workspace's driver or on the
+  server): `micro` is `run-jsc-benchmarks --outer <rounds> --microbenchmarks --output-name <run>/micro [--benchmarks]
+  A:<jsc> [B:<jsc>]` (letters, as the script's names allow no `-`; on Linux `A:LD_LIBRARY_PATH=<products>/lib:<jsc>`, its
+  per-VM variable), its `micro_report.txt` the result. `js2`/`js3` are `cli.js` in jsc `<rounds>` times an arm, arm
+  after arm, from A's checkout (js2) or the pinned JetStream 3 (js3): alone each run's score line is the result; in an
+  A/B each run dumps its JSON (the line beginning `{`, kept as `<arm>-<i>.json`) and `python3
+  <A>/src/Tools/Scripts/compare-results -a ... -b ...` on the server is the result. Guards: before queuing as before;
+  at the task's start the load and other tasks are read every poll, then the rest and the uptime slept once to their
+  computed end (new `left` of a guard), then all read: one bad runs nothing ("NOT RUN"); at the end one bad (not the
+  rest, load or uptime), or another task that ran, voids the run ("VOID: run 1 (...), at its end: ..."), which is run
+  once more into `2/`; twice void is "NOT MEASURED", no numbers. A failed upstream command ends it with its last 30
+  lines and its output file (`wk.core.act.logged`). `<ws>/build/bench/<n>-<suite>/`: `log`, `guards.json`, `1/` (and
+  `2/`), `summary.txt` (title, FORCED/VOID lines, `result: <dir>`, upstream's result, the directory). The lid's detail
+  says "a benchmark run is void".
+- **scipy for compare-results:** the bench role installs the distribution's `python3-scipy` on a Linux server whose
+  `/usr/bin/python3` does not import it; the xcode role's pinned wheels for the Mac's user python3 (`wk_pyobjc_wheels`
+  is `wk_mac_wheels`, `pyobjc.yml` is `wheels.yml`) add numpy 2.0.2 (both arm64 wheels' digests) and scipy 1.13.1, the
+  last releases for python 3.9, and the proof imports `numpy, scipy.stats`.
+- **Tests:** the fake world's task tests answer each upstream command (micro's argv and report, js3 alone, js3's A/B
+  with the JSON kept and compare-results' argv, js2 from A's checkout and a run that prints no JSON, a void run and its
+  rerun, twice void, a bad guard at the start and forced, the load polled then the rest slept once, another task
+  beside it, a failed command's 30 lines, Linux's per-VM libraries); **the real run-jsc-benchmarks** (ante's
+  `~/src/WebKit`, ruby) given wk's A/B argv with `--prepare-only` in a scratch tree: exit 0, every VM invocation of
+  its runscript preceded by that VM's own `LD_LIBRARY_PATH`, each as often as the other (skipped where no checkout).
+  The wheels test reads the two numpy digests. Not tested by a real tool: compare-results (no scipy on ante), JetStream's
+  JSON line, the bench role's apt step.

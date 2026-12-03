@@ -32,10 +32,13 @@
   "wk_metal_toolchain": "27B47",
   "wk_macos_version": "27.2.1",
   "wk_macos_minutes": 180,
-  "wk_pyobjc_wheels": {
-    "pyobjc-core": {"version": "11.1", "sha256": "4a99e6558b48b8e47c092051e7b3be05df1c8d0617b62f6fa6a316c01902d157"},
-    "pyobjc-framework-cocoa": {"version": "11.1", "sha256": "bbee71eeb93b1b31ffbac8560b59a0524a8a4b90846a260d2c4f2188f3d4c721"},
-    "pyobjc-framework-quartz": {"version": "11.1", "sha256": "9b1f451ddb5243d8d6316af55f240a02b0fffbfe165bff325628bf73f3df7f44"}
+  "wk_mac_wheels": {
+    "pyobjc-core": {"version": "11.1", "sha256": ["4a99e6558b48b8e47c092051e7b3be05df1c8d0617b62f6fa6a316c01902d157"]},
+    "pyobjc-framework-cocoa": {"version": "11.1", "sha256": ["bbee71eeb93b1b31ffbac8560b59a0524a8a4b90846a260d2c4f2188f3d4c721"]},
+    "pyobjc-framework-quartz": {"version": "11.1", "sha256": ["9b1f451ddb5243d8d6316af55f240a02b0fffbfe165bff325628bf73f3df7f44"]},
+    "numpy": {"version": "2.0.2", "sha256": ["423e89b23490805d2a5a96fe40ec507407b8ee786d66f7328be214f9679df6dd",
+                                            "2b2955fa6f11907cf7a70dab0d0755159bca87755e831e47932367fc8f2f2d0b"]},
+    "scipy": {"version": "1.13.1", "sha256": ["8335549ebbca860c52bf3d02f80784e91a004b71b059e3eea9678ba994796a24"]}
   },
   "wk_cmake_version": "4.1.6",
   "wk_cmake_sha256": "7a91286ce968455d5121d566b2c7f9f30e9f384d3fd4f0a07032e38c3198d744",
@@ -60,11 +63,9 @@
   "wk_bench_cpu_share": 10,
   "wk_bench_cpu_excepted": ["WindowServer", "tailscaled"],
   "wk_bench_rounds": 5,
-  "wk_bench_retries": 3,
   "wk_bench_poll": 60,
   "wk_bench_wait": 7200,
-  "wk_bench_leg_rest": 60,
-  "wk_bench_leg_timeout": 3600,
+  "wk_bench_timeout": 14400,
   "wk_jetstream3": {"commit": "06785cf861ac44855f168cbbe829278c2802e6de",
                     "sha256": "0361851eb2ddeb003e06be74239c3f7ce437c64e774a29ba446faaed9ab16fa9"},
   "wk_pi_package": "@earendil-works/pi-coding-agent",

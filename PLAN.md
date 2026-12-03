@@ -817,18 +817,25 @@ Like always, you should be able to bypass the warnings." With the human todo abo
 JS microbenchmarks in the shell, a short A/B instruction for agents). This supersedes Track Q's "by hand": Track Q's
 measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2's boards are still Pass 2).
 
+**The person's decision of 2026-12-03, "always favour upstream":** wk's own driver (rounds, interleaving, order
+flipped, first legs discarded, Welch's statistics, the build and test groups paused) is deleted. Upstream measures and
+does the statistics; pueue keeps tasks apart; wk adds only what nothing upstream does: the guards, the task, the
+results directory and the log. What follows is the design after that decision.
+
 **The design.**
 - **One command.** `wk bench <ws> <suite> [--against <ws>|--preset <p>] [--rounds N] [--detach] [--force]`.
-  Suites: `js2`, `js3` (JetStream 2 and 3 in `jsc`, the shell; on any server), `sp2`, `sp3`, `motionmark` (upstream's
-  `run-benchmark` with MiniBrowser in the logged-in session; a Mac only), `micro [<name>...]` (JSTests/microbenchmarks
-  through `run-jsc-benchmarks`; any server). One workspace and preset measures it; `--against` makes an A/B: A and B
-  interleaved, the order flipped each round, the first leg of each arm discarded. The suites are a table (name,
-  where it runs, the preset kind it needs, the argv of one leg, how its score is read), so a new one is a row.
-- **wk runs it, as a task.** It is a pueue task in its own group, labelled `<ws>:bench:<suite>`; while it is queued
-  or running, wk queues no build or test on that machine (they wait), and a bench waits for running ones to end. The
-  task is wk's own driver (`wk bench` re-entered inside the task, not a script), which takes the readings, runs the
-  legs and writes the results. An agent types `wk bench`, waits with `wk status`, reads the summary, and says what
-  went wrong; it never drives a browser, a suite or a measurement itself.
+  Suites: `micro [<name>...]` (`Tools/Scripts/run-jsc-benchmarks --outer N --microbenchmarks`, given one jsc or A's
+  and B's, which it interleaves itself; its report, with "definitely" faster or slower, is the result), `js2`, `js3`
+  (run-jsc-benchmarks runs no JetStream and run-benchmark runs them in a browser alone, so JetStream's own `cli.js` in
+  jsc, N times an arm, and `Tools/Scripts/compare-results` over their run-benchmark JSON for an A/B), `sp2`, `sp3`,
+  `motionmark` (`Tools/Scripts/run-benchmark --browser minibrowser --count N --diagnose-directory ''`, a JSON per arm,
+  compare-results for an A/B; a Mac only). `--rounds` is upstream's own count. The suites are a table (name, where it
+  runs, the preset kind, the upstream commands of one run, which output is the result), so a new one is a row.
+- **wk runs it, as a task.** It is a pueue task in the one group of builds and tests (`build`, one at a time), labelled
+  `<ws>:bench:<suite>`, so pueue starts nothing beside it and it waits for what runs. The task is `wk bench` re-entered
+  inside the task, which takes the readings, runs upstream's commands and keeps what they wrote. An agent types `wk
+  bench`, waits with `wk status`, reads the summary, and says what went wrong; it never drives a browser, a suite or a
+  measurement itself.
 - **Guards, one table.** Each guard is a row: name, the machines it applies to, how it is read, ok / bad / unknown,
   and the person's remedy. The same table is `wk doctor`'s benchmark rows, so the two never disagree. The guards:
   the lid open; a session logged in, its screen unlocked and the display awake; on the charger, Low Power Mode off;
@@ -839,20 +846,20 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
   build's products present and of the workspace's current commit. A guard that does not apply to a machine (no lid,
   Linux) is no row.
 - **When they are read.** Before queuing (typed): a bad or unknown guard refuses, naming each with its remedy;
-  `--force` crosses it, as everywhere in wk. At the task's start, and before and after every leg: a bad guard voids
-  the leg, which is retried up to a bound and otherwise reported. Waits that only need time (rest, load) are waited
-  for, with what is awaited in the log, not refused. Every reading is kept with the leg.
+  `--force` crosses it, as everywhere in wk. At the task's start: those only time ends wait, the load and other tasks
+  read again every poll, the rest and the uptime slept once to their computed end; one still bad runs nothing. At the
+  task's end: one bad voids the run, which says so at the top of the summary and in the log and is run once more; a
+  void run's numbers are never the result. Every reading is kept.
 - **Forcing.** `--force` is the person's: an agent's `wk bench --force` is refused (WK_AGENT), and the agent reports
-  the guard to the person instead. A forced run's results say, at their top and on each leg, what was forced past.
-- **Results and logs.** Each run has a directory `<ws>/build/bench/<n>-<suite>/`: `log` (everything the task
-  printed), `legs.json` (each leg: arm, score, the guards' readings before and after, void and why), `summary.txt`.
-  The summary: each arm's mean, per-round spread, the difference A against B and the interval the rounds resolve,
-  the void legs and what was forced. `wk bench <ws> --last` prints the latest summary and the directory.
+  the guard to the person instead. A forced run's summary says, at its top, what was forced past.
+- **Results and logs.** Each run has a directory `<ws>/build/bench/<n>-<suite>/`: `log` (everything the task printed),
+  `guards.json` (the readings at each run's start and end), `1/` (upstream's outputs; `2/` after a void run),
+  `summary.txt` (wk's lines, then upstream's own result). `wk bench <ws> --last` prints the latest summary.
 - **Logs in every command.** Whatever wk task fails (build, test, bench, setup), wk prints the end of its log (the
   last 30 lines) and the log's full path in the failure itself, never only "`wk status --log` has it".
 - **Agents' instruction.** `wk bench --help` ends with a short A/B method for microbenchmarks: build both arms with
-  the same preset, `wk bench <a> micro <name> --against <b>`, enough rounds that the interval is below the effect
-  sought, never a conclusion from one run, report the guards' warnings rather than force them.
+  the same preset, `wk bench <a> micro <name> --against <b>`, rely on upstream's "definitely", enough rounds (its
+  --outer) that the interval is below the effect sought, report the guards' warnings and void runs rather than force.
 
 - [x] **K1. The guard table and `wk doctor`'s benchmark rows** (the lid row of Q1b moves into it). (2026-12-03:
       `lib/wk/bench/guards.py`; live on tolken, lid closed, STATUS.md; the display's wake and the products' commit not
@@ -864,13 +871,14 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
       with the lid closed, `wk bench <ws> js3 --on tolken` refuses naming the lid and its remedy, exits 1, queues
       nothing; with `--force` it says it was forced past (`--dry-run`, so nothing runs); an agent's `--force` is
       refused. Then the person opens the lid.
-- [x] **K3. The task: legs, guards before and after, void legs, results directory, summary.** js3 and micro.
-      (2026-12-03: and js2; `lib/wk/bench/run.py`, the bench role's JetStream 3; live on moose and on tolken, lid
-      open, STATUS.md; a void leg and its retry not seen live.)
-- [x] **K4. A/B (`--against`), interleaved, flipped, first leg discarded, the interval.** (2026-12-03: Welch's t;
-      live on tolken and moose, A/A, STATUS.md.)
-- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac**, MiniBrowser in the logged-in session (Track Q's
-      Q3 findings).
+- [x] **K3. The task, upstream-run: micro by run-jsc-benchmarks, js2 and js3 by JetStream's cli.js; guards at its
+      start and end, a void run run once more, results directory, summary.** (2026-12-03 first as wk's own legs;
+      reworked the same day at the person's "always favour upstream": `lib/wk/bench/run.py`, `suites.py`, STATUS.md.)
+- [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
+      (2026-12-03, reworked as K3; STATUS.md.)
+- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
+      --count N --diagnose-directory ''`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
+      session (Track Q's Q3 findings).
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's

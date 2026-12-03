@@ -4,7 +4,7 @@ sized task and reporting how it ended."""
 from wk import webkit
 from wk.core import seams
 from wk.core.act import die, info, logged
-from wk.tasks import BENCH, sizing
+from wk.tasks import GROUP, sizing
 from wk.workspace import lifecycle
 
 
@@ -33,31 +33,20 @@ def preset(inv, ws, name):
     return webkit.resolve(name or built[-1].label.split(":")[2], inv.fleet.here.kind)
 
 
-def waits(inv, tasks, group, label):
-    """Say so when a benchmark holds the queue `group` waits in (wk bench pauses it while it runs). A queue paused with
-    no benchmark left to start it again (its task killed) is started."""
-    benching = [t for t in tasks.status() if t.group == BENCH and not t.ended]
-    if benching:
-        info("%s is benchmarking (%s): %s waits for it" % (inv.fleet.hostname, ", ".join(t.label for t in benching), label))
-    elif group in tasks.paused():
-        info("the %s queue is paused and no benchmark runs (one was killed): it is started again" % group)
-        tasks.resume(group)
-
-
 def failed(tasks, task, label, more=""):
     """End the command for a task that failed or was killed, with the end of its log and the log's path in the failure
     itself (PLAN.md, K6)."""
     die(logged("%s %s%s%s; " % (label, task.state, " (exit %d)" % task.rc if task.rc else "", more), tasks.log(task.id), tasks.path(task.id)))
 
 
-def start(inv, ws, preset, what, group, detach, line):
-    """Queue `line(jobs)` in the workspace; unless `detach`, follow it and return its exit code."""
+def start(inv, ws, preset, what, detach, line):
+    """Queue `line(jobs)` in the workspace, in the one group of wk's tasks; unless `detach`, follow it and return its exit
+    code."""
     tasks, driver = inv.tasks(inv.here), inv.driver(ws.driver, inv.here)
     jobs = sizing.jobs(sizing.measure(inv.here, driver.exec_argv(ws, sizing.PROBE)), preset.mb_per_job)
     label = "%s:%s:%s" % (ws.name, what, preset.name)
-    waits(inv, tasks, group, label)
     info("%s: %d jobs at %d MB each" % (label, jobs, preset.mb_per_job))
-    id = tasks.add(driver.exec_argv(ws, line(jobs), task=True), label, group=group)
+    id = tasks.add(driver.exec_argv(ws, line(jobs), task=True), label, group=GROUP)
     if id is None:
         return 0
     if detach:

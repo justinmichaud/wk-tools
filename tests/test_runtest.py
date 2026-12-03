@@ -57,7 +57,7 @@ class TestRun(unittest.TestCase):
 
 
 class TestTest(unittest.TestCase):
-    def test_jsc_tests_run_as_a_task_in_the_default_group_sized_and_followed(self):
+    def test_jsc_tests_run_as_a_task_in_the_one_group_of_builds_sized_and_followed(self):
         w = built()
         w.pueue["lin"].ending(0, "Ran 100 tests\n")
         r = w.wk("test", "x", "--", "stress/a.js")
@@ -66,7 +66,7 @@ class TestTest(unittest.TestCase):
         self.assertEqual(added(w, "lin")[1], ["fake-exec", "x", SRC, "env", "WEBKIT_OUTPUTDIR=" + OUT + "/JSCOnly/Release",
                                               "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build", "--no-fail-fast",
                                               "--child-processes=16", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
-        self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("default", "x:test:jsc-release")])
+        self.assertEqual([(t["group"], t["label"]) for t in w.pueue["lin"].tasks.values()], [("build", "x:build:jsc-release"), ("build", "x:test:jsc-release")])
 
     def test_on_a_mac_the_jsc_tests_are_given_the_cmake_builds_directory_and_the_whole_suite_builds_its_test_programs(self):
         for preset, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):

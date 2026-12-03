@@ -1,9 +1,7 @@
-from wk.tasks.pueue import Pueue
+GROUP = "build"     # the one group of wk's tasks, builds, tests and benchmarks, which pueue runs one at a time
+
+from wk.tasks.pueue import Pueue  # noqa: E402 (it reads GROUP)
 
 
 def tasks(inv, machine):
     return Pueue(inv, machine)
-
-
-BENCH = "bench"                     # the group of a benchmark's task (wk bench)
-WAITING = ("build", "default")      # the groups of builds and tests, which start nothing while a benchmark runs

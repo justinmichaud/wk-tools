@@ -39,7 +39,7 @@ class TestTheMacsGuards(Guards):
         self.m.on(LID, CLAMSHELL % "Yes")
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 1)
-        self.assertIn("  MISSING  lid            closed: a benchmark leg is void\n           fix: open the lid of mac, at it\n", r.out)
+        self.assertIn("  MISSING  lid            closed: a benchmark run is void\n           fix: open the lid of mac, at it\n", r.out)
         self.assertEqual(r.effects, [])
         self.m.on(LID, Result(127, "", "sh: ioreg: command not found\n"))
         self.assertEqual(self.row("lid")[:2], ("unknown", "sh: ioreg: command not found"))

@@ -1,13 +1,19 @@
 """`wk bench`: before it queues (K2), the suite, the preset, the guards read, a bad or unread one refused unless forced,
-an agent's force refused; and its task (K3), wk re-entered in it, which runs the legs under the guards and writes the
-run's directory."""
+an agent's force refused; and its task, wk re-entered in it, which runs upstream's commands between two readings of the
+guards and keeps what they wrote."""
 
 import json
-import shlex
+import os
+import pwd
+import shutil
+import subprocess
+import tempfile
 import unittest
+from types import SimpleNamespace
 
 from tests.provision import CLAMSHELL, LID, THERMAL, mac, provisioned, server
 from tests.world import World
+from wk import webkit
 from wk.bench import guards, suites
 from wk.core.machine import Result
 from wk.core.vars import VARS
@@ -16,7 +22,7 @@ JSC = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/jsc", "lin": "/home/u/wk/
 BUILT = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/wk-built", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release/wk-built"}
 HEAD, OLD = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 ADD = "[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release --rounds 5%s"
-REFUSED = ("error: mac is not as a benchmark needs it:\n    lid: closed: a benchmark leg is void\n        fix: open the lid of mac, at it\n"
+REFUSED = ("error: mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
            "    --force crosses this\n")
 
 
@@ -51,7 +57,7 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.m.on(LID, CLAMSHELL % "Yes")
         r = self.bench("--dry-run", "bench", "x", "js3", "--force")
         self.assertEqual(r.code, 0)
-        forced = "mac is not as a benchmark needs it:\n    lid: closed: a benchmark leg is void\n        fix: open the lid of mac, at it\n"
+        forced = "mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
         self.assertEqual(r.err, "warning: forced past: " + forced + "==> x:bench:js3: JetStream 3 in jsc, the shell of jsc-release, 5 rounds\n"
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
@@ -92,19 +98,19 @@ class TestTheGuardsBeforeQueuing(Bench):
                                               "error: mac is not as a benchmark needs it:\n    thermal: the pressure is Heavy\n        fix: let mac cool until the pressure is Nominal\n"
                                               "    products: x has no %s\n        fix: wk build x jsc-release\n    --force crosses this\n" % JSC["mac"]))
 
-    def test_past_the_guards_it_queues_itself_as_a_task_of_the_bench_group_and_detached_says_how_to_learn_the_outcome(self):
+    def test_past_the_guards_it_queues_itself_in_the_one_group_of_builds_and_tests_and_detached_says_how_to_learn_the_outcome(self):
         r = self.w.wk("bench", "x", "js3", "--rounds", "3", "--detach")
         self.assertEqual((r.code, r.effects), (0, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release --rounds 3"]))
         self.assertEqual(r.err.splitlines()[-1], "==> task 0 is queued: `wk status x --wait` is its outcome, `wk bench x --last` its summary")
-        self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "bench")])
+        self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build")])
 
     def test_followed_its_outcome_is_the_tasks(self):
         tasks = self.w.tasks("mac")
-        self.w.clock.after(1, lambda: tasks.finish(0, 1, "NOT MEASURED: round 1\n"))
+        self.w.clock.after(1, lambda: tasks.finish(0, 1, "NOT MEASURED: both runs were void\n"))
         r = self.w.wk("bench", "x", "js3")
         self.assertEqual((r.code, r.err.split("error: ")[1]),
                          (1, "x:bench:js3 failed (exit 1) (`wk bench x --last` has its summary); the last 1 lines of its log, "
-                             "/home/u/wk/pueue/task_logs/0.log:\n    | NOT MEASURED: round 1\n"))
+                             "/home/u/wk/pueue/task_logs/0.log:\n    | NOT MEASURED: both runs were void\n"))
         self.w.clock.after(1, lambda: tasks.finish(1, 0))
         self.assertEqual(self.w.wk("bench", "x", "js3").code, 0)
 
@@ -112,7 +118,7 @@ class TestTheGuardsBeforeQueuing(Bench):
         r = self.w.wk("--dry-run", "bench", "x", "micro", "--", "a-b", "c")
         self.assertEqual(r.plan, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release --rounds 5 -- a-b c"])
         self.assertEqual(self.bench("bench", "x", "js3", "--", "a").err, "error: js3 takes no names after `--`\n")
-        self.assertEqual(self.bench("bench", "x", "js3", "--rounds", "0").err, "error: --rounds takes a number of legs, at least 1: 0 is not one\n")
+        self.assertEqual(self.bench("bench", "x", "js3", "--rounds", "0").err, "error: --rounds takes a number of runs, at least 1: 0 is not one\n")
         self.assertEqual(self.bench("bench", "x").err, "error: which suite? `wk bench x <suite>`, or `wk bench x --last`\n")
 
 
@@ -154,131 +160,149 @@ class TestOnLinux(Bench):
 
 RUN = "/home/u/wk/ws/x/build/bench"
 JS3 = "/home/u/wk/cache/jetstream3-" + VARS["wk_jetstream3"]["commit"]
+REPORT = "Benchmark report for Microbenchmarks on mac (MacBookAir).\n\n   A   B\n\na-b   10.0+-0.1 ^ 9.0+-0.1 ^ definitely 1.1111x faster\n"
 SCORE = "Running...\nOverall Score                                  %s pts\nOverall Wall-Time   1.00 ms\n"
-TASK = {"PUEUE_GROUP": "bench"}     # what pueue gives a task of the bench group
+COMPARED = "a mean = 100.00000\nb mean = 101.00000\npValue = 0.2000000000\n(Bigger means are better.)\n1.010 times better\nResults ARE NOT significant\n"
+TASK = {"PUEUE_GROUP": "build"}     # what pueue gives a task of wk's group
+MAC_JSC = "/home/u/wk/ws/x/build/cmake-mac/Release"
 
 
 class Task(Bench):
-    """`wk bench` re-entered in its task: each leg's runner is scripted to print the next of `outs`."""
+    """`wk bench` re-entered in its task. Each upstream command is answered by `upstream(cwd, argv)`, which returns what it
+    prints, or (exit code, what it prints), and may write files as the real one would; cwd is None for one run on the
+    server itself."""
 
-    def legs(self, *outs):
-        queue, self.ran = list(outs), []
+    def upstream(self, answer):
+        self.ran = []
 
-        def leg(call):
+        def step(call):
             argv = list(call.argv)
-            if argv[3:5] != ["sh", "-c"]:
+            if argv[:2] == ["sh", "-c"]:
+                cwd, out, cmd = None, argv[3], argv[4:]
+            elif argv[3:5] == ["sh", "-c"]:
+                cwd, out, cmd = argv[2], argv[6], argv[7:]
+            else:
                 return None
-            item = queue.pop(0)
-            if callable(item):
-                item = item()
-            rc, text = item if isinstance(item, tuple) else (0, item)
-            self.ran.append((argv[2], argv[7:]))
-            self.m.files[argv[6]] = text
+            self.ran.append((cwd, cmd))
+            said = answer(cwd, cmd)
+            rc, text = said if isinstance(said, tuple) else (0, said)
+            self.m.files[out] = text
             return Result(rc)
-        self.m.on(("fake-exec",), leg)
+        self.m.on(("fake-exec",), step)
+        self.m.on(("sh", "-c"), step)
+
+    def micro(self, cwd, argv):
+        self.m.files[argv[argv.index("--output-name") + 1] + "_report.txt"] = REPORT
+        return "Running...\n"
 
     def task(self, *words, **how):
         return self.w.wk("bench", "x", *words, env=dict(TASK, **how.pop("env", {})), **how)
 
-    def summary(self, n=1, suite="js3"):
+    def summary(self, n=1, suite="micro"):
         return self.m.files["%s/%d-%s/summary.txt" % (RUN, n, suite)]
 
 
 class TestTheTask(Task):
-    def test_it_runs_each_leg_in_the_benchmarks_directory_and_writes_the_log_the_legs_and_the_summary_it_prints_last(self):
-        self.legs(SCORE % "100", SCORE % "102")
-        r = self.task("js3", "--preset", "jsc-release", "--rounds", "2")
-        self.assertEqual(r.code, 0, r.err)
-        built = "/home/u/wk/ws/x/build/cmake-mac/Release"
-        self.assertEqual(self.ran, [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + built, built + "/jsc", "--validateOptions=1", "cli.js"])] * 2)
-        summary = ("x:bench:js3, JetStream 3 in jsc, the shell, of jsc-release at c0ffeec0ffee on mac, 2 rounds\n"
-                   "score: 101.000 pts (higher is better), the mean of 2 legs: 100, 102\n"
-                   "spread: 1.40%% a round (sd 1.414); the mean is within +-12.58%% (95%%, 2 rounds)\n"
-                   "void: none\ndirectory: %s/1-js3\n" % RUN)
+    def test_micro_is_run_jsc_benchmarks_whose_report_is_the_summary_and_the_run_keeps_its_log_readings_and_outputs(self):
+        self.upstream(self.micro)
+        r = self.task("micro", "--preset", "jsc-release", "--rounds", "3", "--", "a-b", "c")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "3", "--microbenchmarks", "--output-name",
+                                                             RUN + "/1-micro/1/micro", "--benchmarks", r"^Microbenchmarks/(a\-b|c)$",
+                                                             "A:" + MAC_JSC + "/jsc"])])
+        summary = ("x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release at c0ffeec0ffee on mac, 3 rounds: a-b c\n"
+                   "result: %s/1-micro/1\n%sdirectory: %s/1-micro\n" % (RUN, REPORT, RUN))
         self.assertEqual(self.summary(), summary)
         self.assertTrue(r.out.endswith(summary), r.out)
-        self.assertEqual(self.m.files[RUN + "/1-js3/log"], r.out)
-        self.assertIn("leg 2 (round 2)\n" + SCORE % "102" + "leg 2 scored 102.0 pts\n", r.out)
-        legs = json.loads(self.m.files[RUN + "/1-js3/legs.json"])
-        self.assertEqual([(leg["leg"], leg["round"], leg["score"], leg["void"]) for leg in legs], [(1, 1, 100.0, None), (2, 2, 102.0, None)])
-        self.assertEqual((legs[0]["before"]["lid"], legs[0]["after"]["thermal"]), (["ok", "open"], ["ok", "Nominal"]))
-        # While it ran the build and test queues started nothing; it started them again at its end.
-        self.assertEqual([e for e in r.effects if e.startswith("[mac] task ")],
-                         ["[mac] task pause build", "[mac] task pause default", "[mac] task resume build", "[mac] task resume default"])
-        self.assertEqual(self.w.tasks("mac").paused(), set())
-        self.legs(SCORE % "99")
-        self.assertEqual(self.task("js3", "--rounds", "1").code, 0)
-        self.assertIn("directory: %s/2-js3\n" % RUN, self.summary(2))
+        self.assertEqual(self.m.files[RUN + "/1-micro/log"], r.out)
+        self.assertEqual(self.m.files[RUN + "/1-micro/1/micro.out"], "Running...\n")
+        readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
+        self.assertEqual((list(readings), readings["1"]["start"]["lid"], readings["1"]["end"]["thermal"]), (["1"], ["ok", "open"], ["ok", "Nominal"]))
+        # It pauses nothing: pueue runs it alone in the group of builds and tests.
+        self.assertEqual([e for e in r.effects if e.startswith("[mac] task ")], [])
+        self.assertEqual(self.task("micro", "--rounds", "1").code, 0)
+        self.assertIn("directory: %s/2-micro\n" % RUN, self.summary(2))
         r = self.w.wk("bench", "x", "--last")
         self.assertEqual((r.code, r.out), (0, self.summary(2)))
 
-    def test_a_leg_under_a_bad_guard_is_void_and_run_again_before_it_or_after_it(self):
-        lid = lambda state: lambda: self.m.on(LID, CLAMSHELL % state)
-        self.m.on(LID, CLAMSHELL % "Yes")
-        self.w.clock.after(30, lid("No"))           # opened while the task waits to try again
-        closed = lambda: (lid("Yes")(), self.w.clock.after(30, lid("No")), SCORE % "90")[2]      # closed during the leg, then opened
-        self.legs(closed, SCORE % "100")
-        r = self.task("js3", "--rounds", "1")
-        self.assertEqual(r.code, 0, r.out)
-        self.assertIn("leg 1 (round 1) is void and not run: before it, lid: closed: a benchmark leg is void\n", r.out)
-        self.assertIn("leg 2 scored 90.0 pts, and is void: after it, lid: closed: a benchmark leg is void\n", r.out)
-        self.assertEqual(self.summary().split("\n")[1:], ["score: 100.000 pts (higher is better), the mean of 1 legs: 100", "void: 2",
-                                                          "    leg 1 (round 1): before it, lid: closed: a benchmark leg is void",
-                                                          "    leg 2 (round 1): after it, lid: closed: a benchmark leg is void",
-                                                          "directory: %s/1-js3" % RUN, ""])
-
-    def test_a_round_whose_every_leg_is_void_ends_the_run_not_measured(self):
-        self.m.on(tuple(guards.THERMAL), THERMAL % "Heavy")
-        self.legs()
+    def test_js3_alone_is_its_runner_run_rounds_times_from_the_pinned_jetstream_and_each_runs_score_line_is_the_result(self):
+        self.upstream(lambda cwd, argv: SCORE % (100 + len(self.ran)))
         r = self.task("js3", "--rounds", "2")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertEqual(self.ran, [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc", "--validateOptions=1", "cli.js"])] * 2)
+        self.assertEqual(self.summary(suite="js3").splitlines()[1:4], ["result: %s/1-js3/1" % RUN, "A-1: Overall Score                                  101 pts",
+                                                                       "A-2: Overall Score                                  102 pts"])
+
+    def test_a_run_that_ends_under_a_bad_guard_is_void_says_so_and_is_run_once_more_and_twice_void_is_no_result(self):
+        def closing(runs):
+            """Each of the runs `runs` closes the lid, which the next reading alone sees closed."""
+            def answer(cwd, argv):
+                if len(self.ran) in runs:
+                    read = []
+                    self.m.on(LID, lambda call: read.append(call) or CLAMSHELL % ("Yes" if len(read) == 1 else "No"))
+                return self.micro(cwd, argv)
+            return answer
+        self.upstream(closing({1}))
+        r = self.task("micro", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        void = "VOID: run 1 (%s/1-micro/1), at its end: lid: closed: a benchmark run is void" % RUN
+        self.assertIn(void + "; it is run again\n", r.out)
+        self.assertEqual(self.summary().splitlines()[1:3], [void, "result: %s/1-micro/2" % RUN])
+        self.assertEqual(len(self.ran), 2)
+        self.assertEqual(list(json.loads(self.m.files[RUN + "/1-micro/guards.json"])), ["1", "2"])
+        self.upstream(closing({1, 2}))
+        r = self.task("micro", "--rounds", "1")
+        self.assertEqual(r.code, 1, r.out)
+        lines = self.summary(2).splitlines()
+        self.assertEqual([line.split(" (")[0] for line in lines[1:3]], ["VOID: run 1", "VOID: run 2"])
+        self.assertEqual(lines[3], "NOT MEASURED: both runs were void, and neither's numbers are a result")
+        self.assertNotIn("definitely", self.summary(2))
+
+    def test_a_bad_guard_at_its_start_runs_nothing_and_forced_it_runs_and_says_so_at_the_top(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        self.upstream(self.micro)
+        r = self.task("micro", "--rounds", "1")
         self.assertEqual((r.code, self.ran), (1, []))
-        self.assertIn("NOT MEASURED: round 1: every leg was void, the last before it, thermal: the pressure is Heavy\nvoid: %d\n"
-                      % (VARS["wk_bench_retries"] + 1), self.summary())
-        self.assertEqual(self.w.tasks("mac").paused(), set())
+        self.assertEqual(self.summary().splitlines()[1], "NOT RUN: at its start, lid: closed: a benchmark run is void")
+        r = self.task("micro", "--rounds", "1", "--force")
+        self.assertEqual((r.code, len(self.ran)), (0, 1))
+        self.assertEqual(self.summary(2).splitlines()[1:3], ["FORCED past: lid: closed: a benchmark run is void", "result: %s/2-micro/1" % RUN])
 
-    def test_a_guard_only_time_ends_is_waited_for_and_logged_and_another_task_running_after_a_leg_voids_it(self):
+    def test_the_load_is_read_again_until_it_falls_and_then_the_rest_is_slept_once_to_its_end(self):
         tasks = self.w.tasks("mac")
-        build = tasks.add(["true"], "y:build:jsc-release", group="build")
-        self.w.clock.after(90, lambda: tasks.finish(build))
-        def test():     # started during the leg, ended soon after
-            id = tasks.add(["true"], "y:test:jsc-release")
-            self.w.clock.after(30, lambda: tasks.finish(id))
-            return SCORE % "90"
-        self.legs(test, SCORE % "100")
-        r = self.task("js3", "--rounds", "1")
+        tasks.finish(tasks.add(["true"], "y:build:jsc-release", group="build"))
+        self.w.clock.sleep(120)
+        self.m.on(("sysctl", "-n", "vm.loadavg"), "{ 7.50 3.10 2.00 }\n")
+        self.w.clock.after(90, lambda: self.m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.50 3.10 2.00 }\n"))
+        self.upstream(self.micro)
+        start = self.w.clock.now()
+        r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
-        self.assertIn("waits for the other tasks: y:build:jsc-release running\n", r.out)
-        self.assertIn("waits for the rest: 0 min since y:build:jsc-release ended, and a benchmark rests 8 min after a jsc build\n", r.out)
-        self.assertIn("leg 1 scored 90.0 pts, and is void: after it, other tasks: y:test:jsc-release running\n", r.out)
+        self.assertEqual(r.out.count("waits for the load: 7.50, and at rest it is below 4.0\n"), 2)
+        self.assertIn("sleeps 4 min for the rest: 4 min since y:build:jsc-release ended, and a benchmark rests 8 min after a jsc build\n", r.out)
+        self.assertEqual(self.w.clock.now() - start, 2 * 60 + 4 * 60)
 
-    def test_forced_a_bad_guard_voids_nothing_and_the_results_say_what_was_forced_at_their_top_and_on_each_leg(self):
-        self.m.on(LID, CLAMSHELL % "Yes")
-        self.legs(SCORE % "100")
-        r = self.task("js3", "--rounds", "1", "--force")
+    def test_another_task_that_ran_beside_it_voids_the_run(self):
+        tasks = self.w.tasks("mac")
+
+        def beside(cwd, argv):
+            if len(self.ran) == 1:
+                id = tasks.add(["true"], "y:test:x", group="nightly")
+                self.w.clock.after(30, lambda: tasks.finish(id))
+            return self.micro(cwd, argv)
+        self.upstream(beside)
+        r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
-        self.assertEqual(self.summary().split("\n")[1], "FORCED past: lid: closed: a benchmark leg is void")
-        self.assertEqual(json.loads(self.m.files[RUN + "/1-js3/legs.json"])[0]["forced"], ["lid: closed: a benchmark leg is void"] * 2)
+        self.assertIn("VOID: run 1 (%s/1-micro/1), at its end: other tasks: y:test:x running" % RUN, self.summary())
 
-    def test_a_runner_that_fails_or_prints_no_score_ends_the_run(self):
-        self.legs((2, "boom\n"))
-        r = self.task("js3", "--rounds", "2")
+    def test_an_upstream_command_that_fails_ends_the_run_with_the_end_of_its_output_and_its_path(self):
+        self.upstream(lambda cwd, argv: (1, "Running...\nFAILED: #<RuntimeError: no jsc>\n"))
+        r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 1)
-        self.assertIn("NOT MEASURED: round 1: leg 1's runner exited 2: %s/1-js3/leg-1.out holds what it printed\n" % RUN, self.summary())
-        self.assertIn("boom\n", self.m.files[RUN + "/1-js3/log"])
-        self.legs("nothing\n")
-        self.assertEqual(self.task("js3", "--rounds", "1").code, 1)
-        self.assertIn("NOT MEASURED: round 1: leg 1 printed no score", self.summary(2))
-
-    def test_js2_is_the_checkouts_and_micro_is_run_jsc_benchmarks_one_round_a_leg_its_brief_mean_the_score(self):
-        self.legs("Total Score:  150.5 \n")
-        self.assertEqual(self.task("js2", "--rounds", "1").code, 0)
-        self.assertEqual(self.ran[0][0], "/home/u/wk/ws/x/src/PerformanceTests/JetStream2")
-        self.legs("Benchmark report\n\n12.5\t\n0.2\t\n")
-        self.assertEqual(self.task("micro", "--rounds", "1", "--", "a-b", "c").code, 0)
-        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "1", "--microbenchmarks", "--brief",
-                                                             "--output-name", RUN + "/2-micro/leg-1", "--benchmarks", r"^Microbenchmarks/(a\-b|c)$",
-                                                             JSC["mac"]])])
-        self.assertIn("score: 12.500 ms (lower is better)", self.summary(2, "micro"))
+        self.assertEqual(self.summary().splitlines()[1:5], [
+            "FAILED: Tools/Scripts/run-jsc-benchmarks exited 1; the last 2 lines of its log, %s/1-micro/1/micro.out:" % RUN,
+            "    | Running...", "    | FAILED: #<RuntimeError: no jsc>", "directory: %s/1-micro" % RUN])
+        self.assertIn("FAILED: #<RuntimeError: no jsc>\n", self.m.files[RUN + "/1-micro/log"])
 
     def test_last_with_no_run_or_no_summary_yet_says_so(self):
         self.assertEqual(self.w.wk("bench", "x", "--last").err, "error: x has no benchmark run: `wk bench x <suite>` makes one\n")
@@ -290,26 +314,21 @@ class TestTheTask(Task):
 class TestTheTaskOnLinux(Task):
     here = "lin"
 
-    def test_a_leg_runs_in_the_container_with_the_products_libraries(self):
-        self.legs("Benchmark report\n12.5\n0.2\n")
+    def test_micro_runs_in_the_workspaces_container_its_jsc_given_the_products_libraries(self):
+        self.upstream(self.micro)
         self.assertEqual(self.task("micro", "--rounds", "1").code, 0)
-        self.assertEqual(self.ran[0][1][:2], ["env", "LD_LIBRARY_PATH=/home/u/wk/ws/x/build/JSCOnly/Release/lib"])
+        built = "/home/u/wk/ws/x/build/JSCOnly/Release"
+        self.assertEqual(self.ran[0][1][-1], "A:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (built, built))
+        self.assertEqual([c.argv[1:3] for c in self.m.calls if c.argv[0] == "fake-exec"][-1], ("x", "/home/u/wk/ws/x/src"))
 
 
-class TestBuildsWaitForABenchmark(Bench):
-    def test_a_build_typed_while_a_benchmark_runs_says_it_waits_and_a_queue_a_killed_benchmark_left_paused_is_started(self):
+class TestBuildsQueueBehindABenchmark(Bench):
+    def test_a_build_typed_while_a_benchmark_runs_is_queued_behind_it_in_the_same_group(self):
         self.m.on(("fake-exec",), "cores 10\ntotal_bytes 34359738368\n")
-        tasks = self.w.tasks("mac")
-        bench = tasks.add(["wk"], "x:bench:js3", group="bench")
-        tasks.pause("build")
+        self.w.tasks("mac").add(["wk"], "x:bench:js3", group="build")
         r = self.w.wk("build", "x", "jsc-release", "--detach")
-        self.assertIn("==> mac is benchmarking (x:bench:js3): x:build:jsc-release waits for it\n", r.err)
-        self.assertNotIn("[mac] task resume build", r.effects)
-        tasks.kill(bench)
-        tasks.finish(1)
-        r = self.w.wk("build", "x", "jsc-release", "--detach")
-        self.assertIn("==> the build queue is paused and no benchmark runs (one was killed): it is started again\n", r.err)
-        self.assertIn("[mac] task resume build", r.effects)
+        self.assertIn("==> mac runs x:bench:js3: this build is queued behind it\n", r.err)
+        self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build"), ("x:build:jsc-release", "build")])
 
 
 class AB(Task):
@@ -335,65 +354,94 @@ class TestAnAB(AB):
                                               "decadedecade\n        fix: wk build y jsc-release\n    --force crosses this\n" % JSC["mac"].replace("/x/", "/y/")))
         self.assertEqual(self.bench("bench", "x", "micro", "--against", "z").err, "error: no workspace named z on mac: `wk ls` lists them, `wk new z` makes it\n")
 
-    def test_legs_interleave_flipped_each_round_the_first_of_each_arm_discarded_and_the_difference_has_its_interval(self):
-        brief = "Benchmark report\n\n%s\t\n0.2\t\n"
-        # Round 1, A then B, discarded; round 2, B then A; round 3, A then B; round 4, B then A.
-        self.legs(*[brief % x for x in ("50", "60", "11.0", "10.0", "10.2", "11.2", "11.1", "10.1")])
-        r = self.task("micro", "--rounds", "3", "--against", "y", "--", "a")
+    def test_micro_gives_both_jsc_to_one_run_jsc_benchmarks_and_its_report_is_the_result(self):
+        self.upstream(self.micro)
+        r = self.task("micro", "--rounds", "4", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
-        y = JSC["mac"].replace("/x/", "/y/")
-        self.assertEqual([argv[-1] for _, argv in self.ran], [JSC["mac"], y, y, JSC["mac"], JSC["mac"], y, y, JSC["mac"]])
-        self.assertEqual({cwd for cwd, _ in self.ran}, {"/home/u/wk/ws/x/src", "/home/u/wk/ws/y/src"})
-        self.assertIn("leg 1 (round 1, A x), the first of A, discarded\n", r.out)
-        self.assertIn("leg 3 (round 2, B y)\n", r.out)
-        lines = self.summary(suite="micro").splitlines()
+        y = MAC_JSC.replace("/x/", "/y/")
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "4", "--microbenchmarks", "--output-name",
+                                                             RUN + "/1-micro/1/micro", "A:%s/jsc" % MAC_JSC, "B:%s/jsc" % y])])
+        lines = self.summary().splitlines()
         self.assertEqual(lines[0], "x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release on mac: "
-                                   "A x at c0ffeec0ffee, B y at decadedecade, 3 rounds and a first discarded: a")
-        self.assertEqual(lines[1], "A x: 10.100 ms (lower is better), the mean of 3 legs: 10, 10.2, 10.1")
-        self.assertTrue(lines[2].startswith("    spread: 0.99% a round (sd 0.100)"), lines[2])
-        self.assertEqual(lines[3], "B y: 11.100 ms (lower is better), the mean of 3 legs: 11, 11.2, 11.1")
-        self.assertTrue(lines[5].startswith("B against A: +9.90%, its 95% interval +"), lines[5])
-        self.assertTrue(lines[5].endswith(" (Welch's t, 3 and 3 legs): B is higher, so worse"), lines[5])
-        self.assertEqual(lines[6:], ["discarded: leg 1 (A, 50), leg 2 (B, 60), the first of each arm", "void: none", "directory: %s/1-micro" % RUN])
-        legs = json.loads(self.m.files[RUN + "/1-micro/legs.json"])
-        self.assertEqual([(leg["arm"], leg["ws"], leg["discarded"]) for leg in legs[:3]], [("A", "x", True), ("B", "y", True), ("B", "y", False)])
+                                   "A x at c0ffeec0ffee, B y at decadedecade, 4 rounds")
+        self.assertIn("a-b   10.0+-0.1 ^ 9.0+-0.1 ^ definitely 1.1111x faster", lines)
 
-    def test_an_interval_that_spans_0_resolves_no_difference_and_too_few_legs_resolve_none(self):
-        brief = "Benchmark report\n\n%s\t\n0.2\t\n"
-        self.legs(*[brief % x for x in ("50", "60", "10.0", "10.3", "10.2", "9.9")])
-        self.assertEqual(self.task("micro", "--rounds", "2", "--against", "y").code, 0)
-        self.assertTrue(self.summary(suite="micro").splitlines()[5].endswith(": no difference resolved, the interval spans 0"))
-        self.legs(*[brief % x for x in ("50", "60", "10.0", "10.3")])
-        self.assertEqual(self.task("micro", "--rounds", "1", "--against", "y").code, 0)
-        self.assertIn("\nB against A: no difference resolved: an interval needs 2 legs of each arm, and there are 1 and 1\n", self.summary(2, "micro"))
-
-    def test_a_void_leg_is_run_again_in_its_arm(self):
-        self.m.on(LID, CLAMSHELL % "Yes")
-        self.w.clock.after(30, lambda: self.m.on(LID, CLAMSHELL % "No"))
-        self.legs(*[SCORE % x for x in ("1", "2", "100", "101", "102", "103")])
+    def test_js3_runs_each_arm_in_turn_dumping_its_json_and_compare_results_over_them_is_the_result(self):
+        def answer(cwd, argv):
+            if argv[0] == "python3":
+                return COMPARED
+            return "Starting\n\n\n%s\n\n\n" % json.dumps({"JetStream3.0": {"n": len(self.ran)}})
+        self.upstream(answer)
         r = self.task("js3", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
-        self.assertIn("leg 1 (round 1, A x) is void and not run: before it, lid: closed: a benchmark leg is void\n", r.out)
-        legs = json.loads(self.m.files[RUN + "/1-js3/legs.json"])
-        self.assertEqual([(leg["arm"], leg["void"] is None, leg["score"]) for leg in legs][:3], [("A", False, None), ("A", True, 1.0), ("B", True, 2.0)])
-        self.assertIn("higher is better", self.summary())
+        y = MAC_JSC.replace("/x/", "/y/")
+        run = ["--validateOptions=1", "cli.js", "--", "--dump-json-results"]
+        jsons = ["%s/1-js3/1/%s.json" % (RUN, arm) for arm in ("A-1", "A-2", "B-1", "B-2")]
+        self.assertEqual(self.ran, [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc"] + run)] * 2
+                         + [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + y, y + "/jsc"] + run)] * 2
+                         + [(None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a"] + jsons[:2] + ["-b"] + jsons[2:])])
+        self.assertEqual([json.loads(self.m.files[path]) for path in jsons], [{"JetStream3.0": {"n": n}} for n in (1, 2, 3, 4)])
+        self.assertEqual(self.summary(suite="js3").splitlines()[2:-1], COMPARED.splitlines())
+
+    def test_js2_runs_the_jetstream_of_as_checkout_for_both_arms_and_one_that_prints_no_json_fails(self):
+        self.upstream(lambda cwd, argv: COMPARED if argv[0] == "python3" else '{"JetStream2.0": {}}\n')
+        self.assertEqual(self.task("js2", "--rounds", "1", "--against", "y").code, 0)
+        self.assertEqual({cwd for cwd, _ in self.ran[:2]}, {"/home/u/wk/ws/x/src/PerformanceTests/JetStream2"})
+        self.assertEqual(self.ran[0][1][-3:], ["-e", "dumpJSONResults = true", "cli.js"])
+        self.upstream(lambda cwd, argv: "JetStream2 failed: oops\n")
+        self.assertEqual(self.task("js2", "--rounds", "1", "--against", "y").code, 1)
+        self.assertIn("FAILED: %s/2-js2/1/A-1.out holds no line of JSON" % RUN, self.summary(2, "js2"))
 
 
-class TestTheWelchInterval(unittest.TestCase):
-    def test_welch_is_b_against_a_in_percent_of_as_mean(self):
-        from wk.bench.run import welch
-        d, low, high = welch([10.0, 10.2, 10.1], [11.0, 11.2, 11.1])
-        # Equal sd 0.1, n 3: se = 0.1 * sqrt(2/3), df = 4, t = 2.776.
-        self.assertAlmostEqual(d, 100 / 10.1, 6)
-        self.assertAlmostEqual(high - d, 100 * 2.776 * 0.1 * (2 / 3) ** 0.5 / 10.1, 6)
-        self.assertAlmostEqual(d - low, high - d, 9)
-        self.assertEqual(welch([5.0, 5.0], [5.0, 5.0]), [0.0, 0.0, 0.0])
+class TestAnABOnLinux(AB):
+    here = "lin"
+
+    def test_each_arms_jsc_is_given_its_own_products_libraries(self):
+        self.upstream(self.micro)
+        self.assertEqual(self.task("micro", "--rounds", "1", "--against", "y").code, 0)
+        built = "/home/u/wk/ws/%s/build/JSCOnly/Release"
+        self.assertEqual(self.ran[0][1][-2:], ["%s:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (arm, built % ws, built % ws) for arm, ws in (("A", "x"), ("B", "y"))])
 
 
-class TestTheHelp(Bench):
-    def test_the_help_ends_with_the_agents_ab_method_for_microbenchmarks(self):
-        r = self.w.wk("bench", "--help")
-        own = r.out.split("\nglobal flags:")[0].rstrip("\n").splitlines()
-        self.assertEqual(own[-7], "an A/B of microbenchmarks, for an agent:")
-        self.assertIn("never --force it", own[-1])
-        self.assertIn("--against", r.out.split("options:")[1].split("suites:")[0])
+WEBKIT = pwd.getpwuid(os.getuid()).pw_dir + "/src/WebKit"     # the login's own home: the suite's HOME is a scratch one
+
+
+class TestUpstreamsRunJscBenchmarks(unittest.TestCase):
+    """The argv wk gives run-jsc-benchmarks, given to the real script with --prepare-only (it writes the shell script that
+    would run the VMs, and runs nothing) in a scratch tree of its own: a copy of the script, and the checkout's
+    microbenchmarks. Needs a WebKit checkout at ~/src/WebKit (ante's) and ruby."""
+
+    def setUp(self):
+        script = WEBKIT + "/Tools/Scripts/run-jsc-benchmarks"
+        if not (os.path.exists(script) and shutil.which("ruby")):
+            self.skipTest("live: no WebKit checkout at %s, or no ruby" % WEBKIT)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        os.makedirs(self.tmp + "/Tools/Scripts")
+        shutil.copy(script, self.tmp + "/Tools/Scripts/")
+        os.symlink(WEBKIT + "/JSTests", self.tmp + "/JSTests")
+        os.symlink(WEBKIT + "/PerformanceTests", self.tmp + "/PerformanceTests")
+
+    def test_live_two_arms_on_linux_are_run_each_with_its_own_libraries(self):
+        preset = webkit.resolve("jsc-release", "linux")
+        arms = [("A", SimpleNamespace(name="x", path=self.tmp + "/ws/x")), ("B", SimpleNamespace(name="y-z", path=self.tmp + "/ws/y-z"))]
+        for _, ws in arms:
+            built, jsc = suites.jsc(preset, ws)
+            os.makedirs(built + "/bin")
+            with open(jsc, "w") as f:
+                f.write("#!/bin/sh\n")
+            os.chmod(jsc, 0o755)
+        run = SimpleNamespace(preset=preset, arms=arms, rounds=2, dir=self.tmp + "/out/1", names=["ArrayBuffer-DataView-alloc-long-lived"])
+        step, = suites.micro(run)
+        r = subprocess.run(["ruby", self.tmp + "/" + step.argv[0], "--prepare-only"] + step.argv[1:], cwd=self.tmp,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        with open(self.tmp + "/BenchmarkTemp/benchdata/runscript") as f:
+            lines = f.read().splitlines()
+        # Each invocation of a VM (its warmups of SunSpider among them), and the line before it: the library path the
+        # script sets for that VM. Each VM runs as often as the other.
+        runs = [(lines[i - 1], line.split()[0]) for i, line in enumerate(lines) if " bencher" in line and line.endswith("2>&1 || {")]
+        built = [suites.jsc(preset, ws)[0] for _, ws in arms]
+        self.assertEqual(set(runs), {("export LD_LIBRARY_PATH=%s/lib" % b, b + "/bin/jsc") for b in built})
+        self.assertEqual(runs.count(runs[0]) * 2, len(runs))

@@ -63,7 +63,7 @@ class FakePueue:
         for task in sorted(state["tasks"].values(), key=lambda t: t["id"]):
             running = sum(1 for t in state["tasks"].values() if t["group"] == task["group"] and "Running" in t["status"])
             group = state["groups"][task["group"]]
-            if "Queued" in task["status"] and group["status"] == "Running" and running < group["parallel_tasks"]:
+            if "Queued" in task["status"] and running < group["parallel_tasks"]:
                 task["status"] = {"Running": {"enqueued_at": task["created_at"], "start": iso(self.clock.now())}}
                 self.grew[task["id"]] = self.clock.now()
         self.save(state)
@@ -103,11 +103,6 @@ class FakePueue:
                                        "priority": 0, "label": flags["--label"], "status": {"Queued": {"enqueued_at": now}}}
             self._schedule(state)
             return "%d\n" % id
-        elif words[0] in ("pause", "start") and words[1] == "--group":
-            state["groups"][words[2]]["status"] = "Paused" if words[0] == "pause" else "Running"
-            if words[0] == "start":
-                self._schedule(state)
-                return None
         elif words[0] == "kill":
             self.finish(int(words[1]), result="Killed")
             return None

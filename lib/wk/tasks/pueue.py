@@ -7,7 +7,6 @@ Coded against pueue VERSION; tests/data/pueue-status.json is its pueue_lib/tests
     result                   "Success" | {"Failed": rc} | "Killed" | {"FailedToSpawn": text} | "Errored" | "DependencyFailed"
     log <id> --json --full   {"<id>": {"output": text}}
     groups                   {name: {"status": "Running" | "Paused", "parallel_tasks": n}}
-    pause --group <g> --wait the group starts no task, and lets those running end; `start --group <g>` undoes it
     add --print-task-id      prints the id; the command is one string, run by `sh -c`
     wait --quiet <id>        blocks until the task is Done, whatever its result (exit 0, as for an id it does not know)
     <pueue_directory>/task_logs/<id>.log is the task's output as it grows"""
@@ -22,9 +21,10 @@ from wk.core import seams
 from wk.core.act import die
 from wk.core.machine import TIMED_OUT
 from wk.core.vars import VARS
+from wk.tasks import GROUP
 
 VERSION = VARS["wk_pueue_version"]
-LIMITS = {"build": 1, "bench": 1}
+LIMITS = {GROUP: 1}
 # pueue gives a task the environment `pueue add` ran in: a login's PATH, and on a Mac the SDKROOT, CPATH and
 # LIBRARY_PATH that Apple's /usr/bin/python3 exports to what it runs (measured: WebKit's Makefile turns SDKROOT into a
 # --sdk it refuses). A task starts from an empty environment with the system's PATH and these of the login's, and
@@ -104,17 +104,6 @@ class Pueue(seams.Tasks):
 
     def status(self):
         return jobs(self.state())
-
-    def paused(self):
-        return {name for name, group in self.state()["groups"].items() if group.get("status") == "Paused"}
-
-    def pause(self, group):
-        if group in LIMITS:
-            self.limit(group, LIMITS[group])
-        self._act("pause", "--group", group, "--wait")
-
-    def resume(self, group):
-        self._act("start", "--group", group)
 
     def _one(self, id):
         return [j for j in self.status() if j.id == id][0]

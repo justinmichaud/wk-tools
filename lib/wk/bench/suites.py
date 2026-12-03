@@ -1,12 +1,20 @@
-"""The suites `wk bench` runs, as a table (PLAN.md, Track K): a new suite is a row. A row names where the suite runs,
-the build it measures (a jsc preset, the shell's; or a port's, a browser's), the preset it measures by default, the
-argv of one leg and where it runs, and how the leg's score is read from what it printed. A row that says `later`
-names the item that makes it runnable.
+"""The suites `wk bench` runs, as a table (PLAN.md, Track K): a new suite is a row. A row names where the suite runs, the
+build it measures (a jsc preset, the shell's; or a port's, a browser's), the preset it measures by default, the upstream
+commands one run of it is, and which of their outputs is the result. A row that says `later` names the item that makes
+it runnable.
 
-A leg is one run of the suite's own runner, as upstream runs it: JetStream's `cli.js` in jsc from the benchmark's
-directory (JetStream 2 is in the checkout; JetStream 3 is its own repository, which the bench role fetches at a pinned
-commit into the cache), and JSTests/microbenchmarks through `run-jsc-benchmarks --outer 1 --brief`, whose last two
-lines are the mean in milliseconds and its interval."""
+What runs is upstream's, as upstream runs it; wk adds the guards around it (lib/wk/bench/run.py) and nothing between:
+- micro: `Tools/Scripts/run-jsc-benchmarks --outer <rounds> --microbenchmarks`, given one jsc, or A's and B's in an A/B,
+  which it runs interleaved in random order itself. Its report (`<base>_report.txt`: each benchmark's mean and 95%
+  interval per VM, and "definitely" faster or slower where they do not overlap) is the result.
+- js2, js3: run-jsc-benchmarks runs neither JetStream (its suites are SunSpider, V8, Kraken, Octane, JSBench, the
+  microbenchmarks and a few more), and run-benchmark runs them only in a browser. So a run is JetStream's own shell
+  runner, `cli.js` in jsc, from A's checkout for JetStream 2 and from its own repository at the bench role's pin for
+  JetStream 3 (which no checkout holds), <rounds> times, arm after arm as two run-benchmark runs would be. Alone, each
+  run's score line is the result. In an A/B each run dumps its results in run-benchmark's JSON (JetStream's own flag)
+  and `Tools/Scripts/compare-results` (Welch's t over the runs: each mean, the p-value, "Results ARE (NOT) significant")
+  is the result. compare-results runs on the server itself, with the scipy the bench role gives it.
+- sp2, sp3, motionmark: later (K5)."""
 
 import dataclasses
 import re
@@ -17,7 +25,7 @@ from wk.core.act import die
 from wk.core.vars import VARS
 
 JSC, PORT = "jsc", "port"
-HIGHER, LOWER = "higher", "lower"
+COMPARE = "Tools/Scripts/compare-results"
 
 
 def jetstream3_name():
@@ -26,47 +34,66 @@ def jetstream3_name():
 
 
 @dataclasses.dataclass(frozen=True)
-class Leg:
-    """One leg: its argv, and the directory it runs in."""
+class Step:
+    """One upstream command: its argv, the file its output goes to, and the directory it runs in through the workspace's
+    driver; with no `cwd` it runs on the server itself. `json`: the file that gets the JSON line it printed."""
     argv: list
-    cwd: str
+    out: str
+    cwd: str = None
+    json: str = None
 
 
-def jetstream(where):
-    """A leg of JetStream's shell runner: `cli.js` in jsc, from the benchmark's own directory, whose files it loads by
-    relative path."""
-    def leg(preset, home, ws, names, out):
-        return Leg(webkit.run_argv(preset, ws.path + "/build", ["cli.js"]), where(home, ws))
-    return leg
-
-
-def micro(preset, home, ws, names, out):
-    """A leg of run-jsc-benchmarks: one outer round of JSTests/microbenchmarks (those named, or all), in the checkout,
-    its report written to the leg's name in the run's directory. On Linux jsc's libraries are the products' lib/."""
+def jsc(preset, ws):
     built = webkit.products(preset, ws.path + "/build")
-    jsc = built + ("/jsc" if preset.kinds == webkit.MAC else "/bin/jsc")
-    env = [] if preset.kinds == webkit.MAC else ["env", "LD_LIBRARY_PATH=%s/lib" % built]
+    return built, built + ("/jsc" if preset.kinds == webkit.MAC else "/bin/jsc")
+
+
+def micro(run):
+    """run-jsc-benchmarks in A's checkout. An arm is a VM named by its letter (the script's names allow no `-`, which a
+    workspace's may hold); on Linux its jsc's libraries are its products' lib/, which the script sets for that VM alone."""
+    def vm(letter, ws):
+        built, path = jsc(run.preset, ws)
+        return "%s:%s%s" % (letter, "" if run.preset.kinds == webkit.MAC else "LD_LIBRARY_PATH=%s/lib:" % built, path)
     # The script matches its pattern against "<suite>/<benchmark>".
-    pick = ["--benchmarks", "^Microbenchmarks/(%s)$" % "|".join(re.escape(n) for n in names)] if names else []
-    return Leg(env + ["Tools/Scripts/run-jsc-benchmarks", "--outer", "1", "--microbenchmarks", "--brief", "--output-name", out]
-               + pick + [jsc], ws.path + "/src")
+    pick = ["--benchmarks", "^Microbenchmarks/(%s)$" % "|".join(re.escape(n) for n in run.names)] if run.names else []
+    return [Step(["Tools/Scripts/run-jsc-benchmarks", "--outer", str(run.rounds), "--microbenchmarks", "--output-name", run.dir + "/micro"]
+                 + pick + [vm(letter, ws) for letter, ws in run.arms], run.dir + "/micro.out", run.arms[0][1].path + "/src")]
 
 
-def last_number(pattern):
-    """The score: the first number of the last line matching `pattern`, or None."""
-    def read(text):
-        found = re.findall(pattern, text, re.M)
-        return float(found[-1]) if found else None
-    return read
+def report(run):
+    return run.m.read(run.dir + "/micro_report.txt")
 
 
-def brief(text):
-    """run-jsc-benchmarks --brief ends with two lines: each VM's mean, then its interval; one VM here."""
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    try:
-        return float(lines[-2].split()[0])
-    except (IndexError, ValueError):
-        return None
+def jetstream(where, dump):
+    """`rounds` runs of cli.js in jsc for each arm, from the directory `where(home, A)`; in an A/B each with `dump`, the
+    arguments that make it print run-benchmark's JSON, and compare-results over them last."""
+    def steps(run):
+        a = run.arms[0][1]
+        ab, found = len(run.arms) > 1, {}
+        out = []
+        for letter, ws in run.arms:
+            for i in range(1, run.rounds + 1):
+                base = "%s/%s-%d" % (run.dir, letter, i)
+                found.setdefault(letter, []).append(base + ".json")
+                out.append(Step(webkit.run_argv(run.preset, ws.path + "/build", dump if ab else ["cli.js"]), base + ".out",
+                                where(run.home, a), base + ".json" if ab else None))
+        if ab:
+            out.append(Step(["python3", a.path + "/src/" + COMPARE, "-a"] + found["A"] + ["-b"] + found["B"], run.dir + "/compare.out"))
+        return out
+    return steps
+
+
+def scores(pattern):
+    """The result alone: each run's score line, as JetStream printed it; in an A/B, compare-results' output."""
+    def result(run):
+        if len(run.arms) > 1:
+            return run.m.read(run.dir + "/compare.out")
+        lines = []
+        for i in range(1, run.rounds + 1):
+            found = re.findall(pattern, run.m.read("%s/A-%d.out" % (run.dir, i)) or "", re.M)
+            lines.append("A-%d: %s" % (i, found[-1].strip() if found else "no score line"))
+        return "\n".join(lines) + "\n"
+    return result
 
 
 @dataclasses.dataclass(frozen=True)
@@ -76,21 +103,20 @@ class Suite:
     kinds: tuple
     build: str
     preset: str
-    leg: Callable = None
-    score: Callable = None
-    unit: str = ""
-    better: str = HIGHER
+    steps: Callable = None
+    result: Callable = None
     names: bool = False
     later: str = ""
 
 
 SUITES = (
     Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release",
-          jetstream(lambda home, ws: "%s/cache/%s" % (home, jetstream3_name())), last_number(r"^Overall Score\s+([\d.]+)"), "pts"),
+          jetstream(lambda home, ws: "%s/cache/%s" % (home, jetstream3_name()), ["cli.js", "--", "--dump-json-results"]),
+          scores(r"^Overall Score\s.*$")),
     Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release",
-          jetstream(lambda home, ws: ws.path + "/src/PerformanceTests/JetStream2"), last_number(r"^Total Score:\s+([\d.]+)"), "pts"),
-    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac"), JSC, "jsc-release",
-          micro, brief, "ms", LOWER, names=True),
+          jetstream(lambda home, ws: ws.path + "/src/PerformanceTests/JetStream2", ["-e", "dumpJSONResults = true", "cli.js"]),
+          scores(r"^Total Score:.*$")),
+    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac"), JSC, "jsc-release", micro, report, names=True),
     Suite("sp2", "Speedometer 2 in MiniBrowser, in the logged-in session", ("mac",), PORT, "mac-release", later="K5"),
     Suite("sp3", "Speedometer 3 in MiniBrowser, in the logged-in session", ("mac",), PORT, "mac-release", later="K5"),
     Suite("motionmark", "MotionMark in MiniBrowser, in the logged-in session", ("mac",), PORT, "mac-release", later="K5"),

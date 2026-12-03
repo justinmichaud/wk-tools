@@ -1,0 +1,59 @@
+---
+# pyobjc and scipy for the user's python3, which Tools/Scripts/run-benchmark and compare-results run under: its MiniBrowser driver does a bare
+# `import objc` before anything (osx_browser_driver.py, to close the browsers and to size the window to the screen),
+# and Xcode's python3 holds no pyobjc, so on a fresh Mac every leg ended at once in "No module named 'objc'" (tolken,
+# 2026-12-02). webkitpy installs Cocoa and Quartz itself at the version pyobjc-core says; all three are pinned here
+# instead, by version and sha256, wheels for Xcode's python 3.9 alone, into the user's own site-packages
+# (~/Library/Python/3.9), where that python3 looks and nothing of the system's is touched. 11.1 is the previous tree's
+# pin and among the last releases for python 3.9. compare-results, which `wk bench` runs for an A/B, imports scipy and
+# numpy (Welch's t): 1.13.1 and 2.0.2 are their last releases for python 3.9; numpy has two arm64 wheels (macOS 11 and
+# 14), and either digest is taken.
+
+- name: Ask the user's python3 which wheels it holds
+  ansible.builtin.command:
+    argv: ["{{ wk_mac_python }}", -m, pip, --disable-pip-version-check, freeze, --user]
+  register: wk_mac_holds
+  changed_when: false
+  check_mode: false
+
+- name: Install pyobjc {{ wk_mac_wheels['pyobjc-core'].version }} and scipy {{ wk_mac_wheels['scipy'].version }}
+  when: wk_mac_missing | length > 0 and not ansible_check_mode
+  block:
+    - name: Make a scratch directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: wk_mac_scratch
+
+    - name: Write what is installed
+      ansible.builtin.copy:
+        content: |
+          {% for name, wheel in wk_mac_wheels.items() %}
+          {{ name }}=={{ wheel.version }} {{ wheel.sha256 | map('regex_replace', '^', '--hash=sha256:') | join(' ') }}
+          {% endfor %}
+        dest: "{{ wk_mac_scratch.path }}/requirements.txt"
+        mode: "0644"
+
+    # --require-hashes refuses a wheel of another digest and a dependency the file does not name; nothing is built
+    # from source.
+    - name: Install the pinned wheels
+      ansible.builtin.command:
+        argv: ["{{ wk_mac_python }}", -m, pip, --disable-pip-version-check, --no-cache-dir, install, --user, --no-warn-script-location,
+               --require-hashes, --only-binary, ":all:", --index-url, "{{ wk_ansible_index }}", -r, "{{ wk_mac_scratch.path }}/requirements.txt"]
+
+  always:
+    - name: Remove the scratch directory
+      ansible.builtin.file:
+        path: "{{ wk_mac_scratch.path }}"
+        state: absent
+      when: wk_mac_scratch.path is defined
+
+# The proof: what run-benchmark and compare-results import, imported (in a dry run, only where nothing was to be
+# installed).
+- name: Import objc, AppKit, Quartz, numpy and scipy.stats
+  ansible.builtin.command:
+    argv: ["{{ wk_mac_python }}", -c, "import objc, AppKit, Quartz, numpy, scipy.stats; print(objc.__version__)"]
+  register: wk_mac_says
+  changed_when: false
+  check_mode: false
+  when: wk_mac_missing | length == 0 or not ansible_check_mode
+  failed_when: wk_mac_says.rc != 0 or wk_mac_says.stdout != wk_mac_wheels['pyobjc-core'].version
