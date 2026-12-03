@@ -1,0 +1,4 @@
+---
+# iw, from Ubuntu's own package, and where udev reads the rule that applies its setting whenever the interface appears.
+wk_wifi_iw: /usr/sbin/iw
+wk_wifi_rule: /etc/udev/rules.d/90-wk-wifi-no-powersave.rules

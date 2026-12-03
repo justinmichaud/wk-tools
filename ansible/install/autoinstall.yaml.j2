@@ -41,8 +41,9 @@ autoinstall:
   ssh:
     install-server: false
 {% if wk_wifi is defined %}
-  # From the medium's own pool, so the installed system joins WiFi whether or not the installer did.
-  packages: [wpasupplicant]
+  # From the medium's own pool, so the installed system joins WiFi whether or not the installer did; iw for the setup's
+  # power saving off (the wifi role).
+  packages: [wpasupplicant, iw]
 {% endif %}
   # The boot override was for one boot, so this restart is the installed system's first.
   shutdown: reboot

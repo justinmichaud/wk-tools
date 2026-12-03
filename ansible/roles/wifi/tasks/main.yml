@@ -1,0 +1,39 @@
+---
+# A Linux server on WiFi (its conf's wifi=) keeps the radio awake: iwlwifi's power saving on moose's AX210 (wlo1)
+# answered pings one a second at 88 ms on average, and a dense run at 4 ms, so every ssh keystroke lagged (STATUS.md).
+# The setting is the kernel's and is lost when the interface goes: udev sets it again each time it appears, and the
+# setup sets it now.
+- name: Ask whether iw is installed
+  ansible.builtin.stat:
+    path: "{{ wk_wifi_iw }}"
+  register: wk_wifi_iw_found
+
+- name: Install iw
+  ansible.builtin.apt:
+    name: iw
+  become: true
+  when: not wk_wifi_iw_found.stat.exists
+
+- name: Keep the WiFi's power saving off whenever the interface appears
+  ansible.builtin.copy:
+    content: |
+      # Written by wk's wifi role: power saving off on the conf's WiFi interface.
+      ACTION=="add", SUBSYSTEM=="net", KERNEL=={{ wk_wifi | to_json }}, RUN+="{{ wk_wifi_iw }} dev %k set power_save off"
+    dest: "{{ wk_wifi_rule }}"
+    mode: "0644"
+  become: true
+
+# A check run on a server without iw yet has nothing to ask.
+- name: Ask the WiFi whether it saves power
+  ansible.builtin.command:
+    argv: ["{{ wk_wifi_iw }}", dev, "{{ wk_wifi }}", get, power_save]
+  register: wk_wifi_power
+  changed_when: false
+  check_mode: false
+  when: wk_wifi_iw_found.stat.exists or not ansible_check_mode
+
+- name: Switch the WiFi's power saving off now
+  ansible.builtin.command:
+    argv: ["{{ wk_wifi_iw }}", dev, "{{ wk_wifi }}", set, power_save, "off"]
+  become: true
+  when: "wk_wifi_power.stdout is defined and wk_wifi_power.stdout | trim != 'Power save: off'"

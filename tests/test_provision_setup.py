@@ -35,7 +35,7 @@ CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "mac": "kind=
          "vault": "kind=controller\ninjector_port=3129\nlitellm_url=https://llm.example/v1"}
 PLAYBOOK = ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py"]
 SITE = [ROOT + "/ansible/site.yml"]
-ROLES = ["agents", "bench", "controller", "credentials", "gateway", "mirror", "pueue", "samply", "sdk", "wk", "workstation", "xcode"]
+ROLES = ["agents", "bench", "controller", "credentials", "gateway", "mirror", "pueue", "samply", "sdk", "wifi", "wk", "workstation", "xcode"]
 INSTALL = "    sudo apt install ansible\n"
 
 
@@ -805,6 +805,72 @@ class TestWhatProfiles(unittest.TestCase):
         self.kernel(-1, 4096)
         code, out = self.play()
         self.assertEqual((code, "changed=0" in out, self.calls(), self.kernel()), (0, True, asked, (-1, 4096)), out)
+
+
+IW = ('#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} iw $*" >> $T/calls\ncase "$*" in\n'
+      '"dev wlo1 get power_save") echo "Power save: $(cat $T/power)" ;;\n'
+      '"dev wlo1 set power_save off") [ -n "${WK_T_ROOT-}" ] || { echo "command failed: Operation not permitted (-1)" >&2; exit 1; }; echo off > $T/power ;;\n'
+      '*) echo "command failed: No such device (-19)" >&2; exit 237 ;;\nesac\n')
+
+
+class TestTheWiFiStaysAwake(unittest.TestCase):
+    """The wifi role, played alone by a real Ansible on this machine against an `iw` of the test's, which keeps the
+    interface's power saving in a file and lets root alone change it; `become` reaches the test's `sudo`. iw is there,
+    so nothing is installed."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        os.makedirs(self.tmp + "/bin")
+        os.makedirs(self.tmp + "/rules")
+        for name, script in (("sudo", SUDO), ("iw", IW % self.tmp)):
+            with open("%s/bin/%s" % (self.tmp, name), "w") as f:
+                f.write(script)
+            os.chmod("%s/bin/%s" % (self.tmp, name), 0o755)
+        with open(self.tmp + "/power", "w") as f:
+            f.write("on\n")
+
+    def calls(self):
+        if not os.path.exists(self.tmp + "/calls"):
+            return []
+        with open(self.tmp + "/calls") as f:
+            lines = f.read().splitlines()
+        os.remove(self.tmp + "/calls")
+        return lines
+
+    def play(self, *extra):
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  roles:\n    - wifi\n")
+        with open(self.tmp + "/vars.json", "w") as f:
+            json.dump({"wk_wifi": "wlo1", "wk_wifi_iw": self.tmp + "/bin/iw", "wk_wifi_rule": self.tmp + "/rules/90-wk-wifi-no-powersave.rules"}, f)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        return r.returncode, r.stdout.decode()
+
+    def test_live_root_switches_power_saving_off_once_and_udev_is_told_to_for_every_appearance(self):
+        rule, get = self.tmp + "/rules/90-wk-wifi-no-powersave.rules", "user iw dev wlo1 get power_save"
+        self.assertEqual((self.play("--check")[0], self.calls(), os.listdir(self.tmp + "/rules")), (0, [get], []))
+        code, out = self.play()
+        self.assertEqual((code, self.calls()), (0, [get, "root iw dev wlo1 set power_save off"]), out)
+        with open(rule) as f:
+            self.assertEqual(f.read().splitlines()[-1],
+                             'ACTION=="add", SUBSYSTEM=="net", KERNEL=="wlo1", RUN+="%s/bin/iw dev %%k set power_save off"' % self.tmp)
+        code, out = self.play()
+        self.assertEqual((code, "changed=0" in out, self.calls()), (0, True, [get]), out)
+
+    def test_live_an_interface_iw_does_not_know_fails_the_setup(self):
+        with open(self.tmp + "/bin/iw", "w") as f:
+            f.write("#!/bin/sh\necho 'command failed: No such device (-19)' >&2\nexit 237\n")
+        os.chmod(self.tmp + "/bin/iw", 0o755)
+        code, out = self.play()
+        self.assertEqual((code, "failed=1" in out, "No such device" in out), (2, True, True), out)
 
 
 class TestTheInjectorsLoginDelivery(unittest.TestCase):

@@ -153,6 +153,19 @@ class TestServerRows(Own):
         self.assertNotIn("host keys", rows(w.wk("doctor").out))
         self.assertEqual([c for c in w.machines["box"].calls if c.argv[0] == "ssh"], [])
 
+    def test_a_server_on_wifi_keeps_its_power_saving_off_and_one_without_wifi_has_no_row(self):
+        self.assertNotIn("wifi", self.rows()[1])
+        w = World(confs=dict(SMALL, air="kind=linux\nwifi=wlo1"), here="air")
+        air = w.machines["air"]
+        server(air)
+        provisioned(air)
+        setup, get = "wk machine setup air, typed on vault", ("/usr/sbin/iw", "dev", "wlo1", "get", "power_save")
+        for said, row in (("Power save: off\n", ("ok", "wlo1: power saving off", "")),
+                          ("Power save: on\n", ("missing", "wlo1: Power save: on", setup)),
+                          (Result(127, "", "sh: /usr/sbin/iw: not found\n"), ("unknown", "`iw dev wlo1 get power_save`: sh: /usr/sbin/iw: not found", setup))):
+            air.on(get, said)
+            self.assertEqual(rows(w.wk("doctor").out)["wifi"], row)
+
     def test_an_edited_tree_is_missing(self):
         provisioned(self.lin)
         self.lin.files[TOOLS + "/edited"] = "x"

@@ -451,7 +451,7 @@ class TestLive(unittest.TestCase):
     def test_live_a_server_with_wifi_joins_the_stores_network_on_the_confs_interface(self):
         auto = self.render(wk_wifi="wlp1s0")
         self.assertEqual(auto["network"]["wifis"], {"wlp1s0": {"dhcp4": True, "access-points": {'Café "5G": #1': {"password": "pass: 'word' \\ {x}"}}}})
-        self.assertEqual(auto["packages"], ["wpasupplicant"])
+        self.assertEqual(auto["packages"], ["wpasupplicant", "iw"])
 
     def test_live_the_first_boot_makes_the_user_installs_the_packages_and_joins_the_tailnet(self):
         first = self.render()["user-data"]

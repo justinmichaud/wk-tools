@@ -3197,3 +3197,19 @@ picture is the person's choice in System Settings (above).
   python3 takes 17% of a core"**, at 12:53:25, the seconds the waiter itself started (wk is python3), likely, not
   proven; legs 2 to 9 over the next 9.5 min, through the wait, no void and no pueue read. moose's A arm is again the
   wider (4.2% against 1.6%, the same build; K4's run said 4.0 against 1.6), not explained.
+
+## moose's WiFi keeps its radio awake, 2026-12-03 (the ssh lag)
+
+- **Read first:** moose is on WiFi alone (`wlo1`, an Intel AX210 under iwlwifi; the default route and 192.168.1.40 on
+  it; conf `wifi=wlo1`), `iw` not installed (dpkg `un`), iwlmvm's `power_scheme` 2 (balanced, power saving on). Pings
+  from ante to 192.168.1.40, one a second (`ping -i 1 -c 30`): 13:0x **avg 69.2 ms, max 168.8, mdev 49.0**; 13:4x
+  **avg 45.0 ms, max 290.8, mdev 60.9** (the coordinator's earlier reading: 88 ms average, 273 max; a dense run 4 ms).
+- **In code:** a `wifi` role (site.yml, Linux servers whose conf has `wifi=`, Ansible's `wk_wifi`): `iw` from apt where
+  `/usr/sbin/iw` is absent; `/etc/udev/rules.d/90-wk-wifi-no-powersave.rules` (`ACTION=="add", SUBSYSTEM=="net",
+  KERNEL=="<if>", RUN+="/usr/sbin/iw dev %k set power_save off"`), so each appearance of the interface is set; and now
+  `iw dev <if> set power_save off`, by root, only where `iw dev <if> get power_save` does not say `Power save: off`.
+  The installer's autoinstall adds `iw` beside wpasupplicant. `wk doctor` on such a server: a `wifi` row (off ok, on
+  missing with the setup as remedy, an iw that does not answer unknown). Tests: the role played by a real Ansible
+  against an `iw` and `sudo` of the test's (check mode asks and writes nothing; root sets it once; the rule's line;
+  then `changed=0`; an interface iw does not know fails the setup), the doctor row's three readings and no row
+  without `wifi=`. `./wk selftest` on ante: 1035 tests OK (skipped=2).

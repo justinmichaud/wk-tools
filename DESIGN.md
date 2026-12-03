@@ -1089,12 +1089,14 @@ controller. The BMC is OpenBMC.
 - The way through by hand is the BMC's serial console:
   `ssh -p 2200 <BMC login>@<bmc>`.
 - Conf keys: `bmc`, `arch` (`arm64`, `amd64`), `os` (`24.04`), `wifi`
-  (optional interface), `console` (optional, `ttyAMA0,115200`), `user`.
+  (optional interface; the setup's wifi role keeps its power saving off, by
+  `iw` now and a udev rule at each appearance, and `wk doctor`'s `wifi` row
+  reads it), `console` (optional, `ttyAMA0,115200`), `user`.
 - The installed system: Ubuntu on LVM over the largest disk; one user with
   sudo without a password and no ssh key; the packages of
   `wk_install_packages` in `ansible/group_vars/all.json` (git, podman, uidmap,
   python3, curl, openssl, tar, xz-utils, ca-certificates,
-  dbus-user-session, tailscale), and wpasupplicant where the conf names a
+  dbus-user-session, tailscale), and wpasupplicant and iw where the conf names a
   `wifi` interface; Tailscale joined under the server's name with `--ssh`;
   lingering on.
 
@@ -1227,7 +1229,7 @@ ansible/check.yml       the end-to-end check of a server
 ansible/save.yml        a workstation's settings, fetched back into the workstation role
 ansible/inventory.py    prints `wk machine inventory`
 ansible/group_vars/     all.json: the pins and ports the playbooks and the program share
-ansible/roles/          wk, pueue, mirror, sdk, samply, agents, credentials, xcode, controller, gateway, workstation
+ansible/roles/          wk, pueue, mirror, bench, wifi, sdk, samply, agents, credentials, xcode, controller, gateway, workstation
 lib/wk/core/            dispatch, decl, act, inv, machine, clock, conf, fleet, errors, seams, hooks, fakes, vars,
                         known_hosts (ssh's KnownHostsCommand: the tailnet's host keys)
 lib/wk/cmd/             one module per command: COMMAND table + main

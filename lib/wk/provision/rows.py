@@ -200,6 +200,18 @@ def layout(m, home, remedy):
     return DoctorRow("layout", MISSING if lacking else OK, ", ".join(lacking) and "absent or wrongly moded: " + ", ".join(lacking), remedy)
 
 
+def wifi(m, interface, remedy):
+    """A Linux server on WiFi keeps its radio awake: iwlwifi's power saving lagged every ssh keystroke on moose (the
+    wifi role)."""
+    r = m.run(["/usr/sbin/iw", "dev", interface, "get", "power_save"])
+    said = " ".join((r.out or r.err).split())
+    if not r.ok:
+        return DoctorRow("wifi", UNKNOWN, "`iw dev %s get power_save`: %s" % (interface, said or "no answer"), remedy)
+    if said != "Power save: off":
+        return DoctorRow("wifi", MISSING, "%s: %s" % (interface, said or "iw said nothing"), remedy)
+    return DoctorRow("wifi", OK, "%s: power saving off" % interface)
+
+
 def disk(m, home):
     r = m.run(["df", "-Pk", home])
     if not r.ok:
@@ -249,7 +261,9 @@ def server(inv, conf):
     name = conf.name
     mac = ([sudo(m, name), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy)
            + [sleep(m, remedy), login(m, name, remedy), screen(m, name, remedy)] + charge(m, name) if conf.kind == "mac" else [])
-    return prerequisites(m, name) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m, name)]
+    radio = [wifi(m, conf.get("wifi"), remedy)] if conf.kind == "linux" and conf.get("wifi") else []
+    return (prerequisites(m, name) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + radio
+            + [disk(m, home), clock(inv, m, name)])
 
 
 def controller(inv, conf):
