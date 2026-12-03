@@ -117,13 +117,20 @@ def console(locked=None, on_console=True):
     return plistlib.dumps({"IOConsoleLocked": bool(locked), "IOConsoleUsers": [user]}).decode()
 
 
-# What tolken printed, 2026-12-03: powermetrics' thermal sampler, the boot time, the load; ps cut to a few lines.
+# What tolken printed, 2026-12-03: powermetrics' thermal sampler, the boot time, the load; top's two screens cut to a few lines.
 THERMAL = "Machine model: Mac16,12\n\n**** Thermal pressure ****\n\nCurrent pressure level: %s\n\n"
 # The display's reader (guards.DISPLAY) on tolken through Tailscale's ssh: the level and whether it is automatic.
 DISPLAY = "Last login: Thu Dec  3 12:01:07 from 100.87.5.118\n%.4f %d\n"
 BOOT = "{ sec = %d, usec = 959930 } Wed Dec  2 13:39:15 2026\n"
-PS = ("  169   8.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n"
-      "  412   6.5 /usr/local/bin/tailscaled\n  301   %.1f /usr/libexec/opendirectoryd\n 9001   0.0 ps\n")
+MAC_SCREEN = ("Processes: 633 total, 2 running, 631 sleeping, 2249 threads \nLoad Avg: 1.14, 1.41, 1.44 \n"
+              "CPU usage: 0.8%% user, 0.81%% sys, 99.9%% idle \n\nPID    %%CPU COMMAND         \n"
+              "90133  5.7  top             \n169    0.9  WindowServer    \n306    0.6  com.apple.Driver\n"
+              "355    0.3  tailscaled      \n671    %.1f  sysmond         \n")
+
+
+def mac_top(cpu):
+    """A Mac's top: the first screen says 0.0 for every process but top; the last says `cpu` for sysmond."""
+    return MAC_SCREEN % 0.0 + MAC_SCREEN % cpu
 # Linux: /proc/loadavg, and procps' top in batch mode, two screens (moose, 2026-12-03).
 LOADAVG = "%.2f 0.14 0.15 2/1713 3368127\n"
 TOP_SCREEN = ("top - 08:50:01 up 3 days,  1:02,  1 user,  load average: 0.02, 0.14, 0.15\n"
@@ -177,7 +184,7 @@ def mac(m):
     m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
     m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.27 1.32 1.30 }\n")
     m.on(("getconf", "_NPROCESSORS_ONLN"), "10\n")
-    m.on(tuple(guards.PS), PS % 4.9)
+    m.on(tuple(guards.MAC_TOP), mac_top(4.9))
     m.on(("sudo", "-n", "true"), "")
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")

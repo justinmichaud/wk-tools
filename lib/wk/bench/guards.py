@@ -30,8 +30,10 @@ SERVERS = MAC + LINUX
 LID = ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"]
 ROOT = ["ioreg", "-n", "Root", "-d1", "-a"]
 THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"]
-PS = ["ps", "-A", "-o", "pid=,%cpu=,comm="]
+# top's second screen: each process's share of a core over the interval between the two (a Mac's top takes whole
+# seconds). Not a Mac's ps, whose %cpu is the last second's or so: a burst of 0.06 s reads as 9% (STATUS.md).
 TOP = ["top", "-b", "-n", "2", "-d", "0.5", "-w", "512"]
+MAC_TOP = ["top", "-l", "2", "-s", "1", "-stats", "pid,cpu,command"]
 BUILT = (["build"], ["test"])
 # The main display's brightness and whether the ambient light sensor moves it, through DisplayServices as the xcode
 # role's brightness.py sets them; a display whose brightness cannot be set prints "-".
@@ -238,17 +240,16 @@ def tasks(c):
 
 
 def busiest(c):
-    """No process takes more than a share of a core, but the system's own measured on tolken (wk_bench_cpu_excepted) and
-    this reading's. A Mac's ps gives a decaying average of the last minute; Linux's top, the last half second."""
-    mac = c.conf.kind == "mac"
-    r = c.m.run(PS if mac else TOP)
+    """No process takes more than a share of a core over a second, but the system's own measured on tolken
+    (wk_bench_cpu_excepted) and this reading's top."""
+    r = c.m.run(MAC_TOP if c.conf.kind == "mac" else TOP)
     if not r.ok:
-        return DoctorRow("cpu", UNKNOWN, said(r, "ps" if mac else "top"))
+        return DoctorRow("cpu", UNKNOWN, said(r, "top"))
     try:
-        found = processes(r.out, mac)
+        found = processes(r.out)
     except (ValueError, IndexError):
-        return DoctorRow("cpu", UNKNOWN, "`%s` is not read" % ("ps" if mac else "top"))
-    share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"]) | {"ps" if mac else "top"}
+        return DoctorRow("cpu", UNKNOWN, "`top` is not read")
+    share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"]) | {"top"}
     over = sorted(((cpu, name) for pid, cpu, name in found if cpu > share and name not in excepted and pid != os.getpid()), reverse=True)
     if over:
         return DoctorRow("cpu", BAD, ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over),
@@ -256,11 +257,9 @@ def busiest(c):
     return DoctorRow("cpu", OK, "no process above %d%% of a core" % share)
 
 
-def processes(out, mac):
-    """[(pid, % of a core, the program's name)] of ps's lines on a Mac, of top's last screen on Linux."""
-    if mac:
-        return [(int(pid), float(cpu.replace(",", ".")), os.path.basename(comm))
-                for pid, cpu, comm in (line.split(None, 2) for line in out.splitlines() if line.strip())]
+def processes(out):
+    """[(pid, % of a core, the program's name)] of top's last screen: its last header line names the columns (procps'
+    PID ... %CPU ... COMMAND; a Mac's PID %CPU COMMAND, the name cut to 16 characters)."""
     lines = out.splitlines()
     head = max(i for i, line in enumerate(lines) if line.split()[:1] == ["PID"])
     columns = lines[head].split()

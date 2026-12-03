@@ -3055,3 +3055,26 @@ picture is the person's choice in System Settings (above).
   saying it waits, a paused group restarted after a killed benchmark, the 30 lines of a failed task's log (no task
   failed), the `wk doctor` remedies of rows.py by conf name (each shows only when its row is not ok), an agent's
   fetch refused in the new words. Two rounds resolve little (the 95% interval is wide by construction).
+
+## The cpu guard's sysmond, 2026-12-03 (Track K)
+
+- **What was read:** after the display's setup, `wk doctor --on tolken` said `MISSING cpu sysmond takes 16% of a
+  core` (alce's `~/tolken-doctor-brightness.log`). Measured on tolken over ssh from ante, 11:54 to 12:10, lid open:
+  sysmond (pid 671, up since 2026-12-02 13:39) had used 12.00 s of CPU in 22 h. Its `ps -o time=` stood at 0:12.00 through
+  20 s idle, through every reading the guards make, one by one (`ps -A`, both `ioreg`s, `pmset -g batt`, `pmset -g`,
+  `sudo -n powermetrics`, `sysctl`, `getconf`) and through a whole `wk doctor --on tolken`; and through `top -l 2`,
+  `vm_stat`, `footprint -a`, `system_profiler`, `log show`, `mdutil -s`, `sample`, `heap`, `lsof`, `sudo ps aux`, `w`,
+  `launchctl list`. What moves it is `pgrep`/`pkill` (libsysmon's clients): 0.02 s after one `pgrep`, and ten `pgrep
+  -f` took 0.06 s of sysmond's CPU, which `ps`'s `%cpu` read as **9.4% at once and 0.0 five seconds later**. So the 16%
+  was not wk's reading: another reader of the process list (an agent's probe, the setup's) in the second before it.
+- **And a Mac's `ps %cpu` is not a minute's average,** as the guard's docstring said: a process busy for 3 s and then
+  asleep read 98.6, 100.0, 32.6, 0.4, 0.0 at one-second steps. It is the last second's or so, so one burst of anything
+  read as "takes N% of a core".
+- **The fix:** the guard reads a Mac as it reads Linux, from top's second screen: `top -l 2 -s 1 -stats
+  pid,cpu,command` (a Mac's top takes whole seconds; Linux's stays `top -b -n 2 -d 0.5`), each process's share over the
+  second between the screens; top's own row is excepted on both (it was `ps` on a Mac). Nothing is added to the
+  excepted list. One parser for both (`processes`), the Mac's `ps` branch deleted. Eight readings in a row on tolken at
+  rest: nothing but top itself (5.6 to 5.8%) at or above 1.5%; WindowServer 0.9%, tailscaled 0.3% (the excepted list's
+  two, measured with `ps` at 8.5 and 6.5, stay). Tests: tolken's top screens in the fake (`tests/provision`), sysmond
+  above the share missing, the first screen ignored, top's own and the excepted ok, a failed or unreadable top unknown.
+- `./wk selftest` on ante: 1025 tests OK (skipped=2).

@@ -3,7 +3,7 @@ unknown or waiting, with the person's remedy."""
 
 import unittest
 
-from tests.provision import BOOT, CLAMSHELL, DISPLAY, LID, PS, SLEEP_DISABLED, THERMAL, console, lanes, mac, provisioned, server, top
+from tests.provision import BOOT, CLAMSHELL, DISPLAY, LID, MAC_SCREEN, SLEEP_DISABLED, THERMAL, console, lanes, mac, mac_top, provisioned, server, top
 from tests.test_provision_doctor import MAC_SETUP, SMALL, rows
 from tests.world import World
 from wk.bench import guards
@@ -102,13 +102,18 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.DISPLAY), Result(127, "", "sh: /usr/bin/python3: No such file or directory\n"))
         self.assertEqual(self.row("display")[:2], ("unknown", "sh: /usr/bin/python3: No such file or directory"))
 
-    def test_a_process_above_a_share_of_a_core_is_missing_but_the_systems_measured_ones_and_wks_own(self):
-        self.m.on(tuple(guards.PS), PS % 45.0)
-        self.assertEqual(self.rows(), (1, dict(self.rows()[1], cpu=("missing", "opendirectoryd takes 45% of a core", "end it on mac, or wait for it"))))
-        self.m.on(tuple(guards.PS), " 169  60.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n 9001  80.0 ps\n")
+    def test_a_process_above_a_share_of_a_core_over_tops_second_is_missing_but_the_systems_measured_ones_and_tops_own(self):
+        self.m.on(tuple(guards.MAC_TOP), mac_top(45.0))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], cpu=("missing", "sysmond takes 45% of a core", "end it on mac, or wait for it"))))
+        # The first screen is top's before it has measured: only the last counts.
+        self.m.on(tuple(guards.MAC_TOP), MAC_SCREEN % 45.0 + MAC_SCREEN % 4.9)
         self.assertEqual(self.row("cpu")[:2], ("ok", "no process above 10% of a core"))
-        self.m.on(tuple(guards.PS), Result(1, "", "ps: no\n"))
-        self.assertEqual(self.row("cpu")[:2], ("unknown", "ps: no"))
+        self.m.on(tuple(guards.MAC_TOP), "PID    %CPU COMMAND\n169    60.0 WindowServer\n90133  80.0 top\n")
+        self.assertEqual(self.row("cpu")[:2], ("ok", "no process above 10% of a core"))
+        self.m.on(tuple(guards.MAC_TOP), Result(1, "", "top: no\n"))
+        self.assertEqual(self.row("cpu")[:2], ("unknown", "top: no"))
+        self.m.on(tuple(guards.MAC_TOP), "PID    %CPU COMMAND\n169    x  WindowServer\n")
+        self.assertEqual(self.row("cpu")[:2], ("unknown", "`top` is not read"))
 
     def test_a_mac_up_less_than_the_update_scan_waits_and_doctor_does_not_count_it_missing(self):
         self.w.clock.sleep(10000)
