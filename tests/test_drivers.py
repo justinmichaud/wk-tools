@@ -42,7 +42,7 @@ class TestFactory(unittest.TestCase):
     def test_a_linux_server_gets_a_container_driver_on_the_projects_sdk_image(self):
         w = World()
         d = driver(inv(w), "container", w.machines["lin"])
-        self.assertEqual((type(d), d.kind, d.home, d.image, d.sdk), (Container, "container", HOME, IMAGE, SDK))
+        self.assertEqual((type(d), d.kind, d.home, d.image, d.sdk, d.server), (Container, "container", HOME, IMAGE, SDK, "lin"))
 
     def test_a_mac_server_gets_the_plain_driver(self):
         w = World()
@@ -83,6 +83,10 @@ class TestContainer(unittest.TestCase):
                                r"`podman rm --force wk-x`, typed on lin, removes it \(what runs in it ends; the checkout and its "
                                r"builds stay\), and `wk enter x` then makes it again", self.d.create, X)
         self.assertEqual(self.w.journal.effects(), [])
+
+    def test_a_refusal_names_the_server_by_its_fleet_name_which_this_machines_own_is_not(self):
+        podman(self.m, False)
+        self.assertRaisesRegex(Refused, r"the container wk-x on moose .* typed on moose", Container(self.m, HOME, IMAGE, server="moose").create, X)
 
     def test_create_without_delivered_secrets_is_refused_naming_the_delivery(self):
         podman(self.m, None)

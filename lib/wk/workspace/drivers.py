@@ -47,8 +47,10 @@ class Container(Driver):
 
     kind = "container"
 
-    def __init__(self, machine, home, image, own=None):
+    def __init__(self, machine, home, image, own=None, server=None):
+        """`server`: the machine's name in the fleet, which a refusal names (a Machine of this one is `here`)."""
         self.m, self.home, self.image, self.own, self.sdk = machine, home, image, own, sdk(home)
+        self.server = server or machine.name
 
     def inside(self):
         return self.m.exists(INSIDE)
@@ -64,13 +66,13 @@ class Container(Driver):
         if state == BROKEN:
             die("the container wk-%s on %s was not made by wkdev-create, and wk enters no other: `podman rm --force wk-%s`, "
                 "typed on %s, removes it (what runs in it ends; the checkout and its builds stay), and `wk enter %s` then makes it "
-                "again" % (ws.name, self.m.name, ws.name, self.m.name, ws.name))
+                "again" % (ws.name, self.server, ws.name, self.server, ws.name))
         env = self.home + "/secrets/env.sh"
         if not self.m.exists(env):
             die("%s has no %s for a shell in the container to source\n    `wk machine setup %s --stage credentials`, typed on the "
-                "controller, delivers it" % (self.m.name, env, self.m.name))
+                "controller, delivers it" % (self.server, env, self.server))
         memory_mb, cores = self.limits()
-        setup = "`wk doctor` names what the container needs; `wk machine setup %s` clones the SDK and pulls its image" % self.m.name
+        setup = "`wk doctor` names what the container needs; `wk machine setup %s` clones the SDK and pulls its image" % self.server
         # The image is the checkout's own tag, which the sdk role pulled. The home is upstream's `--home`, mounted at
         # /home/<user>; the wk home its `--shared-dir`, at its own path.
         must(self.m, self.upstream("wkdev-create", "--name", "wk-" + ws.name, "--home", self.m.home, "--shared-dir", self.home,
@@ -94,7 +96,7 @@ class Container(Driver):
             memory_mb, cores = int(got["memory_mb"]), int(got["cores"])
         except (KeyError, ValueError):
             die("%s has no readable %s, the memory and cores every workspace may use together, and a container is not made "
-                "unbounded\n    `wk machine setup %s --stage pueue`, typed on the controller, writes it" % (self.m.name, path, self.m.name))
+                "unbounded\n    `wk machine setup %s --stage pueue`, typed on the controller, writes it" % (self.server, path, self.server))
         return memory_mb, cores
 
     def destroy(self, ws):
@@ -109,7 +111,7 @@ class Container(Driver):
         if r.rc == 1:
             return ABSENT
         if not r.ok:
-            die("podman did not answer on %s (exit %d): %s\n    `wk doctor` names what it needs" % (self.m.name, r.rc, r.err.strip()))
+            die("podman did not answer on %s (exit %d): %s\n    `wk doctor` names what it needs" % (self.server, r.rc, r.err.strip()))
         made = self.m.run(["podman", "container", "inspect", "--format", '{{index .Config.Labels "%s"}}' % MADE, "wk-" + ws.name]).out.strip()
         return READY if made and made != "<no value>" else BROKEN
 

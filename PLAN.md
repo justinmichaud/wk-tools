@@ -1151,7 +1151,7 @@ them, we just need to protect credentials"; agents' sessions get upstream's pass
 "trusted, although you should not do anything ever on that machine that can affect other people ... simple and
 minimally invasive": one container path for every Linux server, no second driver.
 
-- [ ] **U1. The container driver is upstream's.** The sdk role clones webkit-container-sdk at the image's own tag
+- [x] **U1. The container driver is upstream's.** The sdk role clones webkit-container-sdk at the image's own tag
       (`wkdev-sdk-<tag of project.json's sdk_image>`, `wk_sdk_repo` in group_vars) into
       `<wk home>/cache/webkit-container-sdk-<tag>`, asserts its `print-sdk-version` is the image's tag, and enables
       the user's `podman.socket` (what `wkdev-create` would enable itself); lingering is already the playbook's.

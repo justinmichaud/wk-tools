@@ -6,5 +6,5 @@ from wk.workspace.place import image, place
 
 def driver(inv, kind, machine):
     conf, home = place(inv, machine)
-    return {"container": lambda: Container(machine, home, image(conf), inv.env.get("WK_WORKSPACE")),
+    return {"container": lambda: Container(machine, home, image(conf), inv.env.get("WK_WORKSPACE"), conf.name),
             "plain": lambda: Plain(home)}[kind]()

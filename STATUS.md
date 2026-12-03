@@ -3585,3 +3585,24 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
      Its relay ends with it. Then `rm ~/.config/systemd/user/wk.slice` there.
 - **Tests:** the agent's proxy, the tunnel check refusing a session and `--force`, the doctor row, against the fake
   forward. `./wk selftest` on ante: 1051 tests OK (skipped=2).
+
+## Upstream's container, live on moose (U1), 2026-12-03 (3b807b05, 7f064c3a)
+
+- `wk machine setup moose`, typed on alce at 7f064c3a: `ok=62 changed=5`. Afterwards on moose:
+  `cache/webkit-container-sdk-2.55-v6-e170d4c`, `user.slice` `MemoryMax=125735796736` from `user.slice.d/wk.conf`,
+  `wk-pueued` `Slice=user.slice`, `podman.socket` active. `wk ls`: `jspi-linux`, `on-moose` and `prof` `broken` (their
+  containers an earlier wk's, still running, untouched); `wk enter prof -- true` refused naming `podman rm --force
+  wk-prof`, which said "on here" (a Machine of this one is `here`): fixed, the refusal names the fleet's name.
+- A throwaway workspace `u1probe`: `wk new` 35 s (the mirror's fetch, the clone, wkdev-create, upstream's first
+  initialisation). `CgroupParent` `user.slice`; `podman inspect` shows `Memory 0` after `podman update`, yet inside
+  `memory.max` 125735796736, `cpu.max` `8000000 100000`, `memory.swap.max` 0 (the cgroup is what counts). In `wk
+  enter u1probe`: hostname `wk-u1probe.moose`, `sudo -n true` exit 0, `WK_WORKSPACE=u1probe`, the checkout as the
+  directory, `wk ls` typed inside knows moose; git-webkit's setup ran with the logins. In `wk ai claude u1probe -- -p`:
+  `sudo -n true` 0; no login variable in its environment (the two matches of the names were `GIT_CONFIG_VALUE_1` and
+  `_5`, env.sh's helper scripts, no value); `git push --dry-run fork` refused with the helper's words for an agent.
+- `wk build u1probe jsc-debug`: 2 min 59 s cold (ccache 0/541); `wk run u1probe -- -e 'print(6*7)'`: 42; `wk test
+  u1probe -- stress/array-push.js`: its variants run, 0 failures, 20 s. `wk build u1probe jsc-release --detach`, `--kill`
+  once 7 compiles ran: killed, and 15 s later no ninja or compile of the workspace was left (the guard through
+  wkdev-enter). gdb: `gdb -p` on a sleep in the same shell is refused as the user (`ptrace`: Yama's scope 1, as
+  before), `sudo gdb -p` attaches (upstream's `SYS_PTRACE` with its sudo). `wk rm u1probe --yes` removed it.
+- `./wk selftest` at 7f064c3a in a scratch clone on alce (`/tmp/wk-selftest-u12-1414443`, under `LC_ALL=C.UTF-8`: my ssh's locale is unknown there and made Ansible's tests fail at start): 1051 tests OK (skipped=7).
