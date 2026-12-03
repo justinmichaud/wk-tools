@@ -4,6 +4,11 @@
 `--rounds` legs (wk_bench_rounds by default). `micro` takes the names of JSTests/microbenchmarks after `--`; with none
 it runs them all.
 
+`--against <ws>` makes an A/B: A the workspace typed, B the one named, each built with the same preset. A round is a
+leg of each, interleaved, the order flipped each round; one more round than asked runs first, and its legs (the first
+of each arm) are discarded. The summary gives each arm's mean and spread, and B against A in % with its 95% interval
+(Welch's t); "no difference resolved" when the interval spans 0.
+
 Before anything is queued it reads the benchmark guards, the rows `wk doctor` begins with on this server: one that is
 bad, or that could not be read, refuses, naming each with its remedy; `--force` crosses that, and the run says what it
 was forced past. A guard only time ends (the rest after a build, the load, another task) does not refuse: the task
@@ -30,9 +35,24 @@ from wk.core.hooks import OK, WAITS
 from wk.core.vars import VARS
 from wk.tasks import BENCH, launch
 
-COMMAND = Command(on=SERVERS, more=suites.help, takes=("ws", "suite?"), tail=True,
+# Agents' method for an A/B of microbenchmarks (PLAN.md, Track K), the help's last part.
+METHOD = """an A/B of microbenchmarks, for an agent:
+  1. build both arms with the same preset: `wk build <a> jsc-release`, `wk build <b> jsc-release`
+  2. `wk bench <a> micro --against <b> --rounds <n> --detach -- <name>...`, then `wk status <a> --wait`
+     and `wk bench <a> --last`
+  3. enough rounds that the interval is narrower than the effect sought; "no difference resolved" is an answer
+  4. never a conclusion from one run: run it again, and say both
+  5. a guard that refuses is the person's: report it and its remedy, never --force it"""
+
+
+def more():
+    return suites.help() + [""] + METHOD.splitlines()
+
+
+COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True,
                   opts=(Opt("--preset", "the build to measure, not the suite's", "preset"),
-                        Opt("--rounds", "the legs to measure (wk_bench_rounds by default)", "n"),
+                        Opt("--rounds", "the legs to measure, of each arm (wk_bench_rounds by default)", "n"),
+                        Opt("--against", "an A/B: measure the workspace against this one, built with the same preset", "ws"),
                         Opt("--detach", "return once the benchmark is queued"),
                         Opt("--last", "print the workspace's latest summary and its directory")))
 
@@ -53,12 +73,13 @@ def main(args, inv):
         die("this is the session of an agent (%s), and forcing a benchmark's guards is the person's: nothing is queued\n"
             "    say which guard refuses it, and its remedy, to the person" % inv.env["WK_AGENT"], NEEDS_PERSON)
     ws = launch.workspace(inv, args.ws, "bench")
+    against = launch.workspace(inv, args.against, "bench") if args.against else None
     preset = webkit.resolve(args.preset or suite.preset, here.kind)
     if preset.jsc_only != (suite.build == suites.JSC):
         die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
     if inv.env.get("PUEUE_GROUP") == BENCH:
-        return run.Run(inv, ws, suite, preset, int(rounds), args.tail).main()
-    readings = [row for _, row in guards.read(inv, here, ws, preset)]
+        return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against).main()
+    readings = [row for _, row in guards.read(inv, here, ws, preset, against=against)]
     for row in readings:
         if row.status == WAITS:
             info("the task waits for the %s: %s" % (row.name, row.detail))
@@ -69,9 +90,9 @@ def main(args, inv):
                                                row.remedy or "`wk doctor` on %s shows the reading" % here.name) for row in refused)))
     label = "%s:bench:%s" % (ws.name, suite.name)
     argv = ([os.path.join(inv.wk_home, "bin", "wk"), "bench", ws.name, suite.name, "--preset", preset.name, "--rounds", rounds]
-            + ["--force"] * act.flags.force + (["--"] + args.tail if args.tail else []))
+            + (["--against", against.name] if against else []) + ["--force"] * act.flags.force + (["--"] + args.tail if args.tail else []))
     tasks = inv.tasks(inv.here)
-    info("%s: %s of %s, %s rounds" % (label, suite.about, preset.name, rounds))
+    info("%s: %s of %s%s, %s rounds" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds))
     id = tasks.add(argv, label, group=BENCH)
     if id is None:
         return 0

@@ -310,3 +310,90 @@ class TestBuildsWaitForABenchmark(Bench):
         r = self.w.wk("build", "x", "jsc-release", "--detach")
         self.assertIn("==> the build queue is paused and no benchmark runs (one was killed): it is started again\n", r.err)
         self.assertIn("[mac] task resume build", r.effects)
+
+
+class AB(Task):
+    """An A/B: x against y, both built of the commit each checkout is at."""
+
+    def setUp(self):
+        super().setUp()
+        self.w.workspace("y", on=self.here)
+        self.m.files[JSC[self.here].replace("/x/", "/y/")] = ""
+        self.m.files[BUILT[self.here].replace("/x/", "/y/")] = "%s jsc-release\n" % OLD
+        self.m.on(("git", "-C", "/home/u/wk/ws/y/src", "rev-parse", "HEAD"), OLD + "\n")
+
+
+class TestAnAB(AB):
+    def test_both_arms_must_be_built_and_the_task_is_queued_with_the_other(self):
+        r = self.w.wk("--dry-run", "bench", "x", "micro", "--against", "y", "--rounds", "3", "--", "a")
+        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release --rounds 3 "
+                                                "--against y -- a"]))
+        self.assertIn("==> x:bench:micro: JSTests/microbenchmarks through run-jsc-benchmarks of jsc-release against y, 3 rounds\n", r.err)
+        self.m.files[BUILT["mac"].replace("/x/", "/y/")] = "%s jsc-release\n" % HEAD
+        r = self.bench("bench", "x", "micro", "--against", "y")
+        self.assertEqual((r.code, r.err), (1, "error: mac is not as a benchmark needs it:\n    products: %s is of c0ffeec0ffee, and y is at "
+                                              "decadedecade\n        fix: wk build y jsc-release\n    --force crosses this\n" % JSC["mac"].replace("/x/", "/y/")))
+        self.assertEqual(self.bench("bench", "x", "micro", "--against", "z").err, "error: no workspace named z on mac: `wk ls` lists them, `wk new z` makes it\n")
+
+    def test_legs_interleave_flipped_each_round_the_first_of_each_arm_discarded_and_the_difference_has_its_interval(self):
+        brief = "Benchmark report\n\n%s\t\n0.2\t\n"
+        # Round 1, A then B, discarded; round 2, B then A; round 3, A then B; round 4, B then A.
+        self.legs(*[brief % x for x in ("50", "60", "11.0", "10.0", "10.2", "11.2", "11.1", "10.1")])
+        r = self.task("micro", "--rounds", "3", "--against", "y", "--", "a")
+        self.assertEqual(r.code, 0, r.out)
+        y = JSC["mac"].replace("/x/", "/y/")
+        self.assertEqual([argv[-1] for _, argv in self.ran], [JSC["mac"], y, y, JSC["mac"], JSC["mac"], y, y, JSC["mac"]])
+        self.assertEqual({cwd for cwd, _ in self.ran}, {"/home/u/wk/ws/x/src", "/home/u/wk/ws/y/src"})
+        self.assertIn("leg 1 (round 1, A x), the first of A, discarded\n", r.out)
+        self.assertIn("leg 3 (round 2, B y)\n", r.out)
+        lines = self.summary(suite="micro").splitlines()
+        self.assertEqual(lines[0], "x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release on mac: "
+                                   "A x at c0ffeec0ffee, B y at decadedecade, 3 rounds and a first discarded: a")
+        self.assertEqual(lines[1], "A x: 10.100 ms (lower is better), the mean of 3 legs: 10, 10.2, 10.1")
+        self.assertTrue(lines[2].startswith("    spread: 0.99% a round (sd 0.100)"), lines[2])
+        self.assertEqual(lines[3], "B y: 11.100 ms (lower is better), the mean of 3 legs: 11, 11.2, 11.1")
+        self.assertTrue(lines[5].startswith("B against A: +9.90%, its 95% interval +"), lines[5])
+        self.assertTrue(lines[5].endswith(" (Welch's t, 3 and 3 legs): B is higher, so worse"), lines[5])
+        self.assertEqual(lines[6:], ["discarded: leg 1 (A, 50), leg 2 (B, 60), the first of each arm", "void: none", "directory: %s/1-micro" % RUN])
+        legs = json.loads(self.m.files[RUN + "/1-micro/legs.json"])
+        self.assertEqual([(leg["arm"], leg["ws"], leg["discarded"]) for leg in legs[:3]], [("A", "x", True), ("B", "y", True), ("B", "y", False)])
+
+    def test_an_interval_that_spans_0_resolves_no_difference_and_too_few_legs_resolve_none(self):
+        brief = "Benchmark report\n\n%s\t\n0.2\t\n"
+        self.legs(*[brief % x for x in ("50", "60", "10.0", "10.3", "10.2", "9.9")])
+        self.assertEqual(self.task("micro", "--rounds", "2", "--against", "y").code, 0)
+        self.assertTrue(self.summary(suite="micro").splitlines()[5].endswith(": no difference resolved, the interval spans 0"))
+        self.legs(*[brief % x for x in ("50", "60", "10.0", "10.3")])
+        self.assertEqual(self.task("micro", "--rounds", "1", "--against", "y").code, 0)
+        self.assertIn("\nB against A: no difference resolved: an interval needs 2 legs of each arm, and there are 1 and 1\n", self.summary(2, "micro"))
+
+    def test_a_void_leg_is_run_again_in_its_arm(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        self.w.clock.after(30, lambda: self.m.on(LID, CLAMSHELL % "No"))
+        self.legs(*[SCORE % x for x in ("1", "2", "100", "101", "102", "103")])
+        r = self.task("js3", "--rounds", "2", "--against", "y")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("leg 1 (round 1, A x) is void and not run: before it, lid: closed: a benchmark leg is void\n", r.out)
+        legs = json.loads(self.m.files[RUN + "/1-js3/legs.json"])
+        self.assertEqual([(leg["arm"], leg["void"] is None, leg["score"]) for leg in legs][:3], [("A", False, None), ("A", True, 1.0), ("B", True, 2.0)])
+        self.assertIn("higher is better", self.summary())
+
+
+class TestTheWelchInterval(unittest.TestCase):
+    def test_welch_is_b_against_a_in_percent_of_as_mean(self):
+        from wk.bench.run import welch
+        d, low, high = welch([10.0, 10.2, 10.1], [11.0, 11.2, 11.1])
+        # Equal sd 0.1, n 3: se = 0.1 * sqrt(2/3), df = 4, t = 2.776.
+        self.assertAlmostEqual(d, 100 / 10.1, 6)
+        self.assertAlmostEqual(high - d, 100 * 2.776 * 0.1 * (2 / 3) ** 0.5 / 10.1, 6)
+        self.assertAlmostEqual(d - low, high - d, 9)
+        self.assertEqual(welch([5.0, 5.0], [5.0, 5.0]), [0.0, 0.0, 0.0])
+
+
+class TestTheHelp(Bench):
+    def test_the_help_ends_with_the_agents_ab_method_for_microbenchmarks(self):
+        r = self.w.wk("bench", "--help")
+        own = r.out.split("\nglobal flags:")[0].rstrip("\n").splitlines()
+        self.assertEqual(own[-7], "an A/B of microbenchmarks, for an agent:")
+        self.assertIn("never --force it", own[-1])
+        self.assertIn("--against", r.out.split("options:")[1].split("suites:")[0])

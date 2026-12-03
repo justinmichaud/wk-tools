@@ -3078,3 +3078,24 @@ picture is the person's choice in System Settings (above).
   two, measured with `ps` at 8.5 and 6.5, stay). Tests: tolken's top screens in the fake (`tests/provision`), sysmond
   above the share missing, the first screen ignored, top's own and the excepted ok, a failed or unreadable top unknown.
 - `./wk selftest` on ante: 1025 tests OK (skipped=2).
+
+## wk bench's A/B (K4), 2026-12-03
+
+- **In code:** `wk bench <a> <suite> --against <b>` (`lib/wk/cmd/bench.py`, `lib/wk/bench/run.py`, the products guard
+  in `lib/wk/bench/guards.py`). A is the workspace typed, B the one named, of the same preset. Before queuing the
+  products guard reads both arms (the first not built of its checkout's commit is the reading, its remedy `wk build
+  <that one> <preset>`); the task is queued as `<a>:bench:<suite>` with `--against <b>`. In the task a round is a leg
+  of each arm, A then B in odd rounds, B then A in even ones; the run has one round more than `--rounds`, the first,
+  whose legs (the first of each arm) are discarded and say so. A void leg is retried in its own arm as before. Each
+  leg in `legs.json` carries `arm`, `ws` and `discarded`. The summary: the title with both arms' commits, each arm's
+  mean of its legs, spread and the mean's 95% half-width, then "B against A: +x%, its 95% interval +l% to +h% (Welch's
+  t, n and m legs): B is higher, so worse" (better or worse by the suite's direction), or "no difference resolved, the
+  interval spans 0", or, with fewer than 2 legs an arm, no difference resolved and why; then the discarded legs and the
+  void ones. The difference and its interval are in % of A's mean (Welch-Satterthwaite's degrees of freedom, rounded
+  down, into the t table K3 had). `wk bench --help` ends with the agents' method for an A/B of microbenchmarks (build
+  both arms with one preset, `--against`, rounds enough for the interval, never one run's conclusion, a guard's refusal
+  is the person's).
+- Tests (`tests/test_bench.py`): both arms' products refused by name; the queued line; eight legs' order (A B, B A,
+  A B, B A) and which jsc and checkout each ran; the summary's lines, the discarded legs, a difference resolved and
+  one spanning 0; a void leg retried in its arm; Welch's interval by hand; the help's end. `./wk selftest` on ante:
+  1031 tests OK (skipped=2).

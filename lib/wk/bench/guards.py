@@ -51,14 +51,15 @@ DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
 
 @dataclasses.dataclass(frozen=True)
 class Context:
-    """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures; `task`, read
-    by a benchmark's own task, whose group is BENCH."""
+    """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures, and in an
+    A/B the workspace it is measured against; `task`, read by a benchmark's own task, whose group is BENCH."""
     inv: object
     conf: object
     m: object
     ws: object = None
     preset: object = None
     task: bool = False
+    against: object = None
 
     @property
     def setup(self):
@@ -270,14 +271,21 @@ def processes(out):
 
 def products(c):
     """The build the benchmark measures is there, a jsc preset's jsc or a port's products directory, and of the commit the
-    workspace's checkout is at: what `wk build` recorded when it last built the preset (webkit.built)."""
-    out = c.ws.path + "/build"
+    workspace's checkout is at: what `wk build` recorded when it last built the preset (webkit.built). In an A/B, both
+    arms' builds, and the first that is not is the reading."""
+    found = [built(c, ws) for ws in (c.ws, c.against) if ws]
+    bad = [row for row in found if row.status != OK]
+    return bad[0] if bad else DoctorRow("products", OK, "; ".join(row.detail for row in found))
+
+
+def built(c, ws):
+    out = ws.path + "/build"
     path = webkit.products(c.preset, out)
     path += ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else ""
-    rebuild = "wk build %s %s" % (c.ws.name, c.preset.name)
+    rebuild = "wk build %s %s" % (ws.name, c.preset.name)
     if not c.m.exists(path):
-        return DoctorRow("products", BAD, "%s has no %s" % (c.ws.name, path), rebuild)
-    head = c.m.run(["git", "-C", c.ws.path + "/src", "rev-parse", "HEAD"])
+        return DoctorRow("products", BAD, "%s has no %s" % (ws.name, path), rebuild)
+    head = c.m.run(["git", "-C", ws.path + "/src", "rev-parse", "HEAD"])
     if not head.ok:
         return DoctorRow("products", UNKNOWN, said(head, "git rev-parse HEAD"))
     record = webkit.record(c.m.read(webkit.built(c.preset, out)))
@@ -285,7 +293,7 @@ def products(c):
         return DoctorRow("products", BAD, "%s records no commit it was built of" % path, rebuild)
     head = head.out.strip()
     if record[0] != head:
-        return DoctorRow("products", BAD, "%s is of %s, and %s is at %s" % (path, record[0][:12], c.ws.name, head[:12]), rebuild)
+        return DoctorRow("products", BAD, "%s is of %s, and %s is at %s" % (path, record[0][:12], ws.name, head[:12]), rebuild)
     return DoctorRow("products", OK, "%s, of %s" % (path, head[:12]))
 
 
@@ -307,11 +315,11 @@ GUARDS = (
 )
 
 
-def read(inv, conf, ws=None, preset=None, task=False):
-    """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` when they are given, by its own
-    task when `task`. A read that wk itself refuses (pueue not answering) is unknown; a machine that does not answer is
+def read(inv, conf, ws=None, preset=None, task=False, against=None):
+    """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` (against the workspace `against`
+    in an A/B) when they are given, by its own task when `task`. A read that wk itself refuses (pueue not answering) is unknown; a machine that does not answer is
     that, for the caller."""
-    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset, task), []
+    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset, task, against), []
     for guard in GUARDS:
         if conf.kind not in guard.kinds or (guard.bench and preset is None):
             continue
