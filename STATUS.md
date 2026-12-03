@@ -2931,3 +2931,7 @@ picture is the person's choice in System Settings (above).
   if typed there. Tests: an agent on the workstation typing `wk --dry-run bench x js3 --force --on mac` and `wk --on
   mac -- wk --dry-run bench x js3 --force` gets exit 4 and nothing is read or queued on mac; the person's reaches it
   with no environment. `./wk selftest` on ante: 1007 tests OK. Not live yet.
+- **rows.py's remedies name the machine by its conf** (the slip d5b3e159 left there): `sudo`, `automatic login`
+  (and FileVault's), `screen lock`, `charge limit`, `python3` and `git`'s install, and `clock`'s detail said "here" on
+  the machine wk runs on; each now takes the conf's name. A test renames the fake "here" as `Local` does and reads
+  every one of them (it fails without the fix). `./wk selftest` on ante: 1007 tests OK. Not live yet.

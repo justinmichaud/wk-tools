@@ -35,9 +35,10 @@ def tool(m, name, argv, remedy, timeout=30, env=None):
     return DoctorRow(name, OK if r.ok else MISSING, said, remedy)
 
 
-def prerequisites(m):
-    """What a server must already have; the playbook asserts both and installs neither."""
-    remedy = "install it on %s with the system's package manager" % m.name
+def prerequisites(m, name):
+    """What a server must already have; the playbook asserts both and installs neither. A remedy names the machine by
+    its conf (`name`): the machine wk runs on is the `Local` one, whose name is "here"."""
+    remedy = "install it on %s with the system's package manager" % name
     python = tool(m, "python3", ["python3", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"], remedy)
     if python.status == OK and tuple(int(n) for n in python.detail.split(".")) < PYTHON:
         python = DoctorRow("python3", MISSING, "%s is older than %d.%d" % ((python.detail,) + PYTHON), remedy)
@@ -56,11 +57,11 @@ def build_tools(m, home, remedy):
     return rows
 
 
-def sudo(m):
+def sudo(m, name):
     """A Mac's setup runs root's steps as plain tasks, so its user's sudo asks nothing: the join line's sudoers file."""
     r = m.run(["sudo", "-n", "true"])
     return DoctorRow("sudo", OK if r.ok else MISSING, "without a password" if r.ok else r.err.strip().split("\n")[0],
-                     "the line `wk machine install %s` prints, typed on %s" % (m.name, m.name))
+                     "the line `wk machine install %s` prints, typed on %s" % (name, name))
 
 
 def macos(m, remedy):
@@ -128,19 +129,19 @@ def updates(m, remedy):
     return DoctorRow("updates", MISSING if on else OK, "not off: %s" % ", ".join(on) if on else "automatic updates are off", remedy)
 
 
-def login(m, remedy):
+def login(m, name, remedy):
     """A Mac logs its user in by itself: pueued is that session's agent, and a benchmark's browser needs its window
     server. The setup switches it on with the account's password, where the controller holds it; FileVault, which
     asks for a password before the system starts, leaves the switch without effect."""
     if "FileVault is On" in m.run(["fdesetup", "status"]).out:
         return DoctorRow("automatic login", MISSING, "FileVault is on, and a Mac with it logs nobody in by itself",
-                         "System Settings on %s: Privacy & Security, FileVault, Turn Off" % m.name)
+                         "System Settings on %s: Privacy & Security, FileVault, Turn Off" % name)
     user, auto = (m.run(argv).out.strip() for argv in (["id", "-un"], ["defaults", "read", LOGIN, "autoLoginUser"]))
     return DoctorRow("automatic login", OK if user and auto == user else MISSING, auto or "nobody is logged in automatically",
-                     "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
+                     "`wk key set mac/%s/password`, then %s" % (name, remedy))
 
 
-def screen(m, remedy):
+def screen(m, name, remedy):
     """A Mac's session never locks its screen behind a benchmark's browser: no screen saver starts, and waking the
     screen asks no password. The setup sets both (the xcode role's screen.yml), the second with the account's password,
     where the controller holds it. sysadminctl is asked in the logged-in session, as the setup asks it: from ssh's own
@@ -155,17 +156,17 @@ def screen(m, remedy):
     if VARS["wk_screen_lock_off"] not in said:
         wrong.append(said[said.index("screenLock"):])
     return DoctorRow("screen lock", MISSING if wrong else OK, ", ".join(wrong) or "no screen saver, no password to wake it",
-                     "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
+                     "`wk key set mac/%s/password`, then %s" % (name, remedy))
 
 
-def charge(m):
+def charge(m, name):
     """A Mac with a battery is on its charger for good, and holds its charge at the pinned limit to spare the battery.
     macOS has no command that sets the limit, so it is a person's, in System Settings; powerd keeps it as the
     `manualChargeLimit` policy of its preferences, an archive Apple documents nowhere: one that cannot be read is
     unknown, never missing. A Mac with no battery has no row."""
     if "InternalBattery" not in m.run(["pmset", "-g", "batt"]).out:
         return []
-    limit, fix = VARS["wk_charge_limit"], "System Settings on %s: Battery, Charging, Charge Limit %d%%" % (m.name, VARS["wk_charge_limit"])
+    limit, fix = VARS["wk_charge_limit"], "System Settings on %s: Battery, Charging, Charge Limit %d%%" % (name, VARS["wk_charge_limit"])
     r = m.run(["sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", CHARGING])
     if not r.ok:
         return [DoctorRow("charge limit", MISSING, "powerd holds no charging policy: the battery is held at 100%", fix)]
@@ -208,15 +209,15 @@ def disk(m, home):
                      "wk gc")
 
 
-def clock(inv, m):
+def clock(inv, m, name):
     before = inv.clock.now()
     far = m.run(["date", "+%s"]).out.strip()
     after = inv.clock.now()
     if not far.isdigit():
-        return DoctorRow("clock", UNKNOWN, "`date +%%s` on %s answered %s" % (m.name, far or "nothing"))
+        return DoctorRow("clock", UNKNOWN, "`date +%%s` on %s answered %s" % (name, far or "nothing"))
     off = max(before - int(far) - 1, int(far) - after, 0)
     return DoctorRow("clock", OK if off <= CLOCK_SKEW else MISSING, "%d s from this machine's, and the bound is %d" % (off, CLOCK_SKEW),
-                     "turn on time synchronisation on %s" % m.name)
+                     "turn on time synchronisation on %s" % name)
 
 
 def host_keys(m, name, tools, remedy, upgrade):
@@ -245,9 +246,10 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [sleep(m, remedy), login(m, remedy), screen(m, remedy)] + charge(m)
-           if conf.kind == "mac" else [])
-    return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
+    name = conf.name
+    mac = ([sudo(m, name), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy)
+           + [sleep(m, remedy), login(m, name, remedy), screen(m, name, remedy)] + charge(m, name) if conf.kind == "mac" else [])
+    return prerequisites(m, name) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m, name)]
 
 
 def controller(inv, conf):

@@ -334,6 +334,25 @@ class TestMacRows(unittest.TestCase):
             self.assertEqual(r.code, 1)
             self.assertIn("  MISSING  charge limit   %s\n           fix: %s\n" % (detail, fix), r.out)
 
+    def test_a_remedy_names_the_machine_by_its_conf_not_as_the_machine_wk_runs_on_calls_itself(self):
+        self.mac.name = "here"      # as wk.core.machine.Local names it
+        self.w.seams["tasks"] = lambda inv, machine: self.w.tasks("mac")
+        self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
+        self.mac.on(("defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser"), "")
+        self.mac.on(("defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"), "300\n")
+        self.mac.on(CHARGING, Result(1, "", "Could not extract value\n"))
+        self.mac.on(("python3",), Result(127, "", "sh: python3: command not found\n"))
+        self.mac.on(("date", "+%s"), "never\n")
+        out = self.w.wk("doctor").out
+        for fix in ("the line `wk machine install mac` prints, typed on mac", "`wk key set mac/mac/password`, then " + MAC_SETUP,
+                    "System Settings on mac: Battery, Charging, Charge Limit 80%", "install it on mac with the system's package manager"):
+            self.assertIn("fix: %s\n" % fix, out)
+        self.assertEqual(out.count("`wk key set mac/mac/password`"), 2)    # automatic login and the screen lock
+        self.assertIn("`date +%s` on mac answered never", out)
+        self.assertNotIn("here", out)
+        self.mac.on(("fdesetup", "status"), "FileVault is On.\n")
+        self.assertIn("fix: System Settings on mac: Privacy & Security, FileVault, Turn Off\n", self.w.wk("doctor").out)
+
     def test_a_charging_policy_that_is_not_the_archive_it_was_is_unknown_and_a_mac_with_no_battery_has_no_row(self):
         self.mac.on(CHARGING, "bm90IGEgcGxpc3Q=\n")
         self.assertEqual(self.rows()[1]["charge limit"][0], "unknown")
