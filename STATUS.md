@@ -2851,3 +2851,15 @@ picture is the person's choice in System Settings (above).
   missing ("closed: a benchmark leg is void", fix: open the lid, at the Mac), ioreg failing is unknown, and no such
   key (a Mac with no lid) is no row. PLAN Track Q's void rule: lid open, pressure `Nominal` and the screen unlocked,
   before and after every leg.
+
+## The ctrl-C test that failed 1 in 3 on alce, 2026-12-03
+
+- `test_ctrl_c_on_the_terminal_reaches_the_far_program_and_wk_exits_130` failed 2 in 40 alone on ante and 5 in 80
+  four at a time: "the terminal never showed None: b'^C'". A process table taken at the timeout: the far pty echoed
+  the ^C, and its whole group was alive, `sleep 60` among them, under a trap-holding sh, `sh -lc` and `sh -c`.
+- **Why:** dash run with `-c` catches SIGINT and waits for its foreground child; a ^C that lands after `echo ready`
+  and before the fork of `sleep` is the shell's alone, and sleep, born after it, runs its 60 s. The race was the
+  test's, typing ^C as soon as "ready" showed; nothing of wk's or of the stand-in for ssh (its copy loop starts
+  after the terminal is raw, so "ready" is never seen before).
+- **The test now types ^C once `sleep 60` runs under wk's process** (read from `ps`): the same proof, the far
+  program interrupted, wk's 130, no "never", no status shown. 0 in 120 runs of the class, four at a time, on ante.

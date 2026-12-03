@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import termios
+import time
 import unittest
 from unittest import mock
 
@@ -377,10 +378,30 @@ class TestTheStatusComesBackThroughALoginThatLosesIt(unittest.TestCase):
                 self.assertEqual((p.wait(20), shown.rstrip(b"\r\n")), (rc, b"abc"), (mode, command))
                 self.assertNotIn(b"\x1b]", shown)
 
+    def running(self, pid, args):
+        """Wait until a process under `pid` runs `args`: it has been exec'd, so it has its own signal handling."""
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            table = [line.split(None, 2) for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid=,args="], capture_output=True,
+                                                                   text=True, check=True).stdout.splitlines()]
+            parent = {int(row[0]): int(row[1]) for row in table}
+            for row in table:
+                if row[2:] == [args]:
+                    up = int(row[0])
+                    while up > 1 and up != pid:
+                        up = parent.get(up, 1)
+                    if up == pid:
+                        return
+            time.sleep(0.05)
+        self.fail("%r never ran under %d" % (args, pid))
+
     def test_ctrl_c_on_the_terminal_reaches_the_far_program_and_wk_exits_130(self):
         for mode in ("login", "sshd"):
             p = self.terminal("echo ready; sleep 60; echo never", mode)
             self.shown(b"ready")
+            # Typed once sleep runs: dash, run with -c, catches SIGINT and waits for its child, so a ctrl-C between
+            # `echo ready` and the fork of sleep is the shell's alone, and sleep, born after it, runs its 60 s.
+            self.running(p.pid, "sleep 60")
             os.write(self.master, b"\x03")
             shown = self.shown()
             self.assertEqual(p.wait(20), 130, mode)
