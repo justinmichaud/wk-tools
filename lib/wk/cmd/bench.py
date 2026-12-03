@@ -80,11 +80,13 @@ def main(args, inv):
         die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
     if inv.env.get("PUEUE_GROUP") == GROUP:
         return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against).main()
-    readings = [row for _, row in guards.read(inv, here, ws, preset, against=against)]
-    for row in readings:
+    readings = guards.read(inv, here, ws, preset, against=against)
+    for guard, row in readings:
         if row.status == WAITS:
             info("the task waits for the %s: %s" % (row.name, row.detail))
-    refused = [row for row in readings if row.status not in (OK, WAITS)]
+        elif row.status == guards.BAD and guard.fix:
+            info("the %s: %s; wk sets it at the start" % (row.name, row.detail))
+    refused = [row for guard, row in readings if row.status not in (OK, WAITS) and not (row.status == guards.BAD and guard.fix)]
     if refused:
         barrier("%s is not as a benchmark needs it:\n%s" % (here.name, "\n".join(
             "    %s: %s%s\n        fix: %s" % (row.name, "" if row.status == guards.BAD else "not read, ", row.detail,

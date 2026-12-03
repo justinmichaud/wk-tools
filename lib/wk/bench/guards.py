@@ -10,7 +10,10 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
 once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. `browser`: not
-read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch."""
+read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch. `fix`: wk puts it right
+itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
+task runs it at its start and then reads the guard, and `wk bench` does not refuse it bad before queuing; `wk doctor`
+reports it as it is. It returns the Result of the command it ran."""
 
 import dataclasses
 import os
@@ -57,6 +60,8 @@ SCREEN = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool",
     "print(int(cg.CGPreflightScreenCaptureAccess()))"))]
 SCREEN_TIMEOUT = 60
+# The setup's own program that sets the display's brightness (the xcode role's), in wk's checkout.
+BRIGHTNESS = os.path.normpath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 3, "ansible", "roles", "xcode", "files", "brightness.py"))
 # What is drawn over the desktop that a benchmark's browser did not draw: each window on screen, through CoreGraphics'
 # window list (pyobjc's Quartz and AppKit, the user's, which -I leaves out of the path), that is above the desktop and
 # either of a program that is no regular application (an agent: Notification Center, UserNotificationCenter, IOUIAgent's
@@ -117,6 +122,7 @@ class Guard:
     bench: bool = False
     left: Callable = None
     browser: bool = False
+    fix: Callable = None
 
 
 def said(r, what):
@@ -256,6 +262,12 @@ def display(c):
     if wrong:
         return DoctorRow("display", BAD, ", ".join(wrong), c.setup)
     return DoctorRow("display", OK, "brightness %s, automatic brightness off" % pin)
+
+
+def display_fix(c):
+    """The display set back to the pin, automatic brightness off, and both read back, by the setup's brightness.py, as the
+    user: it prints `set`, `kept` or `none` last, and exits 1 naming what did not stay."""
+    return c.m.run(["/usr/bin/python3", "-I", BRIGHTNESS, str(VARS["wk_display_brightness"])])
 
 
 def spotlight(c):
@@ -416,7 +428,7 @@ GUARDS = (
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),
-    Guard("display", MAC, display),
+    Guard("display", MAC, display, fix=display_fix),
     Guard("spotlight", MAC, spotlight),
     Guard("updates", MAC, updates),
     Guard("uptime", MAC, uptime, waits=True, left=uptime_left),
@@ -426,6 +438,17 @@ GUARDS = (
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
 )
+
+
+def fix(inv, conf):
+    """[(guard name, what its fix said)] of each guard of this machine that has a fix, after running it: its last line,
+    or why it failed."""
+    c, done = context(inv, conf, task=True), []
+    for guard in GUARDS:
+        if guard.fix and conf.kind in guard.kinds:
+            r = guard.fix(c)
+            done.append((guard.name, (r.out.strip().splitlines() or [""])[-1] if r.ok else "failed: " + said(r, guard.name)))
+    return done
 
 
 def context(inv, conf, ws=None, preset=None, task=False, against=None):

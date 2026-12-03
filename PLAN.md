@@ -908,6 +908,10 @@ results directory and the log. What follows is the design after that decision.
       one-shot task, naming each notification, alert or system panel on screen by what draws it (an agent's window or
       one above normal windows whose image shows a pixel). Setup quiets what a supported, read-back way exists for:
       none found on macOS 27.2.1 (STATUS.md). (2026-12-03.)
+- [x] **K9. A guard wk puts right itself has a `fix`** (asked 2026-12-03, the person: "We should lower the brightness
+      before each bench run too"): the task runs it at its start (logged, kept in guards.json), then reads the guard;
+      before queuing it is no refusal ("wk sets it at the start"); `wk doctor` reports it as it is. Only `display` has
+      one: the setup's `brightness.py`. (2026-12-03.)
 
 ## Track Q: quiet, repeatable benchmarks on the Mac
 

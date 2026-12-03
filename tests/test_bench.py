@@ -12,7 +12,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests import REAL_PATH
-from tests.provision import CLAMSHELL, LID, THERMAL, mac, provisioned, server
+from tests.provision import CLAMSHELL, DISPLAY, LID, THERMAL, mac, provisioned, server
 from tests.world import World
 from wk import webkit
 from wk.bench import guards, suites
@@ -53,6 +53,16 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.m.on(LID, CLAMSHELL % "Yes")
         r = self.bench("bench", "x", "js3")
         self.assertEqual((r.code, r.err), (1, REFUSED))
+
+    def test_a_guard_wk_puts_right_itself_is_no_refusal_and_it_says_wk_sets_it_at_the_start(self):
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 0))
+        r = self.bench("--dry-run", "bench", "x", "js3")
+        self.assertEqual((r.code, r.plan), (0, [ADD % ""]))
+        self.assertIn("the display: the brightness is 0.5000, not 0.0625; wk sets it at the start\n", r.err)
+        self.assertNotIn("forced", r.err)
+        # Unread, it is refused as any guard.
+        self.m.on(tuple(guards.DISPLAY), "?\n")
+        self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 1)
 
     def test_forced_it_says_what_it_was_forced_past_and_a_dry_run_says_what_it_would_queue(self):
         self.m.on(LID, CLAMSHELL % "Yes")
@@ -291,6 +301,27 @@ class TestTheTask(Task):
         r = self.task("micro", "--rounds", "1", "--force")
         self.assertEqual((r.code, len(self.ran)), (0, 1))
         self.assertEqual(self.summary(2).splitlines()[1:3], ["FORCED past: lid: closed: a benchmark run is void", "result: %s/2-micro/1" % RUN])
+
+    def test_the_display_is_set_back_at_each_runs_start_before_the_guards_are_read_and_the_log_and_readings_keep_it(self):
+        pin = VARS["wk_display_brightness"]
+        fix = ("/usr/bin/python3", "-I", guards.BRIGHTNESS, str(pin))
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 1))
+        self.m.on(fix, lambda call: self.m.on(tuple(guards.DISPLAY), DISPLAY % (pin, 0)) or "set\n")
+        self.upstream(self.micro)
+        r = self.task("micro", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("sets the display: set\n", r.out)
+        self.assertTrue(os.path.isfile(guards.BRIGHTNESS), guards.BRIGHTNESS)
+        self.assertEqual([c.argv for c in self.m.calls].count(fix), 1)
+        readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
+        self.assertEqual((readings["1"]["fixed"], readings["1"]["start"]["display"][0]), ({"display": "set"}, "ok"))
+        # A fix that fails leaves the guard bad, and the run is not run.
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 0))
+        self.m.on(fix, Result(1, "", "display 1 was set to %s, and reads 0.5000\n" % pin))
+        r = self.task("micro", "--rounds", "1")
+        self.assertEqual(r.code, 1, r.out)
+        self.assertIn("sets the display: failed: display 1 was set to %s, and reads 0.5000\n" % pin, r.out)
+        self.assertEqual(self.summary(2).splitlines()[1], "NOT RUN: at its start, display: the brightness is 0.5000, not %s" % pin)
 
     def test_the_load_is_read_again_until_it_falls_and_then_the_rest_is_slept_once_to_its_end(self):
         tasks = self.w.tasks("mac")

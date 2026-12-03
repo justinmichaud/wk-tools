@@ -4,13 +4,14 @@ pueue runs one at a time). It runs the suite's upstream commands (lib/wk/bench/s
 guards, and keeps what they wrote:
 
     <ws>/build/bench/<n>-<suite>/log          what the task printed, as it printed it
-                                 guards.json  the guards' readings at each run's start and end
+                                 guards.json  the guards' readings at each run's start and end, and what each fix said
                                  1/           the run's upstream outputs; 2/ the second run's, when the first was void
                                  summary.txt  upstream's result, under what wk adds: the title, void, forced, failed
 
 At the start, the guards whose end cannot be computed (the load, another task) are read again every wk_bench_poll, and
-then those whose end can (the rest after a build, the uptime) are slept to it, up to wk_bench_wait in all; then all
-are read. One still bad or unread ends the task unrun, unless it was forced. At the end they are read again: one bad or
+then those whose end can (the rest after a build, the uptime) are slept to it, up to wk_bench_wait in all; then each
+guard wk puts right itself (its `fix`: the display's brightness) is put right, which the log and guards.json keep; then
+all are read. One still bad or unread ends the task unrun, unless it was forced. At the end they are read again: one bad or
 unread, or another task that ran, voids the run (the rest, the load and the uptime are then its own doing, and kept,
 not judged), and it is run once more; a void run's numbers are never the result. Forced, nothing is void, and the
 summary says what it was forced past."""
@@ -67,8 +68,8 @@ class Run:
         return guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which)
 
     def settled(self):
-        """The guards, once the load and the other tasks are ok and the rest and the uptime have been slept to their end,
-        or once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it."""
+        """Returns once the load and the other tasks are ok and the rest and the uptime have been slept to their end, or
+        once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it."""
         c, clock = guards.context(self.inv, self.conf, task=True), self.inv.clock
         timed = [g for g in guards.GUARDS if g.left and self.conf.kind in g.kinds]
         start = clock.now()
@@ -84,10 +85,16 @@ class Run:
             self.say("sleeps %s for %s" % (minutes(left), "; ".join("the %s: %s" % (row.name, row.detail)
                                                                     for _, row in self.read(lambda g: g in timed) if row.status != OK)))
             clock.sleep(left)
-        return self.read()
+
+    def fixed(self):
+        """Each guard wk puts right itself, put right: {its name: what its fix said}, each said in the log."""
+        done = guards.fix(self.inv, self.conf)
+        for name, said in done:
+            self.say("sets the %s: %s" % (name, said))
+        return dict(done)
 
     def kept(self, attempt, when, found):
-        self.readings.setdefault(str(attempt), {})[when] = {row.name: [row.status, row.detail] for _, row in found}
+        self.readings.setdefault(str(attempt), {})[when] = found if isinstance(found, dict) else {row.name: [row.status, row.detail] for _, row in found}
         self.m.write(self.base + "/guards.json", json.dumps(self.readings, indent=1) + "\n")
 
     def step(self, step):
@@ -122,7 +129,9 @@ class Run:
         void = []
         for attempt in (1, 2):
             self.dir = "%s/%d" % (self.base, attempt)
-            found = self.settled()
+            self.settled()
+            self.kept(attempt, "fixed", self.fixed())
+            found = self.read()
             self.kept(attempt, "start", found)
             bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]
             if bad and not act.flags.force:

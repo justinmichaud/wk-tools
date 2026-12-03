@@ -3473,3 +3473,18 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   - Desktop widgets (three, drawn at the desktop's level, under the browser) are not panels and are left; System
     Settings' "Show widgets: On Desktop" (`com.apple.WindowManager` `StandardHideWidgets`) is a candidate for Track Q's Q4
     (measure before adopting).
+
+## The display set back at each benchmark's start (K9), 2026-12-03
+
+- **Why:** `wk doctor --on tolken` said at 18:35 `MISSING display: the brightness is 0.5000, not 0.0625`: the person
+  had raised it at the screen. The person then: "We should lower the brightness before each bench run too."
+- **In code:** a guard may have a `fix`, wk's own way to put it right with no person (`lib/wk/bench/guards.py`); only
+  `display` has one, the setup's `ansible/roles/xcode/files/brightness.py <wk_display_brightness>` from wk's checkout,
+  run as the user by `/usr/bin/python3 -I` (the pin set, automatic brightness off, both read back; `set`, `kept`, or exit
+  1 naming what did not stay). A benchmark's task, after the waits, runs each fix ("sets the display: set" in the log,
+  `guards.json`'s `fixed` per run), then reads every guard: a fix that failed leaves the guard bad and the run unrun.
+  `wk bench` typed does not refuse a bad guard that has a fix ("the display: ...; wk sets it at the start"); one that
+  is unread is refused as before. `wk doctor` reports it as it is, its remedy the setup.
+- **Tests:** the typed check queues with the display bad and says so, and refuses it unread; the task sets it before
+  its start's reading, logs and keeps what the fix said, and a fix that fails leaves the run unrun; the program's path
+  is a file in the checkout. `./wk selftest` on ante: 1050 tests OK (skipped=2).

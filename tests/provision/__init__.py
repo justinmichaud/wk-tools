@@ -183,6 +183,7 @@ def mac(m):
     m.on(tuple(guards.PANELS), "read 6\n")
     m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
     m.on(tuple(guards.DISPLAY), DISPLAY % (VARS["wk_display_brightness"], 0))
+    m.on(("/usr/bin/python3", "-I", guards.BRIGHTNESS, str(VARS["wk_display_brightness"])), "kept\n")
     m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
     m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.27 1.32 1.30 }\n")
     m.on(("getconf", "_NPROCESSORS_ONLN"), "10\n")
