@@ -806,9 +806,71 @@ Needs N1 to N5, and A1, A2 and Q1 in code.
       succeeds with the session's token and never asks the keychain (ec41b147).
 
 
+## Track K: `wk bench`, wk runs benchmarks and guards their conditions
+
+Asked for by the person on 2026-12-03, after Track Q's legs of 2026-12-02 ran with the lid closed and nothing said
+so: "Agents don't do benchmarking, wk does benchmarking and agents only submit the job, look at the results, and
+warn if there was an error. All wk commands should make logs easy to see in the event something goes wrong. wk needs
+to guard against these benchmark conditions. I shouldn't have to enumerate each case, you should design it. [...]
+Like always, you should be able to bypass the warnings." With the human todo above (js2, js3, sp2, sp3, motionmark,
+JS microbenchmarks in the shell, a short A/B instruction for agents). This supersedes Track Q's "by hand": Track Q's
+measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2's boards are still Pass 2).
+
+**The design.**
+- **One command.** `wk bench <ws> <suite> [--against <ws>|--preset <p>] [--rounds N] [--detach] [--force]`.
+  Suites: `js2`, `js3` (JetStream 2 and 3 in `jsc`, the shell; on any server), `sp2`, `sp3`, `motionmark` (upstream's
+  `run-benchmark` with MiniBrowser in the logged-in session; a Mac only), `micro [<name>...]` (JSTests/microbenchmarks
+  through `run-jsc-benchmarks`; any server). One workspace and preset measures it; `--against` makes an A/B: A and B
+  interleaved, the order flipped each round, the first leg of each arm discarded. The suites are a table (name,
+  where it runs, the preset kind it needs, the argv of one leg, how its score is read), so a new one is a row.
+- **wk runs it, as a task.** It is a pueue task in its own group, labelled `<ws>:bench:<suite>`; while it is queued
+  or running, wk queues no build or test on that machine (they wait), and a bench waits for running ones to end. The
+  task is wk's own driver (`wk bench` re-entered inside the task, not a script), which takes the readings, runs the
+  legs and writes the results. An agent types `wk bench`, waits with `wk status`, reads the summary, and says what
+  went wrong; it never drives a browser, a suite or a measurement itself.
+- **Guards, one table.** Each guard is a row: name, the machines it applies to, how it is read, ok / bad / unknown,
+  and the person's remedy. The same table is `wk doctor`'s benchmark rows, so the two never disagree. The guards:
+  the lid open; a session logged in, its screen unlocked and the display awake; on the charger, Low Power Mode off;
+  thermal pressure Nominal; the rest since the last build or test task on that machine ended (8 min after a jsc
+  build, 15 after a whole-port one, Q5's numbers, to be re-measured); the load at rest; uptime past the update scan
+  after a restart; no other wk task running; no other process above a share of a core (a short list of the
+  system's own, measured, excepted); Spotlight and the software-update preferences as `wk doctor` wants them; the
+  build's products present and of the workspace's current commit. A guard that does not apply to a machine (no lid,
+  Linux) is no row.
+- **When they are read.** Before queuing (typed): a bad or unknown guard refuses, naming each with its remedy;
+  `--force` crosses it, as everywhere in wk. At the task's start, and before and after every leg: a bad guard voids
+  the leg, which is retried up to a bound and otherwise reported. Waits that only need time (rest, load) are waited
+  for, with what is awaited in the log, not refused. Every reading is kept with the leg.
+- **Forcing.** `--force` is the person's: an agent's `wk bench --force` is refused (WK_AGENT), and the agent reports
+  the guard to the person instead. A forced run's results say, at their top and on each leg, what was forced past.
+- **Results and logs.** Each run has a directory `<ws>/build/bench/<n>-<suite>/`: `log` (everything the task
+  printed), `legs.json` (each leg: arm, score, the guards' readings before and after, void and why), `summary.txt`.
+  The summary: each arm's mean, per-round spread, the difference A against B and the interval the rounds resolve,
+  the void legs and what was forced. `wk bench <ws> --last` prints the latest summary and the directory.
+- **Logs in every command.** Whatever wk task fails (build, test, bench, setup), wk prints the end of its log (the
+  last 30 lines) and the log's full path in the failure itself, never only "`wk status --log` has it".
+- **Agents' instruction.** `wk bench --help` ends with a short A/B method for microbenchmarks: build both arms with
+  the same preset, `wk bench <a> micro <name> --against <b>`, enough rounds that the interval is below the effect
+  sought, never a conclusion from one run, report the guards' warnings rather than force them.
+
+- [ ] **K1. The guard table and `wk doctor`'s benchmark rows** (the lid row of Q1b moves into it). Tests with the
+      fake world. Live: with tolken's lid closed, `wk doctor` on tolken shows the lid row bad.
+- [ ] **K2. `wk bench` refuses before queuing.** The command, the suite table (js3 first), the typed check. Live:
+      with the lid closed, `wk bench <ws> js3 --on tolken` refuses naming the lid and its remedy, exits 1, queues
+      nothing; with `--force` it says it was forced past (`--dry-run`, so nothing runs); an agent's `--force` is
+      refused. Then the person opens the lid.
+- [ ] **K3. The task: legs, guards before and after, void legs, results directory, summary.** js3 and micro.
+- [ ] **K4. A/B (`--against`), interleaved, flipped, first leg discarded, the interval.**
+- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac**, MiniBrowser in the logged-in session (Track Q's
+      Q3 findings).
+- [ ] **K6. Logs in every failure** (launch.start and setup print the log's end and path).
+- [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
+      numbers), drift over consecutive legs.
+
 ## Track Q: quiet, repeatable benchmarks on the Mac
 
-Asked for by the person on 2026-12-01. This is not Pass 2's bench lab (no boards, no pipeline, no `wk bench`): it
+Asked for by the person on 2026-12-01; **superseded by Track K on 2026-12-03** (wk runs the measurements, and the
+conditions are guarded). This is not Pass 2's bench lab (no boards, no pipeline): it
 is the Mac's own state, and the measurements that say what that state is worth. The method is the one that worked
 before, and is typed by hand with upstream's tools until a measurement asks for more:
 `Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
