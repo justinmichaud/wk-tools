@@ -3187,3 +3187,13 @@ picture is the person's choice in System Settings (above).
   own 2 s poll on the clock, cut by the call's timeout (the fake's Call now carries it). Tests: `wk status x --wait`
   is one `pueue wait --quiet 0` between two readings, and a stalled task is 6 waits of 300 s. `./wk selftest` on
   ante: 1032 tests OK (skipped=2).
+- **Live (2ecf3ae4, pushed through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce: 1032 tests OK,
+  skipped=5):** `wk machine setup moose` and `wk machine setup tolken` typed on alce, exit 0, `changed=1` each (alce's
+  `~/moose-setup-wait.log`, `~/tolken-setup-wait.log`). On moose, `wk bench kwait micro --against kwait --rounds 3
+  --detach` (task 25, the two names of the earlier A/A), and at once on moose `/usr/bin/time wk status kwait --wait`:
+  **after: 574.0 s wall, 1.62 s user, 0.54 s sys** (0.23 s of CPU a minute, against 1.19 s a minute before), and 20 s
+  in, `ps` showed one `pueue ... wait --quiet 25` with 0:00 of CPU. The summary: A 37.227 ms (spread 4.18%), B 34.870
+  ms (1.59%), B against A -6.33%, interval -17.36% to +4.70%, no difference resolved; **void: 1, leg 1 after it, "cpu:
+  python3 takes 17% of a core"**, at 12:53:25, the seconds the waiter itself started (wk is python3), likely, not
+  proven; legs 2 to 9 over the next 9.5 min, through the wait, no void and no pueue read. moose's A arm is again the
+  wider (4.2% against 1.6%, the same build; K4's run said 4.0 against 1.6), not explained.
