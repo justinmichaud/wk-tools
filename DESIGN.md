@@ -1099,7 +1099,10 @@ All of it runs on the controller, typed by the person.
   with `wk gc --yes` on every machine it sets up: the controller, a server
   and a workstation. `wk rm` removes the workspace's ended tasks
   and their logs, and what Claude Code keeps of its checkout; `wk gc` takes
-  the same of a workspace that is gone. The `sdk` role
+  the same of a workspace that is gone. Both leave a build or test that
+  ended less than a benchmark's longest rest ago (K11): the rest guard reads
+  pueue's list alone, so removing a workspace never shortens the rest, and
+  `wk gc` takes it once it is older. The `sdk` role
   removes every image but the pinned one that no container uses. The install
   forgets its bridge's job. A server holds no credential of a person's.
 - A machine is one `machines/<name>.conf`: `kind` (`workstation`,

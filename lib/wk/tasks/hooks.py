@@ -1,5 +1,6 @@
 """What a server needs for tasks: the pinned pueue and its daemon."""
 
+from wk.bench import guards
 from wk.core.hooks import MISSING, OK, DoctorRow, GcRow
 from wk.tasks.pueue import VERSION, Pueue
 
@@ -24,13 +25,13 @@ def doctor(inv, conf, ws):
 
 def gc(inv, conf):
     """The ended tasks of a workspace that is gone, and their logs, which `wk rm` takes but an older wk or a killed one
-    left."""
+    left, and a build or test once the rest guard no longer counts it (guards.resting)."""
     if not conf.holds_workspaces:
         return []
     m = inv.machine(conf.name)
     tasks, ws_dir, gone = inv.tasks(m), inv.wk_home_on(m) + "/ws/", {}
     for task in tasks.status():
-        if task.ended and task.ws and not m.exists(ws_dir + task.ws):
+        if task.ended and task.ws and not m.exists(ws_dir + task.ws) and not guards.resting(inv, task):
             gone.setdefault(task.ws, []).append(task.id)
     return [GcRow("tasks %s" % name, "%d ended tasks of the removed workspace %s, and their logs" % (len(ids), name),
                   lambda ids=ids: tasks.forget(ids)) for name, ids in sorted(gone.items())]

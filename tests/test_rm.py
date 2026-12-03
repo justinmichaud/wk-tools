@@ -4,6 +4,7 @@ import unittest
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.world import World
 from tests.ws import RELEASE, WIPE
+from wk.bench import guards
 from wk.core import seams
 from wk.core.machine import Local, Result
 from wk.workspace import lifecycle
@@ -160,6 +161,7 @@ class TestNothingStaysBehind(unittest.TestCase):
         tasks = self.w.tasks("lin")
         for label in ("x:build:jsc-release", "y:build:jsc-release", "x:test:jsc-release"):
             tasks.finish(tasks.add(["true"], label), 0, "log")
+        self.w.clock.sleep(15 * 60)     # past a benchmark's longest rest
         self.lin.files.update({"/home/u/.claude/projects/-home-u-wk-ws-x-src/s.jsonl": "{}",
                                "/home/u/.claude/projects/-home-u-wk-ws-y-src/s.jsonl": "{}",
                                "/home/u/.claude.json": '{"projects": {"/home/u/wk/ws/x/src": {}, "/home/u/wk/ws/y/src": {}}}'})
@@ -180,6 +182,23 @@ class TestNothingStaysBehind(unittest.TestCase):
         self.assertIn("tasks x", r.out)
         self.assertIn("[lin] task forget 0 2", r.effects)
         self.assertEqual([t.label for t in self.w.tasks("lin").status()], ["y:build:jsc-release"])
+
+    def test_a_build_the_rest_guard_still_counts_stays_in_the_list_and_the_rest_guard_reads_it_until_gc_takes_it_after(self):
+        tasks = self.w.tasks("lin")
+        tasks.finish(tasks.add(["true"], "x:build:jsc-release", group="build"), 0, "log")
+        tasks.finish(tasks.add(["true"], "x:run:jsc-release"), 0, "log")
+        self.w.clock.sleep(60)
+        r = self.w.wk("rm", "x", "--yes")
+        self.assertEqual(r.code, 0)
+        self.assertIn("[lin] task forget 0 2 4", r.effects)
+        self.assertEqual([t.label for t in tasks.status()], ["y:build:jsc-release", "x:build:jsc-release"])
+        rest = guards.rest(guards.context(self.w.inv("lin"), self.w.confs["lin"]))
+        self.assertEqual(rest.detail, "1 min since x:build:jsc-release ended, and a benchmark rests 8 min after a jsc build")
+        self.assertNotIn("tasks x", self.w.wk("gc", "--yes").out)
+        self.w.clock.sleep(14 * 60)
+        r = self.w.wk("gc", "--yes")
+        self.assertIn("[lin] task forget 3", r.effects)
+        self.assertEqual([t.label for t in tasks.status()], ["y:build:jsc-release"])
 
 
 class TestWhatARemovalWouldLose(unittest.TestCase):

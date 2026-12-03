@@ -3,10 +3,12 @@
 Refused while a task of the workspace is queued or running, and while a `wk new` is making it. Its one question
 names what the removal would lose: the files of the tree that are not committed, and the commits on no remote with
 their branches. A name this server holds with no workspace here, which a removal killed before its release leaves,
-is released."""
+is released. Its ended tasks and their logs go, but a build or test the rest guard still counts (guards.resting), which
+`wk gc` takes later."""
 
 from wk.agent import session
 from wk.api import client
+from wk.bench import guards
 from wk.core.act import barrier, confirm, die, info
 from wk.core.decl import SERVERS, Command
 from wk.core.errors import BUSY
@@ -35,8 +37,9 @@ def main(args, inv):
     lost = lifecycle.unsaved(inv.here, ws)
     confirm("remove workspace %s on %s, with its checkout and its build%s?" % (ws.name, ws.server, lost and ", and with them " + lost))
     lifecycle.wipe(inv, inv.here, ws)
-    # Nothing of it stays behind: its ended tasks and their logs, and what Claude Code kept of its checkout.
-    inv.tasks(inv.here).forget([t.id for t in inv.tasks(inv.here).status() if t.ended and t.ws == ws.name])
+    # Nothing of it stays behind: its ended tasks and their logs, and what Claude Code kept of its checkout; but for a build
+    # or test the rest guard still counts, which `wk gc` takes once it is older.
+    inv.tasks(inv.here).forget([t.id for t in inv.tasks(inv.here).status() if t.ended and t.ws == ws.name and not guards.resting(inv, t)])
     session.forget(inv.here, ws.path + "/src")
     client.release(inv, ws.name)
     info("removed workspace %s from %s%s" % (ws.name, ws.server, lost and ", with " + lost))

@@ -323,7 +323,8 @@ def kind(task):
 
 
 def rested(c):
-    """(the last build or test this machine's task queue lists as ended, the seconds since, the rest it needs), or None."""
+    """(the last build or test this machine's task queue lists as ended, the seconds since, the rest it needs), or None.
+    The list is pueue's alone: what wk removes from it never holds a build or test still resting (resting)."""
     built = [t for t in c.inv.tasks(c.m).status() if t.ended and t.label.split(":")[1:2] in BUILT]
     if not built:
         return None
@@ -342,6 +343,12 @@ def rest(c):
         return DoctorRow("rest", BAD, "%s since %s ended, and a benchmark rests %s after a %s build" % (minutes(since), last.label, minutes(need), kind(last)),
                          "wait %s" % minutes(need - since + 59))
     return DoctorRow("rest", OK, "%s since %s ended" % (minutes(since), last.label))
+
+
+def resting(inv, task):
+    """A build or test that ended less than the longest rest ago: `wk rm` and `wk gc` leave it in pueue's list, where the
+    rest guard reads it whatever workspace is removed (K11), and `wk gc` takes it once it is older."""
+    return task.ended and task.label.split(":")[1:2] in BUILT and inv.clock.now() - task.at < max(VARS["wk_bench_rest"].values())
 
 
 def rest_left(c):
