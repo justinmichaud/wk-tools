@@ -2943,3 +2943,8 @@ picture is the person's choice in System Settings (above).
   started at, though the checkout moved under it; a failure keeps the last; no checkout records nothing), and the
   guard's three readings through `wk bench`. A build made before this records nothing, so its first bench asks for a
   `wk build` (a no-op rebuild records it). Not live yet.
+- **An agent's credential refusal fits a fetch:** git asks the hosts' helper for a fetch as for a push and tells it
+  neither, so the agent's line said "a push is the person's" when a fetch of a private repository asked. It now says
+  "which is given no <host> login: what asks for one, a push or a fetch, is the person's to type". Test: the real git's
+  `ls-remote` of a local server that answers 401, with GitHub's helper, in an agent's session (WK_AGENT=pi); and the
+  push tests' words. `./wk selftest test_trust` on ante: 14 tests OK. Not live yet.

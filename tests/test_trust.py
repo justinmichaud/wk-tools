@@ -6,19 +6,21 @@ and holds them in its memory alone, and an agent's is given none and inherits no
 change that fails one is a change to the design, made there first."""
 
 import glob
+import http.server
 import os
 import re
 import shlex
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 
 from tests import ROOT
 from tests.world import World
 from wk.agent import session
 from wk.api import server
-from wk.creds import human
+from wk.creds import human, rules
 
 # Store names a playbook may read for a server: pi's model key is the one an agent may hold, sudo's password is
 # Ansible's to become root with on a Mac, never written there, and a Mac's own account's password (mac/<machine>/password)
@@ -113,7 +115,7 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertNotIn("from-the-keychain", r.stdout)
 
-    def test_a_refusal_says_what_to_type_before_gits_own_words_and_tells_an_agent_the_push_is_not_its(self):
+    def test_a_refusal_says_what_to_type_before_gits_own_words_and_tells_an_agent_the_push_or_fetch_is_not_its(self):
         """git's words alone are the helper's text and "told us to quit": a push from a plain ssh shell on moose."""
         r = self.fill(None)
         self.assertIn("wk: this shell holds no GitHub login, so git is told to stop: push from `wk enter <ws>`", r.stderr)
@@ -121,9 +123,43 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
         self.assertIn("push from `wk enter x`", self.fill(None, WK_WORKSPACE="x").stderr)
         r = self.fill(None, WK_AGENT="pi", WK_WORKSPACE="x")
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("wk: this is the session of an agent (pi), which is given no GitHub login: a push is the person's\n", r.stderr)
+        self.assertIn("wk: this is the session of an agent (pi), which is given no GitHub login: what asks for one, a push or a fetch, is the person's to type\n", r.stderr)
         self.assertNotIn("wk enter", r.stderr.split("fatal:")[0])
         self.assertEqual(self.fill("ghp_t").stderr, "")
+
+
+class TestAnAgentsFetchIsRefusedInTheSameWords(unittest.TestCase):
+    """git asks the helper for a fetch as for a push and tells it neither: the real git fetching from a local server that
+    asks for a login, with GitHub's helper configured for that server."""
+
+    def test_a_fetch_that_asks_for_a_login_in_an_agents_session_is_refused_naming_a_fetch_too(self):
+        git = shutil.which("git")
+        if git is None:
+            self.skipTest("live: no git here")
+
+        class Asks(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="x"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), Asks)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        url = "http://127.0.0.1:%d/" % httpd.server_address[1]
+        github = [host for host in rules.HOSTS if host.host == "github.com"][0]
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0",
+                        "WK_AGENT": "pi"}, **git_env([("credential.%s.helper" % url, human.helper(github))]))
+            r = subprocess.run([git, "ls-remote", url + "r.git"], env=env, capture_output=True, text=True, timeout=20, start_new_session=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("wk: this is the session of an agent (pi), which is given no GitHub login: what asks for one, a push or a fetch, "
+                      "is the person's to type\n", r.stderr)
 
 
 class TestAnAgentStartsWithNone(unittest.TestCase):
@@ -187,7 +223,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
                                    capture_output=True, text=True, timeout=20, start_new_session=True)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertEqual(r.stdout, "")
-                self.assertIn("wk: this is the session of an agent (%s), which is given no GitHub login: a push is the person's\n" % agent, r.stderr)
+                self.assertIn("wk: this is the session of an agent (%s), which is given no GitHub login: what asks for one, a push or a fetch, is the person's to type\n" % agent, r.stderr)
                 # The same question in the person's shell itself is answered.
                 r = subprocess.run([git, "credential", "fill"], input="protocol=https\nhost=github.com\n\n", env=shell,
                                    capture_output=True, text=True, timeout=20, start_new_session=True)

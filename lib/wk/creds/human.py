@@ -29,11 +29,12 @@ BUGZILLA_ENV = ((BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWOR
 # Xcode's git on a Mac, whose keychain may hold a person's login; and `quit=1` stops git from prompting, which under a
 # terminal waits for an answer nobody gives (measured: the check's agent push on tolken). git's own words for that
 # refusal are the helper's text and "told us to quit", so the helper first says on stderr whose shell this is and what
-# to type (a push from Zed's terminal on moose, a plain ssh shell, was read as wk broken).
+# to type (a push from Zed's terminal on moose, a plain ssh shell, was read as wk broken). git asks a helper for a fetch
+# as for a push, and tells it neither: what the helper says fits both.
 HELPER = ('!f() { test "$1" = get || return 0; if test -n "$@TOKEN@"; then '
           'printf "username=%s\\npassword=%s\\n" "@USER@" "$@TOKEN@"; '
           'elif test -n "$WK_AGENT"; then '
-          'echo "wk: this is the session of an agent ($WK_AGENT), which is given no @NAME@ login: a push is the person\'s" >&2; echo quit=1; '
+          'echo "wk: this is the session of an agent ($WK_AGENT), which is given no @NAME@ login: what asks for one, a push or a fetch, is the person\'s to type" >&2; echo quit=1; '
           'else printf \'wk: this shell holds no @NAME@ login, so git is told to stop: push from `wk enter %s`, whose shell '
           'is given it\\n\' "${WK_WORKSPACE:-<ws>}" >&2; echo quit=1; fi; }; f')
 
