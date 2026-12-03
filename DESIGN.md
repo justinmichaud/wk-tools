@@ -509,9 +509,18 @@ converges. A half-made workspace is wiped, never repaired.
   `lib/wk/webkit/webkit-fast-build.cmake`, is included at the top of the
   project. The test programs are not built until the whole suite is asked
   for. `mac-debug` and `mac-release`, the whole port, stay Xcode's.
-- `wk build`, `wk run`, `wk samply` and `wk test` are for a workspace of WebKit alone
+- `wk build`, `wk run`, `wk samply`, `wk test` and `wk bench` are for a workspace of WebKit alone
   (Workspaces): there is no preset, sizing or script of wk's for another
   repository.
+- `wk bench <ws> <suite>` (PLAN.md Track K) measures a suite of the table
+  `lib/wk/bench/suites.py` (js3 first; the others say which item makes them
+  runnable) on the suite's preset (`--preset` names another of its kind).
+  Before it queues it reads the benchmark guards: a bad or unread one
+  refuses, naming each and its remedy, through `barrier`, so `--force`
+  crosses it and says so; one only time ends is waited for. An agent's
+  session (WK_AGENT) may not force it. The task itself is K3's: until then
+  `wk bench` queues nothing and says so, and `--dry-run` says what it would
+  queue.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the

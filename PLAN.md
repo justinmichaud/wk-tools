@@ -856,7 +856,8 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
 - [ ] **K1. The guard table and `wk doctor`'s benchmark rows** (the lid row of Q1b moves into it). (In code
       2026-12-03: `lib/wk/bench/guards.py`, STATUS.md; the display's wake and the products' commit not read.) Tests with the
       fake world. Live: with tolken's lid closed, `wk doctor` on tolken shows the lid row bad.
-- [ ] **K2. `wk bench` refuses before queuing.** The command, the suite table (js3 first), the typed check. Live:
+- [ ] **K2. `wk bench` refuses before queuing.** The command, the suite table (js3 first), the typed check. (In code
+      2026-12-03: `lib/wk/cmd/bench.py`, `lib/wk/bench/suites.py`; past the guards it queues nothing until K3.) Live:
       with the lid closed, `wk bench <ws> js3 --on tolken` refuses naming the lid and its remedy, exits 1, queues
       nothing; with `--force` it says it was forced past (`--dry-run`, so nothing runs); an agent's `--force` is
       refused. Then the person opens the lid.

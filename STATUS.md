@@ -2888,3 +2888,11 @@ picture is the person's choice in System Settings (above).
   whether the products are of the workspace's current commit (nothing records the commit a build was of). A rest guard
   sees only the tasks pueue still lists.
 - `./wk selftest` on ante: 996 tests OK.
+- **K2, in code: `wk bench <ws> <suite> [--preset <p>]`** (`lib/wk/cmd/bench.py`) and the suite table
+  (`lib/wk/bench/suites.py`: name, where, jsc or port, the default preset; js3 runnable, js2 and micro "not yet: K3",
+  sp2, sp3 and motionmark "not yet: K5"; a leg's argv and its score are K3's columns). An agent's `--force`
+  (WK_AGENT) is refused first, exit 4, before anything is read. Then the guards with the workspace and preset (the
+  `products` row too): `waits` rows print "the task waits for ..." and do not refuse; bad or unread rows are one
+  `barrier` naming each with its remedy (exit 1; `--force` crosses it, "forced past" at once and at exit). Past them
+  the queue is an `act` that refuses ("not queued: ... K3"), so `--dry-run` prints "would: [<server>] queue
+  <ws>:bench:<suite> ...". No benchmark runs. `./wk selftest` on ante: 1004 tests OK.

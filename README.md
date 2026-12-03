@@ -9,7 +9,7 @@ section of the design.
 
 | Machine | Commands |
 | --- | --- |
-| a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `samply`, `test`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
+| a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `samply`, `test`, `bench`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
 | the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk gc`, and `claude`; every server command, typed there through ssh |
 | the controller (`alce`) | `wk machine setup|install|check|save|ls`, `wk key ...`, `wk doctor`, `wk gc` |
 
