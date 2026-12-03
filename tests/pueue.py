@@ -18,7 +18,7 @@ import types
 
 from tests.world import World
 from wk import webkit
-from wk.core.machine import Result
+from wk.core.machine import TIMED_OUT, Result
 from wk.tasks import pueue, sizing, tasks
 from wk.tasks.pueue import MTIMES, Pueue
 
@@ -115,6 +115,14 @@ class FakePueue:
             del state["tasks"][words[1]]
         elif words[0] == "log":
             return json.dumps({words[1]: {"task": state["tasks"][words[1]], "output": self.logs.get(int(words[1]), "")}})
+        elif words[:2] == ["wait", "--quiet"]:
+            # pueue's own poll, every 2 s; the caller's timeout cuts it as local_run's does.
+            start = self.clock.now()
+            while str(words[2]) in self.state["tasks"] and "Done" not in self.state["tasks"][words[2]]["status"]:
+                if call.timeout is not None and self.clock.now() - start >= call.timeout:
+                    return Result(TIMED_OUT, "", "timed out after %ss" % call.timeout)
+                self.clock.sleep(2)
+            return None
         elif words[0] == "follow":
             if self.endings:
                 self.finish(int(words[1]), *self.endings.pop(0))

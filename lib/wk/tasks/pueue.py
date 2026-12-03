@@ -9,6 +9,7 @@ Coded against pueue VERSION; tests/data/pueue-status.json is its pueue_lib/tests
     groups                   {name: {"status": "Running" | "Paused", "parallel_tasks": n}}
     pause --group <g> --wait the group starts no task, and lets those running end; `start --group <g>` undoes it
     add --print-task-id      prints the id; the command is one string, run by `sh -c`
+    wait --quiet <id>        blocks until the task is Done, whatever its result (exit 0, as for an id it does not know)
     <pueue_directory>/task_logs/<id>.log is the task's output as it grows"""
 
 import datetime
@@ -19,6 +20,7 @@ import sys
 
 from wk.core import seams
 from wk.core.act import die
+from wk.core.machine import TIMED_OUT
 from wk.core.vars import VARS
 
 VERSION = VARS["wk_pueue_version"]
@@ -138,7 +140,12 @@ class Pueue(seams.Tasks):
             self._act("remove", *[str(i) for i in ids])
 
     def wait(self, id, timeout=None):
-        self.clock.wait_until(lambda: self._one(id).ended, timeout, interval=2)
+        """One `pueue wait`, which polls the daemon from inside itself, cut at `timeout`. Not a `pueue status` a poll:
+        on moose each start of the client costs 0.14 s of a core (its static binary unpacks itself), which a
+        benchmark's cpu guard read as "pueue takes 19% of a core" (STATUS.md)."""
+        r = self.m.run(self.argv("wait", "--quiet", str(id)), timeout=timeout)
+        if not r.ok and r.rc != TIMED_OUT:
+            die("pueue wait failed on %s: %s" % (self.m.name, r.err.strip()))
         return self._one(id)
 
     def follow(self, id):

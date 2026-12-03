@@ -3168,3 +3168,22 @@ picture is the person's choice in System Settings (above).
 - **Not proven:** that an A/B resolves a real difference (only A/A runs, which resolved none, as they should); the
   spread of moose's A arm (4.0% against B's 1.6%, same build) is not explained; whether `wk status --wait`'s polling is
   what read pueue at 19%.
+
+## Waiting on a task does not poll pueue, 2026-12-03 (Track K, after moose's void "pueue takes 19%")
+
+- **Measured on moose first (aarch64, 80 cores):** wk's pinned pueue 4.0.5 client is a static binary with UPX's marks
+  in it ("no section header"), and every start costs about 0.14 s of a core: `pueue --version` 0.13 s user, `status
+  --json` 0.14 s, `group --json` 0.13 s (149 kB of state). tolken's (Mach-O) costs nothing measurable. `wk status
+  --wait` read `pueue status --json` (and `python3` for the logs' ages) every 10 s, and `Pueue.wait` every 2 s; a
+  start inside the cpu guard's 0.5 s top window reads as "pueue takes 19% of a core", which voided leg 4 of the A/A on
+  moose. Against a scratch pueued on moose: one `pueue wait --quiet <id>` used 0.15 s at its start and then 0.02 s of
+  CPU in 30 s (its own poll of the daemon, inside the process; pueued 0.03 s); `pueue follow` 0.03 s in 30 s.
+  `pueue wait` exits 0 for a failed task and for an id it does not know, and blocks on a queued task of a paused group.
+- **Before:** `/usr/bin/time wk status kwait --wait` on moose through a 5.5 min `jsc-release` build (task 24): 336.8 s
+  wall, 5.84 s user, 0.83 s sys for wk and its children.
+- **In code:** `Pueue.wait(id, timeout)` is one `pueue wait --quiet <id>` cut at the timeout (local_run's kill), not a
+  `pueue status` every 2 s; `wk status --wait` blocks in it on the first queued or running task and reads the rows
+  again when it ends or every 300 s (a stall is a reading of the logs' silence). The fake pueue answers `wait` by its
+  own 2 s poll on the clock, cut by the call's timeout (the fake's Call now carries it). Tests: `wk status x --wait`
+  is one `pueue wait --quiet 0` between two readings, and a stalled task is 6 waits of 300 s. `./wk selftest` on
+  ante: 1032 tests OK (skipped=2).

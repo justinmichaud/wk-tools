@@ -7,7 +7,8 @@ codes. Each line is the task's label `<ws>:<what>:<preset>`, its state
 is called silent, and after 1800 s stalled.
 
 --log prints the end of the workspace's latest log, --follow streams it until the task ends, --wait blocks while
-anything is queued or running.
+anything is queued or running: it blocks in pueue on one such task at a time, and reads the rows again when that
+ends or every 300 s (a task is called stalled from silence, which only a reading sees).
 
 Exit code: 0 idle or done, 1 failed or killed, 2 busy, 3 stalled."""
 
@@ -59,7 +60,7 @@ def main(args, inv):
             print("\n".join(normalise(tasks.log(mine[-1].id)).rstrip("\n").split("\n")[-LOG_LINES:]))
     rows = read(inv, args.ws)
     while args.wait and status.code(rows) == BUSY:
-        inv.clock.sleep(10)
+        inv.tasks(inv.here).wait(next(row["id"] for row in rows if row["state"] in status.LIVE), timeout=status.WARN)
         rows = read(inv, args.ws)
     if args.json:
         print(json.dumps({"tasks": rows}, sort_keys=True))

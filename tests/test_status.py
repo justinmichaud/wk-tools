@@ -126,16 +126,19 @@ class TestStatus(unittest.TestCase):
         self.assertEqual((r.code, json.loads(r.out)), (2, {"tasks": [
             {"server": "lin", "id": 0, "label": "x:build:jsc-release", "group": "build", "state": "running", "rc": None, "age": 0, "silent": 0}]}))
 
-    def test_wait_blocks_on_the_clock_while_busy_and_reports_what_it_became(self):
+    def test_wait_blocks_in_one_pueue_wait_while_busy_and_reports_what_it_became(self):
         w = busy()
         w.clock.after(95, lambda: w.pueue["lin"].finish(0, rc=2))
         r = w.wk("status", "x", "--wait")
-        self.assertEqual((r.code, r.out, w.clock.now()), (1, "x:build:jsc-release            failed   0m00s ago, exit 2\n", 1100.0))
+        self.assertEqual((r.code, r.out, w.clock.now()), (1, "x:build:jsc-release            failed   0m00s ago, exit 2\n", 1096.0))
+        # One client blocks through the 95 s, polling the daemon from inside itself: no `pueue status` a poll.
+        self.assertEqual([c for c in r.calls if "wait" in c or "status" in c],
+                         ["[lin] %s status --json" % PUEUE, "[lin] %s wait --quiet 0" % PUEUE] + ["[lin] %s status --json" % PUEUE] * 2)
 
-    def test_wait_stops_waiting_for_a_task_that_stalls(self):
+    def test_wait_reads_the_rows_every_300_s_and_stops_waiting_for_a_task_that_stalls(self):
         w = busy()
         r = w.wk("status", "x", "--wait")
-        self.assertEqual((r.code, w.clock.now()), (3, 2800.0))
+        self.assertEqual((r.code, w.clock.now(), sum("wait --quiet 0" in c for c in r.calls)), (3, 2800.0, 6))
 
     def test_log_prints_the_end_of_the_latest_log_normalised_then_the_rows(self):
         w = busy()

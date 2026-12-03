@@ -71,6 +71,7 @@ class Call:
     cwd: object = None
     env: object = None
     tty: bool = False
+    timeout: object = None
 
 
 class Fake(Machine):
@@ -115,7 +116,7 @@ class Fake(Machine):
         return self._run(argv, strict=True, **how)
 
     def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, strict=False):
-        call = Call(tuple(argv), input, cwd, env, tty)
+        call = Call(tuple(argv), input, cwd, env, tty, timeout)
         self.calls.append(call)
         match = max((p for p in self.scripts if call.argv[:len(p)] == p), key=len, default=None)
         if match is None and strict:
