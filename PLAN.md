@@ -844,7 +844,7 @@ results directory and the log. What follows is the design after that decision.
   and B's, which it interleaves itself; its report, with "definitely" faster or slower, is the result), `js2`, `js3`
   (run-jsc-benchmarks runs no JetStream and run-benchmark runs them in a browser alone, so JetStream's own `cli.js` in
   jsc, N times an arm, and `Tools/Scripts/compare-results` over their run-benchmark JSON for an A/B), `sp2`, `sp3`,
-  `motionmark` (`Tools/Scripts/run-benchmark --browser minibrowser --count N --diagnose-directory ''`, a JSON per arm,
+  `motionmark` (`Tools/Scripts/run-benchmark --browser minibrowser --count N --diagnose-directory <run>/diagnose/<arm>`, a JSON per arm,
   compare-results for an A/B; a Mac only). `--rounds` is upstream's own count. The suites are a table (name, where it
   runs, the preset kind, the upstream commands of one run, which output is the result), so a new one is a row.
 - **wk runs it, as a task.** It is a pueue task in the one group of builds and tests (`build`, one at a time), labelled
@@ -893,10 +893,11 @@ results directory and the log. What follows is the design after that decision.
 - [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
       (2026-12-03, reworked as K3; STATUS.md.)
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
-      --count N --diagnose-directory ''`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
+      --count N --diagnose-directory <run>/diagnose/<arm>`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
       session (Track Q's Q3 findings). (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
       MiniBrowser ran Speedometer 3's first iteration on tolken, and run-benchmark then crashed taking its
-      "test-successful" screenshot with no diagnose directory, an upstream bug; N11 decides. STATUS.md.)
+      "test-successful" screenshot with no diagnose directory, an upstream bug; N11 decided: a diagnose directory
+      per arm, and pueued's Screen Recording, the `screen capture` guard. Live again once the person has granted it.)
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's

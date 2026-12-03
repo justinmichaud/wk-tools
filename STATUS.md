@@ -3376,3 +3376,12 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   a running task, removed after; one that does not end killed and removed; a failed one's exit code; pueue down
   refused); the install's steps.
   `./wk selftest` on ante: 1042 tests OK (skipped=2).
+
+## run-benchmark's diagnose directory (K5, after N11), 2026-12-03
+
+- **In code:** sp2, sp3 and motionmark give run-benchmark `--diagnose-directory <run>/<attempt>/diagnose/<arm>` in
+  place of `''`: one directory an arm, since upstream takes its success screenshot only where none is yet
+  (`test-successful-screenshot-*`) and writes `run-benchmark-http.log` there, so B's would be skipped and A's log
+  overwritten in a shared one. A failure's diagnostics go there too. Tests: sp3 alone and motionmark's A/B with each
+  arm's directory. `./wk selftest` on ante: 1042 tests OK (skipped=2). Not run live: it waits for the person's grant
+  (the `screen capture` row).

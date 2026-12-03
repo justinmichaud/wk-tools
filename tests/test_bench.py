@@ -429,9 +429,9 @@ class TestTheBrowserSuites(AB):
             self.m.files[PORT % ws] = ""
             self.m.files["/home/u/wk/ws/%s/build/Release/wk-built" % ws] = "%s mac-release\n" % head
 
-    def run_benchmark(self, ws, plan, count):
+    def run_benchmark(self, ws, plan, count, out, arm):
         return ["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws,
-                "--count", count, "--diagnose-directory", "", "--output-file"]
+                "--count", count, "--diagnose-directory", out + "diagnose/" + arm, "--output-file", out + arm + ".json"]
 
     def answer(self, cwd, argv):
         if "--read-results-json" in argv:
@@ -448,7 +448,7 @@ class TestTheBrowserSuites(AB):
         r = self.task("sp3", "--preset", "mac-release", "--rounds", "3")
         self.assertEqual(r.code, 0, r.out)
         out = RUN + "/1-sp3/1/"
-        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "speedometer3", "3") + [out + "A.json"]),
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "speedometer3", "3", out, "A")),
                                     ("/home/u/wk/ws/x/src", ["Tools/Scripts/run-benchmark", "--read-results-json", out + "A.json"])])
         self.assertEqual(self.summary(suite="sp3").splitlines()[1:3], ["result: " + out[:-1], SP3.strip()])
 
@@ -457,8 +457,8 @@ class TestTheBrowserSuites(AB):
         r = self.task("motionmark", "--preset", "mac-release", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
         out = RUN + "/1-motionmark/1/"
-        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "motionmark", "2") + [out + "A.json"]),
-                                    ("/home/u/wk/ws/x/src", self.run_benchmark("y", "motionmark", "2") + [out + "B.json"]),
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "motionmark", "2", out, "A")),
+                                    ("/home/u/wk/ws/x/src", self.run_benchmark("y", "motionmark", "2", out, "B")),
                                     (None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a", out + "A.json", "-b", out + "B.json"])])
         self.assertEqual(self.summary(suite="motionmark").splitlines()[2:-1], COMPARED.splitlines())
         self.upstream(self.answer)

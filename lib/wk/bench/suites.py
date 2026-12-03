@@ -15,8 +15,9 @@ What runs is upstream's, as upstream runs it; wk adds the guards around it (lib/
   is the result. compare-results runs on the server itself, with the scipy the bench role gives it.
 - sp2, sp3, motionmark: `Tools/Scripts/run-benchmark --plan <plan> --browser minibrowser --platform osx --count
   <rounds>` of each arm's products (MiniBrowser.app and its frameworks), from A's checkout, as a task of the logged-in
-  session's pueued, with `--diagnose-directory ''` (a failure's screenshot would ask for Screen Recording's consent,
-  Track Q), its JSON to `<arm>.json`. Alone, `run-benchmark --read-results-json` of it is the result (upstream's own
+  session's pueued, with `--diagnose-directory <run>/diagnose/<arm>`, where upstream keeps a screenshot of each
+  successful run (WebKit bug 292793; with no directory it crashes taking it) and a failure's diagnostics; the
+  screenshot needs pueued's Screen Recording, the `screen capture` guard. Its JSON to `<arm>.json`. Alone, `run-benchmark --read-results-json` of it is the result (upstream's own
   table of the plan's metrics); in an A/B, compare-results of A's and B's."""
 
 import dataclasses
@@ -117,7 +118,7 @@ def browser(plan):
         for letter, ws in run.arms:
             found[letter] = ["%s/%s.json" % (run.dir, letter)]
             out.append(Step(["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory",
-                             webkit.products(run.preset, ws.path + "/build"), "--count", str(run.rounds), "--diagnose-directory", "",
+                             webkit.products(run.preset, ws.path + "/build"), "--count", str(run.rounds), "--diagnose-directory", "%s/diagnose/%s" % (run.dir, letter),
                              "--output-file", found[letter][0]], "%s/%s.out" % (run.dir, letter), src))
         if len(run.arms) > 1:
             return out + [compare(run, found)]

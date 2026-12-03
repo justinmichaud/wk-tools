@@ -542,9 +542,11 @@ converges. A half-made workspace is wiped, never repaired.
   the xcode role's wheels (a Mac) give its python3. `sp2`, `sp3` and
   `motionmark` (a Mac) are `Tools/Scripts/run-benchmark --plan <plan>
   --browser minibrowser --platform osx --build-directory <products>
-  --count <rounds> --diagnose-directory ''` for each arm, from A's
-  checkout, in the logged-in session (pueued is its launchd agent), its
-  JSON kept: alone `run-benchmark --read-results-json` of it is the
+  --count <rounds> --diagnose-directory <run>/diagnose/<arm>` for each
+  arm, from A's checkout, in the logged-in session (pueued is its launchd
+  agent), its JSON and upstream's screenshot of each successful run kept
+  (the screenshot is why pueued has Screen Recording, the `screen capture`
+  guard): alone `run-benchmark --read-results-json` of it is the
   result, in an A/B compare-results. Before it queues it
   reads the benchmark guards: a bad or unread one refuses, naming each and
   its remedy, through `barrier`, so `--force` crosses it and says so; one
