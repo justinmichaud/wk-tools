@@ -220,6 +220,14 @@ These block the tracks named. Nothing in this file works around them.
 - [x] **N9. Decided** (2026-11-30): the Igalia hosts live in conf files in this repository, as machines of a
       `remote` kind. That is item C15.
 - [ ] **N10. Decide:** C12 (a workspace's path in the controller's record, and the remote `Machine` removed).
+- [ ] **N11. Decide (K5): how run-benchmark's success screenshot is taken.** Since WebKit bug 292793 (2025-05) every
+      successful run-benchmark run on a Mac takes a `screencapture` into its diagnose directory, and with
+      `--diagnose-directory ''` (which wk passes so that no Screen Recording consent panel sits over the browser,
+      Track Q) it crashes after the first iteration (`os.path.join(None, ...)`, `webserver_benchmark_runner.py`, still
+      so at WebKit's tip of 2026-12-03). Either (a) at tolken's screen, give pueued Screen Recording (System Settings,
+      Privacy & Security), and wk passes `--diagnose-directory <run>/diagnose`, upstream's own way, keeping each run's
+      screenshot; or (b) fix it upstream: skip the success screenshot when no diagnose directory was given (`if
+      self._diagnose_dir and not any(...)`, in both runners), a WebKit change that is the person's to send.
 
 ## Track C: code, no machine needed
 
@@ -876,9 +884,11 @@ results directory and the log. What follows is the design after that decision.
       reworked the same day at the person's "always favour upstream": `lib/wk/bench/run.py`, `suites.py`, STATUS.md.)
 - [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
       (2026-12-03, reworked as K3; STATUS.md.)
-- [x] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
+- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
       --count N --diagnose-directory ''`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
-      session (Track Q's Q3 findings). (2026-12-03, in code: `lib/wk/bench/suites.py`; live: STATUS.md.)
+      session (Track Q's Q3 findings). (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
+      MiniBrowser ran Speedometer 3's first iteration on tolken, and run-benchmark then crashed taking its
+      "test-successful" screenshot with no diagnose directory, an upstream bug; N11 decides. STATUS.md.)
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's

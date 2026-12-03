@@ -3284,3 +3284,63 @@ picture is the person's choice in System Settings (above).
   compare-results), sp2's plan; **the real run-benchmark** of ante's checkout given the result step's argv on a
   Speedometer 3 JSON: exit 0 and its table's line (it autoinstalled `dnslib` into that checkout once, from the
   network).
+
+## wk bench upstream-run, live, 2026-12-03 (bbcc130e, 246ffe0d)
+
+- **Published and deployed:** each commit pushed through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on
+  alce: at bbcc130e 1034 tests OK (skipped=6), at 246ffe0d 1037 tests OK (skipped=7). Typed on alce: `wk machine setup
+  moose` at bbcc130e, exit 0, `changed=2` (wk's checkout; **the bench role installed `python3-scipy`**: moose's
+  python3 then imports scipy 1.11.4, numpy 1.26.4; `~/moose-setup-upstream.log`), and at 246ffe0d, exit 0, `changed=1`
+  (`-k5.log`); `wk machine setup tolken` at 246ffe0d, exit 0, `changed=5` (**the four steps of the wheels block** and
+  the checkout; `~/tolken-setup-upstream.log`): `pip freeze --user` says numpy 2.0.2 (its macOS 14 arm64 wheel),
+  scipy 1.13.1 (macOS 12 arm64), the three pyobjc 11.1, and the proof's import passed.
+- **moose, micro A/A** (a fresh workspace `kup`, `wk build kup jsc-release` at 890d700682a8; from ante `wk bench kup
+  micro --against kup --rounds 6 --detach --on moose -- ArrayBuffer-DataView-alloc-long-lived
+  ArrayBuffer-DataView-alloc-large-long-lived`, task 26; `wk status kup --wait` exit 0). The log: "sleeps 7 min for
+  the rest: 0 min since kup:build:jsc-release ended ..." once, then run-jsc-benchmarks; every guard ok at start and
+  end (load 0.21 and 0.34 below 32.0, no process above 10%). `wk bench kup --last`, upstream's report:
+
+      "A" at /home/jmichaud/wk/ws/kup/build/JSCOnly/Release/bin/jsc
+          export LD_LIBRARY_PATH=/home/jmichaud/wk/ws/kup/build/JSCOnly/Release/lib
+      "B" at /home/jmichaud/wk/ws/kup/build/JSCOnly/Release/bin/jsc   (the same)
+      Collected 6 samples per benchmark/VM, with 6 VM invocations per benchmark. ...
+      ArrayBuffer-DataView-alloc-large-long-lived   67.8762+-1.3264  !  77.1615+-6.5905  ! definitely 1.1368x slower
+      ArrayBuffer-DataView-alloc-long-lived         17.4132+-0.2832     17.2959+-0.2838
+      <geometric>                                   34.3767+-0.3739  !  36.5058+-1.6338  ! definitely 1.0619x slower
+
+  **Upstream called an A/A "definitely 1.1368x slower"**: the same jsc as A and B, B's interval four times A's. Not
+  explained (moose's arm B was again the wide one, as K4's runs found an arm wider with no cause); it is upstream's
+  word, and an A/A that says "definitely" is what the agents' method has to be read against: one run is no
+  conclusion.
+- **moose, js3 A/A** (`wk bench kup js3 --against kup --rounds 2 --detach --on moose`, task 27, 4 runs of cli.js and
+  compare-results on the server): `a mean = 127.27125`, `b mean = 127.11625`, `pValue = 0.8805094174`, "(Bigger means
+  are better.) 1.001 times worse", "Results ARE NOT significant". compare-results ran on moose with the distribution's
+  scipy. `wk rm kup --yes`; `on-moose`, `jspi-linux`, `prof` untouched.
+- **tolken, micro A/A** (`bench` against itself at 39d44ee622db, every guard ok in `wk doctor --on tolken` first;
+  task 6): `"A"`/`"B"` at `.../cmake-mac/Release/jsc`, 6 samples each:
+  `ArrayBuffer-DataView-alloc-long-lived 3.7299+-0.1683 / 3.6843+-0.1675 might be 1.0124x faster`;
+  `...-large-long-lived 9.2531+-0.2161 ? 9.3561+-0.2962 ? might be 1.0111x slower`;
+  `<geometric> 5.8738+-0.1705 / 5.8708+-0.2180 might be 1.0005x faster`. No "definitely".
+- **tolken, sp3, not passed.** `wk bench bench sp3 --rounds 2` first refused: "products: .../build/Release/Release
+  records no commit it was built of / fix: wk build bench mac-release"; the remedy (task 7, about a minute) recorded
+  39d44ee622db. Then the cpu guard refused twice, not forced: "mediaanalysisd takes 182% of a core, BackgroundShortc
+  takes 60% ..., siriactionsd 19%, axassetsd 11%" just after the build, and a minute later "launchd takes 12%"; the
+  third try queued (task 8). The task slept to the rest's end (15 min after a port build), then run-benchmark fetched
+  Speedometer 3.1 (commit 1386415be8fe), served it, closed MiniBrowser and opened ours with the page: **MiniBrowser
+  ran the first iteration to its result** (served 16:27:57, "Cleaning Benchmark" 16:28:16). Then, in the success
+  branch of `webserver_benchmark_runner.py` `_run_one_test`, `os.listdir(self._diagnose_dir)` (None: it lists the
+  working directory) and `_save_screenshot_to_path(None, 'test-successful-screenshot-...')`: `TypeError: expected
+  str, bytes or os.PathLike object, not NoneType`, exit 1. wk's summary said "FAILED: Tools/Scripts/run-benchmark
+  exited 1; the last 30 lines of its log, .../4-sp3/1/A.out:" and the traceback (K6's 30 lines, seen live).
+  **Why:** WebKit bug 292793 (85f74665fde1, 2025-05, "MacOS WebKit performance benchmarks should upload screenshot on
+  every run") screenshots every successful run with `screencapture`; `--diagnose-directory ''`, which Track Q chose
+  so that no Screen Recording consent panel would sit over the browser, is now a crash. The same code is at WebKit's
+  tip read on ante (9886646db5bf), and in the webdriver runner. The crash left MiniBrowser running (pid 16309, the
+  task ended before upstream's close): ended by hand (`kill 16309`) and none left. Not changed in wk: a diagnose
+  directory would take the screenshot, whose consent panel (Track Q: one sat over the browser for four hours) would
+  cover MiniBrowser from the second iteration on, and no guard reads a panel; Screen Recording's grants
+  (`/Library/Application Support/com.apple.TCC/TCC.db`) are not readable even by root over ssh ("authorization
+  denied"). PLAN's N11 is the person's choice.
+- **Not proven:** a browser suite's result (none ran through), an A/B that resolves a real difference, a void run and
+  its rerun live (no guard went bad at an end). The second moose setup read scipy and skipped the install (`ok`,
+  `skipping`).
