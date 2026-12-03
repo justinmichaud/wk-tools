@@ -66,6 +66,20 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.ROOT), "<?xml version=")
         self.assertEqual(self.row("session")[0], "unknown")
 
+    def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_pueued_where_system_settings_grants_it(self):
+        self.assertEqual(self.row("screen capture")[:2], ("ok", "pueued may record the screen"))
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+        self.assertNotIn(tuple(guards.SCREEN), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
+        self.m.on(tuple(guards.SCREEN), "0\n")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (
+            "missing", "pueued may not record the screen, and run-benchmark screenshots each run",
+            "at the screen of mac: System Settings, Privacy & Security, Screen & System Audio Recording: +, shift-command-G "
+            "/home/u/wk/cache/pueue-%s/pueued, Open, and pueued switched on" % VARS["wk_pueue_version"])})))
+        self.m.on(tuple(guards.SCREEN), Result(124, "", "the task did not end in 60 s"))
+        self.assertEqual(self.row("screen capture")[:2], ("unknown", "the task did not end in 60 s"))
+        self.m.on(tuple(guards.SCREEN), "Traceback\n")
+        self.assertEqual(self.row("screen capture")[:2], ("unknown", "a task's preflight printed 'Traceback'"))
+
     def test_on_its_battery_or_in_low_power_mode_is_missing_and_a_mac_with_neither_has_no_row(self):
         self.m.on(("pmset", "-g", "batt"), "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; present: true\n")
         self.assertEqual(self.row("charger"), ("missing", "on its battery", "plug mac into its charger"))
@@ -154,6 +168,9 @@ class TestTheTasksGuards(Guards):
 
     def test_a_queue_that_does_not_answer_is_unknown(self):
         class Down:
+            def read(self, argv, timeout):
+                return self.status()
+
             def status(self):
                 raise Refused("pueue does not answer on mac: no socket\n    `wk machine setup mac` installs and starts it")
         self.w.seams["tasks"] = lambda inv, machine: Down()

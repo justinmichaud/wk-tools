@@ -156,6 +156,28 @@ class TestClient(unittest.TestCase):
         self.m.on(["python3", "-I", "-c", MTIMES], Result(1, "", "No such file or directory"))
         self.assertRaisesRegex(Refused, "cannot read when the task logs on srv last grew: No such file", self.t.quiet)
 
+    def test_a_read_is_a_task_started_at_once_in_the_default_group_and_removed_once_its_output_is_read(self):
+        busy = self.t.add(["make"], "x")
+        self.m.on(("python3", "-c", "print(1)"), "Last login\n1\n")
+        r = self.t.read(["python3", "-c", "print(1)"], 60)
+        self.assertEqual((r.rc, r.out), (0, "Last login\n1\n"))
+        self.assertEqual([c.argv[3:] for c in self.m.calls if c.argv[3:4] == ("add",)][-1],
+                         ("add", "--immediate", "--print-task-id", "--group", "default", "--label", "wk:read", "--working-directory", "/home/u",
+                          "--", CLEAN + " " + shlex.join(["python3", "-c", "print(1)"])))
+        self.assertEqual((list(self.daemon.tasks), self.effects()[1:]), ([busy], []))
+
+    def test_a_read_that_does_not_end_in_its_time_is_killed_and_removed_and_a_failed_one_is_its_exit_code(self):
+        self.daemon.hang = True
+        r = self.t.read(["sleep", "99"], 60)
+        self.assertEqual((r.rc, r.err, self.daemon.tasks, self.clock.now()), (124, "the task did not end in 60 s", {}, 1060.0))
+        self.clock.after(1, lambda: self.daemon.finish(max(self.daemon.tasks), rc=3, log="no\n"))
+        self.assertEqual(vars(self.t.read(["false"], 60)), vars(Result(3, "no\n")))
+        self.assertEqual((self.daemon.tasks, self.effects()), ({}, []))
+
+    def test_a_read_pueue_does_not_take_is_refused_with_its_words(self):
+        del self.m.files[self.daemon.path]
+        self.assertRaisesRegex(Refused, "pueue add failed on srv: Error: Failed to connect to the daemon", self.t.read, ["true"], 60)
+
     def test_the_fake_daemon_tells_time_as_pueue_does(self):
         self.assertEqual(stamp(iso(1000.25)), 1000.25)
 

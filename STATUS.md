@@ -3344,3 +3344,35 @@ picture is the person's choice in System Settings (above).
 - **Not proven:** a browser suite's result (none ran through), an A/B that resolves a real difference, a void run and
   its rerun live (no guard went bad at an end). The second moose setup read scipy and skipped the install (`ok`,
   `skipping`).
+
+## Screen Recording for run-benchmark's screenshot: whose, and the guard (N11), 2026-12-03
+
+The person's decision on N11: grant Screen Recording once, at tolken's screen.
+
+- **Whose consent it is, read on tolken** (macOS 27.2.1, pueue 4.0.5), not guessed: the same preflight,
+  `CGPreflightScreenCaptureAccess()` from `/usr/bin/python3 -I` through ctypes (asks no consent, raises no panel), typed
+  once in an ssh session and once as a pueue task (`pueue add --group default`), then `log show --predicate 'subsystem
+  == "com.apple.TCC"'` over that minute. tccd's lines:
+  over ssh `AUTHREQ_ATTRIBUTION: ... responsible={TCCDProcess: identifier=a.out, pid=355, auid=0, euid=0,
+  responsible_path=/usr/local/bin/tailscaled ...}`; as a task `responsible={TCCDProcess: identifier=pueued, pid=463,
+  auid=501, euid=501, responsible_path=/Users/jmichaud/wk/cache/pueue-4.0.5/pueued, ...}, requesting={... com.apple.python3
+  ...}`, then `BUNDLE_ATTRIBUTION: executable path file:///Users/jmichaud/wk/cache/pueue-4.0.5/pueued resolves to
+  attributed bundle: (null)` and `ReqResult(Auth Right: Unknown (None), promptType: 1 ...)`. Both printed 0 (not
+  granted). So a run-benchmark task's `screencapture` asks the consent of **pueued, the binary at
+  `~/wk/cache/pueue-4.0.5/pueued`** (ad-hoc signed, `Identifier=pueued`, no team), and a read over ssh says nothing of
+  it (it reads tailscaled's). A pueue pin that moves is another path, and its grant is to be given again.
+  pueued's launchd agent `wk.pueued` has `KeepAlive`: a "Quit & Reopen" macOS offers after a grant restarts it.
+- **In code:** a guard `screen capture` (the doctor's name column is 14 wide; TCC's service is
+  kTCCServiceScreenCapture), on a Mac, read for `wk doctor` and for a browser suite (sp2, sp3, motionmark), not for the
+  shell's: the preflight run as a one-shot task (`Tasks.read`: `pueue add --immediate` in pueue's default group,
+  `pueue wait` cut at 60 s, its log, `pueue remove`; a read, so a readonly `wk doctor` may make it). 1 is ok, 0 is
+  missing with the remedy "at the screen of tolken: System Settings, Privacy & Security, Screen & System Audio
+  Recording: +, shift-command-G /Users/jmichaud/wk/cache/pueue-4.0.5/pueued, Open, and pueued switched on"; anything
+  else unknown. `wk bench <ws> sp3` refuses before queuing without it (`--force` crosses). `wk machine install`'s Mac
+  steps gain it as step 7; PLAN's M-P as step 6.
+- **Tests:** the guard's rows (ok, missing with its remedy, a task that did not end, a preflight that printed
+  something else) and that it is read through the task queue, not over the machine's own run; `wk bench x sp3`
+  refused with it, `js3` not reading it; the real pueue client's read against the fake daemon (started at once beside
+  a running task, removed after; one that does not end killed and removed; a failed one's exit code; pueue down
+  refused); the install's steps.
+  `./wk selftest` on ante: 1042 tests OK (skipped=2).

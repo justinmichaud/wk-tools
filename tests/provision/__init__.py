@@ -179,6 +179,7 @@ def mac(m):
     m.on(LOCK_STATUS, Result(0, "", SCREEN_LOCK % "is off"))
     m.on(LID, CLAMSHELL % "No")
     m.on(tuple(guards.ROOT), console())
+    m.on(tuple(guards.SCREEN), "1\n")
     m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
     m.on(tuple(guards.DISPLAY), DISPLAY % (VARS["wk_display_brightness"], 0))
     m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)

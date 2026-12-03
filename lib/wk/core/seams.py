@@ -112,6 +112,13 @@ class Tasks:
         """{id: the seconds since its output last grew}; every running task is in it."""
         raise NotImplementedError
 
+    def read(self, argv, timeout):
+        """Run `argv` as a task started at once, outside wk's group, and return its Result: the rc (TIMED_OUT when it did not
+        end in `timeout` seconds, and it is killed) and its output. A read made as a task's process makes it, for what
+        depends on the process that started it (on a Mac, what TCC attributes to pueued); the task is removed once read,
+        so it changes nothing another command sees."""
+        raise NotImplementedError
+
 
 class Secrets:
     """The one credential store. Made by `inv.secrets()`. A value is a str and is never put in an argv or a log."""

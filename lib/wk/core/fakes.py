@@ -195,7 +195,7 @@ class FakeTasks(seams.Tasks):
     """A task runs, printing nothing, from the moment it is added until a test calls `finish(id, rc, log)`."""
 
     def __init__(self, machine, clock, journal):
-        self.machine, self.clock, self.journal, self.tasks, self.logs = machine, clock, journal, [], {}
+        self.machine, self.clock, self.journal, self.tasks, self.logs, self.reads = machine, clock, journal, [], {}, []
 
     def _set(self, id, **changes):
         self.tasks[id] = dataclasses.replace(self.tasks[id], **changes)
@@ -240,6 +240,11 @@ class FakeTasks(seams.Tasks):
 
     def quiet(self):
         return {t.id: self.clock.now() - t.at for t in self.tasks if t.state == seams.RUNNING}
+
+    def read(self, argv, timeout):
+        """What the fake machine answers `argv`, kept in `reads`: a task added and removed, no effect."""
+        self.reads.append(tuple(argv))
+        return self.machine.run(argv)
 
 
 class FakeSecrets(seams.Secrets):

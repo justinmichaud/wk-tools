@@ -286,7 +286,7 @@ fake in a unit test.
 | `Machine` | run, act, read, write, create, remove, exists, listdir, and on the host itself lock, locked | `Local`, `Ssh`, `Fake` |
 | `Clock` | now, sleep, wait_until | real, fake |
 | `Driver` | create, destroy, state, exec argv, enter argv | `Container`, `Plain`, fake |
-| `Tasks` | add, status, log, forget, kill, wait, follow, quiet | pueue, fake |
+| `Tasks` | add, status, log, forget, kill, wait, follow, quiet, read | pueue, fake |
 | `Secrets` | get, put, list | files under the controller's `secrets/`, fake |
 
 A task's label is `<ws>:<what>:<preset>`. A workspace's tasks are those whose
@@ -1022,7 +1022,11 @@ All of it runs on the controller, typed by the person.
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
 - A server's `wk doctor` begins with the benchmark guards (`lib/wk/bench/guards.py`,
   one table, PLAN.md Track K), which `wk bench` reads before it queues: on a Mac
-  the lid, the session at the screen (logged in, unlocked), the charger, Low
+  the lid, the session at the screen (logged in, unlocked), `screen capture`
+  (whether the session's pueued may record the screen, which run-benchmark's
+  screenshot of each run needs and macOS's TCC asks of the task's pueued: a
+  one-shot task's `CGPreflightScreenCaptureAccess`, which raises no panel;
+  read for the browser suites, not the shell's), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
   setup's brightness with automatic brightness off (`wk_display_brightness`,
   DisplayServices), Spotlight and the software-update preferences, the

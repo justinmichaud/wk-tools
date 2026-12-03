@@ -19,7 +19,7 @@ import sys
 
 from wk.core import seams
 from wk.core.act import die
-from wk.core.machine import TIMED_OUT
+from wk.core.machine import TIMED_OUT, Result
 from wk.core.vars import VARS
 from wk.tasks import GROUP
 
@@ -140,6 +140,24 @@ class Pueue(seams.Tasks):
     def follow(self, id):
         r = self.m.run(self.argv("follow", str(id)), stream=True)
         sys.stdout.write(r.out)
+
+    def read(self, argv, timeout):
+        """`pueue add --immediate` in pueue's own default group, wait, its log, `pueue remove`: each a read of wk's (a
+        readonly command may make it), as the task is gone when it returns."""
+        r = self.m.run(self.argv("add", "--immediate", "--print-task-id", "--group", "default", "--label", "wk:read",
+                                 "--working-directory", self.m.home, "--", CLEAN + " " + shlex.join(argv)))
+        if not r.ok or not r.out.strip().isdigit():
+            die("pueue add failed on %s: %s\n    `wk doctor` says whether its daemon answers" % (self.m.name, r.err.strip()))
+        id = int(r.out)
+        try:
+            task = self.wait(id, timeout)
+            if not task.ended:
+                self.m.run(self.argv("kill", str(id)))
+                self.wait(id, 10)
+                return Result(TIMED_OUT, "", "the task did not end in %d s" % timeout)
+            return Result(1 if task.rc is None else task.rc, self.log(id))
+        finally:
+            self.m.run(self.argv("remove", str(id)))
 
     def quiet(self):
         r = self.m.run(["python3", "-I", "-c", MTIMES, self.dir + "/task_logs"])

@@ -63,6 +63,18 @@ class TestTheGuardsBeforeQueuing(Bench):
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
 
+    def test_screen_recording_refuses_a_browser_suite_and_is_not_read_for_the_shells(self):
+        self.m.on(tuple(guards.SCREEN), "0\n")
+        self.m.files[PORT % "x"] = ""
+        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
+        r = self.bench("bench", "x", "sp3")
+        self.assertEqual(r.code, 1)
+        self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
+                      "        fix: at the screen of mac: System Settings, Privacy & Security, Screen & System Audio Recording", r.err)
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+        self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+
     def test_an_agents_force_is_refused_before_anything_is_read_and_the_persons_is_not(self):
         self.m.on(LID, CLAMSHELL % "Yes")
         r = self.bench("--dry-run", "bench", "x", "js3", "--force", env={"WK_AGENT": "claude"})

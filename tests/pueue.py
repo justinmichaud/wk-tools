@@ -5,6 +5,7 @@
     w.pueue["lin"].finish(0, rc=1, log="...")
     w.pueue["lin"].ending(rc, log)      # the next task followed ends that way while it is followed
     w.pueue["lin"].grew[0] = t          # when task 0's log last grew (default: when it started)
+    w.pueue["lin"].hang = True          # a task added --immediate (a read) runs until finished, not at once on the machine
     w.probe["lin"] = "cores 4\\n..."    # what the sizing probe prints in a workspace there
     w.missing["lin"] = "fast/x.html\\n" # what the layout-test existence check prints there
     added(w, "lin")                     # the argv of every task added there
@@ -38,6 +39,7 @@ def bare(clock):
 class FakePueue:
     def __init__(self, machine, clock, up=True):
         self.m, self.clock, self.logs, self.grew, self.endings = machine, clock, {}, {}, []
+        self.hang = False       # a task added --immediate runs on the machine at once, unless this is set
         self.client = Pueue(bare(clock), machine)
         self.path = self.client.dir + "/state.json"
         machine.on(self.client.argv(), self.answer)
@@ -93,6 +95,8 @@ class FakePueue:
         elif words[0] == "parallel":
             state["groups"][words[3]]["parallel_tasks"] = int(words[1])
         elif words[0] == "add":
+            immediate = "--immediate" in words
+            words = [w for w in words if w != "--immediate"]
             flags = dict(zip(words[2:8:2], words[3:8:2]))
             if flags["--group"] not in state["groups"]:
                 return Result(1, "", 'Group "%s" does not exist' % flags["--group"])
@@ -101,6 +105,14 @@ class FakePueue:
             state["tasks"][str(id)] = {"id": id, "created_at": now, "original_command": words[9], "command": words[9],
                                        "path": flags["--working-directory"], "envs": {}, "group": flags["--group"], "dependencies": [],
                                        "priority": 0, "label": flags["--label"], "status": {"Queued": {"enqueued_at": now}}}
+            if immediate:       # started at once, whatever its group's limit, and run on the machine unless it hangs
+                state["tasks"][str(id)]["status"] = {"Running": {"enqueued_at": now, "start": now}}
+                self.grew[id] = self.clock.now()
+                self._schedule(state)
+                if not self.hang:
+                    r = self.m._run(shlex.split(words[9][len(pueue.CLEAN) + 1:]))
+                    self.finish(id, r.rc, r.out + r.err)
+                return "%d\n" % id
             self._schedule(state)
             return "%d\n" % id
         elif words[0] == "kill":

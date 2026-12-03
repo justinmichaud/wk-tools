@@ -220,7 +220,11 @@ These block the tracks named. Nothing in this file works around them.
 - [x] **N9. Decided** (2026-11-30): the Igalia hosts live in conf files in this repository, as machines of a
       `remote` kind. That is item C15.
 - [ ] **N10. Decide:** C12 (a workspace's path in the controller's record, and the remote `Machine` removed).
-- [ ] **N11. Decide (K5): how run-benchmark's success screenshot is taken.** Since WebKit bug 292793 (2025-05) every
+- [x] **N11. Decided (K5): how run-benchmark's success screenshot is taken.** (2026-12-03, the person: (a), grant
+      Screen Recording once at tolken's screen. tccd attributes a task's capture to pueued
+      (`~/wk/cache/pueue-<version>/pueued`; over ssh to tailscaled), so the grant is pueued's, once for each pueue pin;
+      `wk doctor`'s `screen capture` row reads it by a one-shot task, `wk bench` refuses a browser suite without it,
+      and `wk machine install`'s step 7 and M-P's step 6 are the person's line. STATUS.md.) Since WebKit bug 292793 (2025-05) every
       successful run-benchmark run on a Mac takes a `screencapture` into its diagnose directory, and with
       `--diagnose-directory ''` (which wk passes so that no Screen Recording consent panel sits over the browser,
       Track Q) it crashes after the first iteration (`os.path.join(None, ...)`, `webserver_benchmark_runner.py`, still
@@ -708,7 +712,7 @@ handler) and has a live test that runs the task file twice against shims and rea
 
 ## Track M: the Mac server (tolken), live
 
-Rewritten 2026-12-01 for the freshly erased tolken. The shape: a person does five things once (M-P), every one
+Rewritten 2026-12-01 for the freshly erased tolken. The shape: a person does six things once (M-P), every one
 needing a screen or an Apple Account; everything else is `wk machine setup tolken`, declared in Ansible, and a second
 run changes nothing. What a build or a benchmark depends on is pinned in `ansible/group_vars/all.json` (Xcode,
 cmake, ninja, ccache, pueue, node), so two installs of tolken a month apart are the same machine. macOS's own
@@ -739,6 +743,10 @@ online is a barrier), makes the key and prints these steps with the line. The li
    today; Apple's download needs an Apple Account).
 5. Power and place: on its charger, lid open, on a hard surface, the same place every time (it has no fan). Wi-Fi or
    Ethernet is the person's choice; say which in STATUS.md, since it is part of every benchmark's conditions.
+6. After the first `wk machine setup`, at the Mac's screen (N11, decided 2026-12-03): System Settings, Privacy &
+   Security, Screen & System Audio Recording: +, shift-command-G `~/wk/cache/pueue-<version>/pueued`, Open, and pueued
+   switched on. run-benchmark screenshots every successful run (WebKit bug 292793) and macOS asks the consent of the
+   task's pueued; without it the panel sits over the browser. Again after a pueue pin moves (a new path).
 
 **What the setup then makes true** (each proven by an item below, each a `wk doctor` row on a Mac):
 

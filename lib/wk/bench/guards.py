@@ -9,7 +9,8 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 `waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
-once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures."""
+once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. `browser`: not
+read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch."""
 
 import dataclasses
 import os
@@ -48,6 +49,14 @@ DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "read = ds.DisplayServicesGetBrightness(d, ctypes.byref(level)) == 0 and (not ds.DisplayServicesHasAmbientLightCompensation(d)"
     " or ds.DisplayServicesAmbientLightCompensationEnabled(d, ctypes.byref(auto)) == 0)",
     "print('-' if not ds.DisplayServicesCanChangeBrightness(d) else '%.4f %d' % (level.value, auto.value) if read else '?')"))]
+# Whether this process may capture the screen, as macOS's TCC answers for the process responsible for it; a preflight
+# asks no consent and raises no panel.
+SCREEN = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import ctypes",
+    "cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')",
+    "cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool",
+    "print(int(cg.CGPreflightScreenCaptureAccess()))"))]
+SCREEN_TIMEOUT = 60
 
 
 @dataclasses.dataclass(frozen=True)
@@ -75,6 +84,7 @@ class Guard:
     waits: bool = False
     bench: bool = False
     left: Callable = None
+    browser: bool = False
 
 
 def said(r, what):
@@ -115,6 +125,25 @@ def session(c):
     if console[0].get("CGSSessionScreenIsLocked"):
         return DoctorRow("session", BAD, "%s's screen is locked" % user, "unlock the screen of %s, at it" % c.conf.name)
     return DoctorRow("session", OK, "%s, unlocked" % user)
+
+
+def screen_capture(c):
+    """The logged-in session's pueued may record the screen: run-benchmark screenshots every successful run with
+    `screencapture` into its diagnose directory (WebKit bug 292793), and macOS's TCC asks the consent of the process
+    responsible for it, which for a task is pueued itself (tccd's log on tolken, 2026-12-03: AUTHREQ_ATTRIBUTION
+    responsible=.../pueue-<version>/pueued; over ssh it is tailscaled, so a read over ssh says nothing of a task's). So it
+    is read as a task, by a one-shot task's preflight, which raises no panel. Without it the screenshot's consent panel
+    sits over the browser. Granting it is a person's, at the Mac's screen, once for each pueue pin."""
+    pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
+    r = c.inv.tasks(c.m).read(SCREEN, SCREEN_TIMEOUT)
+    last = (r.out.splitlines() or [""])[-1].strip()
+    if not r.ok or last not in ("0", "1"):
+        return DoctorRow("screen capture", UNKNOWN, said(r, "a task's preflight") if not r.ok else "a task's preflight printed %r" % last)
+    if last == "0":
+        return DoctorRow("screen capture", BAD, "pueued may not record the screen, and run-benchmark screenshots each run",
+                         "at the screen of %s: System Settings, Privacy & Security, Screen & System Audio Recording: +, "
+                         "shift-command-G %s, Open, and pueued switched on" % (c.conf.name, pueued))
+    return DoctorRow("screen capture", OK, "pueued may record the screen")
 
 
 def charger(c):
@@ -326,6 +355,7 @@ def built(c, ws):
 GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
+    Guard("screen capture", MAC, screen_capture, browser=True),
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),
@@ -351,7 +381,8 @@ def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda
     refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
     c, found = context(inv, conf, ws, preset, task, against), []
     for guard in GUARDS:
-        if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
+        if (conf.kind not in guard.kinds or (guard.bench and preset is None) or (guard.browser and preset is not None and preset.jsc_only)
+                or not which(guard)):
             continue
         try:
             row = guard.read(c)
