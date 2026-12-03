@@ -4,7 +4,7 @@ sized task and reporting how it ended."""
 from wk import webkit
 from wk.core import seams
 from wk.core.act import die, info
-from wk.tasks import BENCH, sizing
+from wk.tasks import BENCH, sizing, status
 from wk.workspace import lifecycle
 
 
@@ -44,6 +44,20 @@ def waits(inv, tasks, group, label):
         tasks.resume(group)
 
 
+TAIL = 30
+
+
+def failed(tasks, task, label, more=""):
+    """End the command for a task that failed or was killed, with the end of its log and the log's path in the failure
+    itself (PLAN.md, K6)."""
+    lines = status.normalise(tasks.log(task.id)).rstrip("\n").split("\n")
+    shown = lines[-TAIL:] if any(lines) else []
+    head = "%s %s%s%s; " % (label, task.state, " (exit %d)" % task.rc if task.rc else "", more)
+    if not shown:
+        die(head + "its log, %s, is empty" % tasks.path(task.id))
+    die(head + "the last %d lines of its log, %s:\n%s" % (len(shown), tasks.path(task.id), "\n".join("    | " + line for line in shown)))
+
+
 def start(inv, ws, preset, what, group, detach, line):
     """Queue `line(jobs)` in the workspace; unless `detach`, follow it and return its exit code."""
     tasks, driver = inv.tasks(inv.here), inv.driver(ws.driver, inv.here)
@@ -60,7 +74,6 @@ def start(inv, ws, preset, what, group, detach, line):
     tasks.follow(id)
     task = tasks.wait(id)
     if task.state != seams.DONE:
-        die("%s %s%s: `wk status %s --log` has the end of its log"
-            % (label, task.state, " (exit %d)" % task.rc if task.rc else "", ws.name))
+        failed(tasks, task, label)
     info("%s finished" % label)
     return 0

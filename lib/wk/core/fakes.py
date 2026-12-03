@@ -232,6 +232,9 @@ class FakeTasks(seams.Tasks):
     def log(self, id):
         return self.logs.get(id, "")
 
+    def path(self, id):
+        return "/home/u/wk/pueue/task_logs/%d.log" % id
+
     def kill(self, id):
         if not self.tasks[id].ended:
             self.journal.gate(self.machine.name, "task kill %d" % id, lambda: self._set(id, state=seams.KILLED))

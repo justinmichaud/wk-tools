@@ -3022,3 +3022,8 @@ picture is the person's choice in System Settings (above).
   through the workspace's driver as a task does (a container's GUARD ends it with the task), its stdin the task's,
   its output to `leg-<k>.out`.
 - `./wk selftest` on ante: 1025 tests OK. Not live yet (below).
+- **K6, the part in launch.start:** a build, test or benchmark that fails or is killed while followed ends with
+  "<label> failed (exit n); the last 30 lines of its log, <pueue dir>/task_logs/<id>.log:" and those lines (as a
+  terminal leaves them, carriage-return redraws taken), or "its log, <path>, is empty". The Tasks seam gains `path(id)`.
+  Tests: a 40-line build log shows its last 30 and the path; a killed build with no log; a failed bench. `wk machine
+  setup`'s failure is not changed (K6 stays open). `./wk selftest` on ante: 1025 tests OK.

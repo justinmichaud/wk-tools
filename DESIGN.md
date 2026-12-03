@@ -484,6 +484,10 @@ converges. A half-made workspace is wiped, never repaired.
   the task's label, then its state, then its age. Silence is computed from
   the log's age on each read.
 - `wk build <ws> --kill` and `wk stop` kill through pueue.
+- A task that fails or is killed while wk follows it (`wk build`, `wk
+  test`, `wk bench`) ends the command with the last 30 lines of its log and
+  the log's path on the server (pueue's `task_logs/<id>.log`), in the
+  failure itself.
 - **wk's share:** on a Linux server every workspace runs under one systemd
   user slice, `wk.slice`, whose `MemoryMax` the kernel enforces, with no
   swap: past it a build is killed, never the machine's own services or

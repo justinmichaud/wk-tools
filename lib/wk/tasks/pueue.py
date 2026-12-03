@@ -123,6 +123,9 @@ class Pueue(seams.Tasks):
             die("pueue has no log of task %d on %s: %s" % (id, self.m.name, r.err.strip()))
         return json.loads(r.out)[str(id)]["output"]
 
+    def path(self, id):
+        return "%s/task_logs/%d.log" % (self.dir, id)
+
     def kill(self, id):
         task = self._one(id)
         if task.state == seams.QUEUED:

@@ -81,8 +81,7 @@ def main(args, inv):
     tasks.follow(id)
     task = tasks.wait(id)
     if task.state != seams.DONE:
-        die("%s %s%s: `wk bench %s --last` has its summary, `wk status %s --log` its log"
-            % (label, task.state, " (exit %d)" % task.rc if task.rc else "", ws.name, ws.name))
+        launch.failed(tasks, task, label, " (`wk bench %s --last` has its summary)" % ws.name)
     return 0
 
 

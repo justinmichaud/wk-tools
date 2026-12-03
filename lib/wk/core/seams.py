@@ -100,6 +100,10 @@ class Tasks:
         """The task's output so far."""
         raise NotImplementedError
 
+    def path(self, id):
+        """Where the task's log is, on its machine."""
+        raise NotImplementedError
+
     def forget(self, ids):
         """The ended tasks `ids` and their logs removed."""
         raise NotImplementedError

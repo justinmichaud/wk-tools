@@ -100,10 +100,11 @@ class TestTheGuardsBeforeQueuing(Bench):
 
     def test_followed_its_outcome_is_the_tasks(self):
         tasks = self.w.tasks("mac")
-        self.w.clock.after(1, lambda: tasks.finish(0, 1))
+        self.w.clock.after(1, lambda: tasks.finish(0, 1, "NOT MEASURED: round 1\n"))
         r = self.w.wk("bench", "x", "js3")
-        self.assertEqual((r.code, r.err.splitlines()[-1]),
-                         (1, "error: x:bench:js3 failed (exit 1): `wk bench x --last` has its summary, `wk status x --log` its log"))
+        self.assertEqual((r.code, r.err.split("error: ")[1]),
+                         (1, "x:bench:js3 failed (exit 1) (`wk bench x --last` has its summary); the last 1 lines of its log, "
+                             "/home/u/wk/pueue/task_logs/0.log:\n    | NOT MEASURED: round 1\n"))
         self.w.clock.after(1, lambda: tasks.finish(1, 0))
         self.assertEqual(self.w.wk("bench", "x", "js3").code, 0)
 

@@ -103,18 +103,22 @@ class TestBuild(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> lin is building x:build:jsc-release: this build is queued behind it"))
         self.assertEqual([list(t["status"]) for t in w.pueue["lin"].tasks.values()], [["Running"], ["Queued"]])
 
-    def test_a_failed_build_exits_1_naming_its_exit_code_and_the_log(self):
+    def test_a_failed_build_exits_1_with_its_exit_code_the_last_30_lines_of_its_log_and_the_logs_path(self):
         w = held()
-        w.pueue["lin"].ending(2, "FAILED: a.o\n")
+        log = "".join("[%d/40] c%d.o\n" % (n, n) for n in range(1, 40)) + "progress\rFAILED: a.o\n"
+        w.pueue["lin"].ending(2, log)
         r = w.wk("build", "x", "jsc-release")
-        self.assertEqual((r.code, r.out, r.err.splitlines()[-1]),
-                         (1, "FAILED: a.o\n", "error: x:build:jsc-release failed (exit 2): `wk status x --log` has the end of its log"))
+        self.assertEqual((r.code, r.out), (1, log))
+        self.assertEqual(r.err.split("error: ")[1], "x:build:jsc-release failed (exit 2); the last 30 lines of its log, "
+                         "/home/u/wk/pueue/task_logs/0.log:\n" + "".join("    | [%d/40] c%d.o\n" % (n, n) for n in range(11, 40))
+                         + "    | FAILED: a.o\n")
 
-    def test_a_build_killed_while_followed_exits_1(self):
+    def test_a_build_killed_while_followed_exits_1_and_says_its_log_is_empty(self):
         w = held()
         w.machines["lin"].on(w.pueue["lin"].client.argv("follow"), lambda call: w.pueue["lin"].finish(0, result="Killed"))
         r = w.wk("build", "x", "jsc-release")
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: x:build:jsc-release killed: `wk status x --log` has the end of its log"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]),
+                         (1, "error: x:build:jsc-release killed; its log, /home/u/wk/pueue/task_logs/0.log, is empty"))
 
     def test_kill_ends_this_workspaces_build_and_no_other(self):
         w = held()
