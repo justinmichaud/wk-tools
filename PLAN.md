@@ -876,9 +876,9 @@ results directory and the log. What follows is the design after that decision.
       reworked the same day at the person's "always favour upstream": `lib/wk/bench/run.py`, `suites.py`, STATUS.md.)
 - [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
       (2026-12-03, reworked as K3; STATUS.md.)
-- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
+- [x] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
       --count N --diagnose-directory ''`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
-      session (Track Q's Q3 findings).
+      session (Track Q's Q3 findings). (2026-12-03, in code: `lib/wk/bench/suites.py`; live: STATUS.md.)
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's

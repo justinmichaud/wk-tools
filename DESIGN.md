@@ -539,7 +539,13 @@ converges. A half-made workspace is wiped, never repaired.
   the result; in an A/B each dumps run-benchmark's JSON (JetStream's
   flag) and `Tools/Scripts/compare-results` over them is, on the server
   itself, with the scipy the bench role (Linux, the distribution's) or
-  the xcode role's wheels (a Mac) give its python3. Before it queues it
+  the xcode role's wheels (a Mac) give its python3. `sp2`, `sp3` and
+  `motionmark` (a Mac) are `Tools/Scripts/run-benchmark --plan <plan>
+  --browser minibrowser --platform osx --build-directory <products>
+  --count <rounds> --diagnose-directory ''` for each arm, from A's
+  checkout, in the logged-in session (pueued is its launchd agent), its
+  JSON kept: alone `run-benchmark --read-results-json` of it is the
+  result, in an A/B compare-results. Before it queues it
   reads the benchmark guards: a bad or unread one refuses, naming each and
   its remedy, through `barrier`, so `--force` crosses it and says so; one
   only time ends is waited for. An agent's session (WK_AGENT) may not

@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from types import SimpleNamespace
 
+from tests import REAL_PATH
 from tests.provision import CLAMSHELL, LID, THERMAL, mac, provisioned, server
 from tests.world import World
 from wk import webkit
@@ -140,10 +141,10 @@ class TestTheProductsGuard(Bench):
 
 
 class TestTheSuites(Bench):
-    def test_a_suite_is_a_row_of_the_table_and_one_not_yet_runnable_names_the_item_that_makes_it(self):
+    def test_a_suite_is_a_row_of_the_table_and_its_preset_of_its_kind(self):
         for words, said in ((("nope",), "no suite named nope: the suites are js3, js2, micro, sp2, sp3, motionmark"),
-                                            (("sp3",), "sp3 is not runnable yet: PLAN.md's K5 makes it so"),
-                            (("js3", "--preset", "mac-release"), "js3 measures a jsc preset, and mac-release is not one")):
+                            (("js3", "--preset", "mac-release"), "js3 measures a jsc preset, and mac-release is not one"),
+                            (("sp3", "--preset", "jsc-release"), "sp3 measures a port's preset, and jsc-release is not one")):
             self.assertEqual(self.bench("bench", "x", *words).err, "error: %s\n" % said)
         self.assertIn("  js3         JetStream 3 in jsc, the shell; on linux and mac, jsc-release by default\n",
                       self.w.wk("bench", "--help").out)
@@ -403,6 +404,56 @@ class TestAnABOnLinux(AB):
         self.assertEqual(self.ran[0][1][-2:], ["%s:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (arm, built % ws, built % ws) for arm, ws in (("A", "x"), ("B", "y"))])
 
 
+PORT = "/home/u/wk/ws/%s/build/Release/Release"
+SP3 = "Speedometer-3:Score: 20.2pt stdev=1.5% per-iteration=[20.1, 20.5, 19.9]\n"
+
+
+class TestTheBrowserSuites(AB):
+    """sp2, sp3 and motionmark: run-benchmark in MiniBrowser of each arm's mac-release, from A's checkout."""
+
+    def setUp(self):
+        super().setUp()
+        for ws, head in (("x", HEAD), ("y", OLD)):
+            self.m.files[PORT % ws] = ""
+            self.m.files["/home/u/wk/ws/%s/build/Release/wk-built" % ws] = "%s mac-release\n" % head
+
+    def run_benchmark(self, ws, plan, count):
+        return ["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws,
+                "--count", count, "--diagnose-directory", "", "--output-file"]
+
+    def answer(self, cwd, argv):
+        if "--read-results-json" in argv:
+            return SP3
+        if argv[0] == "python3":
+            return COMPARED
+        self.m.files[argv[-1]] = '{"Speedometer-3": {}}\n'
+        return "Starting the benchmark\n"
+
+    def test_sp3_alone_is_run_benchmark_of_its_products_and_upstreams_reading_of_its_json_is_the_result(self):
+        r = self.w.wk("--dry-run", "bench", "x", "sp3")
+        self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release --rounds 5"])
+        self.upstream(self.answer)
+        r = self.task("sp3", "--preset", "mac-release", "--rounds", "3")
+        self.assertEqual(r.code, 0, r.out)
+        out = RUN + "/1-sp3/1/"
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "speedometer3", "3") + [out + "A.json"]),
+                                    ("/home/u/wk/ws/x/src", ["Tools/Scripts/run-benchmark", "--read-results-json", out + "A.json"])])
+        self.assertEqual(self.summary(suite="sp3").splitlines()[1:3], ["result: " + out[:-1], SP3.strip()])
+
+    def test_an_ab_runs_each_arm_and_compare_results_and_motionmark_and_sp2_are_their_plans(self):
+        self.upstream(self.answer)
+        r = self.task("motionmark", "--preset", "mac-release", "--rounds", "2", "--against", "y")
+        self.assertEqual(r.code, 0, r.out)
+        out = RUN + "/1-motionmark/1/"
+        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "motionmark", "2") + [out + "A.json"]),
+                                    ("/home/u/wk/ws/x/src", self.run_benchmark("y", "motionmark", "2") + [out + "B.json"]),
+                                    (None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a", out + "A.json", "-b", out + "B.json"])])
+        self.assertEqual(self.summary(suite="motionmark").splitlines()[2:-1], COMPARED.splitlines())
+        self.upstream(self.answer)
+        self.assertEqual(self.task("sp2", "--preset", "mac-release", "--rounds", "1").code, 0)
+        self.assertEqual(self.ran[0][1][2], "speedometer2")
+
+
 WEBKIT = pwd.getpwuid(os.getuid()).pw_dir + "/src/WebKit"     # the login's own home: the suite's HOME is a scratch one
 
 
@@ -445,3 +496,22 @@ class TestUpstreamsRunJscBenchmarks(unittest.TestCase):
         built = [suites.jsc(preset, ws)[0] for _, ws in arms]
         self.assertEqual(set(runs), {("export LD_LIBRARY_PATH=%s/lib" % b, b + "/bin/jsc") for b in built})
         self.assertEqual(runs.count(runs[0]) * 2, len(runs))
+
+
+class TestUpstreamsRunBenchmarkReading(unittest.TestCase):
+    """The result step of a browser suite alone, given to the real run-benchmark of ante's checkout (it autoinstalls its
+    own modules there, once, from the network): it reads a Speedometer 3 JSON as run-benchmark writes it."""
+
+    def test_live_run_benchmark_reads_the_json_a_run_wrote(self):
+        if not os.path.exists(WEBKIT + "/Tools/Scripts/run-benchmark"):
+            self.skipTest("live: no WebKit checkout at %s" % WEBKIT)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        with open(tmp.name + "/A.json", "w") as f:
+            json.dump({"Speedometer-3": {"metrics": {"Score": {"current": [[20.1], [20.5], [19.9]]}}}}, f)
+        run = SimpleNamespace(preset=webkit.resolve("mac-release", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=3,
+                              dir=tmp.name)
+        step = suites.get("sp3", "mac").steps(run)[-1]
+        self.assertEqual(step.cwd, tmp.name + "/src")
+        r = subprocess.run(step.argv, cwd=WEBKIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, PATH=REAL_PATH))
+        self.assertEqual((r.returncode, r.stdout.decode().strip().splitlines()[-1]), (0, SP3.strip()), r.stdout.decode())

@@ -3,10 +3,10 @@ measuring and the statistics, and wk the guards around it.
 
 `wk bench <ws> <suite>` measures the suite's preset of the workspace (`--preset` names another of the same kind).
 `--rounds` (wk_bench_rounds by default) is how many times upstream runs it: run-jsc-benchmarks' --outer for `micro`,
-JetStream's runs for js2 and js3. `micro` takes the names of JSTests/microbenchmarks after `--`; with none it runs them
+JetStream's runs for js2 and js3, run-benchmark's --count for sp2, sp3 and motionmark (MiniBrowser, on a Mac). `micro` takes the names of JSTests/microbenchmarks after `--`; with none it runs them
 all. `--against <ws>` makes an A/B: A the workspace typed, B the one named, each built with the same preset; micro gives
 both jsc to run-jsc-benchmarks, which interleaves them itself and says "definitely" faster or slower where its 95%
-intervals do not overlap; js2 and js3 run each arm in turn and compare-results gives each mean, the p-value of Welch's
+intervals do not overlap; the others run each arm in turn and compare-results gives each mean, the p-value of Welch's
 t and "Results ARE (NOT) significant".
 
 Before anything is queued it reads the benchmark guards, the rows `wk doctor` begins with on this server: one that is

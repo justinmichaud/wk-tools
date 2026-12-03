@@ -3269,3 +3269,18 @@ picture is the person's choice in System Settings (above).
   its runscript preceded by that VM's own `LD_LIBRARY_PATH`, each as often as the other (skipped where no checkout).
   The wheels test reads the two numpy digests. Not tested by a real tool: compare-results (no scipy on ante), JetStream's
   JSON line, the bench role's apt step.
+
+## wk bench's browser suites through run-benchmark (K5), 2026-12-03
+
+- **In code:** `sp2`, `sp3`, `motionmark` are rows of the suite table (a Mac, `mac-release`): for each arm
+  `Tools/Scripts/run-benchmark --plan <speedometer2|speedometer3|motionmark> --browser minibrowser --platform osx
+  --build-directory <arm's products, build/Release/Release> --count <rounds> --diagnose-directory '' --output-file
+  <run>/<arm>.json`, from A's checkout, as steps of the bench task (pueued is the logged-in session's launchd agent, so
+  MiniBrowser opens there, Track Q). Alone, `run-benchmark --read-results-json <run>/A.json` is the result (upstream's
+  table: "Speedometer-3:Score: 20.2pt stdev=1.5% per-iteration=[...]"); in an A/B, compare-results of A.json against
+  B.json, as for JetStream (its step is now one, `result.out`). The suite table's `later` column, which no row uses
+  now, is deleted.
+- **Tests:** sp3 alone (run-benchmark's argv and the reading's, the summary), motionmark's A/B (both arms and
+  compare-results), sp2's plan; **the real run-benchmark** of ante's checkout given the result step's argv on a
+  Speedometer 3 JSON: exit 0 and its table's line (it autoinstalled `dnslib` into that checkout once, from the
+  network).
