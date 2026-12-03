@@ -1143,6 +1143,38 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
       container on Linux), the output ends with the two paths, nothing listens after, and its answer names
       JavaScriptCore functions. `wk samply <ws> -- <script> | cat` from ante does the same through ssh.
 
+## Track U: upstream's container, `wkdev-create` and `wkdev-enter`
+
+Decided by the person on 2026-12-03: use upstream's `wkdev-create`/`wkdev-enter` (Igalia/webkit-container-sdk)
+outright instead of wk's own `podman run`, "we don't need extensive sandboxing since the machines have nothing on
+them, we just need to protect credentials"; agents' sessions get upstream's passwordless sudo; and for buildbox4,
+"trusted, although you should not do anything ever on that machine that can affect other people ... simple and
+minimally invasive": one container path for every Linux server, no second driver.
+
+- [ ] **U1. The container driver is upstream's.** The sdk role clones webkit-container-sdk at the image's own tag
+      (`wkdev-sdk-<tag of project.json's sdk_image>`, `wk_sdk_repo` in group_vars) into
+      `<wk home>/cache/webkit-container-sdk-<tag>`, asserts its `print-sdk-version` is the image's tag, and enables
+      the user's `podman.socket` (what `wkdev-create` would enable itself); lingering is already the playbook's.
+      `wk new` makes a container with `wkdev-create --name wk-<ws> --home <login's home> --shared-dir <wk home>
+      --shell /bin/bash --no-pull` (the home at `/home/<user>`, the wk home at its own path, the image the
+      checkout's), then `podman update` gives it wk's share, and `wkdev-enter` waits for upstream's
+      initialisation. Every command, shell and task is `wkdev-enter --quiet --exec --name wk-<ws>`, with
+      `--no-tty` without a terminal and `--additional-flags` for the directory, `WK_WORKSPACE` and the logins by
+      name. The share is the user manager's own `user.slice`, where rootless podman puts every container (a
+      drop-in, `user.slice.d/wk.conf`; pueued there too), replacing `wk.slice`, which `wkdev-create` cannot
+      name. A container `wkdev-create` did not make is broken: `wk enter` refuses it naming `podman rm --force
+      wk-<ws>` (the person's to type; what runs in it ends, the checkout and builds stay), and makes the new one
+      then. Deleted: wk's `podman run`, its seccomp and pids flags, the container's `HOME` and `--uts=host`.
+      Inside a container the machine is the hostname without upstream's `wk-<ws>.` prefix. Done when: `./wk
+      selftest` passes; on a throwaway workspace on moose, `sudo -n true` exits 0 in `wk enter` and in `wk ai`'s
+      shell, `wk build <ws> jsc-debug`, a quick `wk test`, `wk run`, `wk build --kill` leaving nothing, gdb
+      attaching, and an agent's push refused.
+- [ ] **U2. The relay goes.** With the host's network in every container, the tunnel forwards the injector to
+      the shared machine's own `127.0.0.1:<injector port>` (`ssh -R 127.0.0.1:<port>:<controller>:<port>`) in
+      place of `injector.sock`, which every container reaches: `lib/wk/creds/relay.py` and its socket are deleted.
+      Every user of the machine can then use the claude.ai login through that port (the person: they are
+      trusted); none can read it. Done when `./wk selftest` passes; live only with the person's yes (Track S).
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.
