@@ -238,6 +238,19 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.MAC_TOP), "PID    %CPU COMMAND\n169    x  WindowServer\n")
         self.assertEqual(self.row("cpu")[:2], ("unknown", "`top` is not read"))
 
+    def test_a_busy_process_while_a_task_of_wks_runs_waits_and_a_benchmarks_own_task_reads_it_bad(self):
+        self.m.on(tuple(guards.MAC_TOP), mac_top(88.0))
+        tasks = self.w.tasks(self.here)
+        tasks.add(["true"], "y:build:mac-release", group="build")
+        code, found = self.rows()
+        self.assertEqual((code, found["cpu"]), (0, ("waits", "sysmond takes 88% of a core, while y:build:mac-release runs",
+                                                    "wait for it: the task reads the cpu again at its start")))
+        # At the benchmark's start, the build it queued behind has ended: what is still busy is no task's, and runs nothing.
+        readings = dict((row.name, row.status) for _, row in guards.read(self.w.inv("mac"), self.w.confs["mac"], task=True))
+        self.assertEqual(readings["cpu"], "missing")
+        tasks.finish(0)
+        self.assertEqual(self.row("cpu")[:2], ("missing", "sysmond takes 88% of a core"))
+
     def test_a_mac_up_less_than_the_update_scan_waits_and_doctor_does_not_count_it_missing(self):
         self.w.clock.sleep(10000)
         self.m.on(("sysctl", "-n", "kern.boottime"), BOOT % 10800)

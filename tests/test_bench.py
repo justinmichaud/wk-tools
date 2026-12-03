@@ -12,7 +12,7 @@ import unittest
 from types import SimpleNamespace
 
 from tests import REAL_PATH
-from tests.provision import CLAMSHELL, DISPLAY, LID, THERMAL, mac, provisioned, server
+from tests.provision import CLAMSHELL, DISPLAY, LID, THERMAL, mac, mac_top, provisioned, server
 from tests.world import World
 from wk import webkit
 from wk.bench import guards, suites
@@ -131,6 +131,17 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.assertEqual((r.code, r.err), (1, "==> the task waits for the rest: 2 min since x:build:jsc-release ended, and a benchmark rests 8 min after a jsc build\n"
                                               "error: mac is not as a benchmark needs it:\n    thermal: the pressure is Heavy\n        fix: let mac cool until the pressure is Nominal\n"
                                               "    products: x has no %s\n        fix: wk build x jsc-release\n    --force crosses this\n" % JSC["mac"]))
+
+    def test_typed_during_a_build_a_busy_process_is_waited_for_not_refused_and_one_of_no_tasks_refuses(self):
+        self.m.on(tuple(guards.MAC_TOP), mac_top(88.0))
+        r = self.w.wk("bench", "x", "js3", "--detach")
+        self.assertEqual((r.code, r.err.split("\n")[0]), (1, "error: mac is not as a benchmark needs it:"))
+        self.assertIn("    cpu: sysmond takes 88% of a core\n        fix: end it on mac, or wait for it\n", r.err)
+        self.w.tasks("mac").add(["true"], "y:build:mac-release", group="build")
+        r = self.w.wk("bench", "x", "js3", "--detach")
+        self.assertEqual(r.code, 0)
+        self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core, while y:build:mac-release runs\n", r.err)
+        self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["y:build:mac-release", "x:bench:js3"])
 
     def test_past_the_guards_it_queues_itself_in_the_one_group_of_builds_and_tests_and_detached_says_how_to_learn_the_outcome(self):
         r = self.w.wk("bench", "x", "js3", "--rounds", "3", "--detach")

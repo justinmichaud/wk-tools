@@ -8,6 +8,7 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 
 `waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
+The cpu reads WAITS itself, before queuing, while a task of wk's runs (busiest).
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
 once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. `browser`: not
 read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch. `fix`: wk puts it right
@@ -365,7 +366,10 @@ def tasks(c):
 
 def busiest(c):
     """No process takes more than a share of a core over a second, but the system's own measured on tolken
-    (wk_bench_cpu_excepted) and this reading's top."""
+    (wk_bench_cpu_excepted) and this reading's top. Read before queuing while a task of wk's runs, a busy process waits:
+    a build or a test is its compilers and its tests, which end with it, and the benchmark's task, queued behind it,
+    reads this guard again at its start, where a process still busy runs nothing. Which process a task started is not
+    read (a process tree, per system): a busy one of no task's is then named at the task's start, not before queuing."""
     r = c.m.run(MAC_TOP if c.conf.kind == "mac" else TOP)
     if not r.ok:
         return DoctorRow("cpu", UNKNOWN, said(r, "top"))
@@ -375,9 +379,12 @@ def busiest(c):
         return DoctorRow("cpu", UNKNOWN, "`top` is not read")
     share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"]) | {"top"}
     over = sorted(((cpu, name) for pid, cpu, name in found if cpu > share and name not in excepted and pid != os.getpid()), reverse=True)
+    named = ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over)
+    running = [t.label or str(t.id) for t in c.inv.tasks(c.m).status() if t.state == seams.RUNNING] if over and not c.task else []
+    if running:
+        return DoctorRow("cpu", WAITS, "%s, while %s runs" % (named, ", ".join(running)), "wait for it: the task reads the cpu again at its start")
     if over:
-        return DoctorRow("cpu", BAD, ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over),
-                         "end it on %s, or wait for it" % c.conf.name)
+        return DoctorRow("cpu", BAD, named, "end it on %s, or wait for it" % c.conf.name)
     return DoctorRow("cpu", OK, "no process above %d%% of a core" % share)
 
 

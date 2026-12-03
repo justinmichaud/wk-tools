@@ -1084,7 +1084,13 @@ All of it runs on the controller, typed by the person.
   server the load, the rest since the last build or test pueue lists ended,
   no other task, and no process above a share of a core. A guard only time
   ends (uptime, load, rest, another task) is `waits`, not missing: doctor's
-  exit code does not count it and `wk bench` does not refuse it. The
+  exit code does not count it and `wk bench` does not refuse it. A busy
+  process read while a task of wk's runs is `waits` too (K10): a build's
+  compilers end with it, and the benchmark's task, queued behind it, reads
+  the cpu again at its start, where one still busy runs nothing. Which task
+  started a process is not read (a process tree per system), so a busy
+  process of no task's typed beside a build is named at the start, not
+  before queuing. The
   constants are pins in `all.json` (`wk_bench_*`).
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, pi, node,

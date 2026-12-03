@@ -915,6 +915,17 @@ results directory and the log. What follows is the design after that decision.
       before queuing it is no refusal ("wk sets it at the start"); `wk doctor` reports it as it is. Only `display` has
       one: the setup's `brightness.py`. (2026-12-03.)
 
+- [ ] **K10. The cpu guard waits for a build, not refuses** (found in K7: `wk bench` typed during a build was refused,
+      "xcodebuild takes 88% of a core", where the rest and other tasks say the task waits). Before queuing, a busy
+      process while a task of wk's runs is WAITS: it ends with the task, and the benchmark's task, queued behind it,
+      reads the cpu again at its start as before. Live: on tolken, `wk bench` typed during a throwaway workspace's
+      build is queued, not refused.
+- [ ] **K11. `wk rm` keeps the rest guard's history** (found in K7: removing a workspace took its build out of pueue's
+      list, and a benchmark one minute after read the build before). `wk rm` and `wk gc` leave in pueue's list a build or
+      test that ended less than the longest rest ago, so the rest guard reads pueue's list alone, as before, whatever was
+      removed. Live: on tolken, a bench submitted right after removing a throwaway workspace that just built still waits
+      for the rest.
+
 ## Track Q: quiet, repeatable benchmarks on the Mac
 
 Asked for by the person on 2026-12-01; **superseded by Track K on 2026-12-03** (wk runs the measurements, and the
