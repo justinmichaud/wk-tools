@@ -63,3 +63,17 @@
   register: wk_wallpaper_set
   changed_when: wk_wallpaper_set.stdout_lines[-1:] == ['set']
   when: not ansible_check_mode
+
+# The built-in display at a fixed, low brightness (wk_display_brightness), with automatic brightness off, at the
+# person's word (2026-12-03): the display never sleeps (displaysleep 0), so a low level spares the panel, and a level
+# the ambient light sensor moves is a condition a browser benchmark (MotionMark) does not hold still. On tolken every
+# level above 0 up to the pin, 1/16, gives the panel's floor, 2.0 nits (IOMFBBrightnessLevel), and 0.0 gives 0 nits, the
+# backlight off (STATUS.md, 2026-12-03): the pin is the lowest that keeps the panel lit, with room above 0. It is set
+# and read back through DisplayServices by brightness.py, which prints its word last, as wallpaper.py does.
+- name: Hold the display at a fixed brightness, automatic brightness off
+  ansible.builtin.script:
+    cmd: brightness.py {{ wk_display_brightness | quote }}
+    executable: "{{ wk_mac_python }}"
+  register: wk_brightness_set
+  changed_when: wk_brightness_set.stdout_lines[-1:] == ['set']
+  when: not ansible_check_mode

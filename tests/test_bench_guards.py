@@ -3,12 +3,13 @@ unknown or waiting, with the person's remedy."""
 
 import unittest
 
-from tests.provision import BOOT, CLAMSHELL, LID, PS, SLEEP_DISABLED, THERMAL, console, lanes, mac, provisioned, server, top
+from tests.provision import BOOT, CLAMSHELL, DISPLAY, LID, PS, SLEEP_DISABLED, THERMAL, console, lanes, mac, provisioned, server, top
 from tests.test_provision_doctor import MAC_SETUP, SMALL, rows
 from tests.world import World
 from wk.bench import guards
 from wk.core.errors import Refused
 from wk.core.machine import Result
+from wk.core.vars import VARS
 
 
 class Guards(unittest.TestCase):
@@ -83,6 +84,23 @@ class TestTheMacsGuards(Guards):
         self.assertEqual(self.row("thermal")[:2], ("unknown", "sudo: a password is required"))
         self.assertEqual([c.argv for c in self.m.calls if "powermetrics" in c.argv][-1],
                          ("sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"))
+
+    def test_a_display_off_the_setups_brightness_or_adjusting_itself_is_missing_and_one_with_no_brightness_has_no_row(self):
+        pin = VARS["wk_display_brightness"]
+        self.assertEqual(self.row("display")[:2], ("ok", "brightness %s, automatic brightness off" % pin))
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.4063, 1))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], display=(
+            "missing", "automatic brightness is on, the brightness is 0.4063, not %s" % pin, MAC_SETUP))))
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (pin, 1))
+        self.assertEqual(self.row("display")[:2], ("missing", "automatic brightness is on"))
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.0, 0))
+        self.assertEqual(self.row("display")[:2], ("missing", "the brightness is 0.0000, not %s" % pin))
+        self.m.on(tuple(guards.DISPLAY), "-\n")
+        self.assertIsNone(self.row("display"))
+        self.m.on(tuple(guards.DISPLAY), "?\n")
+        self.assertEqual(self.row("display")[:2], ("unknown", "DisplayServices did not read the display"))
+        self.m.on(tuple(guards.DISPLAY), Result(127, "", "sh: /usr/bin/python3: No such file or directory\n"))
+        self.assertEqual(self.row("display")[:2], ("unknown", "sh: /usr/bin/python3: No such file or directory"))
 
     def test_a_process_above_a_share_of_a_core_is_missing_but_the_systems_measured_ones_and_wks_own(self):
         self.m.on(tuple(guards.PS), PS % 45.0)

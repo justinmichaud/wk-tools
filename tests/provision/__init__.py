@@ -119,6 +119,8 @@ def console(locked=None, on_console=True):
 
 # What tolken printed, 2026-12-03: powermetrics' thermal sampler, the boot time, the load; ps cut to a few lines.
 THERMAL = "Machine model: Mac16,12\n\n**** Thermal pressure ****\n\nCurrent pressure level: %s\n\n"
+# The display's reader (guards.DISPLAY) on tolken through Tailscale's ssh: the level and whether it is automatic.
+DISPLAY = "Last login: Thu Dec  3 12:01:07 from 100.87.5.118\n%.4f %d\n"
 BOOT = "{ sec = %d, usec = 959930 } Wed Dec  2 13:39:15 2026\n"
 PS = ("  169   8.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n"
       "  412   6.5 /usr/local/bin/tailscaled\n  301   %.1f /usr/libexec/opendirectoryd\n 9001   0.0 ps\n")
@@ -171,6 +173,7 @@ def mac(m):
     m.on(LID, CLAMSHELL % "No")
     m.on(tuple(guards.ROOT), console())
     m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
+    m.on(tuple(guards.DISPLAY), DISPLAY % (VARS["wk_display_brightness"], 0))
     m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
     m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.27 1.32 1.30 }\n")
     m.on(("getconf", "_NPROCESSORS_ONLN"), "10\n")

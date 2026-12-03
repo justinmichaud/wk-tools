@@ -973,6 +973,60 @@ class NSWorkspace:
                 f.write(url.path())
         return True, None
 '''
+# ctypes as brightness.py calls DisplayServices through it: the main display's level is state/brightness, whether the
+# ambient light sensor moves it state/auto; a setting does nothing where state/stuck is.
+FAKE_CTYPES = '''
+import os
+
+
+class c_uint32:
+    pass
+
+
+class c_float:
+    def __init__(self, value=0.0):
+        self.value = value
+
+
+class c_bool(c_float):
+    pass
+
+
+def byref(box):
+    return box
+
+
+def state(name, value=None):
+    if value is not None and not os.path.exists(T + "/state/stuck"):
+        with open(T + "/state/" + name, "w") as f:
+            f.write(value)
+    with open(T + "/state/" + name) as f:
+        return f.read()
+
+
+def called(*words):
+    with open(T + "/calls", "a") as f:
+        f.write("user %s\\n" % " ".join(map(str, words)))
+
+
+class Call:
+    def __init__(self, run):
+        self.run = run
+
+    def __call__(self, *args):
+        return self.run(*args)
+
+
+class CDLL:
+    def __init__(self, path):
+        self.CGMainDisplayID = Call(lambda: 1)
+        self.DisplayServicesCanChangeBrightness = self.DisplayServicesHasAmbientLightCompensation = Call(lambda d: True)
+        self.DisplayServicesGetBrightness = Call(lambda d, box: setattr(box, "value", float(state("brightness"))) or 0)
+        self.DisplayServicesAmbientLightCompensationEnabled = Call(lambda d, box: setattr(box, "value", state("auto") == "1") or 0)
+        self.DisplayServicesSetBrightness = Call(lambda d, level: called("DisplayServicesSetBrightness", d, level) or state("brightness", repr(level)) and 0)
+        self.DisplayServicesEnableAmbientLightCompensation = Call(
+            lambda d, on: called("DisplayServicesEnableAmbientLightCompensation", d, on) or state("auto", "1" if on else "0") and 0)
+'''
 LOGIN_WRITE = "defaults write /Library/Preferences/com.apple.loginwindow autoLoginUser -string %s"
 UPDATES = ["defaults write %s %s -bool FALSE" % (domain, key) for domain, keys in VARS["wk_updates_off"].items() for key in keys]
 
@@ -1248,11 +1302,12 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         with open(made, "rb") as f:
             self.assertEqual(f.read(), kcpassword.encode("another"))
 
-    def screen(self, *extra, screens=2, shown=(), password=None, held=None):
+    def screen(self, *extra, screens=2, shown=(), password=None, held=None, display=("0.4063", "1")):
         """The screen task file, its wallpaper.py run by this machine's python3 against an AppKit of the test's: a Mac
         with `screens` screens, the first ones showing the pictures `shown` and the rest the aerial default, where nothing
         has been shown yet; a setting
-        of a picture is a call of the user's, and does nothing where state/stuck is. The account's password is
+        of a picture is a call of the user's, and does nothing where state/stuck is. The display's level and whether it is
+        automatic are `display`, where nothing has set them yet: tolken's, with automatic brightness on, by default. The account's password is
         state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one. Its output begins
         with the line Tailscale's ssh has /usr/bin/login print before any command's."""
         os.makedirs(self.tmp + "/pyobjc", exist_ok=True)
@@ -1260,6 +1315,12 @@ class TestWhatAMacIsGiven(unittest.TestCase):
             f.write("T = %r\n" % self.tmp + FAKE_APPKIT)
         with open(self.tmp + "/pyobjc/Foundation.py", "w") as f:
             f.write("from AppKit import URL\n\nclass NSURL:\n    fileURLWithPath_ = URL\n")
+        with open(self.tmp + "/pyobjc/ctypes.py", "w") as f:
+            f.write("T = %r\n" % self.tmp + FAKE_CTYPES)
+        for name, value in zip(("brightness", "auto"), display):
+            if not os.path.exists("%s/state/%s" % (self.tmp, name)):
+                with open("%s/state/%s" % (self.tmp, name), "w") as f:
+                    f.write(value)
         with open(self.tmp + "/bin/python3-mac", "w") as f:
             f.write("#!/bin/sh\necho 'Last login: Thu Dec  3 00:22:59 from 100.76.223.32'\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n"
                     % (self.tmp, sys.executable))
@@ -1279,6 +1340,10 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                 f.write(held + "\n")
         return self.play("screen", *extra, wk_mac_python=self.tmp + "/bin/python3-mac")
 
+    def state(self, name):
+        with open("%s/state/%s" % (self.tmp, name)) as f:
+            return f.read()
+
     def shown(self):
         return [open("%s/state/desktop-%d" % (self.tmp, n)).read() for n in range(2)]
 
@@ -1289,12 +1354,15 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual((code, [c for c in self.every_call() if " read" not in c and "status" not in c]), (0, []), out)
         self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown()), (False, [AERIAL, AERIAL]))
         code, out = self.screen()
-        self.assertEqual((code, "changed=3" in out), (0, True), out)
+        self.assertEqual((code, "changed=4" in out), (0, True), out)
         self.assertEqual([c for c in self.every_call() if " read" not in c and "status" not in c],
                          ["user defaults -currentHost write com.apple.screensaver idleTime -int 0",
                           "root launchctl asuser %d sudo -n -u %s sysadminctl -screenLock off -password -" % (os.getuid(), getpass.getuser()),
                           "user sysadminctl -screenLock off -password -",
-                          "user setDesktopImageURL 0 " + still, "user setDesktopImageURL 1 " + still])
+                          "user setDesktopImageURL 0 " + still, "user setDesktopImageURL 1 " + still,
+                          "user DisplayServicesEnableAmbientLightCompensation 1 False",
+                          "user DisplayServicesSetBrightness 1 %s" % VARS["wk_display_brightness"]])
+        self.assertEqual((self.state("brightness"), self.state("auto")), (repr(VARS["wk_display_brightness"]), "0"))
         with open(self.tmp + "/state/defaults/ByHost.com.apple.screensaver/idleTime") as f:
             self.assertEqual(f.read(), "0\n")
         with open(self.tmp + "/state/typed") as f:
@@ -1305,12 +1373,34 @@ class TestWhatAMacIsGiven(unittest.TestCase):
 
     def test_live_only_a_screen_showing_another_picture_is_set_and_with_no_password_held_waking_is_left_as_it_is(self):
         still = VARS["wk_wallpaper"]
-        code, out = self.screen(shown=(still,), password="hunter2")
+        code, out = self.screen(shown=(still,), password="hunter2", display=(repr(VARS["wk_display_brightness"]), "0"))
         self.assertEqual((code, "changed=2" in out), (0, True), out)
         self.assertEqual([c for c in self.every_call() if "setDesktop" in c or "sysadminctl" in c],
                          ["root launchctl asuser %d sudo -n -u %s sysadminctl -screenLock status" % (os.getuid(), getpass.getuser()),
                           "user sysadminctl -screenLock status", "user setDesktopImageURL 1 " + still])
         self.assertEqual((os.path.exists(self.tmp + "/state/unlocked"), self.shown()), (False, [still, still]))
+
+    def test_live_the_display_is_given_only_what_differs_the_level_or_the_sensor_and_one_that_does_not_stay_fails(self):
+        pin = VARS["wk_display_brightness"]
+        code, out = self.screen(display=("0.5", "0"))
+        self.assertEqual((code, "changed=3" in out), (0, True), out)
+        self.assertEqual([c for c in self.every_call() if "DisplayServices" in c], ["user DisplayServicesSetBrightness 1 %s" % pin])
+        with open(self.tmp + "/state/auto", "w") as f:
+            f.write("1")
+        code, out = self.screen()
+        self.assertEqual((code, "changed=1" in out), (0, True), out)
+        self.assertEqual([c for c in self.every_call() if "DisplayServices" in c], ["user DisplayServicesEnableAmbientLightCompensation 1 False"])
+        with open(self.tmp + "/state/brightness", "w") as f:
+            f.write("%r" % (pin + 0.0004))      # a level read back as the float it became
+        code, out = self.screen()
+        self.assertEqual((code, "changed=0" in out, [c for c in self.every_call() if "DisplayServices" in c]), (0, True, []), out)
+        with open(self.tmp + "/state/brightness", "w") as f:
+            f.write("0.0")
+        for name in ("desktop-0", "desktop-1"):
+            os.remove("%s/state/%s" % (self.tmp, name))
+        open(self.tmp + "/state/stuck", "w").close()
+        code, out = self.screen(shown=(VARS["wk_wallpaper"],) * 2)
+        self.assertEqual((code, "failed=1" in out, "display 1 was set to %s, and reads 0.0000" % pin in out), (2, True, True), out)
 
     def test_live_a_password_sysadminctl_refuses_or_a_picture_that_does_not_stay_fails_the_setup_and_prints_no_password(self):
         code, out = self.screen(password="hunter2", held="hunter3")

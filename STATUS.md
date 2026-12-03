@@ -2948,3 +2948,36 @@ picture is the person's choice in System Settings (above).
   "which is given no <host> login: what asks for one, a push or a fetch, is the person's to type". Test: the real git's
   `ls-remote` of a local server that answers 401, with GitHub's helper, in an agent's session (WK_AGENT=pi); and the
   push tests' words. `./wk selftest test_trust` on ante: 14 tests OK. Not live yet.
+
+## tolken's display: a fixed, low brightness and automatic brightness off, 2026-12-03 (Q4's line, at the person's word)
+
+- **Asked by the person:** the display never sleeps (`displaysleep 0`), so the lowest brightness, to spare the panel;
+  and a fixed level is a condition of MotionMark (Track Q, Q4), so automatic brightness (the ambient light sensor) off.
+  Adopted at their word, not measured against Q2's floor.
+- **Read on tolken (macOS 27.2.1, lid open), as the user over ssh, no GUI session needed:** DisplayServices
+  (`/System/Library/PrivateFrameworks/DisplayServices.framework`) through ctypes, the main display (CGMainDisplayID 1):
+  `DisplayServicesGetBrightness` 0.5009 at first; `DisplayServicesCanChangeBrightness` and
+  `DisplayServicesHasAmbientLightCompensation` true; `DisplayServicesAmbientLightCompensationEnabled` false (it was
+  already off; corebrightnessd's `/var/root/Library/Preferences/com.apple.CoreBrightness.plist` DisplayPreferences said
+  `AutoBrightnessEnable = 0`). The panel's light is IOMobileFramebuffer's `IOMFBBrightnessLevel` in ioreg (16.16 nits:
+  140.35 at 0.5009, the plist's `BrightnessLevelNits`).
+- **What a level does (set with `DisplayServicesSetBrightness`, read back at once and 2 s later, and ioreg):** 0.5 is 140
+  nits, 0.3 is 20.1, 0.2 is 7.6, 0.1 is 2.88; 0.0625, 0.02, 0.01 and 0.001 all give 2.0 nits, the panel's floor; **0.0
+  gives 0 nits, the backlight off**, while `CGDisplayIsAsleep` stays 0, `CGDisplayIsActive` and `CGDisplayIsOnline` 1:
+  CoreGraphics still calls the display awake and active. Whether WindowServer composites and paces frames at 0 nits as
+  it does lit was not measured (no benchmark ran), and a dark panel shows a person nothing. **The pin is 0.0625**
+  (`wk_display_brightness`, 1/16): the floor of the lit panel, with room above 0.
+- **Automatic brightness:** CoreBrightness's `BrightnessSystemClient` reads it (`copyPropertyForKey:
+  "DisplayBrightnessAuto"`, 0.0), but its `setProperty:forKey:` (and `setProperty:withKey:andDisplay:`) returned YES and
+  changed nothing, from ssh's session and from the logged-in one (`launchctl asuser`) alike. DisplayServices'
+  `DisplayServicesEnableAmbientLightCompensation(display, true)` turned it on from ssh's session: the plist's
+  `AutoBrightnessEnable = 1` with its curve, `DisplayBrightnessAuto` 1.0, and the level moved by itself to 0.41 (56
+  nits). Off and on again read back at once. It was left **on**, so that the setup's run is the one that turns it off.
+- **In code:** the xcode role's `screen.yml` runs `roles/xcode/files/brightness.py <wk_display_brightness>` with the
+  user's python3 (as `wallpaper.py`): stdlib ctypes and DisplayServices; it turns automatic brightness off where it is
+  on, sets the level where it is more than 0.001 away, reads both back (exit 1 naming what did not stay), and prints
+  `set`, `kept`, or `none` (a main display whose brightness cannot be set) last. `wk doctor`'s new `display` guard
+  (`lib/wk/bench/guards.py`, so also `wk bench`'s): `/usr/bin/python3 -I -c` with the same calls; the pin and off is
+  ok, a level away from the pin or automatic brightness on is missing (fix: the setup), a failed read unknown, no
+  settable display no row. Tests: the fake ctypes in `tests/test_provision_setup.py` (only what differs is set, a level
+  that does not stay fails, then `changed=0`) and the guard's rows in `tests/test_bench_guards.py`.

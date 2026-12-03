@@ -985,8 +985,10 @@ All of it runs on the controller, typed by the person.
 - A server's `wk doctor` begins with the benchmark guards (`lib/wk/bench/guards.py`,
   one table, PLAN.md Track K), which `wk bench` reads before it queues: on a Mac
   the lid, the session at the screen (logged in, unlocked), the charger, Low
-  Power Mode, the thermal pressure (powermetrics), Spotlight and the
-  software-update preferences, the uptime past Apple's update scan; on any
+  Power Mode, the thermal pressure (powermetrics), the display at the
+  setup's brightness with automatic brightness off (`wk_display_brightness`,
+  DisplayServices), Spotlight and the software-update preferences, the
+  uptime past Apple's update scan; on any
   server the load, the rest since the last build or test pueue lists ended,
   no other task, and no process above a share of a core. A guard only time
   ends (uptime, load, rest, another task) is `waits`, not missing: doctor's

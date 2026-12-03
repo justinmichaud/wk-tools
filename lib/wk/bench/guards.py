@@ -31,6 +31,18 @@ THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i
 PS = ["ps", "-A", "-o", "pid=,%cpu=,comm="]
 TOP = ["top", "-b", "-n", "2", "-d", "0.5", "-w", "512"]
 BUILT = (["build"], ["test"])
+# The main display's brightness and whether the ambient light sensor moves it, through DisplayServices as the xcode
+# role's brightness.py sets them; a display whose brightness cannot be set prints "-".
+DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import ctypes",
+    "cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')",
+    "ds = ctypes.CDLL('/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices')",
+    "cg.CGMainDisplayID.restype = ctypes.c_uint32",
+    "ds.DisplayServicesCanChangeBrightness.restype = ds.DisplayServicesHasAmbientLightCompensation.restype = ctypes.c_bool",
+    "d, level, auto = cg.CGMainDisplayID(), ctypes.c_float(), ctypes.c_bool(False)",
+    "read = ds.DisplayServicesGetBrightness(d, ctypes.byref(level)) == 0 and (not ds.DisplayServicesHasAmbientLightCompensation(d)"
+    " or ds.DisplayServicesAmbientLightCompensationEnabled(d, ctypes.byref(auto)) == 0)",
+    "print('-' if not ds.DisplayServicesCanChangeBrightness(d) else '%.4f %d' % (level.value, auto.value) if read else '?')"))]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -132,6 +144,24 @@ def thermal(c):
     if level != ["Nominal"]:
         return DoctorRow("thermal", BAD, "the pressure is %s" % level[0], "let %s cool until the pressure is Nominal" % c.conf.name)
     return DoctorRow("thermal", OK, "Nominal")
+
+
+def display(c):
+    """The built-in display is at the setup's brightness (wk_display_brightness), with automatic brightness off: a level
+    the ambient light sensor moves changes what a browser benchmark draws against (MotionMark). A Mac whose main display's
+    brightness cannot be set has no row."""
+    r = c.m.run(DISPLAY)
+    last = (r.out.splitlines() or [""])[-1].strip()
+    if r.ok and last == "-":
+        return None
+    found = re.fullmatch(r"(\d+\.\d+) ([01])", last)
+    if not r.ok or not found:
+        return DoctorRow("display", UNKNOWN, said(r, "DisplayServices") if not r.ok else "DisplayServices did not read the display")
+    level, auto, pin = float(found.group(1)), found.group(2) == "1", VARS["wk_display_brightness"]
+    wrong = (["automatic brightness is on"] if auto else []) + (["the brightness is %.4f, not %s" % (level, pin)] if abs(level - pin) > 0.001 else [])
+    if wrong:
+        return DoctorRow("display", BAD, ", ".join(wrong), c.setup)
+    return DoctorRow("display", OK, "brightness %s, automatic brightness off" % pin)
 
 
 def spotlight(c):
@@ -261,6 +291,7 @@ GUARDS = (
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),
+    Guard("display", MAC, display),
     Guard("spotlight", MAC, spotlight),
     Guard("updates", MAC, updates),
     Guard("uptime", MAC, uptime, waits=True),

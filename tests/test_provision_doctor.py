@@ -211,7 +211,8 @@ class TestMacRows(unittest.TestCase):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
         self.assertIn("mac\n  ok       lid            open\n  ok       session        u, unlocked\n  ok       charger        on AC power\n"
-                      "  ok       thermal        Nominal\n  ok       spotlight      indexing is off for /, /System/Volumes/Data\n"
+                      "  ok       thermal        Nominal\n  ok       display        brightness 0.0625, automatic brightness off\n"
+                      "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n"
                       "  ok       updates        automatic updates are off\n  ok       uptime         up 16 min\n"
                       "  ok       load           1.27, below 4.0\n  ok       rest           no build or test has ended\n"
                       "  ok       other tasks    none\n  ok       cpu            no process above 10% of a core\n"
