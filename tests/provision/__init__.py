@@ -98,6 +98,10 @@ SLEEP_DISABLED = "System-wide power settings:\n SleepDisabled\t\t%d\nCurrently i
 # sysadminctl's status in the logged-in session, on its standard error as macOS 27.2.1 writes it ("delay is immediate"
 # and "is off", both read on tolken, 2026-12-02).
 LOCK_STATUS = ("sudo", "-n", "launchctl", "asuser", "501", "sudo", "-n", "-u", "u", "sysadminctl", "-screenLock", "status")
+LID = ("ioreg", "-r", "-k", "AppleClamshellState", "-d", "4")
+# What tolken's ioreg printed with its lid closed, 2026-12-03, cut to the lines read.
+CLAMSHELL = ('+-o IOPMrootDomain  <class IOPMrootDomain, id 0x100000281, registered, matched, active, busy 0 (73 ms), retain 166>\n'
+             '  |   "AppleClamshellCausesSleep" = Yes\n  |   "AppleClamshellState" = %s\n')
 SCREEN_LOCK = "2026-12-02 23:27:46.918 sysadminctl[46824:806703] screenLock %s\n"
 BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
 CHARGING = ("sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", "/Library/Preferences/com.apple.powerd.charging.plist")
@@ -130,6 +134,7 @@ def mac(m):
     m.on(("defaults", "-currentHost", "read", "com.apple.screensaver", "idleTime"), "0\n")
     m.on(("id", "-u"), "501\n")
     m.on(LOCK_STATUS, Result(0, "", SCREEN_LOCK % "is off"))
+    m.on(LID, CLAMSHELL % "No")
     m.on(("sudo", "-n", "true"), "")
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")

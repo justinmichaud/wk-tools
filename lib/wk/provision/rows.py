@@ -156,6 +156,21 @@ def screen(m, remedy):
                      "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
 
 
+def lid(m):
+    """A Mac laptop's lid is open: closed, the Mac runs in clamshell mode, which changes how a fanless case cools and
+    what its display does, and a benchmark leg run so is void (PLAN.md, Track Q). Opening it is a person's. A Mac
+    with no lid (IOPMrootDomain holds no AppleClamshellState) has no row."""
+    r = m.run(["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"])
+    if not r.ok:
+        return [DoctorRow("lid", UNKNOWN, " ".join(r.err.split()) or "`ioreg` did not answer")]
+    state = re.findall(r'"AppleClamshellState" = (\w+)', r.out)
+    if not state:
+        return []
+    if state != ["No"]:
+        return [DoctorRow("lid", MISSING, "closed: a benchmark leg is void", "open the lid of %s, at it" % m.name)]
+    return [DoctorRow("lid", OK, "open")]
+
+
 def charge(m):
     """A Mac with a battery is on its charger for good, and holds its charge at the pinned limit to spare the battery.
     macOS has no command that sets the limit, so it is a person's, in System Settings; powerd keeps it as the
@@ -243,7 +258,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy), screen(m, remedy)] + charge(m)
+    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy), screen(m, remedy)] + lid(m) + charge(m)
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

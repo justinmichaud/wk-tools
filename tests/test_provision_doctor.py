@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import CHARGING, DF, HOME, METAL, PMSET, QUIET, LOCK_STATUS, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import CHARGING, CLAMSHELL, DF, HOME, LID, METAL, PMSET, QUIET, LOCK_STATUS, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -213,7 +213,7 @@ class TestMacRows(unittest.TestCase):
                       "  ok       ninja          1.13.2\n  ok       ccache         ccache version 4.12.3\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
                       "  ok       updates        automatic updates are off\n  ok       automatic login u\n"
-                      "  ok       screen lock    no screen saver, no password to wake it\n  ok       charge limit   80%\n  ok       wk commit ", r.out)
+                      "  ok       screen lock    no screen saver, no password to wake it\n  ok       lid            open\n  ok       charge limit   80%\n  ok       wk commit ", r.out)
 
     def test_a_sudo_that_asks_for_a_password_is_missing_and_the_join_line_is_what_ends_it(self):
         self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
@@ -317,6 +317,17 @@ class TestMacRows(unittest.TestCase):
         self.assertEqual(self.rows()[1]["screen lock"][:2], ("unknown", "sh: sysadminctl: command not found"))
         self.assertEqual(self.w.wk("doctor").effects, [])
 
+    def test_a_closed_lid_is_missing_and_opening_it_is_a_persons_and_a_mac_with_no_lid_has_no_row(self):
+        self.mac.on(LID, CLAMSHELL % "Yes")
+        r = self.w.wk("doctor")
+        self.assertEqual(r.code, 1)
+        self.assertIn("  MISSING  lid            closed: a benchmark leg is void\n           fix: open the lid of mac, at it\n", r.out)
+        self.assertEqual(r.effects, [])
+        self.mac.on(LID, Result(127, "", "sh: ioreg: command not found\n"))
+        self.assertEqual(self.rows()[1]["lid"][:2], ("unknown", "sh: ioreg: command not found"))
+        self.mac.on(LID, "")
+        self.assertNotIn("lid", self.rows()[1])
+
     def test_a_macs_battery_held_at_another_limit_or_none_is_missing_and_the_limit_is_a_persons_in_system_settings(self):
         fix = "System Settings on mac: Battery, Charging, Charge Limit 80%"
         for said, detail in ((charging(("manualChargeLimit", 90)), "90%, not 80%"), (charging(("optimizedCharging", 80)), "no limit is set, not 80%"),
@@ -338,7 +349,7 @@ class TestMacRows(unittest.TestCase):
         server(w.machines["lin"])
         w.wk("doctor")
         self.assertEqual([c.argv[0] for c in w.machines["lin"].calls
-                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "sw_vers", "xcode-select", "xcodebuild", "pmset", "defaults", "fdesetup", "sysadminctl")], [])
+                          if c.argv[0].endswith(("/cmake", "/ninja", "/ccache")) or c.argv[0] in ("mdutil", "sudo", "sw_vers", "xcode-select", "xcodebuild", "pmset", "defaults", "fdesetup", "sysadminctl", "ioreg")], [])
 
 
 class TestControllerRows(Own):

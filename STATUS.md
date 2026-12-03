@@ -2663,7 +2663,12 @@ installed and no setting changed on either server.
   `ok=61 changed=0`. On tolken `pip freeze --user` says `pyobjc-core==11.1`, `pyobjc-framework-Cocoa==11.1`,
   `pyobjc-framework-Quartz==11.1`, in `~/Library/Python/3.9/lib/python/site-packages`.
 
-## Track Q on tolken, 2026-12-02 evening (Q2, Q3, Q5; tolken at macOS 27.2.1, on its charger at 80%, Wi-Fi)
+## Track Q on tolken, 2026-12-02 evening (Q2, Q3, Q5; tolken at macOS 27.2.1, on its charger at 80%, Wi-Fi): VOID, the lid was closed
+
+**Void (2026-12-03):** the person says tolken's lid was closed through every leg below, which changes how the
+fanless case cools, what the display does and the clamshell state the system runs in. Q2(a)'s three runs and Q5's
+heat figures are kept as they were measured, and are not the Mac's noise floor or its rest: none of them counts.
+PLAN's Track Q now voids a leg unless the lid is open before and after it (`wk doctor`'s `lid` row, below).
 
 Workspace `bench` (WebKit 39d44ee622db), its `jsc-release` (`build/cmake-mac/Release`) and a `mac-release` built
 for Q2(b) in 43m42s (build-webkit's words; task 1, 20:23 to 21:07). Scripts and every raw file are on tolken in
@@ -2833,3 +2838,16 @@ picture is the person's choice in System Settings (above).
 - `wk rm igalia-o11 --yes --on moose` removed it; moose holds `jspi-linux`, `on-moose`, `prof`, as before.
 - **Not done:** the same on tolken (not set up for this: another agent's benchmark), `wk zed` there.
 
+
+## The lid, read, 2026-12-03 (Q1b)
+
+- **Read on tolken at 08:30:** `ioreg -r -k AppleClamshellState -d 4`: IOPMrootDomain's `"AppleClamshellState" =
+  Yes` (closed), `"AppleClamshellCausesSleep" = Yes` (sleep is disabled, so it does not sleep). The system log says the
+  person opened the lid at 08:28:45 (powerd's `com.apple.powermanagement.lidopen`), loginwindow unlocked the screen at
+  08:28:49, and the lid was closed again at 08:28:54 (sharingd "Clamshell change detected", powerexperienced
+  `isClamshelled 1`, WindowServer "clamshell state:2 sent to IOMFB"). `IOConsoleUsers.0` holds no
+  `CGSSessionScreenIsLocked` key since (it held true while locked): the session is unlocked, with the lid closed.
+- **In code:** `wk doctor`'s `lid` row on a Mac (`rows.lid`): the same ioreg; `No` is ok ("open"), anything else is
+  missing ("closed: a benchmark leg is void", fix: open the lid, at the Mac), ioreg failing is unknown, and no such
+  key (a Mac with no lid) is no row. PLAN Track Q's void rule: lid open, pressure `Nominal` and the screen unlocked,
+  before and after every leg.

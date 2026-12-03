@@ -814,8 +814,12 @@ before, and is typed by hand with upstream's tools until a measurement asks for 
 `Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
 <speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release/Release --diagnose-directory ''` in
 the logged-in session; A and B interleaved with the order flipped each round; the first leg of each arm thrown away;
-60 s of rest before a leg; a leg is void unless `sudo powermetrics --samplers thermal -n 1` says "Current pressure
-level: Nominal" both before and after it (`Moderate` or `Heavy` either side voids it). This Mac never reports
+60 s of rest before a leg; **a leg is void unless, both before and after it, the lid is open (`ioreg -r -k
+AppleClamshellState -d 4` says `"AppleClamshellState" = No`; `wk doctor`'s `lid` row), `sudo powermetrics --samplers
+thermal -n 1` says "Current pressure level: Nominal" (`Moderate` or `Heavy` either side voids it), and the screen is
+unlocked (`ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers.0.CGSSessionScreenIsLocked raw -` says false, or
+the session holds no such key)**. Every leg of 2026-12-02 ran with tolken's lid closed (the person's word,
+2026-12-03): those legs are void, and their numbers are kept in STATUS.md only as such. This Mac never reports
 throttling in `pmset -g therm` (its three "No ... has been recorded" notes stood through a whole-port build at
 `Heavy`, STATUS.md 2026-12-02), so pmset is not read for it. After a restart, rest past Apple's update scan (a load
 average of 48 in its first seconds, `LastSuccessfulMSUScanDate` that minute) before any leg: wait until `uptime`'s
@@ -838,8 +842,12 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       row. Done when `wk machine setup tolken` sets all three and a second run changes nothing, the doctor row is ok,
       and, once the person has unlocked the screen (or after a restart with automatic login), it is still unlocked
       after 30 idle minutes; then step 3's Lock Screen line goes from `wk machine install`'s steps.
-- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** (2026-12-02: (a) three runs,
-      STATUS.md: 0.31 to 0.64% per round and 0.21 to 0.43% resolved in two, a third 15% slow in every suite; (b)
+- [ ] **Q1b. (Asked 2026-12-03, after the person said the lid had been closed through Track Q's first legs.) The
+      lid, read.** `wk doctor`'s `lid` row on a Mac whose IOPMrootDomain holds `AppleClamshellState`: open is ok,
+      closed is missing (opening it is a person's), no such key is no row. Done when tolken's `wk doctor` reports the
+      lid as it is.
+- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** (2026-12-02, **void: the lid was
+      closed**: (a) three runs, STATUS.md: 0.31 to 0.64% per round and 0.21 to 0.43% resolved in two, a third 15% slow in every suite; (b)
       blocked: tolken's screen is locked, and MiniBrowser's page does not run behind it.) After M3a, with nobody touching
       it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
       day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
@@ -863,7 +871,7 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
       line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
       STATUS.md as measured and left.
-- [ ] **Q5. Heat.** (2026-12-02: `Nominal` 40 s after a build, a short jsc score at rest 8 minutes after a jsc
+- [ ] **Q5. Heat.** (2026-12-02, **void: the lid was closed**: `Nominal` 40 s after a build, a short jsc score at rest 8 minutes after a jsc
       build and not 12 minutes after a whole-port one; Speedometer's drift waits for Q2(b).) tolken has no fan. Measure how long after a cold `jsc-release` build the thermal pressure
       level (powermetrics, above) is `Nominal` again and a short `jsc` benchmark's score returns to rest, and how
       many Speedometer legs in a row run before the score drifts. The rest between legs and the rule "no build
