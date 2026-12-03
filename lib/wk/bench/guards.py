@@ -57,6 +57,38 @@ SCREEN = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool",
     "print(int(cg.CGPreflightScreenCaptureAccess()))"))]
 SCREEN_TIMEOUT = 60
+# What is drawn over the desktop that a benchmark's browser did not draw: each window on screen, through CoreGraphics'
+# window list (pyobjc's Quartz and AppKit, the user's, which -I leaves out of the path), that is above the desktop and
+# either of a program that is no regular application (an agent: Notification Center, UserNotificationCenter, IOUIAgent's
+# accessory prompt, universalAccessAuthWarning's consent panel, SecurityAgent...), or at a level above normal windows;
+# never the menu bar's or the Dock's (the Window Server's and the Dock's) or MiniBrowser's. Notification Center keeps one
+# window over the whole screen whether it shows anything or not, so a window counts only where its image, alone, holds a
+# pixel that is not transparent (premultiplied, so any byte that is not zero). Taking that image without Screen
+# Recording raises macOS's consent panel (tolken, 2026-12-03, over ssh: tailscaled's), so it is taken only after the
+# preflight says it may, and the guard is read by a task, as `screen capture` is. A window prints `panel <owner>
+# <title>` (tab-separated), one whose image is not given `unseen <owner> <title>`, a reader that may not record the
+# screen `unseen` alone; the last line is `read <windows on screen>`.
+PANEL_ALLOWED = ("Window Server", "Dock", "MiniBrowser")
+PANELS = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import site, sys",
+    "sys.path.append(site.getusersitepackages())",
+    "import AppKit, Quartz as q",
+    "if not q.CGPreflightScreenCaptureAccess():",
+    "    sys.exit(print('unseen'))",
+    "windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID) or []",
+    "for w in windows:",
+    "    owner, layer = w.get('kCGWindowOwnerName') or '?', w.get('kCGWindowLayer', 0)",
+    "    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(w.get('kCGWindowOwnerPID', 0))",
+    "    regular = app is not None and app.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular",
+    "    if layer < 0 or owner in %r or not w.get('kCGWindowAlpha', 1) or (regular and layer == 0):" % (PANEL_ALLOWED,),
+    "        continue",
+    "    image = q.CGWindowListCreateImage(q.CGRectNull, q.kCGWindowListOptionIncludingWindow, w['kCGWindowNumber'], q.kCGWindowImageBoundsIgnoreFraming)",
+    "    title = ' '.join((w.get('kCGWindowName') or '').split())",
+    "    if image is None:",
+    "        print('unseen\\t%s\\t%s' % (owner, title))",
+    "    elif bytes(q.CGDataProviderCopyData(q.CGImageGetDataProvider(image))).strip(bytes(1)):",
+    "        print('panel\\t%s\\t%s' % (owner, title))",
+    "print('read %d' % len(windows))"))]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -146,6 +178,28 @@ def screen_capture(c):
                          "Settings, and pueued switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, "
                          "shift-command-G %s, Open" % (c.conf.name, c.conf.name, c.inv.fleet.controller.name, pueued))
     return DoctorRow("screen capture", OK, "pueued may record the screen")
+
+
+def panels(c):
+    """Nothing but the browser is drawn over the desktop: a notification, an alert or a system panel (an accessory's
+    prompt, a consent) covers the page, and a banner animates beside it (the person, 2026-12-03: "notifications that need
+    to be dismissed to prevent benchmarking noise"). Which windows count is PANELS', by what draws them, not a list of
+    cases. Read by a task, whose Screen Recording (the `screen capture` row) its images need, never over ssh: there the
+    image asks tailscaled's consent (it did on tolken, 2026-12-03, and the person granted it; they may switch it off
+    once nothing reads the screen over ssh). Dismissing one is a person's, at the Mac's screen."""
+    r = c.inv.tasks(c.m).read(PANELS, SCREEN_TIMEOUT)
+    lines = [line.split("\t") for line in r.out.splitlines()]
+    if r.ok and ["unseen"] in lines:
+        return DoctorRow("panels", UNKNOWN, "the task may not record the screen, which reading a window's image needs (the screen capture row)")
+    if not r.ok or not lines or not re.fullmatch(r"read \d+", lines[-1][0].strip()):
+        return DoctorRow("panels", UNKNOWN, said(r, "a task's window list") if not r.ok else "a task's window list did not end")
+    named = lambda found: ", ".join("%s's %r" % (owner, title) if title else owner for _, owner, title in found)
+    unseen, shown = [w for w in lines if w[0] == "unseen" and len(w) == 3], [w for w in lines if w[0] == "panel" and len(w) == 3]
+    if shown:
+        return DoctorRow("panels", BAD, "on screen: " + named(shown), "dismiss each at the screen of %s" % c.conf.name)
+    if unseen:
+        return DoctorRow("panels", UNKNOWN, "no image of the window of " + named(unseen))
+    return DoctorRow("panels", OK, "no notification or panel on screen")
 
 
 def charger(c):
@@ -358,6 +412,7 @@ GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
     Guard("screen capture", MAC, screen_capture, browser=True),
+    Guard("panels", MAC, panels, browser=True),
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),

@@ -223,7 +223,7 @@ class TestMacRows(unittest.TestCase):
     def test_a_mac_has_its_own_rows_after_python_and_git_and_its_benchmark_guards_before(self):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
-        self.assertIn("mac\n  ok       lid            open\n  ok       session        u, unlocked\n  ok       screen capture pueued may record the screen\n  ok       charger        on AC power\n"
+        self.assertIn("mac\n  ok       lid            open\n  ok       session        u, unlocked\n  ok       screen capture pueued may record the screen\n  ok       panels         no notification or panel on screen\n  ok       charger        on AC power\n"
                       "  ok       thermal        Nominal\n  ok       display        brightness 0.0625, automatic brightness off\n"
                       "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n"
                       "  ok       updates        automatic updates are off\n  ok       uptime         up 16 min\n"

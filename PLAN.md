@@ -903,6 +903,11 @@ results directory and the log. What follows is the design after that decision.
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
       numbers), drift over consecutive legs.
+- [x] **K8. A `panels` guard** (asked 2026-12-03, the person: "There are also notifications that need to be dismissed
+      to prevent benchmarking noise", without enumerating them): a Mac's doctor row and browser-suite guard, read by a
+      one-shot task, naming each notification, alert or system panel on screen by what draws it (an agent's window or
+      one above normal windows whose image shows a pixel). Setup quiets what a supported, read-back way exists for:
+      none found on macOS 27.2.1 (STATUS.md). (2026-12-03.)
 
 ## Track Q: quiet, repeatable benchmarks on the Mac
 

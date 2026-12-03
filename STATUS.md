@@ -3420,3 +3420,56 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   changed, nothing asked and changed=0 once granted, nothing at all in check mode, the task removed after, a script that
   says neither fails and is removed); the row's and the install's new words. `./wk selftest` on ante: 1044 tests OK
   (skipped=2).
+
+## Notifications and panels on a Mac's screen: the `panels` guard (K8), 2026-12-03
+
+- **What was on tolken's screen at 18:37** (a `screencapture` by a one-shot pueue task, pueued now having Screen
+  Recording; and `CGWindowListCopyWindowInfo` from the same task): the menu bar (`Window Server` `Menubar`, layer 24),
+  the Dock (layer 20), three desktop widgets of Notification Center at the desktop's layer (-2147483601: `Month`,
+  `Forecast`, `Featured`), and **Notification Center's window over the whole screen (1470x956, layer 23, titled
+  `Notification Center`) holding three persistent notifications**: "See what's new in macOS 27" (Tips), "App Background
+  Activity: "pueued" can run in the background" (Background Task Management, from the setup's launchd agent), and
+  "Data Access Blocked: "tailscaled" tried to access your data from other apps" (TCC, from something typed over ssh).
+- **An agent's own mistake, at 18:50:** the first window reader, run over ssh to compare, called
+  `CGWindowListCreateImage` for tailscaled (which has no Screen Recording) and **raised macOS's consent panel
+  "tailscaled would like to record this computer's screen and audio"** (`universalAccessAuthWarn`, layer 0, 461x181),
+  and the person, asked by it, approved it: **tailscaled now holds Screen Recording on tolken because of this**; the
+  person may switch it off (System Settings, Privacy & Security, Screen & System Audio Recording) once nothing reads the
+  screen over ssh, which nothing of wk's does. Unlike the preflight, taking an image asks. The rule since: whatever
+  touches screen capture or window titles on a Mac runs as a pueue task (pueued's grant), never over ssh. The guard's reader now preflights first and takes no image without the grant (`unseen`).
+- **Notification Center's window is there whether it shows anything or not** is not proven (nothing was dismissed to
+  see), so a window counts only where CoreGraphics' image of it alone holds a pixel that is not transparent: read on
+  tolken, its image held 590572 non-transparent pixels of 5.6 million with the three notifications shown; the menu bar's
+  image held none.
+- **In code:** `lib/wk/bench/guards.py`'s `panels` (after `screen capture`; a Mac; read for the browser suites, not the
+  shell's; at the task's start and end as every guard): `PANELS`, run by a one-shot task (its images need pueued's
+  Screen Recording), lists the windows on screen and keeps each above the desktop that is either of a program that is
+  not a regular application (`NSRunningApplication.activationPolicy`: Notification Center, UserNotificationCenter,
+  IOUIAgent, universalAccessAuthWarning, SecurityAgent are agents, with no list of names) or above the normal level,
+  never the Window Server's (menu bar, the recording indicator), the Dock's or MiniBrowser's; it counts where the image
+  shows a pixel. Missing names each `owner's 'title'`, fix "dismiss each at the screen of <machine>"; a window whose
+  image is not given, a reader without the grant, a list that did not end, unknown. Live on tolken from a task: `panel
+  Notification Center 'Notification Center'` and `panel universalAccessAuthWarn 'Screen Recording'`, `read 13`; over
+  ssh: `unseen`, and no panel raised.
+- **Tests:** the row's readings (missing with both of 18:50's, an owner without a title, unseen, no grant, a list that
+  did not end, a task that did not end), that it is read by a task, that sp3 refuses on it and js3 does not read it;
+  `PANELS` itself run by this machine's python3 against a CoreGraphics and AppKit of the test's (an agent's window, one
+  above normal, a regular app's normal window, the desktop's, MiniBrowser's, a transparent one, no image; and with no
+  grant no image is taken). `./wk selftest` on ante: 1048 tests OK (skipped=2).
+- **Quieting the sources in the setup, what was tried on tolken (macOS 27.2.1); nothing is adopted, as none is both
+  supported and read back:**
+  - Focus / Do Not Disturb: `~/Library/DoNotDisturb/DB` is "Operation not permitted" (TCC) even to the user; the
+    DoNotDisturb framework's `DNDStateService.queryCurrentStateWithError_` from a task returned nothing and
+    `DNDModeAssertionService.activeModeAssertionWithError_` None (its clients are entitled); `shortcuts list` is empty (a
+    Focus shortcut is made in the GUI). Mozilla's fleet-wide Focus write failed with EPERM (STATUS.md, 2026-12-01).
+  - Per-app notification styles: the `com.apple.ncprefs` domain does not exist on 27.2.1, and usernoted's
+    `~/Library/Group Containers/group.com.apple.usernoted` is "Operation not permitted" (TCC).
+  - The USB-C accessory prompt (IOUIAgent): no preference of it in `/Library/Preferences` or root's; System Settings'
+    "Allow accessories to connect" and MDM's restriction are its only ways found.
+  - Tips' "What's new": tipsd's own state (`TPSWelcomeNotificationViewedVersion = 27`) says it is shown once a major
+    version; writing tipsd's private keys is not a supported way. Background Task Management's notice comes once, when
+    a launchd agent is added (the setup's `wk.pueued`); the "Data Access Blocked" one, when an ssh session touches a
+    protected folder. Each is avoided by not causing it, and the guard says when one is there.
+  - Desktop widgets (three, drawn at the desktop's level, under the browser) are not panels and are left; System
+    Settings' "Show widgets: On Desktop" (`com.apple.WindowManager` `StandardHideWidgets`) is a candidate for Track Q's Q4
+    (measure before adopting).

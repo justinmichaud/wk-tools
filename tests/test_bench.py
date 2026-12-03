@@ -71,9 +71,20 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.assertEqual(r.code, 1)
         self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
                       "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
         self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
+
+    def test_a_panel_on_screen_refuses_a_browser_suite_and_is_not_read_for_the_shells(self):
+        self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\nread 7\n")
+        self.m.files[PORT % "x"] = ""
+        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
+        r = self.bench("bench", "x", "sp3")
+        self.assertEqual(r.code, 1)
+        self.assertIn("    panels: on screen: IOUIAgent\n        fix: dismiss each at the screen of mac\n", r.err)
+        self.w.tasks("mac").reads.clear()
+        self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
+        self.assertEqual(self.w.tasks("mac").reads, [])
 
     def test_an_agents_force_is_refused_before_anything_is_read_and_the_persons_is_not(self):
         self.m.on(LID, CLAMSHELL % "Yes")

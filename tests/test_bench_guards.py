@@ -1,6 +1,11 @@
 """The benchmark guards (wk.bench.guards) as `wk doctor` shows them on a server: each read on the fake machine, ok, bad,
 unknown or waiting, with the person's remedy."""
 
+import os
+import subprocess
+import sys
+import sysconfig
+import tempfile
 import unittest
 
 from tests.provision import BOOT, CLAMSHELL, DISPLAY, LID, MAC_SCREEN, SLEEP_DISABLED, THERMAL, console, lanes, mac, mac_top, provisioned, server, top
@@ -32,6 +37,89 @@ class Guards(unittest.TestCase):
 
     def row(self, name):
         return self.rows()[1].get(name)
+
+
+# CoreGraphics and AppKit as guards.PANELS calls them through pyobjc, for its run by this machine's python3: the windows
+# on screen are WINDOWS, a window's image is the bytes IMAGES holds for it (None: no image), and the regular
+# applications are REGULAR's pids.
+FAKE_QUARTZ = """
+kCGWindowListOptionOnScreenOnly, kCGNullWindowID, CGRectNull, kCGWindowListOptionIncludingWindow, kCGWindowImageBoundsIgnoreFraming = 1, 0, None, 8, 1
+from windows import WINDOWS, IMAGES, GRANTED
+
+
+def CGPreflightScreenCaptureAccess():
+    return GRANTED
+
+
+def CGWindowListCopyWindowInfo(option, relative):
+    return WINDOWS
+
+
+def CGWindowListCreateImage(rect, option, number, how):
+    return IMAGES[number]
+
+
+def CGImageGetDataProvider(image):
+    return image
+
+
+def CGDataProviderCopyData(data):
+    return data
+"""
+FAKE_APPKIT = """
+from windows import REGULAR
+NSApplicationActivationPolicyRegular = 0
+
+
+class NSRunningApplication:
+    def __init__(self, pid):
+        self.pid = pid
+
+    @staticmethod
+    def runningApplicationWithProcessIdentifier_(pid):
+        return NSRunningApplication(pid)
+
+    def activationPolicy(self):
+        return 0 if self.pid in REGULAR else 1
+"""
+
+
+def window(number, owner, layer, pid, name=None, alpha=1.0):
+    return {"kCGWindowNumber": number, "kCGWindowOwnerName": owner, "kCGWindowLayer": layer, "kCGWindowOwnerPID": pid,
+            "kCGWindowName": name, "kCGWindowAlpha": alpha}
+
+
+class TestWhichWindowsAreAPanel(unittest.TestCase):
+    """guards.PANELS run by this machine's python3 (as -I leaves it, with the user's site-packages of a HOME of the
+    test's, where pyobjc is on a Mac) against a window server of the test's."""
+
+    def read(self, windows, images, regular=(), granted=True):
+        with tempfile.TemporaryDirectory() as home:
+            site = sysconfig.get_path("purelib", "posix_user", vars={"userbase": home + "/.local"})
+            os.makedirs(site)
+            for name, text in (("Quartz", FAKE_QUARTZ), ("AppKit", FAKE_APPKIT),
+                               ("windows", "WINDOWS, IMAGES, REGULAR, GRANTED = %r, %r, %r, %r\n" % (windows, images, regular, granted))):
+                with open("%s/%s.py" % (site, name), "w") as f:
+                    f.write(text)
+            r = subprocess.run([sys.executable] + guards.PANELS[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=home,
+                               env=dict(os.environ, HOME=home))
+        return r.stdout.decode()
+
+    def test_an_agents_window_or_one_above_normal_counts_where_its_image_shows_anything_and_the_browser_and_desktop_never(self):
+        clear, drawn = bytes(16), bytes(12) + b"\xff\x10\x10\x10"
+        windows = [window(1, "Window Server", 24, 169, "Menubar"), window(2, "Notification Center", 23, 437, "Notification Center"),
+                   window(3, "Dock", 20, 29780, "Dock"), window(4, "universalAccessAuthWarn", 0, 22295, "Screen Recording"),
+                   window(5, "MiniBrowser", 0, 500, "Speedometer"), window(6, "Finder", 0, 600), window(7, "Notification Center", -2147483601, 437, "Forecast"),
+                   window(8, "Helper", 3, 700, "a\tfloating\nthing"), window(9, "SecurityAgent", 0, 800), window(10, "IOUIAgent", 0, 900, alpha=0.0)]
+        images = {1: drawn, 2: drawn, 3: drawn, 4: drawn, 5: drawn, 6: drawn, 7: drawn, 8: drawn, 9: None, 10: drawn}
+        self.assertEqual(self.read(windows, images, regular=(500, 600, 700)),
+                         "panel\tNotification Center\tNotification Center\npanel\tuniversalAccessAuthWarn\tScreen Recording\n"
+                         "panel\tHelper\ta floating thing\nunseen\tSecurityAgent\t\nread 10\n")
+        # Notification Center's window over the whole screen, showing nothing.
+        self.assertEqual(self.read(windows[:3], {**images, 2: clear}), "read 3\n")
+
+    def test_a_reader_that_may_not_record_the_screen_takes_no_image_which_would_raise_macos_consent_panel(self):
+        self.assertEqual(self.read([window(2, "Notification Center", 23, 437)], {}, granted=False), "unseen\n")
 
 
 class TestTheMacsGuards(Guards):
@@ -66,9 +154,29 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.ROOT), "<?xml version=")
         self.assertEqual(self.row("session")[0], "unknown")
 
+    def test_a_notification_or_panel_on_screen_is_missing_named_by_its_owner_and_title_and_read_by_a_task(self):
+        self.assertEqual(self.row("panels")[:2], ("ok", "no notification or panel on screen"))
+        self.assertIn(tuple(guards.PANELS), self.w.tasks("mac").reads)
+        self.assertNotIn(tuple(guards.PANELS), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
+        # What tolken showed on 2026-12-03 at 18:50: Notification Center's banners and tailscaled's consent panel.
+        self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\npanel\tuniversalAccessAuthWarn\tScreen Recording\nread 13\n")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], panels=(
+            "missing", "on screen: Notification Center's 'Notification Center', universalAccessAuthWarn's 'Screen Recording'",
+            "dismiss each at the screen of mac"))))
+        self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\nread 7\n")
+        self.assertEqual(self.row("panels")[1], "on screen: IOUIAgent")
+        self.m.on(tuple(guards.PANELS), "unseen\tSecurityAgent\t\nread 7\n")
+        self.assertEqual(self.row("panels")[:2], ("unknown", "no image of the window of SecurityAgent"))
+        self.m.on(tuple(guards.PANELS), "unseen\n")
+        self.assertEqual(self.row("panels")[:2], ("unknown", "the task may not record the screen, which reading a window's image needs (the screen capture row)"))
+        self.m.on(tuple(guards.PANELS), "Traceback\n")
+        self.assertEqual(self.row("panels")[:2], ("unknown", "a task's window list did not end"))
+        self.m.on(tuple(guards.PANELS), Result(124, "", "the task did not end in 60 s"))
+        self.assertEqual(self.row("panels")[:2], ("unknown", "the task did not end in 60 s"))
+
     def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_pueued_where_system_settings_grants_it(self):
         self.assertEqual(self.row("screen capture")[:2], ("ok", "pueued may record the screen"))
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN)])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
         self.assertNotIn(tuple(guards.SCREEN), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (

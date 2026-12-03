@@ -1030,7 +1030,12 @@ All of it runs on the controller, typed by the person.
   one-shot task's `CGPreflightScreenCaptureAccess`, which raises no panel;
   read for the browser suites, not the shell's; where it is missing, a Mac's
   setup asks once by a one-shot task's `CGRequestScreenCaptureAccess`, whose
-  panel a person answers), the charger, Low
+  panel a person answers), `panels` (no notification, alert or system
+  panel on screen: a one-shot task lists the windows through CoreGraphics
+  and names each, above the desktop, of an agent rather than a regular
+  application or above normal windows, but the menu bar's, the Dock's and
+  MiniBrowser's, whose image alone shows a pixel; browser suites only;
+  dismissing one is a person's), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
   setup's brightness with automatic brightness off (`wk_display_brightness`,
   DisplayServices), Spotlight and the software-update preferences, the
