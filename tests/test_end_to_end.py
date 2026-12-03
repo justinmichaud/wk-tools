@@ -124,8 +124,9 @@ class EndToEnd(unittest.TestCase):
         return run
 
     def played(self, run, words):
-        """The command was one ansible-playbook, after the questions the front asks first."""
-        self.assertEqual((run.effects, [line for line in run.calls if line.startswith(PLAYBOOK)]), ([PLAYBOOK + words + SITE],) * 2)
+        """The command was one ansible-playbook, after the questions the front asks first, and the log it starts anew."""
+        log = "[vault] write /home/u/wk/logs/site-%s.log" % words.split("--limit ")[1].split()[0]
+        self.assertEqual((run.effects, [line for line in run.calls if line.startswith(PLAYBOOK)]), ([log, PLAYBOOK + words + SITE], [PLAYBOOK + words + SITE]))
 
     def started(self, w, name):
         """`wk new x`, a detached build and its status, on the server `name`; returns the build's line."""

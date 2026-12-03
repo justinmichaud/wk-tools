@@ -45,8 +45,3 @@ def line(row):
     if row["silent"] is not None and row["silent"] >= WARN:
         words.append("silent for %ds" % row["silent"])
     return ("%-30s %-8s %s" % (row["label"], row["state"], ", ".join(words))).rstrip()
-
-
-def normalise(text):
-    """A log as a terminal would leave it: ninja and Xcode redraw progress with carriage returns."""
-    return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n"))

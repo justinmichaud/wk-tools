@@ -7,11 +7,12 @@ ansible/inventory.py prints `wk machine inventory`, so the same line typed by ha
 
 import json
 import os
+import re
 import shlex
 
 from wk.agent import session
 from wk.core import act
-from wk.core.act import barrier, die
+from wk.core.act import barrier, die, logged
 from wk.core.errors import NEEDS_PERSON
 from wk.core.machine import ALIVE
 from wk.core.vars import VARS
@@ -99,14 +100,33 @@ def roles(inv):
     return sorted(os.listdir(os.path.join(inv.root, "ansible", "roles")))
 
 
+# Ansible's own log line: "<date> <time> p=<pid> u=<user> n=ansible <LEVEL>| <what the terminal showed>" (ansible-core
+# 2.20 on alce, 2026-12-03); a message's further lines are as they were.
+LOGGED = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d+ p=\d+ u=\S* n=\S+ ?\w*\| ?", re.M)
+
+
+def log(inv, book, limit):
+    """Where Ansible logs a run of `book` against `limit` (ANSIBLE_LOG_PATH): the last run's, each run starting it anew."""
+    return "%s/logs/%s-%s.log" % (inv.wk_home, book.rsplit(".", 1)[0], limit or "all")
+
+
 def play(inv, limit, tag, book="site.yml", more=()):
     """Run the playbook `book` against `limit` (None: every host), `tag` alone (None: every role), with `more`
-    options; returns its exit code. Under --dry-run it runs in Ansible's check mode, which changes nothing and
-    prints what would."""
+    options; returns its exit code, 0. Under --dry-run it runs in Ansible's check mode, which changes nothing and
+    prints what would. Ansible logs the run (log()); a run that fails ends the command with the end of that log and its
+    path (PLAN.md, K6), its exit code ansible-playbook's."""
     here, files = inv.here, inv.root + "/ansible/"
     if not here.run(["ansible-playbook", "--version"], env=LOCALE).ok:
         die("this machine has no ansible-playbook, which is what provisions a server\n    %s" % INSTALL, NEEDS_PERSON)
     dry = act.flags.dry_run
     argv = (["ansible-playbook", "-i", files + "inventory.py"] + (["--limit", limit] if limit else []) + (["--tags", tag] if tag else [])
             + list(more) + (["--check", "--diff"] if dry else []) + [files + book])
-    return (here.run if dry else here.act)(argv, stream=True, env=LOCALE).rc
+    if dry:
+        return here.run(argv, stream=True, env=LOCALE).rc
+    path = log(inv, book, limit)
+    here.write(path, "")
+    rc = here.act(argv, stream=True, env=dict(LOCALE, ANSIBLE_LOG_PATH=path)).rc
+    if rc:
+        die(logged("ansible-playbook %s%s failed (exit %d); " % (book, " --limit " + limit if limit else "", rc),
+                   LOGGED.sub("", here.read(path) or ""), path), rc)
+    return rc

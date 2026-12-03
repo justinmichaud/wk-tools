@@ -13,7 +13,7 @@ Exit code: 0 idle or done, 1 failed or killed, 2 busy, 3 stalled."""
 
 import json
 
-from wk.core.act import die, info, warn
+from wk.core.act import die, info, normalise, warn
 from wk.api import client
 from wk.core import dispatch
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
@@ -56,7 +56,7 @@ def main(args, inv):
         if args.follow:
             tasks.follow(mine[-1].id)
         else:
-            print("\n".join(status.normalise(tasks.log(mine[-1].id)).rstrip("\n").split("\n")[-LOG_LINES:]))
+            print("\n".join(normalise(tasks.log(mine[-1].id)).rstrip("\n").split("\n")[-LOG_LINES:]))
     rows = read(inv, args.ws)
     while args.wait and status.code(rows) == BUSY:
         inv.clock.sleep(10)

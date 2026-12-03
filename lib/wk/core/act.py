@@ -62,6 +62,24 @@ def must(machine, argv, remedy, **how):
     return r
 
 
+TAIL = 30
+
+
+def normalise(text):
+    """A log as a terminal would leave it: ninja and Xcode redraw progress with carriage returns."""
+    return "\n".join(line.rstrip("\r").rsplit("\r", 1)[-1] for line in text.split("\n"))
+
+
+def logged(head, text, path):
+    """A failure's message with the end of its log in it (PLAN.md, K6): `head`, then the last TAIL lines of `text`, the
+    log at `path`, as a terminal leaves it."""
+    lines = normalise(text or "").rstrip("\n").split("\n")
+    shown = lines[-TAIL:] if any(lines) else []
+    if not shown:
+        return head + "its log, %s, is empty" % path
+    return head + "the last %d lines of its log, %s:\n%s" % (len(shown), path, "\n".join("    | " + line for line in shown))
+
+
 def confirm(prompt):
     """Ask once before a destructive action. Returns when the answer is yes; any other answer ends the command."""
     if flags.dry_run:

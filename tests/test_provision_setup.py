@@ -104,9 +104,28 @@ class TestMachineSetup(unittest.TestCase):
         self.assertEqual(played(self.w.wk("machine", "setup", "vault"))[1], PLAYBOOK + ["--limit", "vault"] + SITE)
         r = self.w.wk("machine", "setup", "lin")
         self.assertEqual((r.code, played(r)), (0, [["ansible-playbook", "--version"], PLAYBOOK + ["--limit", "lin"] + SITE]))
-        self.assertEqual(r.effects, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)])
+        self.assertEqual(r.effects, ["[vault] write /home/u/wk/logs/site-lin.log", "[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)])
         self.w.machines["vault"].on(PLAYBOOK, Result(2))
         self.assertEqual(self.w.wk("machine", "setup", "lin").code, 2)
+
+    def test_a_setup_that_fails_ends_with_the_last_30_lines_of_ansibles_log_and_its_path(self):
+        vault, log = self.w.machines["vault"], "/home/u/wk/logs/site-lin.log"
+        vault.files[log] = "the last run's\n"
+
+        def playbook(call):
+            # Ansible appends to the log it is given, each message prefixed (ansible-core 2.20 on alce).
+            self.assertEqual((call.env["ANSIBLE_LOG_PATH"], vault.files[log]), (log, ""))
+            vault.files[log] += "".join("2026-12-03 11:11:%02d,630 p=1154408 u=u n=ansible INFO| TASK [step %d]\n" % (i, i) for i in range(39))
+            vault.files[log] += "2026-12-03 11:11:46,564 p=1154408 u=u n=ansible ERROR| [ERROR]: Task failed: Module failed\nOrigin: <adhoc>\n"
+            return Result(2)
+        vault.on(PLAYBOOK, playbook)
+        r = self.w.wk("machine", "setup", "lin")
+        shown = ["TASK [step %d]" % i for i in range(11, 39)] + ["[ERROR]: Task failed: Module failed", "Origin: <adhoc>"]
+        self.assertEqual((r.code, r.err), (2, "error: ansible-playbook site.yml --limit lin failed (exit 2); the last 30 lines of its log, %s:\n%s\n"
+                                              % (log, "\n".join("    | " + line for line in shown))))
+        vault.on(PLAYBOOK, Result(4))
+        vault.files[log] = ""
+        self.assertEqual(self.w.wk("machine", "setup", "lin").err, "error: ansible-playbook site.yml --limit lin failed (exit 4); its log, %s, is empty\n" % log)
 
     def test_stage_runs_the_role_of_that_name_alone(self):
         r = self.w.wk("machine", "setup", "mac", "--stage", "pueue")
@@ -122,7 +141,7 @@ class TestMachineSetup(unittest.TestCase):
 
     def test_every_ansible_playbook_runs_in_a_locale_the_controller_has(self):
         self.w.wk("machine", "setup", "lin")
-        self.assertEqual([call.env for call in self.w.machines["vault"].calls if call.argv[0] == "ansible-playbook"], [LOCALE] * 2)
+        self.assertEqual([call.env["LC_ALL"] for call in self.w.machines["vault"].calls if call.argv[0] == "ansible-playbook"], ["C.UTF-8"] * 2)
         self.assertEqual(LOCALE, {"LC_ALL": "C.UTF-8"})
 
     def test_a_controller_without_ansible_is_refused_naming_how_to_install_it(self):
@@ -158,7 +177,7 @@ class TestMachineSetup(unittest.TestCase):
         vault = self.w.machines["vault"]
         vault.files["/run/user/1000/bus"], vault.files["/usr/bin/systemd-run"] = "", ""
         r = self.w.wk("machine", "setup", "lin", env={"XDG_RUNTIME_DIR": "/run/user/1000"})
-        self.assertEqual((r.code, r.effects), (0, ["[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)]))
+        self.assertEqual((r.code, r.effects), (0, ["[vault] write /home/u/wk/logs/site-lin.log", "[vault] " + " ".join(PLAYBOOK + ["--limit", "lin"] + SITE)]))
 
     def test_a_workstation_is_set_up_as_any_machine(self):
         self.assertEqual(played(self.w.wk("machine", "setup", "desk"))[-1], ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "desk"] + SITE)

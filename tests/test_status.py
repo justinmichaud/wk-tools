@@ -4,6 +4,7 @@ import unittest
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.pueue import world
 from wk.core.machine import Result
+from wk.core import act
 from wk.tasks import status
 from wk.core.seams import Task
 
@@ -68,7 +69,7 @@ class TestLine(unittest.TestCase):
         self.assertEqual(status.line(row("stalled", silent=1900))[40:], "1m05s, silent for 1900s")
 
     def test_a_log_is_normalised_to_what_a_terminal_would_show(self):
-        self.assertEqual(status.normalise("cmake\r\n[1/3] a\r[2/3] b\r[3/3] c\nFAILED\n"), "cmake\n[3/3] c\nFAILED\n")
+        self.assertEqual(act.normalise("cmake\r\n[1/3] a\r[2/3] b\r[3/3] c\nFAILED\n"), "cmake\n[3/3] c\nFAILED\n")
 
 
 def busy():

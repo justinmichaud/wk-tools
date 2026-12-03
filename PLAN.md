@@ -871,8 +871,8 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
       STATUS.md.)
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac**, MiniBrowser in the logged-in session (Track Q's
       Q3 findings).
-- [ ] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
-      and `wk bench` in code, STATUS.md; setup's not yet.)
+- [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
+      and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
 - [ ] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
       numbers), drift over consecutive legs.
 

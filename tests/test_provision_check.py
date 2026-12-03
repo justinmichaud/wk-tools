@@ -45,7 +45,7 @@ class TestMachineCheck(unittest.TestCase):
     def test_it_is_one_ansible_playbook_of_check_yml_limited_to_the_server_whose_exit_code_it_returns(self):
         line = ["ansible-playbook", "-i", ROOT + "/ansible/inventory.py", "--limit", "mac"] + CHECK
         r = self.w.wk("machine", "check", "mac")
-        self.assertEqual((r.code, played(r), r.effects), (0, [line], ["[vault] " + " ".join(line)]))
+        self.assertEqual((r.code, played(r), r.effects), (0, [line], ["[vault] write /home/u/wk/logs/check-mac.log", "[vault] " + " ".join(line)]))
         self.w.machines["vault"].on(("ansible-playbook", "-i"), Result(2))
         self.assertEqual(self.w.wk("machine", "check", "lin").code, 2)
 

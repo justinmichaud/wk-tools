@@ -14,7 +14,7 @@ from wk.agent import session
 from wk.core import act
 from wk.core.act import die, info, must
 from wk.core.decl import CONTROLLER, Command
-from wk.core.errors import FAILED, NEEDS_PERSON
+from wk.core.errors import FAILED, NEEDS_PERSON, Refused
 from wk.core.vars import VARS
 from wk.creds import agent, hooks, rules
 from wk.provision import ansible
@@ -69,10 +69,11 @@ def main(args, inv):
                 lambda: None)
         return 0
     info(rules.keep(inv, rules.find("claude-login"), value))
-    rc = ansible.play(inv, here, None, book="login.yml")
-    if rc:
-        die("claude-login is stored, and its delivery to the injector failed (ansible-playbook exit %d)\n"
-            "    wk machine setup %s --stage controller" % (rc, here))
+    try:
+        ansible.play(inv, here, None, book="login.yml")
+    except Refused as e:
+        die("claude-login is stored, and its delivery to the injector failed: `wk machine setup %s --stage controller` delivers "
+            "it again\n%s" % (here, e))
     verdict, detail = hooks.proven(inv, m)
     if verdict == rules.OK:
         print("claude-login: ok, %s" % detail)

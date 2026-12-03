@@ -54,7 +54,8 @@ class TestKeyLogin(unittest.TestCase):
         self.assertEqual((r.code, r.out), (0, "claude-login: ok, Anthropic answered a request through the injector, which put the "
                                               "login on it\n"))
         self.assertEqual(r.effects, ["[vault] remove " + SCRATCH, "[vault] mkdir -m 700 " + SCRATCH, "[vault] " + shlex.join(LOGIN),
-                                     "[vault] remove " + SCRATCH, "[store] secret put claude-login", "[vault] " + shlex.join(PLAY)])
+                                     "[vault] remove " + SCRATCH, "[store] secret put claude-login",
+                                     "[vault] write /home/u/wk/logs/login-vault.log", "[vault] " + shlex.join(PLAY)])
         self.assertEqual((self.w.secrets.values, self.scratch_left()), ({"claude-login": NEW}, []))
         self.assertEqual(self.seen.tty, True)
         self.assertIn("==> stored claude-login: Anthropic accepts it; only the injector holds it\n", r.err)
@@ -132,8 +133,8 @@ class TestKeyLogin(unittest.TestCase):
         self.vault.on(("ansible-playbook", "-i"), Result(2))
         r = self.login()
         self.assertEqual((r.code, self.w.secrets.values), (1, {"claude-login": NEW}))
-        self.assertIn("error: claude-login is stored, and its delivery to the injector failed (ansible-playbook exit 2)\n"
-                      "    wk machine setup vault --stage controller\n", r.err)
+        self.assertIn("error: claude-login is stored, and its delivery to the injector failed: `wk machine setup vault --stage controller` "
+                      "delivers it again\nansible-playbook login.yml --limit vault failed (exit 2); its log, /home/u/wk/logs/login-vault.log, is empty\n", r.err)
 
     def test_a_request_through_the_injector_that_is_refused_fails_and_one_unanswered_needs_a_person(self):
         r = self.login({MODELS: [(200, {}), (401, b"the wk injector put no claude.ai login on this request: x\r\nmore\r\n")]})

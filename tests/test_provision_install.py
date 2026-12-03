@@ -48,7 +48,7 @@ class TestMachineInstall(unittest.TestCase):
 
     def test_it_is_one_ansible_playbook_of_install_yml_limited_to_the_server_then_names_setup(self):
         r = self.w.wk("machine", "install", "lin", "--yes")
-        self.assertEqual((r.code, played(r), r.effects), (0, [PLAYBOOK + INSTALL], ["[vault] " + " ".join(PLAYBOOK + INSTALL)]))
+        self.assertEqual((r.code, played(r), r.effects), (0, [PLAYBOOK + INSTALL], ["[vault] write /home/u/wk/logs/install-lin.log", "[vault] " + " ".join(PLAYBOOK + INSTALL)]))
         self.assertTrue(r.err.endswith(NEXT), r.err)
 
     def test_its_exit_code_is_ansibles_and_a_failed_install_names_no_next_step(self):

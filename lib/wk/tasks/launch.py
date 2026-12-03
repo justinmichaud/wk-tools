@@ -3,8 +3,8 @@ sized task and reporting how it ended."""
 
 from wk import webkit
 from wk.core import seams
-from wk.core.act import die, info
-from wk.tasks import BENCH, sizing, status
+from wk.core.act import die, info, logged
+from wk.tasks import BENCH, sizing
 from wk.workspace import lifecycle
 
 
@@ -44,18 +44,10 @@ def waits(inv, tasks, group, label):
         tasks.resume(group)
 
 
-TAIL = 30
-
-
 def failed(tasks, task, label, more=""):
     """End the command for a task that failed or was killed, with the end of its log and the log's path in the failure
     itself (PLAN.md, K6)."""
-    lines = status.normalise(tasks.log(task.id)).rstrip("\n").split("\n")
-    shown = lines[-TAIL:] if any(lines) else []
-    head = "%s %s%s%s; " % (label, task.state, " (exit %d)" % task.rc if task.rc else "", more)
-    if not shown:
-        die(head + "its log, %s, is empty" % tasks.path(task.id))
-    die(head + "the last %d lines of its log, %s:\n%s" % (len(shown), tasks.path(task.id), "\n".join("    | " + line for line in shown)))
+    die(logged("%s %s%s%s; " % (label, task.state, " (exit %d)" % task.rc if task.rc else "", more), tasks.log(task.id), tasks.path(task.id)))
 
 
 def start(inv, ws, preset, what, group, detach, line):

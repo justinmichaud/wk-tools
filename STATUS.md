@@ -3099,3 +3099,20 @@ picture is the person's choice in System Settings (above).
   A B, B A) and which jsc and checkout each ran; the summary's lines, the discarded legs, a difference resolved and
   one spanning 0; a void leg retried in its arm; Welch's interval by hand; the help's end. `./wk selftest` on ante:
   1031 tests OK (skipped=2).
+
+## Logs in every failure: Ansible's runs (K6's rest), 2026-12-03
+
+- **In code:** every playbook wk runs (`wk machine setup`, `check`, `save`, `install`, and `wk key login`'s delivery;
+  `lib/wk/provision/ansible.py`'s `play`) is logged by Ansible itself, through `ANSIBLE_LOG_PATH`, to `<wk
+  home>/logs/<book>-<limit>.log` (`site-tolken.log`, `check-moose.log`), which wk writes empty first (Ansible appends,
+  and makes no directory: read on alce, ansible-core 2.20.1, a log path in a missing directory logged nothing and said
+  nothing). The terminal still shows the play as before. A run that exits non-zero ends the command with "error:
+  ansible-playbook site.yml --limit <server> failed (exit n); the last 30 lines of its log, <path>:" and those lines
+  without Ansible's prefix (`<date> <time> p=<pid> u=<user> n=ansible <LEVEL>| `, as alce's 2.20 writes it), or "its
+  log, <path>, is empty"; the exit code is still ansible-playbook's. `wk key login` keeps its own words around it. Under
+  `--dry-run` (check mode) nothing is written. The 30 lines and the terminal's carriage returns are one function now
+  (`wk.core.act.logged`), which launch.start's failure (the build, test and bench tasks) also uses.
+- Tests: a fake play that appends 41 prefixed lines and exits 2 (the error's last 30 lines, unprefixed, its path,
+  exit 2), an empty log, the write before every play in setup, check, install, key login and the end-to-end setups.
+  `./wk selftest` on ante: 1032 tests OK (skipped=2), but for test_machine's two ctrl-C tests, which failed once while
+  ssh and wk ran beside the suite and passed alone (`./wk selftest test_machine`: OK).
