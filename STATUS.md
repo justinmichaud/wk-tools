@@ -3385,3 +3385,19 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   overwritten in a shared one. A failure's diagnostics go there too. Tests: sp3 alone and motionmark's A/B with each
   arm's directory. `./wk selftest` on ante: 1042 tests OK (skipped=2). Not run live: it waits for the person's grant
   (the `screen capture` row).
+
+## The `screen capture` row, live, 2026-12-03 (de31d771, 5ff7e763)
+
+- Published through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce: 1042 tests OK (skipped=7). Typed
+  on alce: `wk machine setup tolken`, exit 0, `changed=1` (wk's checkout; `~/tolken-setup-n11.log`).
+- `wk doctor --on tolken` typed on alce: `MISSING  screen capture pueued may not record the screen, and run-benchmark
+  screenshots each run`, `fix: at the screen of tolken: System Settings, Privacy & Security, Screen & System Audio
+  Recording: +, shift-command-G /Users/jmichaud/wk/cache/pueue-4.0.5/pueued, Open, and pueued switched on`; every
+  other guard ok. tccd's log for that second: `AUTHREQ_ATTRIBUTION ... responsible={TCCDProcess: identifier=pueued,
+  pid=463, ... responsible_path=/Users/jmichaud/wk/cache/pueue-4.0.5/pueued}` (the row's task), and the queue
+  afterwards holds no `wk:read` task. `wk bench bench sp3 --on tolken --dry-run`: refused naming the row and its
+  remedy, exit 1, nothing queued.
+- **For the person**, at tolken's screen: the grant (the remedy above; PLAN M-P step 6). Then `wk doctor --on tolken`
+  says `ok  screen capture  pueued may record the screen`, and sp3 is run again for K5. Not known until then: whether
+  macOS asks again later for a non-bundled binary (Sequoia's periodic "bypass the private window picker" prompt), and
+  whether a grant needs pueued restarted to reach its tasks (each task's capture is a new process, asked anew).
