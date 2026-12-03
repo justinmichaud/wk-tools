@@ -750,7 +750,8 @@ online is a barrier), makes the key and prints these steps with the line. The li
 
 Not done, on purpose (the previous tree did each, and none was measured to help or each broke something): pausing
 or disabling Apple's daemons, a hosts-file block of Apple's update servers, a second "bench" volume, SIP off,
-writes to Do Not Disturb or Accessibility preferences, display modes and brightness through private frameworks.
+writes to Do Not Disturb or Accessibility preferences, display modes through private frameworks. (The display's
+brightness is now set, at the person's word of 2026-12-03, through DisplayServices: Q4.)
 
 Needs N1 to N5, and A1, A2 and Q1 in code.
 
@@ -933,7 +934,9 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       each left needs the person or Q2(b); the aerial wallpaper, 9% of a core, added to the list) (each is "measure before
       adopting" in STATUS.md's record, with its source): `sshd-keygen-wrapper` under Privacy's Developer Tools
       (a GUI step; time the first run of a freshly linked `jsc` and a cold build before and after); Wi-Fi off with
-      Ethernet; Bluetooth off; the display's brightness fixed and automatic brightness off (MotionMark); `kern.maxvnodes`
+      Ethernet; Bluetooth off; [x] the display's brightness fixed and automatic brightness off (MotionMark; adopted at the
+      person's word of 2026-12-03, not measured: `screen.yml`'s `wk_display_brightness`, and the `display` guard);
+      `kern.maxvnodes`
       raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
       line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
       STATUS.md as measured and left.

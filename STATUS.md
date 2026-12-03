@@ -2981,3 +2981,14 @@ picture is the person's choice in System Settings (above).
   ok, a level away from the pin or automatic brightness on is missing (fix: the setup), a failed read unknown, no
   settable display no row. Tests: the fake ctypes in `tests/test_provision_setup.py` (only what differs is set, a level
   that does not stay fails, then `changed=0`) and the guard's rows in `tests/test_bench_guards.py`.
+- **Live (f32b7ad4, typed on alce, 10:3x to 10:49):** before, the guard's reader on tolken said `0.4063 1` (automatic
+  brightness on, as left above). `wk machine setup tolken` (alce's `~/tolken-setup-brightness-1.log`): exit 0, `ok=65
+  changed=3`, the display task `changed` (with wk's checkout and env.sh). Then the reader `0.0625 0`, ioreg's
+  `IOMFBBrightnessLevel` 2.0 nits, `CGDisplayIsAsleep` 0, corebrightnessd's plist `AutoBrightnessEnable = 0`,
+  `BrightnessLevelNits = "1.997467"`. Again (`-2.log`): exit 0, `ok=65 changed=0`, the display task `ok`. `wk doctor --on
+  tolken` (alce's `~/tolken-doctor-brightness.log`): `ok display brightness 0.0625, automatic brightness off`; exit 1 for
+  another row, `MISSING cpu sysmond takes 16% of a core` (not this change's). `./wk selftest` in a scratch clone on alce
+  at f32b7ad4: 1012 tests OK (skipped=5). The probes left in tolken's `/tmp` (`wk-br.py` and this record's) are removed.
+- **Not proven:** that the level and the sensor's setting hold across a restart of tolken (corebrightnessd's plist holds
+  them; no restart was made), and across a lid close and open; that the panel's floor (2 nits) spares it as the person
+  hopes; whether WindowServer composites and paces frames at 0.0 as when lit (0.0 is not used). No benchmark ran.
