@@ -2922,3 +2922,12 @@ picture is the person's choice in System Settings (above).
   <server>` reaches a wk there with no WK_AGENT (agents' sessions are on the servers, `wk ai`, where it is set). The
   products guard reads that the jsc is there, not that it is of the workspace's current commit; the display's wake
   is not read.
+
+## wk bench's gaps after K1 and K2, and its task (K3), 2026-12-03
+
+- **WK_AGENT travels with `--on`** (K2's gap): `wk.core.dispatch.forward` and `wk --on <machine> -- <argv>` give the
+  far command `env WK_AGENT=<agent>` on wk's line when this session is an agent's, so the wk there refuses what it
+  refuses an agent (`wk bench --force`, `wk sync`, `wk new` of another's repository, `wk enter`'s credentials) as
+  if typed there. Tests: an agent on the workstation typing `wk --dry-run bench x js3 --force --on mac` and `wk --on
+  mac -- wk --dry-run bench x js3 --force` gets exit 4 and nothing is read or queued on mac; the person's reaches it
+  with no environment. `./wk selftest` on ante: 1007 tests OK. Not live yet.

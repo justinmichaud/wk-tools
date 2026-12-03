@@ -81,11 +81,17 @@ def there(inv, cmd, args, on):
     return None if conf.name == fleet.hostname else conf.name
 
 
+def carried(inv):
+    """What wk's line carries of this environment to the machine a command is typed on: an agent's session (WK_AGENT),
+    so a refusal of an agent's holds wherever the agent types it (`wk bench --force --on <server>`)."""
+    return {"WK_AGENT": inv.env["WK_AGENT"]} if inv.env.get("WK_AGENT") else None
+
+
 def forward(inv, name, argv):
     """`wk <argv>` typed on the machine `name`, with this terminal when there is one; its exit code. A read here: the
     wk there gates its own changes, and --dry-run travels in argv."""
     tty = inv.terminal()
-    return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty).rc
+    return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty, env=carried(inv)).rc
 
 
 def typed(inv, on, argv):
@@ -95,7 +101,9 @@ def typed(inv, on, argv):
     if not argv:
         raise Usage("%s <machine> -- needs a command after `--`" % ON)
     name = there(inv, None, None, on)
-    return (inv.machine(name) if name else inv.here).act(argv, stream=True, tty=inv.terminal()).rc
+    if not name:
+        return inv.here.act(argv, stream=True, tty=inv.terminal()).rc
+    return inv.machine(name).act(argv, stream=True, tty=inv.terminal(), env=carried(inv)).rc
 
 
 def help_text(key, module):

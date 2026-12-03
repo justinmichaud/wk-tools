@@ -56,6 +56,16 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.assertEqual(self.bench("bench", "x", "js3", env={"WK_AGENT": "claude"}).err, REFUSED)
         self.assertEqual(self.bench("--dry-run", "bench", "x", "js3", "--force").code, 0)
 
+    def test_an_agents_force_typed_on_another_machine_is_refused_there_as_its_session_travels_on_wks_line(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        for words in (("--dry-run", "bench", "x", "js3", "--force", "--on", "mac"), ("--on", "mac", "--", "wk", "--dry-run", "bench", "x", "js3", "--force")):
+            r = self.w.wk(*words, on="desk", env={"WK_AGENT": "claude"})
+            self.assertEqual((r.code, self.w.tasks("mac").status()), (4, []), words)
+            self.assertEqual([c.env for c in self.m.calls if c.argv[0] == "wk"][-1], {"WK_AGENT": "claude"})
+            self.assertNotIn(LID, [c.argv for c in self.m.calls])
+        r = self.w.wk("--dry-run", "bench", "x", "js3", "--force", "--on", "mac", on="desk")
+        self.assertEqual((r.code, [c.env for c in self.m.calls if c.argv[0] == "wk"][-1]), (0, None))
+
     def test_a_guard_that_could_not_be_read_refuses_too(self):
         self.m.on(tuple(guards.THERMAL), Result(1, "", "sudo: a password is required\n"))
         r = self.bench("bench", "x", "js3")

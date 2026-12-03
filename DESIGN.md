@@ -107,7 +107,9 @@ two is a bug.
   person decided so, and enters a repository they do not trust with that in
   mind.
 - An agent's session is marked `WK_AGENT`, and `wk enter` under that mark is
-  given no credentials. That stops an agent's mistake, not an agent that
+  given no credentials. The mark travels on wk's line to the machine a
+  command is typed on (`--on`), so what is refused an agent is refused it
+  wherever it types it. That stops an agent's mistake, not an agent that
   means to: agents are not malicious.
 - Claude runs with `--dangerously-skip-permissions` on a server, and with Remote Control everywhere: Claude Code's
   own setting `remoteControlAtStartup` is on in a server's `~/.claude/settings.json` and in the file the
