@@ -2902,3 +2902,23 @@ picture is the person's choice in System Settings (above).
   The remedies now name it by its conf (a test renames the fake as Local does; it fails without the fix). The same
   slip stands in rows.py's own remedies (`sudo`, `automatic login`'s `mac/<name>/password`, `charge limit`), each
   shown only when its row is not ok: not changed here. Durations of an hour or more now read "20 h 8 min".
+- **Live on tolken (10:11 to 10:13, d5b3e159, after alce's second setup, `~/tolken-setup-k12-2.log`, exit 0,
+  `changed=1`), the lid closed (ioreg `"AppleClamshellState" = Yes` at 10:11:23), typed on ante (no WK_AGENT):**
+  - `wk doctor --on tolken`, exit 1: `MISSING lid closed: a benchmark leg is void`, "fix: open the lid of tolken, at
+    it"; every other guard ok (session jmichaud unlocked, AC power, Low Power Mode off, Nominal, Spotlight and updates
+    off, up 20 h 32 min, load 1.22 below 4.0, 13 h since `bench:build:mac-release` ended, no other task, no process
+    above 10% of a core).
+  - `wk bench bench js3 --on tolken`, exit 1: "error: tolken is not as a benchmark needs it: / lid: closed: a
+    benchmark leg is void / fix: open the lid of tolken, at it / --force crosses this". `wk status --on tolken`
+    before and after: the two builds of `bench` alone, nothing queued.
+  - `wk --dry-run bench bench js3 --force --on tolken`, exit 0: "warning: forced past: ..." (the lid and its fix),
+    "would: [tolken] queue bench:bench:js3, JetStream 3 in jsc, the shell of jsc-release", and at exit "warning: this
+    command was forced past: ...". Nothing queued.
+  - An agent's: `wk --on tolken -- env WK_AGENT=claude wk --dry-run bench bench js3 --force`, exit 4: "error: this
+    is the session of an agent (claude), and forcing a benchmark's guards is the person's: nothing is queued". Nothing
+    queued. The person's path (no WK_AGENT) is the forced run above and `tests/test_bench.py`.
+  - No benchmark, build or leg ran on tolken. **Open, for the person: open tolken's lid** (K2's last step).
+- **Not proven:** WK_AGENT is not carried by `--on`: an agent on a workstation typing `wk bench ... --force --on
+  <server>` reaches a wk there with no WK_AGENT (agents' sessions are on the servers, `wk ai`, where it is set). The
+  products guard reads that the jsc is there, not that it is of the workspace's current commit; the display's wake
+  is not read.
