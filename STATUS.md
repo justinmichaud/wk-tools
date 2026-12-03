@@ -3488,3 +3488,22 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
 - **Tests:** the typed check queues with the display bad and says so, and refuses it unread; the task sets it before
   its start's reading, logs and keeps what the fix said, and a fix that fails leaves the run unrun; the program's path
   is a file in the checkout. `./wk selftest` on ante: 1050 tests OK (skipped=2).
+
+## Live: the setup's request, the panels guard and the display's cause, 2026-12-03 evening (11604f9e, e53b3be2, ff3caa16)
+
+- **The display's 0.5 at 18:35:** the person raised the brightness themselves at tolken's screen (their word); the
+  setup below set it back, and since K9 every benchmark's task does.
+- Published through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce at ff3caa16: 1050 tests OK
+  (skipped=7). Typed on alce, `wk machine setup tolken` (alce's `~/tolken-setup-k9-1.log`): exit 0, `ok=70 changed=2`
+  (wk's checkout, and the display task, which set 0.0625 back); the bench role's screen task `ok` (pueued granted: it
+  asked nothing). Again (`-2.log`): exit 0, `ok=70 changed=0`.
+- `wk doctor --on tolken` typed on alce: every guard ok (`screen capture` ok, `display brightness 0.0625, automatic
+  brightness off`, the rest 3 h 12 min) but **`MISSING panels  on screen: Notification Center's 'Notification
+  Center'`, `fix: dismiss each at the screen of tolken`** (the three notifications of 18:37; tailscaled's consent panel
+  is gone, answered by the person). `wk bench bench sp3 --rounds 2 --on tolken --dry-run`: refused naming it, nothing
+  queued.
+- **For the person, at tolken's screen:** dismiss the three notifications (Tips' "See what's new in macOS 27",
+  "App Background Activity" for pueued, "Data Access Blocked" for tailscaled). Then K5's sp3 is run (not forced).
+  Not proven until then: that Notification Center's window, showing nothing, reads as no panel (its image's pixels).
+- The probes of this record in tolken's `/tmp` (`wk-windows.py`, `wk-winimg.py`, `wk-panels.py`, `wk-dnd.py`,
+  `wk-astask.sh`, `wk-shot.png`) are removed.
