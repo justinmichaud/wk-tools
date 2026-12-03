@@ -1,8 +1,9 @@
 """Build WebKit in a workspace, as a task in its server's build queue.
 
 `wk build <ws> <preset>` sizes the job count from the cores and free memory of the place it builds in, queues the build
-and follows its log. A server builds one thing at a time: a second build waits its turn. With
-no <preset> it repeats the one the workspace built last. An unknown preset is refused with the list of them.
+and follows its log. A server builds one thing at a time: a second build waits its turn. With no <preset> it repeats
+the one the workspace built last. A build that succeeds writes the commit it built and its preset in its output
+directory (`wk-built`), which `wk bench` reads. An unknown preset is refused with the list of them.
 
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
@@ -34,4 +35,4 @@ def main(args, inv):
     if building:
         info("%s is building %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     return launch.start(inv, ws, preset, "build", "build", args.detach,
-                        lambda jobs: webkit.build_argv(preset, inv.wk_home, ws.path + "/build", jobs))
+                        lambda jobs: webkit.recorded(preset, ws.path + "/build", webkit.build_argv(preset, inv.wk_home, ws.path + "/build", jobs)))

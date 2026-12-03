@@ -235,12 +235,24 @@ def processes(out, mac):
 
 
 def products(c):
-    """The build the benchmark measures is there: a jsc preset's jsc, a port's products directory."""
-    out = webkit.products(c.preset, c.ws.path + "/build")
-    path = out + ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else out
+    """The build the benchmark measures is there, a jsc preset's jsc or a port's products directory, and of the commit the
+    workspace's checkout is at: what `wk build` recorded when it last built the preset (webkit.built)."""
+    out = c.ws.path + "/build"
+    path = webkit.products(c.preset, out)
+    path += ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else ""
+    rebuild = "wk build %s %s" % (c.ws.name, c.preset.name)
     if not c.m.exists(path):
-        return DoctorRow("products", BAD, "%s has no %s" % (c.ws.name, path), "wk build %s %s" % (c.ws.name, c.preset.name))
-    return DoctorRow("products", OK, path)
+        return DoctorRow("products", BAD, "%s has no %s" % (c.ws.name, path), rebuild)
+    head = c.m.run(["git", "-C", c.ws.path + "/src", "rev-parse", "HEAD"])
+    if not head.ok:
+        return DoctorRow("products", UNKNOWN, said(head, "git rev-parse HEAD"))
+    record = webkit.record(c.m.read(webkit.built(c.preset, out)))
+    if record is None:
+        return DoctorRow("products", BAD, "%s records no commit it was built of" % path, rebuild)
+    head = head.out.strip()
+    if record[0] != head:
+        return DoctorRow("products", BAD, "%s is of %s, and %s is at %s" % (path, record[0][:12], c.ws.name, head[:12]), rebuild)
+    return DoctorRow("products", OK, "%s, of %s" % (path, head[:12]))
 
 
 GUARDS = (

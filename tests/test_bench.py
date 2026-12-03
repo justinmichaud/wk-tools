@@ -9,6 +9,8 @@ from wk.bench import guards
 from wk.core.machine import Result
 
 JSC = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/jsc", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release/bin/jsc"}
+BUILT = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/wk-built", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release/wk-built"}
+HEAD, OLD = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 REFUSED = ("error: mac is not as a benchmark needs it:\n    lid: closed: a benchmark leg is void\n        fix: open the lid of mac, at it\n"
            "    --force crosses this\n")
 
@@ -25,6 +27,8 @@ class Bench(unittest.TestCase):
             mac(self.m)
         self.w.workspace("x", on=self.here)
         self.m.files[JSC[self.here]] = ""
+        self.m.files[BUILT[self.here]] = "%s jsc-release\n" % HEAD
+        self.m.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
 
     def bench(self, *words, **how):
         r = self.w.wk(*words, **how)
@@ -86,6 +90,23 @@ class TestTheGuardsBeforeQueuing(Bench):
     def test_past_the_guards_nothing_is_queued_yet_the_task_is_k3s(self):
         r = self.bench("bench", "x", "js3")
         self.assertEqual((r.code, r.err), (1, "error: x:bench:js3 is not queued: the benchmark's task is PLAN.md's K3, not written yet\n"))
+
+
+class TestTheProductsGuard(Bench):
+    def products(self):
+        r = self.bench("bench", "x", "js3")
+        self.assertEqual(r.code, 1)
+        return r.err
+
+    def test_products_of_another_commit_than_the_checkouts_or_of_none_recorded_refuse_and_a_build_is_the_remedy(self):
+        self.assertNotIn("products", self.products())
+        self.m.files[BUILT["mac"]] = "%s jsc-release\n" % OLD
+        self.assertEqual(self.products(), "error: mac is not as a benchmark needs it:\n    products: %s is of decadedecade, and x is at c0ffeec0ffee\n"
+                                          "        fix: wk build x jsc-release\n    --force crosses this\n" % JSC["mac"])
+        del self.m.files[BUILT["mac"]]
+        self.assertIn("    products: %s records no commit it was built of\n        fix: wk build x jsc-release\n" % JSC["mac"], self.products())
+        self.m.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), Result(128, "", "fatal: not a git repository\n"))
+        self.assertIn("    products: not read, fatal: not a git repository\n", self.products())
 
 
 class TestTheSuites(Bench):

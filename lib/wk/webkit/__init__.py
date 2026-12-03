@@ -152,6 +152,29 @@ def build_argv(preset, home, out, jobs):
             + list(preset.flags) + ["--cmakeargs=" + cmake] + jsc)
 
 
+BUILT = "wk-built"
+# The commit is read as the build starts, and written once it has built: a checkout changed under a running build is
+# not what it built.
+RECORD = 'c=$(git rev-parse HEAD) || exit; f=$0 p=$1; shift; "$@" || exit; printf "%s %s\\n" "$c" "$p" >"$f"'
+
+
+def built(preset, out):
+    """The file in a build's output directory that names the commit it was last built of, and its preset."""
+    return "%s/%s" % (output(preset, out), BUILT)
+
+
+def recorded(preset, out, argv):
+    """`argv`, a build run in the checkout, and once it has succeeded the commit it built and the preset in `built`:
+    `<sha> <preset>`. A failed build leaves the last one's record, which is of the products still there."""
+    return ["sh", "-c", RECORD, built(preset, out), preset.name] + list(argv)
+
+
+def record(text):
+    """(the commit, the preset) a `built` file names, or None."""
+    words = (text or "").split()
+    return (words[0], words[1]) if len(words) == 2 else None
+
+
 def linux_ccache(out):
     """What ccache is told on Linux. CCACHE_DEPEND is what upstream's launcher sets on a Mac: a miss costs no second run
     of the preprocessor."""

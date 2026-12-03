@@ -2935,3 +2935,11 @@ picture is the person's choice in System Settings (above).
   (and FileVault's), `screen lock`, `charge limit`, `python3` and `git`'s install, and `clock`'s detail said "here" on
   the machine wk runs on; each now takes the conf's name. A test renames the fake "here" as `Local` does and reads
   every one of them (it fails without the fix). `./wk selftest` on ante: 1007 tests OK. Not live yet.
+- **The products guard knows the commit** (K1's gap): `wk build`'s task is `sh -c` around the build
+  (`webkit.recorded`): it reads `git rev-parse HEAD` in the checkout as it starts and, once the build exits 0, writes
+  `<sha> <preset>` to `<the preset's output directory>/wk-built`; a failed build leaves the last record. The guard
+  reads the checkout's HEAD and the record: none recorded, or another commit, is bad with the remedy `wk build <ws>
+  <preset>`; a HEAD git cannot read is unknown. Tests: the record's sh run in a scratch git checkout (the commit it
+  started at, though the checkout moved under it; a failure keeps the last; no checkout records nothing), and the
+  guard's three readings through `wk bench`. A build made before this records nothing, so its first bench asks for a
+  `wk build` (a no-op rebuild records it). Not live yet.

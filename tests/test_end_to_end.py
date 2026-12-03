@@ -108,7 +108,9 @@ RUN = ("[%s] podman run --detach --replace --pull=never --name wk-x --init --use
        "--env WK_WORKSPACE=x --workdir {s} {i} sleep infinity").format(h=HOME, s=SRC, i=IMAGE)
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
-BUILD = {"lin": ["env", "CC=clang"], "mac": ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]}
+RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release"],
+          "mac": ["sh", "-c", webkit.RECORD, OUT + "/cmake-mac/Release/wk-built", "jsc-release"]}
+BUILD = {name: RECORD[name] + argv for name, argv in (("lin", ["env", "CC=clang"]), ("mac", ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]))}
 
 
 class EndToEnd(unittest.TestCase):

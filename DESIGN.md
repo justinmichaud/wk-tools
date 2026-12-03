@@ -476,6 +476,10 @@ converges. A half-made workspace is wiped, never repaired.
   `SDKROOT` Apple's `/usr/bin/python3` exports, breaks WebKit's scripts.
 - `wk build <ws> [<preset>] [--detach]` adds a pueue task in the `build`
   group, whose parallel limit is 1. With no preset it repeats the last.
+  The task reads the checkout's commit as it starts and, once the build
+  has succeeded, writes it and the preset in the build's output directory
+  (`wk-built`): `wk bench`'s products guard refuses a build of another
+  commit than the checkout's, or of none recorded.
 - `wk status [<ws>]`, `--log`, `--follow`, `--wait` read pueue. A line is
   the task's label, then its state, then its age. Silence is computed from
   the log's age on each read.
