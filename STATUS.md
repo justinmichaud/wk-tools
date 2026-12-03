@@ -3116,3 +3116,55 @@ picture is the person's choice in System Settings (above).
   exit 2), an empty log, the write before every play in setup, check, install, key login and the end-to-end setups.
   `./wk selftest` on ante: 1032 tests OK (skipped=2), but for test_machine's two ctrl-C tests, which failed once while
   ssh and wk ran beside the suite and passed alone (`./wk selftest test_machine`: OK).
+
+## Live: the cpu guard, the A/B and Ansible's logs, 2026-12-03 (9059b7f1, d401e402, 890577e8)
+
+- **Published and deployed:** each commit pushed through alce; `wk machine setup tolken` and `wk machine setup moose`
+  typed on alce after each, exit 0, `changed=1` every time (alce's `~/tolken-setup-cpu.log`, `-k4.log`, `-k6.log`, the
+  same for moose). `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce: at 9059b7f1 1025 tests OK, at 890577e8
+  (with K4) 1032 tests OK (skipped=5). (A run at d401e402 is void: the next one removed its clone under it, and its 42
+  failures are the shell and trust tests' files gone.) `wk doctor` on both reads `wk commit 890577e8`.
+- **The cpu guard on tolken (9059b7f1):** `wk doctor --on tolken`, every guard ok, `cpu no process above 10% of a
+  core`. Twenty `pgrep -f` in a row on tolken, then at once: `ps` said sysmond `33.6`, top's second screen said sysmond
+  `0.0`, and `wk doctor`'s row `ok cpu no process above 10% of a core`.
+- **A/A on tolken** (lid open, every guard ok; workspace `bench` against itself, built at 39d44ee622db; `wk bench bench
+  micro --against bench --rounds 6 --detach --on tolken -- ArrayBuffer-DataView-alloc-long-lived
+  ArrayBuffer-DataView-alloc-large-long-lived`, typed on ante, task 4; `wk status bench --wait` exit 0; `--last`):
+
+      A bench: 5.690 ms (lower is better), the mean of 6 legs: 5.61326, 5.67158, 5.65127, 5.54644, 5.81953, 5.83603
+          spread: 2.03% a round (sd 0.115); the mean is within +-2.13% (95%, 6 rounds)
+      B bench: 5.702 ms (lower is better), the mean of 6 legs: 5.71153, 5.71177, 5.70021, 5.71379, 5.65214, 5.72402
+          spread: 0.45% a round (sd 0.026); the mean is within +-0.47% (95%, 6 rounds)
+      B against A: +0.22%, its 95% interval -1.96% to +2.40% (Welch's t, 6 and 6 legs): no difference resolved, the interval spans 0
+      discarded: leg 1 (A, 5.63982), leg 2 (B, 5.69731), the first of each arm
+      void: none
+
+  **A build typed during it waits, seen live:** `wk build bench jsc-release --detach --on tolken` 25 s into the run
+  said "==> tolken is benchmarking (bench:bench:micro): bench:build:jsc-release waits for it"; `wk status` showed it
+  `queued` behind the running bench, and it ran (a no-op) once the bench ended.
+- **A/A on moose:** a fresh workspace `kab` (`wk new kab`, `wk build kab jsc-release`, 5 min 31 s, at 9c907247f730),
+  `wk bench kab micro --against kab --rounds 6 --detach --on moose -- <the same two>` (task 25: it first waited for the
+  rest, 1 min after the build), then `--last`:
+
+      A kab: 36.081 ms (lower is better), the mean of 6 legs: 34.571, 36.749, 37.2545, 37.1194, 33.919, 36.8706
+          spread: 4.01% a round (sd 1.448); the mean is within +-4.21% (95%, 6 rounds)
+      B kab: 34.724 ms (lower is better), the mean of 6 legs: 34.6512, 34.4514, 34.5399, 34.6175, 35.8309, 34.2506
+          spread: 1.62% a round (sd 0.561); the mean is within +-1.70% (95%, 6 rounds)
+      B against A: -3.76%, its 95% interval -8.06% to +0.54% (Welch's t, 6 and 6 legs): no difference resolved, the interval spans 0
+      discarded: leg 1 (A, 34.549), leg 2 (B, 35.1098), the first of each arm
+      void: 2
+          leg 4 (round 2): before it, cpu: pueue takes 19% of a core
+          leg 13 (round 6): after it, cpu: 2.1.308 takes 11% of a core
+
+  **Void legs and their retries, seen live** (K3's open point): leg 4 was void before it ran and leg 5 ran in its
+  place, A's in round 2; leg 13 scored 36.45 ms and was void after it, and leg 14 ran in its place. "pueue takes 19%" is
+  very likely the observer: `wk status kab --wait` from ante polled pueue on moose through the run (not measured).
+  "2.1.308" is Claude Code's binary (named by its version) in agents' sessions on moose (three were running), not
+  wk's. The workspace is removed (`wk rm kab --yes`); `on-moose`, `jspi-linux`, `prof` untouched.
+- **Ansible's log, live (890577e8):** alce's `~/wk/logs/site-tolken.log` (361 lines) and `site-moose.log`, each written
+  by its setup; `LOGGED` takes the prefix from every line of the real tolken log (0 left), its last line the play's
+  recap. **Not seen live:** a setup that fails and prints its log's end (none failed), nor a failed build, test or
+  benchmark task's 30 lines.
+- **Not proven:** that an A/B resolves a real difference (only A/A runs, which resolved none, as they should); the
+  spread of moose's A arm (4.0% against B's 1.6%, same build) is not explained; whether `wk status --wait`'s polling is
+  what read pueue at 19%.

@@ -868,7 +868,7 @@ measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2
       (2026-12-03: and js2; `lib/wk/bench/run.py`, the bench role's JetStream 3; live on moose and on tolken, lid
       open, STATUS.md; a void leg and its retry not seen live.)
 - [x] **K4. A/B (`--against`), interleaved, flipped, first leg discarded, the interval.** (2026-12-03: Welch's t;
-      STATUS.md.)
+      live on tolken and moose, A/A, STATUS.md.)
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac**, MiniBrowser in the logged-in session (Track Q's
       Q3 findings).
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
