@@ -179,7 +179,10 @@ class TestYourServers(EndToEnd):
         for on in (name, "vault"):
             doctor = self.ok(w.wk("doctor", on=on))
             self.assertEqual([line for line in doctor.out.splitlines() if not line.startswith(" ")], [on])
-            self.assertEqual([line for line in doctor.out.splitlines() if line.startswith(" ") and not line.startswith("  ok  ")], [])
+            # The build runs, which a benchmark waits for: the one row that is not ok, and not missing.
+            self.assertEqual([line for line in doctor.out.splitlines() if line.startswith(" ") and not line.startswith("  ok  ")],
+                             [] if on == "vault" else ["  waits    other tasks    x:build:jsc-release running",
+                                                       "           fix: wait for them: `wk status` on %s lists them" % on])
         # The fake git-webkit sets nothing up: here is the checkout as a person's first `wk enter` leaves it.
         w.machines[name].files[SRC + "/.git/config"] = WIRED + "[webkitscmpy]\n\tsetup = true\n"
         self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       remotes\n  ok       git-webkit\n"

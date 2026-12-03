@@ -2863,3 +2863,28 @@ picture is the person's choice in System Settings (above).
   after the terminal is raw, so "ready" is never seen before).
 - **The test now types ^C once `sleep 60` runs under wk's process** (read from `ps`): the same proof, the far
   program interrupted, wk's 130, no "never", no status shown. 0 in 120 runs of the class, four at a time, on ante.
+
+## wk bench's guards, 2026-12-03 (Track K: K1, K2)
+
+- **K1, in code: the guard table** (`lib/wk/bench/guards.py`), which is `wk doctor`'s first rows on a server (the
+  `bench` lane's hook) and what `wk bench` reads before it queues. Each guard: its name, the kinds of machine, its read,
+  `waits` (only time ends it), `bench` (read for a benchmark alone). A reading is ok, MISSING (bad), unknown, or the
+  new `waits` (a bad reading of a guard only time ends: doctor's exit code does not count it). The rows, each read once
+  and cheaply (read on tolken and moose before they were written, 08:45):
+  - Mac: `lid` (Q1b's ioreg, moved from `rows.py`); `session` (`ioreg -n Root -d1 -a`'s IOConsoleUsers: someone on
+    the console, no `CGSSessionScreenIsLocked`); `charger` (`pmset -g batt`, no row without a battery); `low power`
+    (`pmset -g`'s live `lowpowermode`, no row where it is not listed); `thermal` (`sudo -n powermetrics --samplers
+    thermal -n 1 -i 1`, 0.02 s on tolken: Nominal or bad); `spotlight` and `updates` (the rows of `rows.py`, moved here
+    so they show once); `uptime` (`sysctl -n kern.boottime`, waits until `wk_bench_uptime`, 15 min).
+  - Any server: `load` (one-minute load below `wk_bench_load_per_core` 0.4 a core: tolken's 10 give 4.0 against its
+    1.3 to 2.7 at rest; waits); `rest` (since the last build or test task pueue lists ended, Q5's 8 min after a jsc
+    preset, 15 after a port, `wk_bench_rest`; waits); `other tasks` (any task not ended; waits); `cpu` (no process above
+    `wk_bench_cpu_share` 10% of a core but `wk_bench_cpu_excepted`, WindowServer 8 to 9% on 2026-12-02 and tailscaled
+    6.5% while it carries the ssh that reads it, today, and the reader itself; a Mac's `ps` decaying average, Linux's
+    `top -b -n 2 -d 0.5` last screen).
+  - `products` (with a benchmark: the preset's `jsc`, or a port's products directory, exists).
+- **Not read:** the display awake (on tolken, M-series, `pmset -g powerstate IODisplayWrangler` fails and
+  IODisplayWrangler carries no power state; powerd's "Prevent sleep while display is on" stood with the lid closed), and
+  whether the products are of the workspace's current commit (nothing records the commit a build was of). A rest guard
+  sees only the tasks pueue still lists.
+- `./wk selftest` on ante: 996 tests OK.

@@ -8,10 +8,11 @@
     provisioned(w.machines["lin"])        # the files the playbook's wk role leaves, and its ssh config
     mac(w.machines["mac"])                # what a Mac has beside: sudo asks nothing, Xcode is selected and launched, cmake,
                                           # ninja and ccache answer, Spotlight indexes nothing, it never sleeps, updates
-                                          # nothing by itself and logs `u` in
+                                          # nothing by itself and logs `u` in; its lid is open, `u`'s screen unlocked,
+                                          # its pressure Nominal, up 16 min, at rest
 
-toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane
-alone, with one lane that pins a download."""
+toy/ is a lane whose rows and rubble a test sets with files on the fake machine; own/ is the provisioning lane and
+the benchmark guards' rows, with one lane that pins a download."""
 
 import base64
 import plistlib
@@ -20,6 +21,7 @@ from unittest import mock
 
 from tests import ROOT
 from wk.agent import session
+from wk.bench import guards
 from wk.core import hooks
 from wk.core.machine import Result
 from wk.core.vars import VARS
@@ -78,6 +80,10 @@ def server(m, home=HOME):
     m.on(("du", "-sk"), lambda c: "%d\t%s\n" % (len(f[c.argv[2]]) * 1024, c.argv[2]))
     m.on(("ssh", "-V"), Result(0, "", SSH))
     m.on(("ssh", "-G"), "user u\nhostname lin\n")
+    # The benchmark guards a Linux server reads (wk.bench.guards): 4 cores, at rest, nothing busy.
+    m.on(("getconf", "_NPROCESSORS_ONLN"), "4\n")
+    m.on(("cat", "/proc/loadavg"), LOADAVG % 0.2)
+    m.on(tuple(guards.TOP), top(1.9))
 
 
 def spotlight(m, **said):
@@ -102,6 +108,34 @@ LID = ("ioreg", "-r", "-k", "AppleClamshellState", "-d", "4")
 # What tolken's ioreg printed with its lid closed, 2026-12-03, cut to the lines read.
 CLAMSHELL = ('+-o IOPMrootDomain  <class IOPMrootDomain, id 0x100000281, registered, matched, active, busy 0 (73 ms), retain 166>\n'
              '  |   "AppleClamshellCausesSleep" = Yes\n  |   "AppleClamshellState" = %s\n')
+# ioreg's root as `ioreg -n Root -d1 -a` prints it, cut to IOConsoleUsers: tolken's session unlocked (2026-12-03, no
+# CGSSessionScreenIsLocked key), or locked (the key true, 2026-12-02).
+def console(locked=None, on_console=True):
+    user = {"kCGSSessionOnConsoleKey": on_console, "kCGSSessionUserNameKey": "u", "kCGSSessionUserIDKey": 501}
+    if locked is not None:
+        user["CGSSessionScreenIsLocked"] = locked
+    return plistlib.dumps({"IOConsoleLocked": bool(locked), "IOConsoleUsers": [user]}).decode()
+
+
+# What tolken printed, 2026-12-03: powermetrics' thermal sampler, the boot time, the load; ps cut to a few lines.
+THERMAL = "Machine model: Mac16,12\n\n**** Thermal pressure ****\n\nCurrent pressure level: %s\n\n"
+BOOT = "{ sec = %d, usec = 959930 } Wed Dec  2 13:39:15 2026\n"
+PS = ("  169   8.5 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n"
+      "  412   6.5 /usr/local/bin/tailscaled\n  301   %.1f /usr/libexec/opendirectoryd\n 9001   0.0 ps\n")
+# Linux: /proc/loadavg, and procps' top in batch mode, two screens (moose, 2026-12-03).
+LOADAVG = "%.2f 0.14 0.15 2/1713 3368127\n"
+TOP_SCREEN = ("top - 08:50:01 up 3 days,  1:02,  1 user,  load average: 0.02, 0.14, 0.15\n"
+              "    PID USER      PR  NI    VIRT    RES    SHR S  %%CPU  %%MEM     TIME+ COMMAND\n"
+              "3368231 u         20   0   12428   5812   3036 R   5.7   0.0   0:00.08 top\n"
+              "3364792 u         20   0 6128412 566952 142216 S   %.1f   0.4   0:48.22 node server\n"
+              "      1 root      20   0   22676  13252   8904 S   0.0   0.0   2:05.69 systemd\n\n")
+
+
+def top(cpu):
+    """top's two screens: the first, which top fills before it has measured anything, says 99%; the last says `cpu`."""
+    return TOP_SCREEN % 99.0 + TOP_SCREEN % cpu
+
+
 SCREEN_LOCK = "2026-12-02 23:27:46.918 sysadminctl[46824:806703] screenLock %s\n"
 BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
 CHARGING = ("sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", "/Library/Preferences/com.apple.powerd.charging.plist")
@@ -135,6 +169,12 @@ def mac(m):
     m.on(("id", "-u"), "501\n")
     m.on(LOCK_STATUS, Result(0, "", SCREEN_LOCK % "is off"))
     m.on(LID, CLAMSHELL % "No")
+    m.on(tuple(guards.ROOT), console())
+    m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
+    m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
+    m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.27 1.32 1.30 }\n")
+    m.on(("getconf", "_NPROCESSORS_ONLN"), "10\n")
+    m.on(tuple(guards.PS), PS % 4.9)
     m.on(("sudo", "-n", "true"), "")
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")

@@ -1,0 +1,143 @@
+"""The benchmark guards (wk.bench.guards) as `wk doctor` shows them on a server: each read on the fake machine, ok, bad,
+unknown or waiting, with the person's remedy."""
+
+import unittest
+
+from tests.provision import BOOT, CLAMSHELL, LID, PS, SLEEP_DISABLED, THERMAL, console, lanes, mac, provisioned, server, top
+from tests.test_provision_doctor import MAC_SETUP, SMALL, rows
+from tests.world import World
+from wk.bench import guards
+from wk.core.errors import Refused
+from wk.core.machine import Result
+
+
+class Guards(unittest.TestCase):
+    here = "mac"
+
+    def setUp(self):
+        lanes(self, "tests.provision.own")
+        self.w = World(confs=SMALL, here=self.here)
+        self.m = self.w.machines[self.here]
+        server(self.m)
+        provisioned(self.m)
+        if self.here == "mac":
+            mac(self.m)
+        self.m.on(("date", "+%s"), lambda call: "%d\n" % self.w.clock.now())     # the clock row, as the fake clock moves
+
+    def rows(self):
+        r = self.w.wk("doctor")
+        self.assertEqual(r.effects, [])
+        return r.code, rows(r.out)
+
+    def row(self, name):
+        return self.rows()[1].get(name)
+
+
+class TestTheMacsGuards(Guards):
+    def test_a_closed_lid_is_missing_and_opening_it_is_a_persons_and_a_mac_with_no_lid_has_no_row(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        r = self.w.wk("doctor")
+        self.assertEqual(r.code, 1)
+        self.assertIn("  MISSING  lid            closed: a benchmark leg is void\n           fix: open the lid of mac, at it\n", r.out)
+        self.assertEqual(r.effects, [])
+        self.m.on(LID, Result(127, "", "sh: ioreg: command not found\n"))
+        self.assertEqual(self.row("lid")[:2], ("unknown", "sh: ioreg: command not found"))
+        self.m.on(LID, "")
+        self.assertIsNone(self.row("lid"))
+
+    def test_a_locked_screen_or_nobody_at_it_is_missing_and_unlocking_it_is_a_persons(self):
+        self.m.on(tuple(guards.ROOT), console(locked=True))
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], session=("missing", "u's screen is locked", "unlock the screen of mac, at it"))))
+        self.m.on(tuple(guards.ROOT), console(locked=False))
+        self.assertEqual(self.row("session")[:2], ("ok", "u, unlocked"))
+        self.m.on(tuple(guards.ROOT), console(on_console=False))
+        self.assertEqual(self.row("session"), ("missing", "nobody is logged in at the screen",
+                                               "log in at the screen of mac, or restart it: it logs its user in by itself"))
+        self.m.on(tuple(guards.ROOT), "Last login: Thu Dec  3 08:30:01 on ttys000\n" + console())
+        self.assertEqual(self.row("session")[:2], ("ok", "u, unlocked"))
+        self.m.on(tuple(guards.ROOT), "<?xml version=")
+        self.assertEqual(self.row("session")[0], "unknown")
+
+    def test_on_its_battery_or_in_low_power_mode_is_missing_and_a_mac_with_neither_has_no_row(self):
+        self.m.on(("pmset", "-g", "batt"), "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; present: true\n")
+        self.assertEqual(self.row("charger"), ("missing", "on its battery", "plug mac into its charger"))
+        self.m.on(("pmset", "-g", "batt"), "Now drawing from 'AC Power'\n")
+        self.assertIsNone(self.row("charger"))
+        self.assertIsNone(self.row("low power"))
+        self.m.on(("pmset", "-g"), SLEEP_DISABLED % 1 + " lowpowermode         1\n")
+        self.assertEqual(self.row("low power"), ("missing", "Low Power Mode is on", MAC_SETUP))
+        self.m.on(("pmset", "-g"), SLEEP_DISABLED % 1 + " lowpowermode         0\n")
+        self.assertEqual(self.row("low power")[:2], ("ok", "off"))
+
+    def test_a_pressure_above_nominal_is_missing_and_one_powermetrics_does_not_say_is_unknown(self):
+        self.m.on(tuple(guards.THERMAL), THERMAL % "Moderate")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], thermal=("missing", "the pressure is Moderate", "let mac cool until the pressure is Nominal"))))
+        self.m.on(tuple(guards.THERMAL), Result(1, "", "sudo: a password is required\n"))
+        self.assertEqual(self.row("thermal")[:2], ("unknown", "sudo: a password is required"))
+        self.assertEqual([c.argv for c in self.m.calls if "powermetrics" in c.argv][-1],
+                         ("sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"))
+
+    def test_a_process_above_a_share_of_a_core_is_missing_but_the_systems_measured_ones_and_wks_own(self):
+        self.m.on(tuple(guards.PS), PS % 45.0)
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], cpu=("missing", "opendirectoryd takes 45% of a core", "end it on mac, or wait for it"))))
+        self.m.on(tuple(guards.PS), " 169  60.0 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer\n 9001  80.0 ps\n")
+        self.assertEqual(self.row("cpu")[:2], ("ok", "no process above 10% of a core"))
+        self.m.on(tuple(guards.PS), Result(1, "", "ps: no\n"))
+        self.assertEqual(self.row("cpu")[:2], ("unknown", "ps: no"))
+
+    def test_a_mac_up_less_than_the_update_scan_waits_and_doctor_does_not_count_it_missing(self):
+        self.w.clock.sleep(10000)
+        self.m.on(("sysctl", "-n", "kern.boottime"), BOOT % 10800)
+        code, found = self.rows()
+        self.assertEqual((code, found["uptime"]), (0, ("waits", "up 3 min, and a benchmark waits until 15 min after a restart", "wait 12 min")))
+        self.m.on(("sysctl", "-n", "kern.boottime"), "")
+        self.assertEqual(self.rows()[0], 4)
+        self.assertEqual(self.row("uptime")[:2], ("unknown", "`sysctl -n kern.boottime` did not answer"))
+
+    def test_a_load_above_its_rest_waits(self):
+        self.m.on(("sysctl", "-n", "vm.loadavg"), "{ 7.50 3.10 2.00 }\n")
+        self.assertEqual(self.row("load"), ("waits", "7.50, and at rest it is below 4.0", "wait for it to fall: `top` on mac says what runs"))
+
+
+class TestTheTasksGuards(Guards):
+    def ended(self, label, ago):
+        tasks = self.w.tasks(self.here)
+        id = tasks.add(["true"], label, group="build")
+        tasks.finish(id)
+        self.w.clock.sleep(ago)
+
+    def test_a_benchmark_rests_8_minutes_after_a_jsc_build_and_15_after_a_whole_ports(self):
+        self.ended("x:build:jsc-release", 3 * 60 + 1)
+        self.assertEqual(self.rows(), (0, dict(self.rows()[1], rest=(
+            "waits", "3 min since x:build:jsc-release ended, and a benchmark rests 8 min after a jsc build", "wait 5 min"))))
+        self.w.clock.sleep(5 * 60)
+        self.assertEqual(self.row("rest")[:2], ("ok", "8 min since x:build:jsc-release ended"))
+        self.ended("y:test:mac-release", 9 * 60)
+        self.assertEqual(self.row("rest")[:2], ("waits", "9 min since y:test:mac-release ended, and a benchmark rests 15 min after a port build"))
+
+    def test_another_task_running_or_queued_waits(self):
+        self.w.tasks(self.here).add(["true"], "x:build:jsc-release", group="build")
+        self.assertEqual(self.rows(), (0, dict(self.rows()[1], **{"other tasks": (
+            "waits", "x:build:jsc-release running", "wait for them: `wk status` on mac lists them")})))
+
+    def test_a_queue_that_does_not_answer_is_unknown(self):
+        class Down:
+            def status(self):
+                raise Refused("pueue does not answer on mac: no socket\n    `wk machine setup mac` installs and starts it")
+        self.w.seams["tasks"] = lambda inv, machine: Down()
+        code, found = self.rows()
+        self.assertEqual((code, found["rest"][:2], found["other tasks"][:2]),
+                         (4, ("unknown", "pueue does not answer on mac: no socket"), ("unknown", "pueue does not answer on mac: no socket")))
+
+
+class TestTheLinuxGuards(Guards):
+    here = "lin"
+
+    def test_a_linux_server_reads_the_load_the_tasks_and_tops_last_screen_and_nothing_of_a_macs(self):
+        code, found = self.rows()
+        self.assertEqual(code, 0)
+        self.assertEqual([name for name in found if name in [g.name for g in guards.GUARDS]], ["load", "rest", "other tasks", "cpu"])
+        self.m.on(tuple(guards.TOP), top(30.0))
+        self.assertEqual(self.row("cpu"), ("missing", "node server takes 30% of a core", "end it on lin, or wait for it"))
+        self.m.on(("cat", "/proc/loadavg"), "1,70 0,14 0,15 2/1713 3368127\n")
+        self.assertEqual(self.row("load")[:2], ("waits", "1.70, and at rest it is below 1.6"))

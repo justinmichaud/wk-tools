@@ -1,7 +1,7 @@
 import unittest
 
 from tests import ROOT
-from tests.provision import CHARGING, CLAMSHELL, DF, HOME, LID, METAL, PMSET, QUIET, LOCK_STATUS, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
+from tests.provision import CHARGING, DF, HOME, METAL, PMSET, QUIET, LOCK_STATUS, SCREEN_LOCK, SHA, SLEEP_DISABLED, TOOLS, charging, controller, lanes, mac, provisioned, server, spotlight
 from tests.world import World
 from wk.agent import session
 from wk.core.machine import Result
@@ -111,7 +111,9 @@ class TestServerRows(Own):
     def test_a_server_that_was_set_up_is_all_ok(self):
         provisioned(self.lin)
         r = self.w.wk("doctor")
-        self.assertEqual((r.code, r.out), (0, "lin\n  ok       python3        3.11\n  ok       git            git version 2.43.0\n"
+        self.assertEqual((r.code, r.out), (0, "lin\n  ok       load           0.20, below 1.6\n  ok       rest           no build or test has ended\n"
+                                              "  ok       other tasks    none\n  ok       cpu            no process above 10%% of a core\n"
+                                              "  ok       python3        3.11\n  ok       git            git version 2.43.0\n"
                                               "  ok       wk commit      %s\n  ok       wk on PATH     %s/bin/wk\n  ok       layout\n"
                                               "  ok       host keys      from the tailnet: %s/lib/wk/core/known_hosts.py %%H\n"
                                               "  ok       disk           100 GB free in %s, and the floor is 20\n"
@@ -205,15 +207,20 @@ class TestMacRows(unittest.TestCase):
         r = self.w.wk("doctor")
         return r.code, rows(r.out)
 
-    def test_a_mac_has_its_own_rows_after_python_and_git(self):
+    def test_a_mac_has_its_own_rows_after_python_and_git_and_its_benchmark_guards_before(self):
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 0)
+        self.assertIn("mac\n  ok       lid            open\n  ok       session        u, unlocked\n  ok       charger        on AC power\n"
+                      "  ok       thermal        Nominal\n  ok       spotlight      indexing is off for /, /System/Volumes/Data\n"
+                      "  ok       updates        automatic updates are off\n  ok       uptime         up 16 min\n"
+                      "  ok       load           1.27, below 4.0\n  ok       rest           no build or test has ended\n"
+                      "  ok       other tasks    none\n  ok       cpu            no process above 10% of a core\n"
+                      "  ok       python3        3.11\n", r.out)
         self.assertIn("  ok       git            git version 2.43.0\n  ok       sudo           without a password\n  ok       macos          27.2.1\n"
                       "  ok       xcode          /Applications/Xcode.app/Contents/Developer\n  ok       cmake          cmake version 4.1.6\n"
                       "  ok       ninja          1.13.2\n  ok       ccache         ccache version 4.12.3\n"
-                      "  ok       spotlight      indexing is off for /, /System/Volumes/Data\n  ok       sleep          disabled\n"
-                      "  ok       updates        automatic updates are off\n  ok       automatic login u\n"
-                      "  ok       screen lock    no screen saver, no password to wake it\n  ok       lid            open\n  ok       charge limit   80%\n  ok       wk commit ", r.out)
+                      "  ok       sleep          disabled\n  ok       automatic login u\n"
+                      "  ok       screen lock    no screen saver, no password to wake it\n  ok       charge limit   80%\n  ok       wk commit ", r.out)
 
     def test_a_sudo_that_asks_for_a_password_is_missing_and_the_join_line_is_what_ends_it(self):
         self.mac.on(("sudo", "-n", "true"), Result(1, "", "sudo: a password is required\n"))
@@ -316,17 +323,6 @@ class TestMacRows(unittest.TestCase):
         self.mac.on(LOCK_STATUS, Result(127, "", "sh: sysadminctl: command not found\n"))
         self.assertEqual(self.rows()[1]["screen lock"][:2], ("unknown", "sh: sysadminctl: command not found"))
         self.assertEqual(self.w.wk("doctor").effects, [])
-
-    def test_a_closed_lid_is_missing_and_opening_it_is_a_persons_and_a_mac_with_no_lid_has_no_row(self):
-        self.mac.on(LID, CLAMSHELL % "Yes")
-        r = self.w.wk("doctor")
-        self.assertEqual(r.code, 1)
-        self.assertIn("  MISSING  lid            closed: a benchmark leg is void\n           fix: open the lid of mac, at it\n", r.out)
-        self.assertEqual(r.effects, [])
-        self.mac.on(LID, Result(127, "", "sh: ioreg: command not found\n"))
-        self.assertEqual(self.rows()[1]["lid"][:2], ("unknown", "sh: ioreg: command not found"))
-        self.mac.on(LID, "")
-        self.assertNotIn("lid", self.rows()[1])
 
     def test_a_macs_battery_held_at_another_limit_or_none_is_missing_and_the_limit_is_a_persons_in_system_settings(self):
         fix = "System Settings on mac: Battery, Charging, Charge Limit 80%"

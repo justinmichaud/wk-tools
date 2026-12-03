@@ -1,0 +1,277 @@
+"""The conditions a benchmark runs in, as one table (PLAN.md, Track K): `wk doctor`'s benchmark rows and what `wk bench`
+reads before it queues, so the two never disagree.
+
+A guard is a row: its name, the kinds of machine it applies to, how it is read, and whether only time ends it. Its
+reading is a DoctorRow: ok, bad (MISSING; WAITS for a guard that only time ends) or unknown, with the person's remedy;
+unknown is a reading that could not be taken and is never ok. A read that finds the guard does not apply to this
+machine (a Mac with no lid, no battery) gives None, and there is no row.
+
+`waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
+reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
+`bench`: read for a benchmark alone, which names the build it measures."""
+
+import dataclasses
+import os
+import plistlib
+import re
+from typing import Callable
+
+from wk import webkit
+from wk.core.errors import Refused, Unreachable
+from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS, DoctorRow
+from wk.core.vars import VARS
+from wk.provision import rows
+
+BAD = MISSING
+MAC, LINUX = ("mac",), ("linux",)
+SERVERS = MAC + LINUX
+LID = ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"]
+ROOT = ["ioreg", "-n", "Root", "-d1", "-a"]
+THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"]
+PS = ["ps", "-A", "-o", "pid=,%cpu=,comm="]
+TOP = ["top", "-b", "-n", "2", "-d", "0.5", "-w", "512"]
+BUILT = (["build"], ["test"])
+
+
+@dataclasses.dataclass(frozen=True)
+class Context:
+    """What a guard is read for: the machine, and for a benchmark the workspace and the preset it measures."""
+    inv: object
+    conf: object
+    m: object
+    ws: object = None
+    preset: object = None
+
+    @property
+    def setup(self):
+        return "wk machine setup %s, typed on %s" % (self.conf.name, self.inv.fleet.controller.name)
+
+
+@dataclasses.dataclass(frozen=True)
+class Guard:
+    name: str
+    kinds: tuple
+    read: Callable
+    waits: bool = False
+    bench: bool = False
+
+
+def said(r, what):
+    return " ".join((r.err or r.out).split()) or "`%s` did not answer" % what
+
+
+def lid(c):
+    """A Mac laptop's lid is open: closed, the Mac runs in clamshell mode, which changes how a fanless case cools and
+    what its display does (2026-12-02's legs, all void). Opening it is a person's. A Mac with no lid (IOPMrootDomain
+    holds no AppleClamshellState) has no row."""
+    r = c.m.run(LID)
+    if not r.ok:
+        return DoctorRow("lid", UNKNOWN, said(r, "ioreg"))
+    state = re.findall(r'"AppleClamshellState" = (\w+)', r.out)
+    if not state:
+        return None
+    if state != ["No"]:
+        return DoctorRow("lid", BAD, "closed: a benchmark leg is void", "open the lid of %s, at it" % c.m.name)
+    return DoctorRow("lid", OK, "open")
+
+
+def session(c):
+    """Someone is logged in at the Mac's screen, and it is not locked: a browser's page does not run behind the lock
+    screen (Q2(b)). The console's session is IOConsoleUsers' entry on the console; it holds CGSSessionScreenIsLocked
+    while locked, and no such key once unlocked (read on tolken, 2026-12-02 and 03)."""
+    r = c.m.run(ROOT)
+    try:
+        users = plistlib.loads(r.out[r.out.index("<?xml"):].encode())["IOConsoleUsers"] if r.ok else None
+    except Exception as e:      # plistlib raises what its XML parser raises
+        return DoctorRow("session", UNKNOWN, "`ioreg -n Root` is not read: %s" % (str(e) or type(e).__name__))
+    if users is None:
+        return DoctorRow("session", UNKNOWN, said(r, "ioreg"))
+    console = [u for u in users if u.get("kCGSSessionOnConsoleKey")]
+    if not console:
+        return DoctorRow("session", BAD, "nobody is logged in at the screen",
+                         "log in at the screen of %s, or restart it: it logs its user in by itself" % c.m.name)
+    user = console[0].get("kCGSSessionUserNameKey", "?")
+    if console[0].get("CGSSessionScreenIsLocked"):
+        return DoctorRow("session", BAD, "%s's screen is locked" % user, "unlock the screen of %s, at it" % c.m.name)
+    return DoctorRow("session", OK, "%s, unlocked" % user)
+
+
+def charger(c):
+    """A Mac with a battery runs on its charger: on its battery macOS lowers its clocks. A Mac with none has no row."""
+    r = c.m.run(["pmset", "-g", "batt"])
+    if not r.ok:
+        return DoctorRow("charger", UNKNOWN, said(r, "pmset -g batt"))
+    if "InternalBattery" not in r.out:
+        return None
+    if "'AC Power'" not in r.out.split("\n")[0]:
+        return DoctorRow("charger", BAD, "on its battery", "plug %s into its charger" % c.m.name)
+    return DoctorRow("charger", OK, "on AC power")
+
+
+def low_power(c):
+    """Low Power Mode is off now, whatever the source: it lowers the clocks. The setup sets it off (`pmset -a`); a Mac
+    whose pmset lists no lowpowermode has no row."""
+    r = c.m.run(["pmset", "-g"])
+    if not r.ok:
+        return DoctorRow("low power", UNKNOWN, said(r, "pmset -g"))
+    found = re.findall(r"^\s*lowpowermode\s+(\d+)", r.out, re.M)
+    if not found:
+        return None
+    if found != ["0"]:
+        return DoctorRow("low power", BAD, "Low Power Mode is on", c.setup)
+    return DoctorRow("low power", OK, "off")
+
+
+def thermal(c):
+    """The thermal pressure is Nominal: a fanless Mac throttles above it, and `pmset -g therm` never says so (Track Q).
+    One sample of powermetrics, root's, at its shortest interval."""
+    r = c.m.run(THERMAL)
+    level = re.findall(r"Current pressure level: (\w+)", r.out)
+    if not r.ok or len(level) != 1:
+        return DoctorRow("thermal", UNKNOWN, said(r, "powermetrics"))
+    if level != ["Nominal"]:
+        return DoctorRow("thermal", BAD, "the pressure is %s" % level[0], "let %s cool until the pressure is Nominal" % c.m.name)
+    return DoctorRow("thermal", OK, "Nominal")
+
+
+def spotlight(c):
+    return rows.spotlight(c.m, c.setup)
+
+
+def updates(c):
+    return rows.updates(c.m, c.setup)
+
+
+def minutes(seconds):
+    return "%d min" % (seconds // 60)
+
+
+def uptime(c):
+    """Up past Apple's update scan after a restart: a load of 48 in its first seconds on tolken (Track Q)."""
+    r = c.m.run(["sysctl", "-n", "kern.boottime"])
+    boot = re.search(r"\bsec = (\d+)", r.out)
+    if not r.ok or not boot:
+        return DoctorRow("uptime", UNKNOWN, said(r, "sysctl -n kern.boottime"))
+    up, need = c.inv.clock.now() - int(boot.group(1)), VARS["wk_bench_uptime"]
+    if up < need:
+        return DoctorRow("uptime", BAD, "up %s, and a benchmark waits until %s after a restart" % (minutes(up), minutes(need)),
+                         "wait %s" % minutes(need - up + 59))
+    return DoctorRow("uptime", OK, "up %s" % minutes(up))
+
+
+def load(c):
+    """The one-minute load is at rest: below a share of each core (1.3 to 2.7 on tolken's 10 at rest, Track Q)."""
+    cores = c.m.run(["getconf", "_NPROCESSORS_ONLN"])
+    r = c.m.run(["sysctl", "-n", "vm.loadavg"] if c.conf.kind == "mac" else ["cat", "/proc/loadavg"])
+    found = re.search(r"(\d+(?:[.,]\d+)?)", r.out)
+    if not (cores.ok and r.ok and found and cores.out.strip().isdigit()):
+        return DoctorRow("load", UNKNOWN, said(cores if not cores.ok else r, "the load"))
+    now, bound = float(found.group(1).replace(",", ".")), VARS["wk_bench_load_per_core"] * int(cores.out)
+    if now >= bound:
+        return DoctorRow("load", BAD, "%.2f, and at rest it is below %.1f" % (now, bound), "wait for it to fall: `top` on %s says what runs" % c.m.name)
+    return DoctorRow("load", OK, "%.2f, below %.1f" % (now, bound))
+
+
+def kind(task):
+    """'jsc' or 'port': what a build or test task built, by its preset's name."""
+    name = task.label.split(":")[2] if task.label.count(":") >= 2 else ""
+    return "jsc" if any(p.jsc_only for p in webkit.PRESETS if p.name == name) else "port"
+
+
+def rest(c):
+    """The rest since the last build or test this machine's task queue lists ended: a jsc build's heat leaves a short
+    benchmark slow for 8 minutes, a whole port's for 15 (Q5, provisional until K7)."""
+    built = [t for t in c.inv.tasks(c.m).status() if t.ended and t.label.split(":")[1:2] in BUILT]
+    if not built:
+        return DoctorRow("rest", OK, "no build or test has ended")
+    last = max(built, key=lambda t: t.at)
+    since, need = c.inv.clock.now() - last.at, VARS["wk_bench_rest"][kind(last)]
+    if since < need:
+        return DoctorRow("rest", BAD, "%s since %s ended, and a benchmark rests %s after a %s build" % (minutes(since), last.label, minutes(need), kind(last)),
+                         "wait %s" % minutes(need - since + 59))
+    return DoctorRow("rest", OK, "%s since %s ended" % (minutes(since), last.label))
+
+
+def tasks(c):
+    """No other task of wk's runs or waits on this machine: a build beside a leg is the leg's heat and load."""
+    busy = [t for t in c.inv.tasks(c.m).status() if not t.ended]
+    if busy:
+        return DoctorRow("other tasks", BAD, ", ".join("%s %s" % (t.label or t.id, t.state) for t in busy),
+                         "wait for them: `wk status` on %s lists them" % c.m.name)
+    return DoctorRow("other tasks", OK, "none")
+
+
+def busiest(c):
+    """No process takes more than a share of a core, but the system's own measured on tolken (wk_bench_cpu_excepted) and
+    this reading's. A Mac's ps gives a decaying average of the last minute; Linux's top, the last half second."""
+    mac = c.conf.kind == "mac"
+    r = c.m.run(PS if mac else TOP)
+    if not r.ok:
+        return DoctorRow("cpu", UNKNOWN, said(r, "ps" if mac else "top"))
+    try:
+        found = processes(r.out, mac)
+    except (ValueError, IndexError):
+        return DoctorRow("cpu", UNKNOWN, "`%s` is not read" % ("ps" if mac else "top"))
+    share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"]) | {"ps" if mac else "top"}
+    over = sorted(((cpu, name) for pid, cpu, name in found if cpu > share and name not in excepted and pid != os.getpid()), reverse=True)
+    if over:
+        return DoctorRow("cpu", BAD, ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over),
+                         "end it on %s, or wait for it" % c.m.name)
+    return DoctorRow("cpu", OK, "no process above %d%% of a core" % share)
+
+
+def processes(out, mac):
+    """[(pid, % of a core, the program's name)] of ps's lines on a Mac, of top's last screen on Linux."""
+    if mac:
+        return [(int(pid), float(cpu.replace(",", ".")), os.path.basename(comm))
+                for pid, cpu, comm in (line.split(None, 2) for line in out.splitlines() if line.strip())]
+    lines = out.splitlines()
+    head = max(i for i, line in enumerate(lines) if line.split()[:1] == ["PID"])
+    columns = lines[head].split()
+    pid, cpu, command = columns.index("PID"), columns.index("%CPU"), columns.index("COMMAND")
+    return [(int(words[pid]), float(words[cpu].replace(",", ".")), " ".join(words[command:]))
+            for words in (line.split() for line in lines[head + 1:]) if len(words) > command]
+
+
+def products(c):
+    """The build the benchmark measures is there: a jsc preset's jsc, a port's products directory."""
+    out = webkit.products(c.preset, c.ws.path + "/build")
+    path = out + ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else out
+    if not c.m.exists(path):
+        return DoctorRow("products", BAD, "%s has no %s" % (c.ws.name, path), "wk build %s %s" % (c.ws.name, c.preset.name))
+    return DoctorRow("products", OK, path)
+
+
+GUARDS = (
+    Guard("lid", MAC, lid),
+    Guard("session", MAC, session),
+    Guard("charger", MAC, charger),
+    Guard("low power", MAC, low_power),
+    Guard("thermal", MAC, thermal),
+    Guard("spotlight", MAC, spotlight),
+    Guard("updates", MAC, updates),
+    Guard("uptime", MAC, uptime, waits=True),
+    Guard("load", SERVERS, load, waits=True),
+    Guard("rest", SERVERS, rest, waits=True),
+    Guard("other tasks", SERVERS, tasks, waits=True),
+    Guard("cpu", SERVERS, busiest),
+    Guard("products", SERVERS, products, bench=True),
+)
+
+
+def read(inv, conf, ws=None, preset=None):
+    """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` when they are given. A read that
+    wk itself refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
+    c, found = Context(inv, conf, inv.machine(conf.name), ws, preset), []
+    for guard in GUARDS:
+        if conf.kind not in guard.kinds or (guard.bench and preset is None):
+            continue
+        try:
+            row = guard.read(c)
+        except Unreachable:
+            raise
+        except Refused as e:
+            row = DoctorRow(guard.name, UNKNOWN, str(e).split("\n")[0])
+        if row is not None:
+            found.append((guard, dataclasses.replace(row, status=WAITS) if guard.waits and row.status == BAD else row))
+    return found

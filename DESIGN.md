@@ -967,6 +967,16 @@ All of it runs on the controller, typed by the person.
   with the command that fixes it; on the controller and each server on the
   tailnet, `host keys`: an OpenSSH of 8.5 or newer whose config asks this
   checkout's `known_hosts.py`. `wk gc` reclaims what loses no work.
+- A server's `wk doctor` begins with the benchmark guards (`lib/wk/bench/guards.py`,
+  one table, PLAN.md Track K), which `wk bench` reads before it queues: on a Mac
+  the lid, the session at the screen (logged in, unlocked), the charger, Low
+  Power Mode, the thermal pressure (powermetrics), Spotlight and the
+  software-update preferences, the uptime past Apple's update scan; on any
+  server the load, the rest since the last build or test pueue lists ended,
+  no other task, and no process above a share of a core. A guard only time
+  ends (uptime, load, rest, another task) is `waits`, not missing: doctor's
+  exit code does not count it and `wk bench` does not refuse it. The
+  constants are pins in `all.json` (`wk_bench_*`).
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, pi, node,
   websocat, samply, a workstation's Ansible, Ubuntu image, Xcode or a Mac's cmake, ninja or ccache). Each lane pins what its roles
@@ -1154,12 +1164,12 @@ out of reach.
    line `wk machine install` prints is what makes it so), `macos`
    (`sw_vers -productVersion` is the pin), `xcode` (the
    selected developer directory is Xcode's, its first launch has run, and it
-   holds the pinned Metal toolchain),
-   `spotlight` (the same two volumes), `sleep`, `updates` and
+   holds the pinned Metal toolchain), `sleep` and
    `automatic login` (`fdesetup status` does not say FileVault is on, and
    `com.apple.loginwindow`'s `autoLoginUser` is the user; its remedy is
    `wk key set mac/<machine>/password` and the setup; the others are the
-   same readings as the setup's).
+   same readings as the setup's). `spotlight` (the same two volumes) and
+   `updates` are benchmark guards, with the rows of those.
 
 The rest of the Mac's provisioning is the same `site.yml` as Linux's.
 
@@ -1192,6 +1202,7 @@ lib/wk/creds/           store (the secrets files), rules, human (a person's logi
                         machine's container)
 lib/wk/api/             the controller's API: server, client, names (the workspace names)
 lib/wk/agent/           session (`wk ai`, its tunnel check on a shared machine)
+lib/wk/bench/           guards (the conditions a benchmark runs in, one table; `wk doctor`'s benchmark rows)
 lib/wk/provision/       the inventory and the ansible-playbook lines, the Mac's join line, doctor rows
 lib/wk/*/hooks.py       each lane's `wk doctor` rows and what `wk gc` keeps
 tests/                  unittest, one test per behaviour, against fakes

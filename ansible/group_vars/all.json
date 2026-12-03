@@ -53,6 +53,11 @@
                                                       "CriticalUpdateInstall"],
     "/Library/Preferences/com.apple.commerce": ["AutoUpdate"]
   },
+  "wk_bench_rest": {"jsc": 480, "port": 900},
+  "wk_bench_uptime": 900,
+  "wk_bench_load_per_core": 0.4,
+  "wk_bench_cpu_share": 10,
+  "wk_bench_cpu_excepted": ["WindowServer", "tailscaled"],
   "wk_pi_package": "@earendil-works/pi-coding-agent",
   "wk_pi_version": "1.7.0",
   "wk_node": "22.23.5",

@@ -93,7 +93,8 @@ def xcode(m, remedy):
 
 def spotlight(m, remedy):
     """A Mac server indexes neither volume a build reads and writes: mds_stores otherwise reads what a build writes, at
-    the build's cost. The volumes are the setup's (the xcode role's quiet.yml), each asked by itself as it asks."""
+    the build's cost. The volumes are the setup's (the xcode role's quiet.yml), each asked by itself as it asks. A
+    benchmark's guard (wk.bench.guards), so `wk doctor` shows it with those."""
     asked = [m.run(["mdutil", "-s", volume]) for volume in VARS["wk_spotlight_volumes"]]
     # A volume's line, then its state indented under it.
     volumes = re.findall(r"^(\S.*):\n\s+(.*\S)", "".join(r.out for r in asked), re.M)
@@ -120,7 +121,8 @@ def sleep(m, remedy):
 
 
 def updates(m, remedy):
-    """Nothing updates itself behind a build or a benchmark: each preference of the setup's reads 0."""
+    """Nothing updates itself behind a build or a benchmark: each preference of the setup's reads 0. A benchmark's guard
+    (wk.bench.guards), so `wk doctor` shows it with those."""
     on = [key for domain, keys in VARS["wk_updates_off"].items() for key in keys
           if m.run(["defaults", "read", domain, key]).out.strip() != "0"]
     return DoctorRow("updates", MISSING if on else OK, "not off: %s" % ", ".join(on) if on else "automatic updates are off", remedy)
@@ -154,21 +156,6 @@ def screen(m, remedy):
         wrong.append(said[said.index("screenLock"):])
     return DoctorRow("screen lock", MISSING if wrong else OK, ", ".join(wrong) or "no screen saver, no password to wake it",
                      "`wk key set mac/%s/password`, then %s" % (m.name, remedy))
-
-
-def lid(m):
-    """A Mac laptop's lid is open: closed, the Mac runs in clamshell mode, which changes how a fanless case cools and
-    what its display does, and a benchmark leg run so is void (PLAN.md, Track Q). Opening it is a person's. A Mac
-    with no lid (IOPMrootDomain holds no AppleClamshellState) has no row."""
-    r = m.run(["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"])
-    if not r.ok:
-        return [DoctorRow("lid", UNKNOWN, " ".join(r.err.split()) or "`ioreg` did not answer")]
-    state = re.findall(r'"AppleClamshellState" = (\w+)', r.out)
-    if not state:
-        return []
-    if state != ["No"]:
-        return [DoctorRow("lid", MISSING, "closed: a benchmark leg is void", "open the lid of %s, at it" % m.name)]
-    return [DoctorRow("lid", OK, "open")]
 
 
 def charge(m):
@@ -258,7 +245,7 @@ def server(inv, conf):
     # A shared machine is off the tailnet: no tailnet node's key is asked there.
     upgrade = "install OpenSSH %d.%d or newer on %s" % (OPENSSH + (conf.name,))
     keys = [] if conf.gateway else [host_keys(m, conf.name, home + "/tools", remedy, upgrade)]
-    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [spotlight(m, remedy), sleep(m, remedy), updates(m, remedy), login(m, remedy), screen(m, remedy)] + lid(m) + charge(m)
+    mac = ([sudo(m), macos(m, remedy), xcode(m, remedy)] + build_tools(m, home, remedy) + [sleep(m, remedy), login(m, remedy), screen(m, remedy)] + charge(m)
            if conf.kind == "mac" else [])
     return prerequisites(m) + mac + [commit(m, home, remedy), path(m, home, remedy), layout(m, home, remedy)] + keys + [disk(m, home), clock(inv, m)]
 

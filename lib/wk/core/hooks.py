@@ -14,14 +14,15 @@ import importlib.util
 import pkgutil
 from typing import Callable
 
-OK, MISSING, UNKNOWN = "ok", "missing", "unknown"
+OK, MISSING, UNKNOWN, WAITS = "ok", "missing", "unknown", "waits"
 LISTED = {"d755": "drwxr-xr-x", "d700": "drwx------", "600": "-rw-------", "644": "-rw-r--r--"}
 
 
 @dataclasses.dataclass(frozen=True)
 class DoctorRow:
-    """One thing a machine or workspace needs. `status` is ok | missing | unknown; unknown is a reading that could
-    not be taken and is never reported as ok. `remedy` is the command that fixes a row that is not ok."""
+    """One thing a machine or workspace needs. `status` is ok | missing | unknown | waits; unknown is a reading that
+    could not be taken and is never reported as ok; waits is one that only time ends (a benchmark's rest after a build,
+    wk.bench.guards). `remedy` is the command that fixes a row that is not ok."""
     name: str
     status: str
     detail: str = ""
