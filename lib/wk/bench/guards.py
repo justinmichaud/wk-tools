@@ -71,7 +71,7 @@ def lid(c):
     if not state:
         return None
     if state != ["No"]:
-        return DoctorRow("lid", BAD, "closed: a benchmark leg is void", "open the lid of %s, at it" % c.m.name)
+        return DoctorRow("lid", BAD, "closed: a benchmark leg is void", "open the lid of %s, at it" % c.conf.name)
     return DoctorRow("lid", OK, "open")
 
 
@@ -89,10 +89,10 @@ def session(c):
     console = [u for u in users if u.get("kCGSSessionOnConsoleKey")]
     if not console:
         return DoctorRow("session", BAD, "nobody is logged in at the screen",
-                         "log in at the screen of %s, or restart it: it logs its user in by itself" % c.m.name)
+                         "log in at the screen of %s, or restart it: it logs its user in by itself" % c.conf.name)
     user = console[0].get("kCGSSessionUserNameKey", "?")
     if console[0].get("CGSSessionScreenIsLocked"):
-        return DoctorRow("session", BAD, "%s's screen is locked" % user, "unlock the screen of %s, at it" % c.m.name)
+        return DoctorRow("session", BAD, "%s's screen is locked" % user, "unlock the screen of %s, at it" % c.conf.name)
     return DoctorRow("session", OK, "%s, unlocked" % user)
 
 
@@ -104,7 +104,7 @@ def charger(c):
     if "InternalBattery" not in r.out:
         return None
     if "'AC Power'" not in r.out.split("\n")[0]:
-        return DoctorRow("charger", BAD, "on its battery", "plug %s into its charger" % c.m.name)
+        return DoctorRow("charger", BAD, "on its battery", "plug %s into its charger" % c.conf.name)
     return DoctorRow("charger", OK, "on AC power")
 
 
@@ -130,7 +130,7 @@ def thermal(c):
     if not r.ok or len(level) != 1:
         return DoctorRow("thermal", UNKNOWN, said(r, "powermetrics"))
     if level != ["Nominal"]:
-        return DoctorRow("thermal", BAD, "the pressure is %s" % level[0], "let %s cool until the pressure is Nominal" % c.m.name)
+        return DoctorRow("thermal", BAD, "the pressure is %s" % level[0], "let %s cool until the pressure is Nominal" % c.conf.name)
     return DoctorRow("thermal", OK, "Nominal")
 
 
@@ -143,7 +143,8 @@ def updates(c):
 
 
 def minutes(seconds):
-    return "%d min" % (seconds // 60)
+    hours, left = divmod(int(seconds) // 60, 60)
+    return "%d h %d min" % (hours, left) if hours else "%d min" % left
 
 
 def uptime(c):
@@ -168,7 +169,7 @@ def load(c):
         return DoctorRow("load", UNKNOWN, said(cores if not cores.ok else r, "the load"))
     now, bound = float(found.group(1).replace(",", ".")), VARS["wk_bench_load_per_core"] * int(cores.out)
     if now >= bound:
-        return DoctorRow("load", BAD, "%.2f, and at rest it is below %.1f" % (now, bound), "wait for it to fall: `top` on %s says what runs" % c.m.name)
+        return DoctorRow("load", BAD, "%.2f, and at rest it is below %.1f" % (now, bound), "wait for it to fall: `top` on %s says what runs" % c.conf.name)
     return DoctorRow("load", OK, "%.2f, below %.1f" % (now, bound))
 
 
@@ -197,7 +198,7 @@ def tasks(c):
     busy = [t for t in c.inv.tasks(c.m).status() if not t.ended]
     if busy:
         return DoctorRow("other tasks", BAD, ", ".join("%s %s" % (t.label or t.id, t.state) for t in busy),
-                         "wait for them: `wk status` on %s lists them" % c.m.name)
+                         "wait for them: `wk status` on %s lists them" % c.conf.name)
     return DoctorRow("other tasks", OK, "none")
 
 
@@ -216,7 +217,7 @@ def busiest(c):
     over = sorted(((cpu, name) for pid, cpu, name in found if cpu > share and name not in excepted and pid != os.getpid()), reverse=True)
     if over:
         return DoctorRow("cpu", BAD, ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over),
-                         "end it on %s, or wait for it" % c.m.name)
+                         "end it on %s, or wait for it" % c.conf.name)
     return DoctorRow("cpu", OK, "no process above %d%% of a core" % share)
 
 

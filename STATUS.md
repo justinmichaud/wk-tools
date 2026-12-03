@@ -2896,3 +2896,9 @@ picture is the person's choice in System Settings (above).
   `barrier` naming each with its remedy (exit 1; `--force` crosses it, "forced past" at once and at exit). Past them
   the queue is an `act` that refuses ("not queued: ... K3"), so `--dry-run` prints "would: [<server>] queue
   <ws>:bench:<suite> ...". No benchmark runs. `./wk selftest` on ante: 1004 tests OK.
+- **Live on tolken, first read (09:48, a4ed0f8e, after alce's `wk machine setup tolken`, `~/tolken-setup-k12.log`,
+  exit 0, `changed=1`):** `wk doctor --on tolken` showed `MISSING lid closed: a benchmark leg is void` with "fix: open
+  the lid of here, at it": a guard named the machine by its Machine, and the one wk runs on is `Local`, named "here".
+  The remedies now name it by its conf (a test renames the fake as Local does; it fails without the fix). The same
+  slip stands in rows.py's own remedies (`sudo`, `automatic login`'s `mac/<name>/password`, `charge limit`), each
+  shown only when its row is not ok: not changed here. Durations of an hour or more now read "20 h 8 min".

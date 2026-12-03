@@ -45,6 +45,13 @@ class TestTheMacsGuards(Guards):
         self.m.on(LID, "")
         self.assertIsNone(self.row("lid"))
 
+    def test_a_remedy_names_the_machine_by_its_conf_not_as_the_machine_wk_runs_on_calls_itself(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        self.m.name = "here"        # as wk.core.machine.Local names it
+        self.w.seams["tasks"] = lambda inv, machine: self.w.tasks("mac")
+        found = dict((row.name, row) for _, row in guards.read(self.w.inv("mac"), self.w.confs["mac"]))
+        self.assertEqual(found["lid"].remedy, "open the lid of mac, at it")
+
     def test_a_locked_screen_or_nobody_at_it_is_missing_and_unlocking_it_is_a_persons(self):
         self.m.on(tuple(guards.ROOT), console(locked=True))
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], session=("missing", "u's screen is locked", "unlock the screen of mac, at it"))))
@@ -90,6 +97,8 @@ class TestTheMacsGuards(Guards):
         self.m.on(("sysctl", "-n", "kern.boottime"), BOOT % 10800)
         code, found = self.rows()
         self.assertEqual((code, found["uptime"]), (0, ("waits", "up 3 min, and a benchmark waits until 15 min after a restart", "wait 12 min")))
+        self.m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
+        self.assertEqual(self.row("uptime")[:2], ("ok", "up 3 h 3 min"))
         self.m.on(("sysctl", "-n", "kern.boottime"), "")
         self.assertEqual(self.rows()[0], 4)
         self.assertEqual(self.row("uptime")[:2], ("unknown", "`sysctl -n kern.boottime` did not answer"))
