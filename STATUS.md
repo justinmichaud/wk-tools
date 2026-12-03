@@ -3655,3 +3655,30 @@ on tolken. No `--force`; no run VOID or NOT RUN; no guard refused but the one be
     (9-js3 read "5 h 7 min since bench:build:mac-release" one minute after `k7heat`'s removal): the known "a rest
     guard sees only the tasks pueue still lists", seen live.
 - `k7heat` and `k7port` removed (`wk rm --yes`); tolken's workspaces are `bench` and `jspi`, as before.
+
+## The cpu guard waits for a build (K10), `wk rm` keeps the rest's build (K11), 2026-12-03 night (tolken at efa094d7)
+
+- **K10** (634416e0). Before queuing, while a task of wk's runs, a process above the share is `waits` ("..., while
+  <task> runs"), not a refusal: the build's compilers end with it, and the benchmark's task, queued behind it in the one
+  group, reads the cpu again at its start as before (a process still busy there runs nothing). Which task started a
+  process is not read; a busy process of no task's typed beside a build is named at the start, not before queuing.
+- **K11** (efa094d7). `wk rm` and `wk gc` leave in pueue's list a build or test that ended less than a benchmark's
+  longest rest ago (15 min, `guards.resting`); the rest guard still reads pueue's list alone, and the latest build within
+  that rest is always kept, so its reading is what it was with nothing removed. `wk gc` (and so `wk machine setup`'s)
+  takes it once it is older. No record of wk's.
+- **Live on tolken** (`wk machine setup tolken` on alce: ok=70 changed=1), typed on alce: `wk new k10heat --on tolken`,
+  `wk build k10heat jsc-release --detach`; 56 s into the build `wk bench bench micro --rounds 4 --detach --on tolken`
+  said "the task waits for the cpu: clang takes 74% of a core, ... while k10heat:build:jsc-release runs" (and for the
+  load, 8.10, and the other tasks), queued task 19, exit 0. Once the build was done, `wk rm k10heat --yes`, then at once
+  the same `wk bench`: "the task waits for the rest: 0 min since k10heat:build:jsc-release ended, and a benchmark rests
+  8 min after a jsc build", queued task 20; `wk doctor --on tolken`'s rest row the same, `wait 8 min`. Task 19's own
+  start reading, after the removal, "sleeps 6 min for the rest: 1 min since k10heat:build:jsc-release ended" (12-micro's
+  log). No `--force`. `k10heat:build:jsc-release` stays in tolken's list until a `wk gc` past its 15 min.
+- **Found, upstream's, for the person:** 12-micro and 13-micro (every microbenchmark, 4 rounds, at 39d44ee622db) end
+  "done" with upstream's `<geometric>` ERROR in both: `finalizationRegistryCleanup`, `regexp-buffer-boundary-anchor-start`,
+  `regexp-buffer-boundary-anchor-end`, `property-replace-and-setter-on-js-proxy`, `exceptions-simd` and one unnamed row
+  ERROR in run-jsc-benchmarks' report (14 ERROR lines a log), so a run of all of them gives no geometric mean; named
+  microbenchmarks (6-micro, 10-micro) are unaffected. Its progress lines also print a literal `-e` (an `echo -e` under
+  sh). Neither is changed by wk.
+- `./wk selftest` on ante: 1055 tests OK (skipped=2); in an alce scratch clone at efa094d7 with `LC_ALL=C.UTF-8`:
+  1055 tests OK (skipped=7). tolken's workspaces are `bench` and `jspi`, as before.
