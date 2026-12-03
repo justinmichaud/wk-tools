@@ -3213,3 +3213,12 @@ picture is the person's choice in System Settings (above).
   against an `iw` and `sudo` of the test's (check mode asks and writes nothing; root sets it once; the rule's line;
   then `changed=0`; an interface iw does not know fails the setup), the doctor row's three readings and no row
   without `wifi=`. `./wk selftest` on ante: 1035 tests OK (skipped=2).
+- **Live (9fa03d63, pushed through alce; `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce: 1035 tests OK,
+  skipped=5):** `wk machine setup moose` typed on alce, exit 0, `changed=4` (iw installed, the rule, power saving off,
+  wk's checkout; alce's `~/moose-setup-wifi-1.log`); again, exit 0, **`changed=0`** (`-2.log`: iw found, the rule ok,
+  the set skipped). On moose: the rule file as above, `iw dev wlo1 get power_save` says `Power save: off` (read as the
+  user, no root needed). `wk doctor --on moose`: `ok wifi wlo1: power saving off`. Pings from ante, one a second, 30:
+  **avg 3.88 ms, max 21.9, mdev 4.3**, and again **avg 2.63, max 5.5, mdev 1.1** (before: 45 to 88 ms average, max
+  169 to 291). The workspace `kwait` (the waiting change's measure) is removed.
+- **Not proven:** that the udev rule sets it again when the interface reappears (no reboot nor driver reload was made),
+  and that the autoinstall's `iw` is in the install medium's pool (no install was run).
