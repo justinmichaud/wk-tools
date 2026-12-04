@@ -1265,6 +1265,31 @@ minimally invasive": one container path for every Linux server, no second driver
       the command ended with the log's last 30 lines once it has not grown through a whole wait. Done when: `./wk
       selftest` passes; live, `wk new` of a throwaway workspace on buildbox4 and on moose, then `wk rm` of both.
 
+## Track T: a Mac is reached by OpenSSH on a tailnet port
+
+Decided by the person on 2026-12-04, after M9's cause was found reported upstream (tailscale issue #18256, its fix
+PR #22539 open and not merged; no supported workaround): keep Tailscale SSH; on Macs only, use it to install the
+keys needed, then plain OpenSSH for everything, and remove wk's exit-code wrapper. Linux keeps Tailscale SSH, whose
+exit codes are right. wk's own code keeps one path: a Mac's difference is a `Port` line in the ssh config wk writes.
+
+- [ ] **T1. A Mac's setup lets OpenSSH in, over Tailscale SSH.** site.yml's first play, on port 22: the key of each
+      machine on the tailnet (every one holds its own `~/.ssh/id_ed25519`, the wk role's) in the Mac's
+      `authorized_keys`; a key-only configuration of wk's for Apple's sshd; a launchd daemon in `/Library/LaunchDaemons`
+      running `sshd -i` for each connection on `wk_mac_ssh_port` (2222), as Apple's ssh.plist does on 22. Tailscale SSH
+      on 22 stays. Done when: `./wk selftest` passes; `wk machine setup tolken` twice, the second unchanged.
+- [ ] **T2. The tailnet's policy lets the port through** for the principals Tailscale SSH has (the workstation, the
+      controller, the servers). wk does not manage the policy (`wk_tailnet_api` makes keys and retires nodes only).
+- [ ] **T3. Every ssh config wk writes on the tailnet names a Mac's port** (the wk role's tailnet block); the
+      tailnet's host keys still vouch for it (`KnownHostsCommand`, `[name]:port`). Done when: from ante, over the LAN
+      and then the tailnet port, `exit 3` says 3, `false` 1, a missing command 127; `wk zed` of a workspace of
+      tolken's connects; then the setups of alce, ante and moose, twice each.
+- [ ] **T4. wk's exit-code wrapper goes** (M9's line: the OSC mark, its stripping, its tests, DESIGN's paragraph,
+      the "Last login" note). On a terminal, a program a signal ends ends ssh with 255 (OpenSSH's exit-signal).
+      Done when: `./wk selftest` passes; on tolken through wk, a throwaway workspace's `wk run -- -e 'quit(3)'` exits 3.
+- [ ] **T5. macOS's permissions under sshd:** nothing of wk's read the screen with tailscaled's grants (reads are
+      tasks, pueued's grants); the comments that named tailscaled say sshd. Any consent panel is the person's.
+- [ ] **T6. DESIGN.md says it,** and STATUS.md's "No report of it was found upstream" (M9) points to the issue.
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.

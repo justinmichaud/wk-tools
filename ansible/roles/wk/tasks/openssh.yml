@@ -1,0 +1,97 @@
+---
+# A Mac is reached by OpenSSH on the tailnet port wk_mac_ssh_port, not by Tailscale SSH (DESIGN.md, Fleet): Tailscale's
+# ssh server on macOS runs every command through /usr/bin/login, which exits 0 whatever the command did (tailscale
+# issue #18256). This is site.yml's first play, typed over Tailscale SSH on port 22, which it leaves as it is: the key
+# of each machine on the tailnet that may reach the Mac, authorized for its user; a key-only configuration of wk's for
+# Apple's sshd; and a launchd daemon that runs that sshd for each connection on the port, as Apple's ssh.plist does on
+# 22. Every later play reaches the Mac on the port, as the ssh config of every machine on the tailnet says (ssh.yml).
+
+# Each machine on the tailnet holds a key of its own (ssh.yml makes it): the workstation, the controller and every
+# server, which reach each other. A shared machine is off the tailnet and is not asked. One that does not answer, or
+# holds no key yet, is left out of this setup and keeps whatever key an earlier one authorized.
+- name: Read the key of each machine on the tailnet
+  ansible.builtin.command:
+    argv: [sh, -c, cat ~/.ssh/id_ed25519.pub]
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['all'] | map('extract', hostvars) | rejectattr('wk_gateway', 'defined') | map(attribute='inventory_hostname')
+            | reject('equalto', inventory_hostname) | list }}"
+  register: wk_tailnet_keys
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  ignore_unreachable: true
+
+- name: Make ~/.ssh
+  ansible.builtin.file:
+    path: ~/.ssh
+    state: directory
+    mode: "0700"
+
+# Added, never removed: a key a machine no longer holds is taken out by hand (DESIGN.md, Fleet).
+- name: Authorize each one's key
+  ansible.builtin.lineinfile:
+    path: ~/.ssh/authorized_keys
+    line: "{{ item }}"
+    create: true
+    mode: "0600"
+  loop: "{{ wk_tailnet_keys.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | map(attribute='stdout')
+            | map('trim') | select('match', '^ssh-ed25519 [^\\n]*$') | list }}"
+
+- name: Write sshd's configuration
+  become: true
+  ansible.builtin.template:
+    src: wk_sshd_config.j2
+    dest: "{{ wk_mac_sshd_config }}"
+    mode: "0644"
+    validate: "{{ wk_mac_sshd }} -t -f %s"
+
+# launchd reads a daemon's plist only at bootstrap, as for pueued's agent (the pueue role); sshd reads its
+# configuration at each connection. This play is on port 22, so a bootout ends none of its own connections.
+- name: Write the daemon's plist
+  become: true
+  ansible.builtin.template:
+    src: wk.sshd.plist.j2
+    dest: "{{ wk_mac_sshd_daemon }}"
+    mode: "0644"
+  register: wk_sshd_plist
+
+- name: Ask launchd whether the daemon is loaded
+  become: true
+  ansible.builtin.command:
+    argv: [launchctl, print, system/wk.sshd]
+  register: wk_sshd_loaded
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Unload the daemon its plist changed under
+  become: true
+  ansible.builtin.command:
+    argv: [launchctl, bootout, system/wk.sshd]
+  when: wk_sshd_loaded.rc == 0 and wk_sshd_plist is changed
+  changed_when: true
+
+- name: Wait for launchd to have let go of it
+  become: true
+  ansible.builtin.command:
+    argv: [launchctl, print, system/wk.sshd]
+  when: wk_sshd_loaded.rc == 0 and wk_sshd_plist is changed and not ansible_check_mode
+  register: wk_sshd_held
+  changed_when: false
+  failed_when: false
+  until: wk_sshd_held.rc != 0
+  retries: 10
+  delay: 1
+
+- name: Load the daemon
+  become: true
+  ansible.builtin.command:
+    argv: [launchctl, bootstrap, system, "{{ wk_mac_sshd_daemon }}"]
+  when: wk_sshd_loaded.rc != 0 or wk_sshd_plist is changed
+  changed_when: true
+
+- name: Wait for the port to answer
+  ansible.builtin.wait_for:
+    port: "{{ wk_mac_ssh_port }}"
+    timeout: 30
+  when: not ansible_check_mode

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+{# Apple's own /System/Library/LaunchDaemons/ssh.plist on another port and with wk's configuration: launchd listens,
+   and runs sshd for each connection it accepts, on that connection (inetd's way, sshd -i). #}
+<dict>
+    <key>Label</key>
+    <string>wk.sshd</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ wk_mac_sshd }}</string>
+        <string>-i</string>
+        <string>-f</string>
+        <string>{{ wk_mac_sshd_config }}</string>
+    </array>
+    <key>Sockets</key>
+    <dict>
+        <key>Listeners</key>
+        <dict>
+            <key>SockServiceName</key>
+            <string>{{ wk_mac_ssh_port }}</string>
+        </dict>
+    </dict>
+    <key>inetdCompatibility</key>
+    <dict>
+        <key>Wait</key>
+        <false/>
+        <key>Instances</key>
+        <integer>42</integer>
+    </dict>
+    <key>StandardErrorPath</key>
+    <string>/dev/null</string>
+    <key>POSIXSpawnType</key>
+    <string>Interactive</string>
+    <key>EnablePressuredExit</key>
+    <false/>
+    <key>EnableTransactions</key>
+    <false/>
+</dict>
+</plist>

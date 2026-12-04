@@ -1,0 +1,6 @@
+---
+# A Mac's sshd on the tailnet port (tasks/openssh.yml): Apple's own sshd, a configuration of wk's beside Apple's (which
+# Remote Login's sshd on port 22 reads, and this one does not), and the launchd daemon that runs it.
+wk_mac_sshd: /usr/sbin/sshd
+wk_mac_sshd_config: /etc/ssh/wk_sshd_config
+wk_mac_sshd_daemon: /Library/LaunchDaemons/wk.sshd.plist

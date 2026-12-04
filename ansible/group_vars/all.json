@@ -117,6 +117,7 @@
   "wk_install_reset": "PowerForceRestart",
   "wk_install_console_port": 2200,
   "wk_tailnet_api": "https://api.tailscale.com/api/v2",
+  "wk_mac_ssh_port": 2222,
   "wk_server_tags": ["tag:wk-server"],
   "wk_zed_install": "https://zed.dev/install.sh",
   "wk_workstation_packages": ["git", "curl", "openssh-client", "xz-utils", "dconf-cli", "nextcloud-desktop",

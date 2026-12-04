@@ -1,13 +1,20 @@
 ---
 # ssh's host keys from the tailnet, on every machine on it: the controller, each server and the workstation, for
 # Ansible, Zed, git, wk and a person's own ssh alike (DESIGN.md, Fleet). The command is this machine's checkout's
-# known_hosts.py. A shared machine is off the tailnet and is not given it.
+# known_hosts.py. A Mac is reached on the tailnet port its OpenSSH answers on, and with this machine's own key, which a
+# Mac's setup authorizes there (openssh.yml); a workstation's also reaches the shared machines, whose setup authorizes
+# it there and on their gateway. A shared machine is off the tailnet and is given none of this.
 
 - name: Make ~/.ssh
   ansible.builtin.file:
     path: "{{ ansible_facts['env']['HOME'] }}/.ssh"
     state: directory
     mode: "0700"
+
+- name: Make this machine's ssh key
+  ansible.builtin.command:
+    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "wk {{ inventory_hostname }}", -f, "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"]
+    creates: "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"
 
 - name: Know the tailnet's machines by the host keys it publishes
   ansible.builtin.blockinfile:

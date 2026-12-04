@@ -4,8 +4,24 @@
 #   ansible-playbook -i ansible/inventory.py --limit <machine> [--tags <role>] ansible/site.yml
 # The credentials are files on the controller, read by the `file` lookup.
 
-# A play per kind of machine, in the order a machine's roles run. What the first play reads (the facts) a later play
+# A play per kind of machine, in the order a machine's roles run. What the second play reads (the facts) a later play
 # reads too.
+
+# A Mac is reached by OpenSSH on the tailnet port (DESIGN.md, Fleet), which this play, the one typed over Tailscale SSH
+# on port 22, gives it first: a freshly joined Mac has nothing else, and every later play reaches it on the port its
+# ssh config names. It is the wk role's: a whole setup runs it, and `--stage wk`.
+- name: Let OpenSSH into a Mac on the tailnet port, over Tailscale SSH
+  hosts: mac
+  gather_facts: false
+  vars:
+    ansible_port: 22
+  tasks:
+    - name: Authorize the tailnet's keys and run sshd on the port
+      ansible.builtin.import_role:
+        name: wk
+        tasks_from: openssh
+      tags: [wk]
+
 - name: Reach every machine and read what the roles need
   hosts: all
   gather_facts: false

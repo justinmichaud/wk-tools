@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
@@ -357,6 +358,102 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
             self.assertEqual(plistlib.load(f)["ProgramArguments"], ["/elsewhere/pueued"])
         out, asked = self.play(*moved)
         self.assertEqual(("changed=0" in out, asked), (True, ["print " + service]), out)
+
+
+class TestAMacLetsOpenSSHIn(unittest.TestCase):
+    """The wk role's openssh.yml, run by a real Ansible on this machine as site.yml's first play runs it on a Mac: every
+    host of the test's is this machine, its key the one in the test's home; sshd and launchctl are scripts of the
+    test's (launchctl as in TestAMacsTasksRunAsAPersonsWould), and root is not asked for."""
+
+    KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZbmtaMK5kvBlzzJF5yF+T8DSwMFc++NgMpS5CXUccy wk desk"
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(shutil.rmtree, os.environ["HOME"] + "/.ssh", True)
+        t = self.tmp = tmp.name
+        os.makedirs(os.environ["HOME"] + "/.ssh")
+        with open(os.environ["HOME"] + "/.ssh/id_ed25519.pub", "w") as f:
+            f.write(self.KEY + "\n")
+        for path, text in ((t + "/bin/sshd", '#!/bin/sh\necho "sshd $*" >> %s/asked\n' % t),
+                           (t + "/bin/launchctl", '#!/bin/sh\necho "$*" >> %s/asked\ncase "$1" in\n'
+                                                  'print) if [ -e %s/going ]; then rm %s/going; else [ -e %s/loaded ]; fi ;;\n'
+                                                  'bootout) mv %s/loaded %s/going ;;\n'
+                                                  'bootstrap) cp "$3" %s/loaded ;;\nesac\n' % ((t,) * 7))):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        self.listening = socket.socket()
+        self.addCleanup(self.listening.close)
+        self.listening.bind(("127.0.0.1", self.port))
+        self.listening.listen()
+        with open(t + "/hosts", "w") as f:
+            f.write("[mac]\ntolken ansible_user=jm\n[workstation]\ndesk\n[controller]\nvault\n[linux]\nshared wk_gateway=gw.example:22\n"
+                    "[all:vars]\nansible_connection=local\n")
+        with open(t + "/play.yml", "w") as f:
+            f.write("- hosts: mac\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.import_role:\n        name: wk\n        tasks_from: openssh\n")
+        with open(t + "/vars.json", "w") as f:
+            json.dump({"wk_mac_sshd": t + "/bin/sshd", "wk_mac_sshd_config": t + "/wk_sshd_config",
+                       "wk_mac_sshd_daemon": t + "/wk.sshd.plist", "wk_mac_ssh_port": self.port, "ansible_become": False}, f)
+
+    def play(self, *extra):
+        """(what Ansible printed, what sshd and launchctl were asked since the last play)."""
+        r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        self.assertEqual(r.returncode, 0, r.stdout.decode())
+        asked = []
+        if os.path.exists(self.tmp + "/asked"):
+            with open(self.tmp + "/asked") as f:
+                asked = f.read().splitlines()
+            os.remove(self.tmp + "/asked")
+        return r.stdout.decode(), asked
+
+    def test_live_each_tailnet_machines_key_is_authorized_once_and_a_shared_machine_is_not_asked(self):
+        out = self.play()[0]
+        self.assertIn("item=desk", out)
+        self.assertIn("item=vault", out)
+        self.assertNotIn("item=shared", out)
+        self.assertNotIn("item=tolken", out)
+        self.play()
+        with open(os.environ["HOME"] + "/.ssh/authorized_keys") as f:
+            self.assertEqual(f.read(), self.KEY + "\n")
+        self.assertEqual(stat.S_IMODE(os.stat(os.environ["HOME"] + "/.ssh/authorized_keys").st_mode), 0o600)
+
+    def test_live_sshd_takes_keys_alone_for_the_confs_user_and_its_configuration_is_checked_before_it_is_put_in_place(self):
+        asked = self.play()[1]
+        with open(self.tmp + "/wk_sshd_config") as f:
+            said = {line.split()[0]: line.split(None, 1)[1] for line in f.read().splitlines() if line and not line.startswith("#")}
+        self.assertEqual({k: said[k] for k in ("AuthenticationMethods", "PasswordAuthentication", "KbdInteractiveAuthentication",
+                                               "PermitRootLogin", "AllowUsers", "Subsystem")},
+                         {"AuthenticationMethods": "publickey", "PasswordAuthentication": "no", "KbdInteractiveAuthentication": "no",
+                          "PermitRootLogin": "no", "AllowUsers": "jm", "Subsystem": "sftp /usr/libexec/sftp-server"})
+        self.assertTrue([a for a in asked if re.fullmatch(r"sshd -t -f \S+", a)], asked)
+
+    def test_live_launchd_runs_sshd_for_each_connection_on_the_port_and_a_changed_plist_is_booted_out_and_loaded(self):
+        plist = self.tmp + "/wk.sshd.plist"
+        self.assertEqual([a for a in self.play()[1] if not a.startswith("sshd")], ["print system/wk.sshd", "bootstrap system " + plist])
+        with open(plist, "rb") as f:
+            daemon = plistlib.load(f)
+        self.assertEqual((daemon["Label"], daemon["ProgramArguments"], daemon["Sockets"], daemon["inetdCompatibility"]["Wait"]),
+                         ("wk.sshd", [self.tmp + "/bin/sshd", "-i", "-f", self.tmp + "/wk_sshd_config"],
+                          {"Listeners": {"SockServiceName": str(self.port)}}, False))
+        out, asked = self.play()
+        self.assertEqual(("changed=0" in out, [a for a in asked if not a.startswith("sshd")]), (True, ["print system/wk.sshd"]), out)
+        moved = ["-e", '{"wk_mac_sshd_config": "%s/elsewhere"}' % self.tmp]
+        self.assertEqual([a for a in self.play(*moved)[1] if not a.startswith("sshd")],
+                         ["print system/wk.sshd", "bootout system/wk.sshd", "print system/wk.sshd", "print system/wk.sshd",
+                          "bootstrap system " + plist])
 
 
 class TestWhatAWorkstationIsGiven(unittest.TestCase):

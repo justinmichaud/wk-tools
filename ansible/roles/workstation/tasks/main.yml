@@ -69,13 +69,6 @@
     create: true
     mode: "0600"
 
-# The workstation's own key, for the shared machines off the tailnet: setting one up authorizes it there and on its
-# gateway. A machine on the tailnet needs no key (Tailscale SSH).
-- name: Make the workstation's ssh key
-  ansible.builtin.command:
-    argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "wk {{ inventory_hostname }}", -f, "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"]
-    creates: "{{ ansible_facts['env']['HOME'] }}/.ssh/id_ed25519"
-
 - name: Write the ssh config of every shared machine
   ansible.builtin.blockinfile:
     path: "{{ ansible_facts['env']['HOME'] }}/.ssh/config"

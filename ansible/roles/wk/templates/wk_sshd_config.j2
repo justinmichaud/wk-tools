@@ -1,0 +1,16 @@
+# Written by wk (the wk role's openssh.yml): the sshd that answers on the tailnet port {{ wk_mac_ssh_port }}, run by launchd
+# for each connection (wk.sshd). Apple's sshd_config, which Remote Login's sshd on port 22 reads, is not this one's.
+# Keys alone, the ones ~/.ssh/authorized_keys holds: no password, and no keyboard-interactive, PAM's way to one.
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers {{ ansible_user }}
+AuthorizedKeysFile .ssh/authorized_keys
+# PAM's account and session as Apple's sshd has them (pam_launchd puts the login in its user's launchd domain); with no
+# password asked, PAM authenticates nothing.
+UsePAM yes
+Include /etc/ssh/crypto.conf
+# Ansible's files travel over SFTP.
+Subsystem sftp /usr/libexec/sftp-server
