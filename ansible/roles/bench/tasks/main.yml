@@ -49,7 +49,9 @@
         path: "{{ wk_jetstream3_stage }}"
         state: absent
 
-# compare-results runs on the server itself, under the system's python3 (a task's PATH is the system's).
+# compare-results runs on the server itself, under the system's python3 (a task's PATH is the system's). A shared
+# machine is given no package (DESIGN.md, Shared machines): there an A/B's compare-results fails on its import, as
+# upstream's says.
 - name: Ask the system's python3 whether it imports scipy
   ansible.builtin.command:
     argv: [/usr/bin/python3, -c, "import numpy, scipy.stats"]
@@ -57,13 +59,13 @@
   changed_when: false
   failed_when: false
   check_mode: false
-  when: "'linux' in group_names"
+  when: "'linux' in group_names and wk_gateway is not defined"
 
 - name: Install scipy for compare-results
   ansible.builtin.apt:
     name: python3-scipy
   become: true
-  when: "'linux' in group_names and wk_bench_scipy.rc != 0"
+  when: "'linux' in group_names and wk_gateway is not defined and wk_bench_scipy.rc != 0"
 
 - name: Ask for pueued's screen capture on a Mac
   ansible.builtin.import_tasks: screen.yml
