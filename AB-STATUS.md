@@ -1,7 +1,7 @@
 # A/B benchmarking on the Mac: where it stands, and what is left
 
 For the agent who finishes A/B testing on the Mac (tolken). Written 2026-12-04. Read this first, then PLAN.md's
-Track K (K1 to K14), DESIGN.md's benchmark sections, and STATUS.md's entries from "Track K" on (newest last). When
+Track K (K1 to K20), DESIGN.md's benchmark sections, and STATUS.md's entries from "Track K" on (newest last). When
 this work is done, its record goes in STATUS.md and PLAN.md as usual, and this file is deleted.
 
 ## The rules (the person's, not negotiable)
@@ -72,7 +72,7 @@ Either way, drift lands entirely on B: both of K7's A/As put B lower. micro is a
   Check that compare-results treats each file's iterations correctly for the browser plans before relying on it.
 - The order is wk's only addition, and it is a fixed pattern, not a random one. Write it once and use it for both
   JetStream and the browser suites (`Run.steps` yields legs; `suites` says what one leg is).
-- Consider throwing away the first leg of each arm (Track Q's method). Measure it with K7's data first, and adopt it
+- Consider throwing away the first leg of each arm. Measure it with K7's data first, and adopt it
   only if the first legs are measurably off. K7's first js3 legs were within range.
 - The guards between legs: today they are read at the run's start and end only. With K13 (below), `panels` is read
   after every leg and voids that leg alone. Decide, with a reason, whether the other guards are also read between
@@ -186,7 +186,13 @@ accessory prompt has no preference. Prevention is not the way; dismissal is.
   `echo` doesn't take `-e`) or upstream's own; fix it only if it is wk's.
 - The uptime guard (900 s after a restart) has never been measured, because tolken wasn't restarted. Leave it unless
   the person restarts tolken.
-- Track Q's Q4 (hide the desktop widgets, `com.apple.WindowManager` `StandardHideWidgets`): measure before adopting.
+
+### K16 to K20 (PLAN.md has each)
+
+The person's decisions of 2026-12-04: Bluetooth off (K16) and desktop widgets hidden (K17) on a Mac, each checked by
+an A/A before and after; a standing item to drive the noise down further (K18); randomising the environment and the
+code layout between runs, so an A/B's confidence covers layout bias (K19); and every performance build a PGO build,
+as the previous tree's `mac-release-pgo` was, on upstream's `collect-pgo-profiles` and `pgo-profile` (K20).
 
 ## For the person, not the agent
 

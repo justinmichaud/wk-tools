@@ -19,7 +19,7 @@ Chromium and WebKit publish; STATUS.md, "The Mac's initialisation, 2026-12-01", 
 tolken did not answer ssh from ante when this was written (it is not yet on the tailnet).
 
 The plan is Track M below, rewritten, with two new tracks: **Track A** (every delicate installer the audit found,
-on any machine) and **Track Q** (quiet, repeatable benchmarks on the Mac). The decisions in them were made by the
+on any machine) and **Track Q** (the Mac's declared state). The decisions in them were made by the
 agent from the person's words above, and each is the person's to overrule: they are marked **Decided here**.
 
 What the lessons were, in one paragraph. The previous tree's quieting was mostly machinery with no measured
@@ -31,8 +31,9 @@ already owed a replacement. What was seen to matter: nothing on the screen but t
 (an unfocused MiniBrowser draws at 1 Hz), no panel asking for anything, a discarded warmup leg, A and B interleaved
 with the order flipped each round, a rest after login, and enough rounds (run-to-run sd was already about 1%; 8
 rounds resolved 0.57% on Speedometer). tolken is a fanless laptop: throttling is detected (`pmset -g therm`), not
-prevented. So the machine's part is small and declared once in Ansible; the rest is method, and every further
-quieting measure is adopted only when a measurement on the fresh Mac says it lowers the spread (Track Q).
+prevented. So the machine's part is small and declared once in Ansible (Track Q); benchmarks are wk's to run with
+upstream's tools (Track K), and every further quieting measure is adopted only when a `wk bench` run says it lowers
+the spread (K18).
 
 ## Handover, 2026-12-01 morning (superseded by the one above for tolken)
 
@@ -80,7 +81,7 @@ of STATUS.md. Where things are now:
 - **Not done on purpose, with nobody awake to mend it:** a reboot of moose (L5) or alce (E8), the reinstall (L4),
   the governor on moose (root). alce's upload is 2.1 MB/s, which now matters only to what Claude Code itself sends.
 
-Next, in order: Track A's items in code, the person's M-P, then Track M and Track Q on the Mac; the decisions
+Next, in order: Track A's items in code, the person's M-P, then Track M and Track Q on the Mac, and Track K; the decisions
 above; Track R; then what is unticked in Tracks L, F and E.
 
 ## Handover, 2026-11-30 (superseded by the one above)
@@ -790,7 +791,7 @@ online is a barrier), makes the key and prints these steps with the line. The li
 Not done, on purpose (the previous tree did each, and none was measured to help or each broke something): pausing
 or disabling Apple's daemons, a hosts-file block of Apple's update servers, a second "bench" volume, SIP off,
 writes to Do Not Disturb or Accessibility preferences, display modes through private frameworks. (The display's
-brightness is now set, at the person's word of 2026-12-03, through DisplayServices: Q4.)
+brightness is now set, at the person's word of 2026-12-03, through DisplayServices: K9.)
 
 Needs N1 to N5, and A1, A2 and Q1 in code.
 
@@ -853,8 +854,8 @@ so: "Agents don't do benchmarking, wk does benchmarking and agents only submit t
 warn if there was an error. All wk commands should make logs easy to see in the event something goes wrong. wk needs
 to guard against these benchmark conditions. I shouldn't have to enumerate each case, you should design it. [...]
 Like always, you should be able to bypass the warnings." With the human todo above (js2, js3, sp2, sp3, motionmark,
-JS microbenchmarks in the shell, a short A/B instruction for agents). This supersedes Track Q's "by hand": Track Q's
-measurements become runs of `wk bench`, and Q6 is answered (wk runs them; Pass 2's boards are still Pass 2).
+JS microbenchmarks in the shell, a short A/B instruction for agents). Benchmarks were always wk's to run: an agent submits a job, reads its result and warns of an
+error, and never measures anything itself.
 
 **The person's decision of 2026-12-03, "always favour upstream":** wk's own driver (rounds, interleaving, order
 flipped, first legs discarded, Welch's statistics, the build and test groups paused) is deleted. Upstream measures and
@@ -879,7 +880,7 @@ results directory and the log. What follows is the design after that decision.
   and the person's remedy. The same table is `wk doctor`'s benchmark rows, so the two never disagree. The guards:
   the lid open; a session logged in, its screen unlocked and the display awake; on the charger, Low Power Mode off;
   thermal pressure Nominal; the rest since the last build or test task on that machine ended (8 min after a jsc
-  build, 15 after a whole-port one, Q5's numbers, to be re-measured); the load at rest; uptime past the update scan
+  build, 15 after a whole-port one, K7's numbers); the load at rest; uptime past the update scan
   after a restart; no other wk task running; no other process above a share of a core (a short list of the
   system's own, measured, excepted); Spotlight and the software-update preferences as `wk doctor` wants them; the
   build's products present and of the workspace's current commit. A guard that does not apply to a machine (no lid,
@@ -917,13 +918,13 @@ results directory and the log. What follows is the design after that decision.
       (2026-12-03, reworked as K3; STATUS.md.)
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
       --count N --diagnose-directory <run>/diagnose/<arm>`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
-      session (Track Q's Q3 findings). (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
+      session. (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
       MiniBrowser ran Speedometer 3's first iteration on tolken, and run-benchmark then crashed taking its
       "test-successful" screenshot with no diagnose directory, an upstream bug; N11 decided: a diagnose directory
       per arm, and pueued's Screen Recording, the `screen capture` guard. Live again once the person has granted it.)
 - [x] **K6. Logs in every failure** (launch.start and setup print the log's end and path). (2026-12-03: launch.start
       and `wk bench`; then every playbook's run through ANSIBLE_LOG_PATH, STATUS.md; no failed setup seen live.)
-- [x] **K7. Track Q's measurements as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
+- [x] **K7. The noise floor, heat, rest and drift, as `wk bench` runs**, lid open: the noise floor, heat and rest (the rest guard's
       numbers), drift over consecutive legs. (2026-12-03 evening, tolken, 7 runs, STATUS.md: no run void, Nominal
       throughout, the rests of 8 and 15 min enough, no threshold changed; the uptime's 15 min not measured; js3's
       arms run in sequence, so a drift of about 0.5% falls on B: the person's.)
@@ -955,32 +956,40 @@ results directory and the log. What follows is the design after that decision.
       the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and is read after every leg, never
       during one (watching would be noise): a leg after which a panel is found is voided and run again. AB-STATUS.md has the detail.
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
-      unmeasured, Q4's widgets). AB-STATUS.md has the detail.
+      unmeasured). AB-STATUS.md has the detail.
 
 - [x] **K15. No benchmark on a shared machine** (the person, 2026-12-04: "Ab tasks won't happen on shared boxes").
       `wk bench` is refused on a machine whose conf names a gateway, before any guard is read, naming why; `--force`
       does not cross it. `wk doctor` has no benchmark row there, and the setup gives it no bench role (no JetStream 3,
       no scipy), as samply's. (2026-12-04, STATUS.md.)
+- [ ] **K16. Bluetooth off on a Mac** (the person, 2026-12-04: keep it): the setup turns Bluetooth off, reads it back,
+      and `wk doctor` reports it; then a `wk bench` A/A before and after records what it changed.
+- [ ] **K17. Desktop widgets hidden on a Mac** (the person, 2026-12-04: keep it): the setup sets System Settings' "Show
+      widgets: On Desktop" off (`com.apple.WindowManager` `StandardHideWidgets`), reads it back; a `wk bench` A/A
+      before and after records what it changed.
+- [ ] **K18. Drive the benchmark noise down further** (the person, 2026-12-04: "keep a task to further drive down the
+      benchmark noise"). A standing item: find what still moves an A/A (`wk bench`'s own runs and guards.json are the
+      evidence), try one measure at a time, adopt it only where an A/A's spread falls, and record each as measured,
+      adopted or left. Candidates left from before: Wi-Fi off with Ethernet, `kern.maxvnodes` raised, sshd's Developer
+      Tools permission, a fixed rest or a cooling pad.
+- [ ] **K19. Randomise what biases a measurement** (the person, 2026-12-04: "look into randomizing things like the
+      environment vars or code layout to get extra confidence"). A measurement can be biased by the environment's size
+      and the code's layout (link order, alignment) in a way no number of rounds averages out. Find what upstream and
+      the literature offer (environment padding varied per run, link-order randomisation, a layout randomiser), choose
+      the least that varies them between runs of the same build, so A/B's confidence covers layout as well as noise,
+      and show on an A/A that it widens nothing it should not.
+- [ ] **K20. Every performance build is a PGO build** (the person, 2026-12-04: "all perf builds should be pgo builds
+      (the previous version of wk did this)"). The previous tree's `mac-release-pgo` (main's `build/mac-pgo.sh` and
+      README.md: an instrumented build, `Tools/Scripts/collect-pgo-profiles` driving the benchmarks, the profile merged
+      by `Tools/Scripts/pgo-profile`, then the measured build with it) is the model, rebuilt on upstream's scripts as a
+      wk preset; `wk bench` measures PGO builds by default, and a profile's validity is checked and shown in the
+      summary. On Linux, upstream's PGO options (`USE_PGO_PROFILE`, `ENABLE_LLVM_PROFILE_GENERATION`) likewise.
 
-## Track Q: quiet, repeatable benchmarks on the Mac
 
-Asked for by the person on 2026-12-01; **superseded by Track K on 2026-12-03** (wk runs the measurements, and the
-conditions are guarded). This is not Pass 2's bench lab (no boards, no pipeline): it
-is the Mac's own state, and the measurements that say what that state is worth. The method is the one that worked
-before, and is typed by hand with upstream's tools until a measurement asks for more:
-`Tools/Scripts/run-jsc-benchmarks` for the shell (it interleaves by itself) and `Tools/Scripts/run-benchmark --plan
-<speedometer3|jetstream3|motionmark> --browser minibrowser --platform osx --build-directory <ws>/build/Release/Release --diagnose-directory ''` in
-the logged-in session; A and B interleaved with the order flipped each round; the first leg of each arm thrown away;
-60 s of rest before a leg; **a leg is void unless, both before and after it, the lid is open (`ioreg -r -k
-AppleClamshellState -d 4` says `"AppleClamshellState" = No`; `wk doctor`'s `lid` row), `sudo powermetrics --samplers
-thermal -n 1` says "Current pressure level: Nominal" (`Moderate` or `Heavy` either side voids it), and the screen is
-unlocked (`ioreg -n Root -d1 -a | plutil -extract IOConsoleUsers.0.CGSSessionScreenIsLocked raw -` says false, or
-the session holds no such key)**. Every leg of 2026-12-02 ran with tolken's lid closed (the person's word,
-2026-12-03): those legs are void, and their numbers are kept in STATUS.md only as such. This Mac never reports
-throttling in `pmset -g therm` (its three "No ... has been recorded" notes stood through a whole-port build at
-`Heavy`, STATUS.md 2026-12-02), so pmset is not read for it. After a restart, rest past Apple's update scan (a load
-average of 48 in its first seconds, `LastSuccessfulMSUScanDate` that minute) before any leg: wait until `uptime`'s
-one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours after the restart).
+## Track Q: the Mac's declared state
+
+The settings a Mac's setup declares once in Ansible and `wk doctor` reads back. What a benchmark needs of the
+machine beyond them is Track K's.
 
 - [ ] **Q1. (In code 2026-12-01; proven by M2 and M3.) The Mac's state, declared.** A task file of the Mac's
       role, root's steps by `become`, each read first: `pmset -a` `sleep 0`, `displaysleep 0`, `disksleep 0`,
@@ -990,7 +999,7 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       `AutomaticallyInstallMacOSUpdates`, `ConfigDataInstall`, `CriticalUpdateInstall`, and the App Store's
       `AutoUpdate`) with `community.general.osx_defaults`; automatic login, from the store's `mac/<machine>/password`
       (2558979c; skipped where the store holds none). `wk doctor` rows on a Mac: sleep, updates, automatic login.
-- [ ] **Q1a. (Asked 2026-12-02, after Q2(b) found the screen locked; in code the same day; d6d2d240: tolken's setup
+- [ ] **Q1a. (Asked 2026-12-02, after a browser run found the screen locked; in code the same day; d6d2d240: tolken's setup
       sets all three, then `changed=0`, and the doctor row is ok; open: the screen is still locked from 14:04, so
       the 30 idle minutes wait for the person's unlock or a restart.) The session's screen,
       declared** (the xcode role's `screen.yml`): the screen saver's `idleTime` 0 for this Mac, the user's; no password
@@ -999,45 +1008,10 @@ one-minute load is back at rest (1.4 to 2.7 at rest that evening, five hours aft
       row. Done when `wk machine setup tolken` sets all three and a second run changes nothing, the doctor row is ok,
       and, once the person has unlocked the screen (or after a restart with automatic login), it is still unlocked
       after 30 idle minutes; then step 3's Lock Screen line goes from `wk machine install`'s steps.
-- [ ] **Q1b. (Asked 2026-12-03, after the person said the lid had been closed through Track Q's first legs.) The
+- [ ] **Q1b. (Asked 2026-12-03, after the person said the lid had been closed through the first benchmark runs.) The
       lid, read.** `wk doctor`'s `lid` row on a Mac whose IOPMrootDomain holds `AppleClamshellState`: open is ok,
       closed is missing (opening it is a person's), no such key is no row. Done when tolken's `wk doctor` reports the
       lid as it is.
-- [ ] **Q2. The noise floor of the fresh Mac, before anything else is changed.** (2026-12-02, **void: the lid was
-      closed**: (a) three runs, STATUS.md: 0.31 to 0.64% per round and 0.21 to 0.43% resolved in two, a third 15% slow in every suite; (b)
-      blocked: tolken's screen is locked, and MiniBrowser's page does not run behind it.) After M3a, with nobody touching
-      it: (a) `run-jsc-benchmarks` of one `jsc-release` build against itself, 20 outer rounds, three times over a
-      day; (b) `run-benchmark` of Speedometer 3, JetStream 3 and MotionMark with `mac-release`, 8 rounds each of the
-      same build as A and as B. Record for each the per-round spread, the difference A against A that the rounds
-      resolve, the thermal pressure level and `uptime`'s load around every leg, and `top -l 1 -o cpu` at the start of each
-      round (what else ran). The previous tree's figures to stand beside: Speedometer 3 per-round spread 0.36 to
-      0.40%, 0.57% resolved at 8 rounds; run-to-run sd 1.4% (Speedometer), 0.97% (JetStream), 3.5% (MotionMark).
-- [ ] **Q3. What `run-benchmark` asks of the session.** (2026-12-02: pyobjc, now the setup's; no consent asked with
-      `--diagnose-directory ''`; from ssh or pueue alike MiniBrowser starts behind the lock screen and never runs;
-      a `UserNotificationCenter` panel since the login. The rest waits for the person's unlock, STATUS.md.) In Q2(b), write down every panel, prompt or refusal:
-      Screen Recording's consent (its `screencapture` on a failure raised one that sat over the browser for four
-      hours before: find its option that takes no screenshot, or do not pass `--diagnose-directory`), MiniBrowser in
-      front for the whole leg (started from ssh: does it take the front, or does it need to be started by the
-      session, as a launchd agent's job?), notifications drawn over it. Each one is settled by not causing it or by
-      one more line in M-P, never by a script that clicks.
-- [ ] **Q4. One measure at a time, against Q2's floor, adopted only if the spread falls** (2026-12-02: nothing adopted;
-      each left needs the person or Q2(b); the aerial wallpaper, 9% of a core, added to the list) (each is "measure before
-      adopting" in STATUS.md's record, with its source): `sshd-keygen-wrapper` under Privacy's Developer Tools
-      (a GUI step; time the first run of a freshly linked `jsc` and a cold build before and after); Wi-Fi off with
-      Ethernet; Bluetooth off; [x] the display's brightness fixed and automatic brightness off (MotionMark; adopted at the
-      person's word of 2026-12-03, not measured: `screen.yml`'s `wk_display_brightness`, and the `display` guard);
-      `kern.maxvnodes`
-      raised (Chromium's, for git and builds); a cooling pad or a fixed 120 s rest. Whatever is adopted becomes a
-      line of Q1's task file or of M-P, with its number in DESIGN.md's departures; whatever is not is written in
-      STATUS.md as measured and left.
-- [ ] **Q5. Heat.** (2026-12-02, **void: the lid was closed**: `Nominal` 40 s after a build, a short jsc score at rest 8 minutes after a jsc
-      build and not 12 minutes after a whole-port one; Speedometer's drift waits for Q2(b).) tolken has no fan. Measure how long after a cold `jsc-release` build the thermal pressure
-      level (powermetrics, above) is `Nominal` again and a short `jsc` benchmark's score returns to rest, and how
-      many Speedometer legs in a row run before the score drifts. The rest between legs and the rule "no build
-      while a benchmark runs" (pueue runs one task at a time: a benchmark typed as a task is that rule already)
-      come from this.
-- [ ] **Q6. For the person, after Q2 to Q5:** whether the by-hand method stays by hand, or Pass 2's pipeline begins
-      with the Mac. Not started without that word.
 
 ## Track S: the shared machine (buildbox4), live
 
@@ -1305,7 +1279,7 @@ exit codes are right. wk's own code keeps one path: a Mac's difference is a `Por
 
 Left out on purpose; do not start these without the person asking.
 
-- Pass 2 of DESIGN.md (the bench lab). Track Q is the Mac's own quiet state and its measurements, by hand; Q6 asks.
+- Pass 2 of DESIGN.md (the bench lab).
 - Any change to the injector's design. It is the largest thing kept here and depends on Claude Code's internals,
   which is why Claude Code is pinned (`wk_claude_version`). When a new pin breaks it, the way through is F4, and
   the fix is in `lib/wk/creds/injector.py` alone.
