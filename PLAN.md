@@ -246,6 +246,15 @@ These block the tracks named. Nothing in this file works around them.
 - [x] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
       is authorised there, alce's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/K6IY7JuUtJutsMmSA0dGj9mMAnSSEf0Sb0vQWc6bK wk
       alce` is not: STATUS.md.)
+- [ ] **N14. Answer AB-STATUS.md's questions Q1 to Q9** (2026-12-04 evening: the inner count, the PGO presets,
+      per-arm profiles, randomisation, no CI tool, `wk ab`'s names, tolken's disk, the boards, moose's governor).
+      Blocks K19, K20 and K21; K12, K13 and K5 go ahead.
+- [ ] **N15. Send upstream the MiniBrowser driver's PGO hook**: `pgo_profile_output_directories` on `OSXMiniDriver`
+      (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
+      has it, so `collect-pgo-profiles --browser minibrowser` works. Until it lands, an A/B's workspaces carry it as a
+      commit on each ref. Blocks K20's mac-release-pgo.
+- [ ] **N16. The boards** (K21b): the Raspberry Pi 5, 4 and 3 with the official supplies, cooling, NVMe or a USB SSD,
+      Ethernet, the 64-bit OS and the tailnet joined; and Q8's answers. Blocks K21b.
 
 ## Track C: code, no machine needed
 
@@ -951,9 +960,12 @@ results directory and the log. What follows is the design after that decision.
       removed. Live: on tolken, a bench submitted right after removing a throwaway workspace that just built still waits
       for the rest.
 - [ ] **K12. A and B alternate, by stitching upstream runs** (the person, 2026-12-04: "WebKit should alternate, but
-      run-benchmark isn't the place to do it; multiple run-benchmark runs should be stitched together"): an A/B is
-      rounds of one upstream run per arm, the order flipped each round, and compare-results over every leg's JSON.
-      AB-STATUS.md has the detail.
+      run-benchmark isn't the place to do it; multiple run-benchmark runs should be stitched together"; the same
+      evening: alternate between outer run-benchmark runs, each of a few iterations): an A/B is `--rounds` rounds of
+      one upstream run per arm at the plan's own count, the order flipped each round (A B, B A, ...), and
+      compare-results over every leg's JSON (verified 2026-12-04: it pools the files' iterations itself,
+      `benchmark_json_merge`); the guards are read after every leg, a bad one voids that leg alone and it is run once
+      more. The design is final in AB-STATUS.md.
 - [ ] **K13. Notifications dismissed automatically, a run stopped when one appears** (the person, 2026-12-04):
       the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and is read after every leg, never
       during one (watching would be noise): a leg after which a panel is found is voided and run again. AB-STATUS.md has the detail.
@@ -976,16 +988,22 @@ results directory and the log. What follows is the design after that decision.
       Tools permission, a fixed rest or a cooling pad.
 - [ ] **K19. Randomise what biases a measurement** (the person, 2026-12-04: "look into randomizing things like the
       environment vars or code layout to get extra confidence"). A measurement can be biased by the environment's size
-      and the code's layout (link order, alignment) in a way no number of rounds averages out. Find what upstream and
-      the literature offer (environment padding varied per run, link-order randomisation, a layout randomiser), choose
-      the least that varies them between runs of the same build, so A/B's confidence covers layout as well as noise,
-      and show on an A/A that it widens nothing it should not.
+      and the code's layout (link order, alignment) in a way no number of rounds averages out. Researched 2026-12-04
+      (AB-STATUS.md, K19 and the research record): ASLR stays on everywhere (the per-process layout sample the t-test
+      needs; pyperf's rule), no padding or shuffling of wk's own up front; the build-level A/A of K20 (two separately
+      built and profiled products of one commit) declares the floor, and only if it shows what the same-build A/A
+      does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Pending Q4 (N14).
 - [ ] **K20. Every performance build is a PGO build** (the person, 2026-12-04: "all perf builds should be pgo builds
       (the previous version of wk did this)"). The previous tree's `mac-release-pgo` (main's `build/mac-pgo.sh` and
       README.md: an instrumented build, `Tools/Scripts/collect-pgo-profiles` driving the benchmarks, the profile merged
       by `Tools/Scripts/pgo-profile`, then the measured build with it) is the model, rebuilt on upstream's scripts as a
       wk preset; `wk bench` measures PGO builds by default, and a profile's validity is checked and shown in the
       summary. On Linux, upstream's PGO options (`USE_PGO_PROFILE`, `ENABLE_LLVM_PROFILE_GENERATION`) likewise.
+      Designed 2026-12-04 (AB-STATUS.md, K20): presets `mac-release-pgo` (Xcode) and `jsc-release-pgo` (CMake, Linux
+      and the Mac), one task of three upstream phases, the collection guarded as a browser suite is, a profile per
+      arm, `pgo-profile summarize` and the profile's sha in the products; a plain `build-webkit --release` carries no
+      profile at all (the open-source tree checks in none), so without K20 mac-release measures code Apple never
+      ships. Needs N15 (the MiniBrowser driver's PGO hook, upstream's). Pending Q2, Q3 (N14).
 - [ ] **K21. A/B runs scheduled across several machines** (the person, 2026-12-04: "Make sure that the A/B track also
       includes scheduling AB runs across multiple machines"). One A/B request (two refs or workspaces, the suites)
       becomes builds and `wk bench` runs on each machine named, each queued in that machine's own pueue, with one
@@ -995,7 +1013,11 @@ results directory and the log. What follows is the design after that decision.
       itself: cross builds, and where their PGO profiles are collected), what runs where and in what order, how long
       each part takes and whether it fits a night, what the morning's report shows, and what the boards need that
       the fleet does not have yet (DESIGN.md's Pass 2 is the earlier sketch). Shared machines never run benchmarks
-      (K15).
+      (K15). Designed 2026-12-04 (AB-STATUS.md, K21): each target's work is one chain in its own pueue, queued with
+      pueue's `--after`; no CI tool; K21a `wk ab <name> <ref-a> <ref-b> --on <machines>` loops the machines through
+      `--on` and `wk ab --wait` composes the morning's report from their run directories; K21b a board is a
+      `kind=linux` machine with `builder=`, running the builder's own arm64 SDK image, its chain the same. Pending
+      Q5 to Q8 (N14, N16).
 
 
 ## Track Q: the Mac's declared state

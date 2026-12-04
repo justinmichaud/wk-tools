@@ -4018,3 +4018,27 @@ d9cd896c. `./wk selftest` on ante: 1072 tests OK (skipped=2).
   Screen Recording grant (2026-12-03) is no longer used by anything of wk's. The panels row names a notification on
   tolken's screen since the setup (likely macOS's "Background Items Added" for wk.sshd; not read): dismiss it there.
   tolken's lid reads closed.
+
+## The A/B plan with PGO, across machines: designed, nothing run, 2026-12-04 evening (Track K, K12, K19, K20, K21)
+
+The person asked for the plan to be finished: alternate A/B between outer `run-benchmark` runs of a few iterations
+each, stitched by upstream; the noise driven as low as is honest; the Mac first, with the Linux server and the
+Raspberry Pi 5, 4 and 3 in one overnight run with PGO builds; upstream and real projects over tools of wk's own.
+Four readings were made (the previous tree's PGO and A/B code and handoffs on origin/main and origin/python-core;
+upstream WebKit main's benchmark and PGO scripts, xcconfigs and CMake; the literature and the browser perf
+infrastructures; wk's own code), and the design is in AB-STATUS.md with nine questions for the person (PLAN N14) and
+two things only the person can do (N15: the MiniBrowser driver's PGO hook, upstream; N16: the boards).
+
+- **Read, not run.** `compare-results` pools several files per arm itself (`benchmark_json_merge`), so stitching is a
+  list of files. Upstream's CMake has PGO (`Source/cmake/WebKitCommon.cmake`, since 310954@main); upstream's Xcode
+  build uses a profile only with Apple's internal SDK, and the open-source tree checks in none, so a plain
+  mac-release carries no profile. `collect-pgo-profiles --browser minibrowser` fails today (no
+  `pgo_profile_output_directories` on `OSXMiniDriver`). pueue 4 has `--after`, and fails the dependents of a failed
+  task. The `-e` in run-jsc-benchmarks' progress lines is upstream's `echo -e` under dash (K14).
+- **tolken, 2026-12-04 evening** (`wk --on tolken -- sh -c 'df -h /; ...'`): Mac16,12, 10 cores, 32 GB, 926 GB disk,
+  598 GB free; workspaces `myamac` (Release 30 GB) and `myastack` (Debug 58 GB), both the person's; the `bench`
+  workspace of K7 is gone.
+- **The previous tree's measured numbers kept** (AB-STATUS.md): a mac-release-pgo instrumented build 65 min, its
+  measured build never run for disk (56 + 45 + 71 GB); a leg of sp3 30 s, js3 60 s, motionmark 335 s; sp3's spread
+  0.36 to 0.40% a round, 29 rounds a side for 0.3%; motionmark's run-to-run spread 3.5%.
+- Suites not run: no code changed.
