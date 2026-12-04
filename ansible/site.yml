@@ -19,6 +19,9 @@
     # A user unit is reached over the user's bus, which an ssh session without a login does not name.
     wk_user_bus:
       XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
+    # The machine every user unit of wk's starts on alone (systemd's ConditionHost, gethostname's name): a home that
+    # several machines mount is the same ~/.config/systemd/user on each (DESIGN.md, Shared machines).
+    wk_unit_host: "{{ ansible_facts['nodename'] }}"
     # Every role's PATH, declared: what a setup itself installs, then the system's own directories, where a task of
     # wk's finds its programs too (wk.tasks.pueue). A login shell is not asked for its own: a fresh machine's is not
     # yet the one its first setup leaves. The order is that of roles/wk/files/shell/profile, which adds the same

@@ -9,6 +9,19 @@
 - name: Clone webkit-container-sdk at the image's tag
   ansible.builtin.import_tasks: checkout.yml
 
+# Upstream's unit, given wk's ConditionHost as a drop-in: it starts on this machine alone, as wk's own units do.
+- name: Make the directory of the podman socket's drop-ins
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/podman.socket.d"
+    state: directory
+    mode: "0755"
+
+- name: Start the podman socket on this machine alone
+  ansible.builtin.template:
+    src: podman.socket.conf.j2
+    dest: "{{ ansible_facts['env']['HOME'] }}/.config/systemd/user/podman.socket.d/wk.conf"
+    mode: "0644"
+
 # What wkdev-create enables itself when it is not: declared here so that `wk new` changes nothing of the host's. Each
 # container is given the host's podman through it (upstream's podman-host). The user's own unit; lingering, which
 # wkdev-create also asks for, is the playbook's.
@@ -18,6 +31,7 @@
     scope: user
     enabled: true
     state: started
+    daemon_reload: true
   environment: "{{ wk_user_bus }}"
 
 # An image an earlier pin left is some 15 GB: each image but the pinned one goes, unless a workspace's container still

@@ -6,9 +6,9 @@
 # and so does every user of the machine: they can use the claude.ai login through it, never read it (the person:
 # they are trusted; DESIGN.md, Shared machines).
 
-- name: Read the controller's user and tailnet address
+- name: Read the controller's user, tailnet address and hostname
   ansible.builtin.command:
-    argv: [sh, -c, 'id -u && tailscale ip -4']
+    argv: [sh, -c, 'id -u && tailscale ip -4 && uname -n']
   delegate_to: "{{ wk_controller }}"
   register: wk_controller_ids
   changed_when: false
@@ -21,6 +21,8 @@
     mode: "0644"
   vars:
     wk_controller_address: "{{ wk_controller_ids.stdout_lines[1] }}"
+    # The unit is the controller's, which starts it.
+    wk_unit_host: "{{ wk_controller_ids.stdout_lines[2] }}"
   delegate_to: "{{ wk_controller }}"
   register: wk_tunnel_written
 

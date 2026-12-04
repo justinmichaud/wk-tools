@@ -1,6 +1,7 @@
 # Written by wk's gateway role: {{ inventory_hostname }}, off the tailnet, reaches the API and the injector through it.
 [Unit]
 Description=wk tunnel: {{ inventory_hostname }} to the API and the injector
+ConditionHost={{ wk_unit_host }}
 
 [Service]
 # A socket a dropped connection left would refuse the forward.

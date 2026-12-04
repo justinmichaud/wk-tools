@@ -1,5 +1,6 @@
 [Unit]
 Description=wk API: the fleet's workspace names and a person's logins
+ConditionHost={{ wk_unit_host }}
 
 [Service]
 ExecStart={{ wk_root }}/wk serve

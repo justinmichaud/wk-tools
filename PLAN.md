@@ -1058,6 +1058,11 @@ arm box is set up as a shared machine on the same path (S7); and B4a is decided 
       room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
       a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.
 
+- [ ] **S8. Every user unit wk installs starts on its own machine alone** (the person, 2026-12-04: "add this
+      condition"): `ConditionHost=<the machine's hostname>` in `wk-pueued`, `wk-api`, `wk-injector`,
+      `wk-tunnel-<machine>`, and a `podman.socket.d/wk.conf` drop-in; `wk machine setup` on alce for buildbox4, moose
+      and alce twice each (the second unchanged), and `systemctl --user show -p ConditionResult` `yes` on each.
+
 ## Track F: the fallbacks work, with wk out of the way
 
 The owner's rule: when wk breaks, work goes on with the upstream tools typed by hand, and that is a tested

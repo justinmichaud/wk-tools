@@ -1,5 +1,6 @@
 [Unit]
 Description=wk pueued: this server's task daemon
+ConditionHost={{ wk_unit_host }}
 
 [Service]
 # Its tasks run in each workspace's container, under the user manager's user.slice with wk's share; the daemon is in it too.

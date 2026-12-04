@@ -762,6 +762,18 @@ nothing done that changes the machine for them.
   own system steps theirs (the person, 2026-12-04: "Trust in upstream
   wkdev"); wk reads nothing before them, and what fails is reported with
   its output.
+- **A shared home.** Several machines may mount the same home (buildbox2, 3
+  and 4 do), so its `~/.config/systemd/user` is theirs alike, and a unit one
+  machine's setup enabled is started by every one whose user manager runs.
+  Every user unit wk installs (`wk-pueued`, the controller's `wk-api`,
+  `wk-injector` and `wk-tunnel-<machine>`) carries systemd's
+  `ConditionHost=` with the name of the machine whose setup wrote it (its
+  `gethostname`, Ansible's `nodename`), and upstream's `podman.socket` is
+  given the same in a drop-in (`podman.socket.d/wk.conf`): each starts on
+  that machine alone. One path for every machine; where the home is a
+  machine's own the condition is simply true. The `user.slice` drop-in is
+  left without it: a slice whose condition failed would be worse, and on
+  another machine its limit bounds only the person's own processes.
 - **A person's credentials** are as on every server (Credentials): the
   session's memory alone. `wkdev-enter` takes them by name, never on a
   command line, which every user of the machine can read.
