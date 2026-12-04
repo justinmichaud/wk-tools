@@ -3890,3 +3890,51 @@ The person authorised the controller's key there (N13). `machines/devbox-arm64-2
 - `wk doctor --on devbox-arm64-2`: exit 0, every row ok but `rest` (waits after the killed build).
 - Not done: the check passing, and the throwaway `jsc-release` built and run. Giving the scope its ceiling on podman
   4.3 is a change to how wk bounds a container, and is for the person to decide (PLAN S7).
+
+## The person's decisions of 2026-12-04, afternoon: no benchmarks on shared machines, podman 4.9, progress not a fixed wait, samply ended with its connection
+
+The person, 2026-12-04: "Ab tasks won't happen on shared boxes. Do 3. ... Replace waiting with a check for forward
+progress. Stop samply when drops". In PLAN.md: K15, S7 (decided), U3, P10. Commits 36b9e7f4, d2e4a651, 0a5eba39,
+d9cd896c. `./wk selftest` on ante: 1072 tests OK (skipped=2).
+
+- **K15, no benchmark on a shared machine** (36b9e7f4). `wk bench` is refused where the conf names a gateway, in the
+  suite's own check, before any guard is read; `--force` does not cross it. `wk doctor` has no benchmark row there and
+  site.yml gives a shared machine no bench role. Live on buildbox4 (at d9cd896c): `wk bench nows micro` exits 1, "buildbox4
+  is a shared machine (its conf names a gateway), and no benchmark runs on one: its other users' work is the
+  benchmark's noise"; `wk doctor --on buildbox4` from alce exits 0 with no load, rest, other tasks or cpu row; the
+  setup's `wk gc` reclaimed buildbox4's JetStream 3 (`~/wk/cache` holds none).
+- **S7, podman 4.9 or later** (d2e4a651). The sdk role's `podman.yml` asserts `podman --version` against
+  `wk_podman_minimum` (4.9) first on every Linux server. `wk machine setup devbox-arm64-2` typed on alce
+  (`~/s9-setup-devbox-arm64-2-1.log`): exit 2 at "sdk : Assert podman is 4.9 or later", "podman 4.3.1 on
+  devbox-arm64-2 is older than 4.9, which wk needs: ... The admins of devbox-arm64-2 must upgrade podman to 4.9 or
+  later"; `ok=40 changed=1` (wk's checkout, before the assertion). Nothing else changed there; the person's `wkdev` and
+  `jsc32` not touched. **devbox-arm64-2 waits on its admins' podman upgrade.** moose (4.9.3) and buildbox4 (5.4.2) pass:
+  at d2e4a651 moose `changed=3` (its checkout, the known hosts, and the sdk role removing a busybox image this agent's
+  probe of `podman stats` had pulled), then `changed=0`; buildbox4 `changed=2` (its checkout; `wk gc` reclaiming
+  JetStream 3), then `changed=0` (`~/s9-setup-<machine>-<n>.log` on alce). At d9cd896c each again `changed=1` (the
+  checkout), then `changed=0` (`~/s9b-setup-<machine>-<n>.log`).
+- **U3, the first entry waits while the initialisation progresses** (0a5eba39), in place of `--max-retries 45`:
+  wkdev-enter's own wait, 30 tries 20 s apart (`wk_sdk_init_stall` 600 s), given again while `podman logs wk-<ws>`
+  grows; a log that did not grow through a whole wait ends `wk new` with its last 30 lines and what wkdev-enter said.
+  The progress signal is the init's own log (the journal, read by `podman logs`): the container's CPU time was read
+  too (`podman stats` `CPUNano` answers on 4.9.3) and not used, since the container's systemd spends some while a step
+  is stuck. The bound covers the longest silent step. Live at d9cd896c: `wk new u3probe` on buildbox4 exit 0 in 359 s;
+  its log `[13/14] /opt/rust` at 15:06:27 and `[14/14]` at 15:10:52 (4 min 25 s silent, inside the bound, one wait);
+  `/run/.wkdev-init-done` there. On moose exit 0 in 35 s. Both removed with `wk rm u3probe --yes`. The path where the
+  wait is given again is proven by the tests alone: no live initialisation was silent for 10 min.
+- **P10, a dropped connection ends what a terminal's command left in the container** (d9cd896c). A command on a terminal
+  in a container carries `WK_SESSION=<wk's pid>` and runs under a shell on the server's side which, finding its
+  terminal gone when wkdev-enter returns, `podman exec`s the kill loop of the task's GUARD on that mark. Live on moose,
+  `u3probe` with `jsc-release` built: from ante on a pseudo-terminal, `ssh -tt moose "wk enter u3probe -- wk samply
+  u3probe -- -e '<a loop of 3e8>'"`, and once samply said `Local server listening at http://100.113.9.14:3000` the ssh
+  client was killed (SIGKILL). Read on moose each 1.5 s from then: the server's shell was running `podman exec
+  wk-u3probe sh -c <the kill loop> WK_SESSION=...`, `samply load` and `:3000` gone within 3 s, and the loop itself done
+  within 40 s (it greps every process's environment three times: the container shares the host's 1663 pids). After it,
+  no samply process, nothing on :3000, no shell of wk's. Run twice; the same. A command that ends with its terminal
+  still there runs no kill (`ssh -tt moose "wk enter u3probe -- sh -c 'exit 3'"`: exit 3 in 2 s). The person's
+  `mya` sessions' `podman exec` were seen and not touched.
+- `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce, at d2e4a651 and at d9cd896c: 1067 and 1072 tests, two
+  failures each, both in `test_machine.TestTheStatusComesBackThroughALoginThatLosesIt` (ctrl-C through a login's
+  terminal: 0 where 130 was expected, and "^C" echoed); that class alone passes on alce. The same two fail in the
+  same way at the base commit, 86e6eb97, in a scratch clone on alce run the same day (1064 tests, failures=2), where S8
+  recorded 1064 OK: they are not this work's, and are not looked into here (for the person: a flaky or changed alce).

@@ -1212,7 +1212,7 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
       there can be opened by the person, as one recorded from outside is: the smallest change, upstream samply's own
       options first. Done when: live on moose and buildbox4 with a throwaway workspace, a short jsc run recorded in
       the container and its profile answering from the controller's side; opening it on a device is P7's.
-- [ ] **P10. A dropped connection ends `wk samply` in a container** (the person, 2026-12-04: "Stop samply when
+- [x] **P10. (2026-12-04, live on moose, STATUS.md) A dropped connection ends `wk samply` in a container** (the person, 2026-12-04: "Stop samply when
       drops"; found in P9: podman's terminal inside the container is not hung up when the client goes, so `wk samply`
       and `samply load` went on listening). A command wk runs on a terminal in a container (`wk enter`, `wk run`, `wk
       samply`'s recording, an agent's session) carries `WK_SESSION=<wk's pid>`, and the server's side, finding its
@@ -1259,7 +1259,7 @@ minimally invasive": one container path for every Linux server, no second driver
       Every user of the machine can then use the claude.ai login through that port (the person: they are
       trusted); none can read it. Done when `./wk selftest` passes; live only with the person's yes (Track S).
 
-- [ ] **U3. The first entry waits while upstream's initialisation progresses** (the person, 2026-12-04: "Replace
+- [x] **U3. (2026-12-04, live on buildbox4 and moose, STATUS.md) The first entry waits while upstream's initialisation progresses** (the person, 2026-12-04: "Replace
       waiting with a check for forward progress"), in place of `--max-retries 45`: wkdev-enter's own wait, its tries
       filling `wk_sdk_init_stall` (600 s, all.json), given again while the container's log (`podman logs`) grows, and
       the command ended with the log's last 30 lines once it has not grown through a whole wait. Done when: `./wk
