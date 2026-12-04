@@ -20,7 +20,7 @@ from wk.api import client
 from wk.core.decl import SERVERS, Command
 from wk.workspace import lifecycle, repo
 
-COMMAND = Command(on=SERVERS, takes=("ws", "repo?"))
+COMMAND = Command(on=SERVERS, takes=("ws", "repo?"), runs=True)
 
 
 def main(args, inv):

@@ -429,6 +429,18 @@ class TestBuildsQueueBehindABenchmark(Bench):
         self.assertIn("==> mac runs x:bench:js3: this build is queued behind it\n", r.err)
         self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build"), ("x:build:jsc-release", "build")])
 
+    def test_a_benchmark_owns_the_machine_so_a_command_that_would_run_a_process_beside_it_is_refused_until_it_ends(self):
+        """K22's lockout: enter, run, samply, ai, new, sync and doctor are refused naming the task; a build or a bench queues; status reads."""
+        id = self.w.tasks("mac").add(["wk"], "x:bench:js3", group="build")
+        owned = "error: a benchmark owns mac: x:bench:js3 runs (task %d), and `wk %s` would run beside it, in its numbers; `wk status --wait` is its end\n    --force crosses this\n"
+        for words in (("enter", "x"), ("run", "x"), ("samply", "x"), ("doctor",), ("new", "z"), ("sync", "x")):
+            r = self.w.wk(*words)
+            self.assertEqual((r.code, r.err), (1, owned % (id, words[0])), words)
+        self.assertEqual(self.w.wk("status").code, 2)      # busy: a status reads, it is not refused
+        self.assertEqual(self.w.wk("--dry-run", "bench", "x", "js3").code, 0)
+        self.w.tasks("mac").finish(id)
+        self.assertNotIn("a benchmark owns", self.w.wk("--dry-run", "sync", "x").err)
+
 
 class AB(Task):
     """An A/B: x against y, both built of the commit each checkout is at."""

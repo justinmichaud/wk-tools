@@ -7,7 +7,7 @@ import socket
 import sys
 
 from wk.api import client
-from wk.core import act, decl
+from wk.core import act, decl, seams
 from wk.core.clock import Clock
 from wk.core.conf import THE, load
 from wk.core.errors import Refused, Usage
@@ -15,6 +15,7 @@ from wk.core.fleet import Fleet
 from wk.core.inv import Inv
 from wk.core.machine import Local, Ssh
 
+BENCH = ("mac", "linux")     # the kinds a benchmark runs on (lib/wk/bench/guards.py SERVERS), which its task owns
 GLOBALS = {"--dry-run": "dry_run", "-n": "dry_run", "--yes": "yes", "-y": "yes", "--force": "force", "--quiet": "quiet"}
 ON = "--on"
 GLOBAL_HELP = """global flags:
@@ -143,6 +144,8 @@ def main(argv, inv):
         if cmd.on is not None and inv.fleet.here.kind not in cmd.on:
             raise Refused("wk %s runs on %s, and this is %s, %s: `--on <machine>` types it there"
                           % (" ".join(key), where(inv.fleet, cmd.on), inv.fleet.hostname, THE[inv.fleet.here.kind]))
+        if cmd.runs:
+            owned(inv, key)
         return module.main(args, inv) or 0
     except Usage as e:
         sys.stderr.write("error: %s\n%s\n" % (e, usage))
@@ -155,6 +158,22 @@ def main(argv, inv):
     finally:
         for message in flags.forced:
             act.warn("this command was forced past: %s" % message)
+
+
+def owned(inv, key):
+    """A benchmark's task owns the machine it runs on (PLAN.md K22; the person, 2026-12-04: the planner locks other tasks
+    out): a command that would run a process beside it is refused, naming the task, and `--force` crosses it (the
+    person's). A build, test or benchmark typed meanwhile is a task, queued behind it in the one group. On a machine
+    whose task queue does not answer nothing runs, and nothing is refused."""
+    if inv.fleet.here.kind not in BENCH:
+        return
+    try:
+        running = [t for t in inv.tasks(inv.here).status() if t.state == seams.RUNNING and t.label.split(":")[1:2] == ["bench"]]
+    except Refused:
+        return
+    if running:
+        act.barrier("a benchmark owns %s: %s runs (task %d), and `wk %s` would run beside it, in its numbers; `wk status --wait` "
+                    "is its end" % (inv.fleet.here.name, running[0].label, running[0].id, " ".join(key)))
 
 
 def hostname(name, env):

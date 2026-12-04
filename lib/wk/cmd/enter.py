@@ -18,7 +18,7 @@ from wk.core.seams import READY
 from wk.creds import human
 from wk.workspace import lifecycle, repo
 
-COMMAND = Command(on=SERVERS, takes=("ws",), tail=True)
+COMMAND = Command(on=SERVERS, takes=("ws",), tail=True, runs=True)
 
 
 def set_up(inv, ws, driver, logins=None):

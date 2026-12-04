@@ -53,6 +53,7 @@ class Command:
     readonly: bool = False
     destructive: bool = False
     default: bool = False
+    runs: bool = False         # runs a process on the machine itself, not a task: refused while a benchmark owns the machine
     more: object = None        # a function of nothing giving lines the help ends its own part with
 
 

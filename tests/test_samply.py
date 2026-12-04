@@ -209,7 +209,8 @@ class TestSamply(unittest.TestCase):
         w = server(world())
         w.workspace("x", origin="https://github.com/justinmichaud/jspi-tests.git")
         r = w.wk("samply", "x", tty=True)
-        self.assertEqual((r.code, r.effects, r.calls), (1, [], []))
+        # The one call before it is K22's lockout, which reads the task queue for a benchmark that owns the machine.
+        self.assertEqual((r.code, r.effects, [c for c in r.calls if "pueue" not in c]), (1, [], []))
         self.assertEqual(r.err, "error: x is a workspace of https://github.com/justinmichaud/jspi-tests.git, and `wk samply` is for WebKit's "
                                 "alone: `wk enter x -- <command>` runs that repository's own commands in it\n")
 

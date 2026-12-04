@@ -30,7 +30,7 @@ from wk.core.decl import SERVERS, Command, Opt
 from wk.core.vars import VARS
 from wk.tasks import launch
 
-COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",), opts=(Opt("--preset", "the build to record, not the last one", "preset"),), tail=True)
+COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",), runs=True, opts=(Opt("--preset", "the build to record, not the last one", "preset"),), tail=True)
 ADDRESS_TIMEOUT = 10
 # Tailscale's own address, 100.100.100.100, which every node routes into the tailnet: a datagram socket connected
 # there (connecting sends nothing) is given this machine's tailnet address as its source.

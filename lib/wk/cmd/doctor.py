@@ -11,7 +11,7 @@ from wk.core.errors import FAILED, NEEDS_PERSON, Usage
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS
 from wk.workspace import lifecycle
 
-COMMAND = Command(on=CONTROLLER + SERVERS, takes=("ws?",), opts=(Opt("--all", "every workspace too"),), readonly=True)
+COMMAND = Command(on=CONTROLLER + SERVERS, takes=("ws?",), opts=(Opt("--all", "every workspace too"),), readonly=True, runs=True)
 LABEL = {OK: "ok", MISSING: "MISSING", UNKNOWN: "unknown", WAITS: "waits"}
 
 

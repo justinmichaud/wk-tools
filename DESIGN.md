@@ -1158,7 +1158,15 @@ All of it runs on the controller, typed by the person.
   the cpu again at its start, where one still busy runs nothing. Which task
   started a process is not read (a process tree per system), so a busy
   process of no task's typed beside a build is named at the start, not
-  before queuing. The
+  before queuing. **A benchmark's task owns the machine** (K22; the
+  person, 2026-12-04: the planner locks other tasks out): while one runs
+  on a server, a command declared `runs` (one that starts a process on
+  the machine itself, not a task: `enter`, `run`, `samply`, `ai`, `new`,
+  `sync`, `doctor`) is refused by the dispatcher naming the task, a
+  barrier `--force` crosses; a build, test or benchmark typed meanwhile
+  is a task, queued behind it in the one group, and `wk status` reads.
+  Where the task queue does not answer nothing runs, and nothing is
+  refused. The
   constants are pins in `all.json` (`wk_bench_*`).
 - Nothing accumulates. A pin names a path in `cache/`, and `wk gc` reclaims
   every entry beside one, at any depth (an earlier Claude Code, pi, node,

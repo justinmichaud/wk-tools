@@ -12,7 +12,7 @@ no server holds a person's credentials at rest, and a person's shell is given th
 from wk.agent import session
 from wk.core.decl import SERVERS, Command
 
-COMMAND = Command(on=SERVERS, takes=("agent", "ws"), tail=True)
+COMMAND = Command(on=SERVERS, takes=("agent", "ws"), tail=True, runs=True)
 
 
 def main(args, inv):
