@@ -246,15 +246,19 @@ These block the tracks named. Nothing in this file works around them.
 - [x] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
       is authorised there, alce's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/K6IY7JuUtJutsMmSA0dGj9mMAnSSEf0Sb0vQWc6bK wk
       alce` is not: STATUS.md.)
-- [ ] **N14. Answer AB-STATUS.md's questions Q1 to Q9** (2026-12-04 evening: the inner count, the PGO presets,
-      per-arm profiles, randomisation, no CI tool, `wk ab`'s names, tolken's disk, the boards, moose's governor).
-      Blocks K19, K20 and K21; K12, K13 and K5 go ahead.
-- [ ] **N15. Send upstream the MiniBrowser driver's PGO hook**: `pgo_profile_output_directories` on `OSXMiniDriver`
+- [ ] **N14. Answer AB-STATUS.md's open questions** (Q1 to Q9 answered 2026-12-04 evening: "This looks good", the
+      boards, exclusive use, PGO worked, Wi-Fi; recorded there). Open: Q10 the measured build's flags (the previous
+      tree's full LTO and -O3, or upstream's defaults), Q11 the images as wk builds and which first, Q12 boot
+      selection by hand first, Q13 run-benchmark on the board. Q10 blocks K20's measured phase; Q11 to Q13 block K21b.
+- [ ] **N15. (Optional, blocks nothing.) Send upstream the MiniBrowser driver's PGO hook**:
+      `pgo_profile_output_directories` on `OSXMiniDriver`
       (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
-      has it, so `collect-pgo-profiles --browser minibrowser` works. Until it lands, an A/B's workspaces carry it as a
-      commit on each ref. Blocks K20's mac-release-pgo.
-- [ ] **N16. The boards** (K21b): the Raspberry Pi 5, 4 and 3 with the official supplies, cooling, NVMe or a USB SSD,
-      Ethernet, the 64-bit OS and the tailnet joined; and Q8's answers. Blocks K21b.
+      has it, so `collect-pgo-profiles --browser minibrowser` works for everyone. wk's collection reads the profile
+      directory itself (K20), so nothing of wk's waits on it.
+- [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
+      a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
+      each that runs the browser suites, and a smart plug before any boot selection of wk's. Blocks K21b's live
+      steps.
 
 ## Track C: code, no machine needed
 
@@ -984,8 +988,11 @@ results directory and the log. What follows is the design after that decision.
 - [ ] **K18. Drive the benchmark noise down further** (the person, 2026-12-04: "keep a task to further drive down the
       benchmark noise"). A standing item: find what still moves an A/A (`wk bench`'s own runs and guards.json are the
       evidence), try one measure at a time, adopt it only where an A/A's spread falls, and record each as measured,
-      adopted or left. Candidates left from before: Wi-Fi off with Ethernet, `kern.maxvnodes` raised, sshd's Developer
-      Tools permission, a fixed rest or a cooling pad.
+      adopted or left. Since 2026-12-04 evening the quiescing itself is K22's (the person: a task owns the machine);
+      K18 is what still moves an A/A after it (AB-STATUS.md's list: the build-level A/A first, the first launch after
+      a build, App Nap, THP, the boards' temperature and swap, the Wi-Fi's idle load: every device is on the tailnet
+      over Wi-Fi, always). Candidates left from before: `kern.maxvnodes` raised, sshd's Developer Tools permission, a
+      fixed rest or a cooling pad.
 - [ ] **K19. Randomise what biases a measurement** (the person, 2026-12-04: "look into randomizing things like the
       environment vars or code layout to get extra confidence"). A measurement can be biased by the environment's size
       and the code's layout (link order, alignment) in a way no number of rounds averages out. Researched 2026-12-04
@@ -1015,9 +1022,24 @@ results directory and the log. What follows is the design after that decision.
       the fleet does not have yet (DESIGN.md's Pass 2 is the earlier sketch). Shared machines never run benchmarks
       (K15). Designed 2026-12-04 (AB-STATUS.md, K21): each target's work is one chain in its own pueue, queued with
       pueue's `--after`; no CI tool; K21a `wk ab <name> <ref-a> <ref-b> --on <machines>` loops the machines through
-      `--on` and `wk ab --wait` composes the morning's report from their run directories; K21b a board is a
-      `kind=linux` machine with `builder=`, running the builder's own arm64 SDK image, its chain the same. Pending
-      Q5 to Q8 (N14, N16).
+      `--on` and `wk ab --wait` composes the morning's report from their run directories; K21b (rewritten the same
+      night on the person's answer: the Pi 3, 4 and 5 exist, both Yocto and Buildroot images must work, 32- and
+      64-bit on the Pi 4 and 5, the full browser and the jsc cli on every board, all on Wi-Fi) a board is a
+      `kind=board` machine with `builder=` and `image=`, booting a Yocto image of upstream's `Tools/yocto` or a
+      Buildroot image of WPE's fork, its WebKit cross-built on moose through `cross-toolchain-helper` as a slot
+      (`wpe-release`, `wpe-release-pgo`), two slots on one image and no reboot in an A/B, run-benchmark on the
+      board, boot selection by hand first. Q5 to Q9 answered; pending Q10 to Q13 (N14) and N16.
+- [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
+      do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
+      quiescing, confirmed repeatedly between runs so nothing falsifies the results). Lockout: while a bench or a
+      collection runs, every wk command that would run a process on that machine is refused naming the task
+      (`--force` crosses). Quiescing by the task at its start, each a guard with a `fix` read back and restored at
+      the end: Linux's governor at `performance` with min = max, `irqbalance` and the system's timers stopped, every
+      slice but `wk.slice` confined to housekeeping cores with `AllowedCPUs=`, swap off, THP fixed; the Mac's
+      supported quieting (Time Machine off, no iCloud, the launch agents a `bootout` really stops), never `SIGSTOP`;
+      a board's foreign processes killed, clock pinned, cache cleared. Confirmed at the start, after every leg (K12)
+      and at the end, with `dmesg` since the leg's start on Linux and a board; a drifted reading voids the leg and
+      re-applies, a second ends the run. AB-STATUS.md has the design. Needs K12. Before K20's collection on the Mac.
 
 
 ## Track Q: the Mac's declared state
