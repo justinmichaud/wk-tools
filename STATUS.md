@@ -4143,3 +4143,8 @@ unattended." Done in code, nothing run live (below, why):
   frameworks through ctypes) ran on Linux and the role failed on its answer; `when: "'mac' in group_names"` on both
   imports now. moose got the rest (ok=41 changed=6): the commit, the pinned payloads. The setup is run again after
   the fix is published.
+- **K20 live on moose, 2026-12-05 02:05, first try:** moose set up again at ad972d64 (ok=70 changed=2 failed=0), a
+  workspace `k20` of the agent's own made there, `wk build k20 jsc-release-pgo --on moose --detach` queued as task 8,
+  which **failed at once, exit 2**: the task re-enters `wk build`, whose "k20 is already building" barrier read the
+  task's own label before the PGO re-entry was reached. The fake world had no such task while re-entering; it has
+  now, and the re-entry is read first. Queued again after the fix is published.

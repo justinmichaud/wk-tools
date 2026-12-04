@@ -66,6 +66,9 @@ class Pgo(unittest.TestCase):
         return "done\n"
 
     def build(self, preset):
+        # As in the task itself: its own label runs in the build group while it re-enters wk (moose, 2026-12-05: the first
+        # live task ended at once on "x is already building").
+        self.w.tasks(self.here).add(["wk"], "x:build:" + preset, group="build")
         return self.w.wk("build", "x", preset, env=TASK)
 
     def commands(self):

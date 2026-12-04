@@ -27,6 +27,11 @@ COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "build")
     tasks = inv.tasks(inv.here)
+    if inv.env.get("PUEUE_GROUP") == GROUP and args.preset:
+        # The task of a PGO build, re-entered: the running build is itself, so it is read before the barrier below.
+        preset = webkit.resolve(args.preset, inv.fleet.here.kind)
+        if preset.pgo:
+            return pgo.Build(inv, ws, preset).main()
     building = [t for t in tasks.status() if t.group == GROUP and not t.ended]
     mine = launch.builds(building, ws.name)
     if args.kill:
@@ -38,8 +43,6 @@ def main(args, inv):
         barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
                 % (ws.name, mine[0].label, ws.name, ws.name), BUSY)
     preset = launch.preset(inv, ws, args.preset)
-    if preset.pgo and inv.env.get("PUEUE_GROUP") == GROUP:
-        return pgo.Build(inv, ws, preset).main()
     if building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:
