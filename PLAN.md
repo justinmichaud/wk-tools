@@ -240,7 +240,7 @@ These block the tracks named. Nothing in this file works around them.
       `cd ~/.local/share/containers/storage && rm -r libpod/bolt_state.db vfs vfs-containers vfs-images vfs-layers`.
       (2) Decide whether wk's home on a shared machine moves off the shared home, or the other machine's user manager
       is stopped. Blocks S6's use, B4b and S7.
-- [ ] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
+- [x] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
       is authorised there, alce's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/K6IY7JuUtJutsMmSA0dGj9mMAnSSEf0Sb0vQWc6bK wk
       alce` is not: STATUS.md.)
 
@@ -1056,7 +1056,11 @@ arm box is set up as a shared machine on the same path (S7); and B4a is decided 
       wkdev"; a layer that fails is reported with its log.) `wk machine setup buildbox4` on alce twice (the second unchanged); `podman rm --force
       wk-on-buildbox4` (approved), the next `wk enter on-buildbox4` makes it with wkdev-create; in it `sudo -n true`
       and the cgroup's `memory.max` 64 GB; `rm ~/.config/systemd/user/wk.slice` there; `wk doctor --on buildbox4` ok.
-- [ ] **S7. (Stopped 2026-12-04: no key of wk's is authorised on bbox-12-arm64, and buildbox4's home was found shared: STATUS.md.) arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
+- [ ] **S7. (Set up 2026-12-04, twice, the second unchanged; stopped at the check's bound step: podman 4.3.1 there
+      applies `podman update` to the container's init cgroup alone, so `wk enter` and builds run under no ceiling of
+      the container's own, only wk's user.slice share (STATUS.md). How a container's scope gets its ceiling on podman
+      4.3 is the person's to decide: e.g. wk sets it on the scope with `systemctl --user set-property --runtime
+      libpod-<id>.scope` on every machine, or a shared machine needs podman 4.9 or later.) arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
       by reaching it): a shared machine on the same path (`kind=linux`, the gateway, `memory=64G`, cores leaving
       room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
       a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.

@@ -117,14 +117,19 @@
                 wk_args: [wk, rm, "{{ wk_check_ws }}-other", --yes]
 
         # wk's share (DESIGN.md, Tasks): the container is under the user manager's user.slice, which holds the share,
-        # with the share's ceiling on itself, so no build takes a machine down, a shared one least of all.
+        # with the share's ceiling on itself, so no build takes a machine down, a shared one least of all. Read from the
+        # kernel, on the container's own cgroup (its scope, where `podman exec`, and so every build, runs): podman's
+        # config says what was asked, and podman 4.3 (Debian 12's) keeps the one the container was made with
+        # (devbox-arm64-2, STATUS.md).
         - name: The workspace is bounded by wk's share of the machine
           ansible.builtin.command:
             argv: "{{ wk_check_argv }}"
           vars:
             wk_script: >-
               m=$(( $(sed -n 's/^memory_mb //p' "${WK_HOME:-$HOME/wk}/limits") * 1048576 ))
-              && test "$(podman container inspect --format '{{ '{{' }}.HostConfig.CgroupParent{{ '}}' }} {{ '{{' }}.HostConfig.Memory{{ '}}' }}' "wk-$0")" = "user.slice $m"
+              && c=$(podman container inspect --format '{{ '{{' }}.State.CgroupPath{{ '}}' }}' "wk-$0")
+              && case $c in */user@$(id -u).service/user.slice/*) ;; *) false ;; esac
+              && test "$(cat "/sys/fs/cgroup$c/memory.max")" = "$m"
             wk_args: ["{{ wk_check_ws }}"]
           when: "'linux' in group_names"
           changed_when: false

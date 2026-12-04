@@ -3864,3 +3864,29 @@ pause scope (N12). The person's decision: "add this condition".
   Shared machines), so nothing was set up and `machines/devbox-arm64-2.conf` is unchanged. Proposed when it goes
   ahead: `kind=linux`, `user=jmichaud`, `gateway=igalia.com:6789`, `memory=64G`, `cores=40` (half of 80, as buildbox4
   has 64 of 128).
+
+## devbox-arm64-2 set up as a shared machine (S7), stopped at its containers' bound, 2026-12-04
+
+The person authorised the controller's key there (N13). `machines/devbox-arm64-2.conf`: `kind=linux`,
+`user=jmichaud`, `gateway=igalia.com:6789`, `memory=64G`, `cores=40` (b918f95c); its gateway resolves the name itself.
+
+- `wk machine setup devbox-arm64-2` typed on alce (logs `~/s7-setup-devbox-arm64-2-<n>.log` there): exit 0,
+  `ok=87 changed=45`; again exit 0, `changed=0`. `wk-tunnel-devbox-arm64-2` on alce, and `wk-pueued` and
+  `podman.socket` there (`ConditionHost=devbox-arm64-2`): `ConditionResult=yes`, `active`; `~/wk/limits` 65536 MB and
+  40 cores. The person's own containers there (`wkdev`, `jsc32`) were not touched.
+- `wk machine check devbox-arm64-2 --from ante` (log `~/s7-check-devbox-arm64-2.log` on alce): exit 2. Every step up
+  to "The workspace is bounded by wk's share of the machine" passed; that one failed, and its workspace was removed.
+- **Why: podman 4.3.1 (Debian 12's) applies `podman update` to the container's init cgroup alone.** wkdev's
+  containers run systemd, so the container's first process is in `libpod-<id>.scope/container`. On devbox-arm64-2 the
+  64 GB and 40 cores land there, while the scope stays `memory.max max`. A `podman exec` (`wk enter`, so every build)
+  runs in the scope: inside, `/sys/fs/cgroup/memory.max` is `max` and `cpu.max` `max 100000`, and the container's
+  inspect still says `Memory 0`. On moose (podman 4.9.3) and buildbox4 (5.4.2) the scope holds the ceiling, and
+  inside it reads 125735796736 and 68719476736. So `wk build` sized `jsc-release` to 80 jobs at 1536 MB. That build
+  was killed at once (`wk build --kill`) and the throwaway workspace `s7tmp` was removed (`wk rm s7tmp --yes`).
+  Other users stay bounded: wk's `user.slice` share (64 GB, no swap, 4000% CPU) holds everything of the person's
+  there, the person's own containers included.
+- The check step now reads the kernel's bound on the container's own cgroup (`State.CgroupPath`, the scope) instead
+  of podman's config: it passes on moose and buildbox4 and fails on devbox-arm64-2, as it should.
+- `wk doctor --on devbox-arm64-2`: exit 0, every row ok but `rest` (waits after the killed build).
+- Not done: the check passing, and the throwaway `jsc-release` built and run. Giving the scope its ceiling on podman
+  4.3 is a change to how wk bounds a container, and is for the person to decide (PLAN S7).
