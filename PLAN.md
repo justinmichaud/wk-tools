@@ -1212,6 +1212,13 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
       there can be opened by the person, as one recorded from outside is: the smallest change, upstream samply's own
       options first. Done when: live on moose and buildbox4 with a throwaway workspace, a short jsc run recorded in
       the container and its profile answering from the controller's side; opening it on a device is P7's.
+- [ ] **P10. A dropped connection ends `wk samply` in a container** (the person, 2026-12-04: "Stop samply when
+      drops"; found in P9: podman's terminal inside the container is not hung up when the client goes, so `wk samply`
+      and `samply load` went on listening). A command wk runs on a terminal in a container (`wk enter`, `wk run`, `wk
+      samply`'s recording, an agent's session) carries `WK_SESSION=<wk's pid>`, and the server's side, finding its
+      terminal gone when wkdev-enter returns, ends every process so marked in the container, as a task's GUARD does
+      when its client dies. Done when: `./wk selftest` passes; live on moose, `wk samply` in a throwaway workspace
+      over `ssh -t`, the ssh client killed, nothing left listening; the workspace removed.
 - [ ] **P7. Another device:** the URL opened on a second device on the tailnet, and which browsers there show it
       (STATUS.md says which should and which cannot).
 

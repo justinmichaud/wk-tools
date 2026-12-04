@@ -15,7 +15,7 @@ from wk.core.errors import Refused
 from wk.core.machine import Local, Result
 from wk.core.vars import VARS
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER as WRAPPER, GUARD, INSIDE, Container, Plain
+from wk.workspace.drivers import ENTER as WRAPPER, GUARD, HANGUP, INSIDE, KILL, Container, Plain
 from wk.workspace.place import place
 
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
@@ -30,6 +30,9 @@ ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--q
 FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
 WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "30", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
 LOGS = ("sh", "-c", 'exec podman logs "$0" 2>&1', "wk-x")
+# A command on a terminal: its processes marked with wk's pid, and ended when the terminal goes.
+MARK = "WK_SESSION=%d" % os.getpid()
+HUNG, TTY_FLAGS = ["sh", "-c", HANGUP, "wk-x", MARK], FLAGS + " --env " + MARK
 ENV_SH = HOME + "/secrets/env.sh"
 LIMITS = HOME + "/limits"
 
@@ -163,14 +166,14 @@ class TestContainer(unittest.TestCase):
         self.assertEqual(self.d.exec_argv(X, ["make", "-j4"]), ENTER + ["--no-tty", "--additional-flags", FLAGS, "--", "make", "-j4"])
         self.assertEqual(self.d.exec_argv(X, ["ls"], cwd=X.path + "/build")[-4:-2],
                          ["--additional-flags", "--workdir %s/build --env WK_WORKSPACE=x" % X.path])
-        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True), ENTER + ["--additional-flags", FLAGS, "--", "claude"])
+        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--", "claude"])
         argv = self.d.exec_argv(X, ["git", "push"], inherit={"GITHUB_TOKEN": "s3cret", "BUGZILLA_PASSWORD": "pw"})
         self.assertEqual(argv[-5:-3], ["--additional-flags", FLAGS + " --env BUGZILLA_PASSWORD --env GITHUB_TOKEN"])
         self.assertNotIn("s3cret", " ".join(argv))
 
     def test_the_persons_shell_is_the_one_wrapper_run_by_bash_in_the_container_on_the_terminal_when_there_is_one(self):
         inside = ["env", "SHELL=/bin/bash", "sh", "-c", WRAPPER, X.path + "/src", ENV_SH]
-        self.assertEqual(self.d.enter_argv(X, tty=True), ENTER + ["--additional-flags", FLAGS, "--"] + inside)
+        self.assertEqual(self.d.enter_argv(X, tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--"] + inside)
         self.assertEqual(self.d.enter_argv(X, ["git", "push", "a b"]),
                          ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + inside + ["-c", "git push 'a b'"])
 
@@ -298,3 +301,67 @@ class TestLiveGuard(unittest.TestCase):
         while self.alive(mark) and time.time() < deadline:
             time.sleep(0.2)
         self.assertEqual(self.alive(mark), [])
+
+
+# podman as HANGUP calls it, run on this machine: `exec <container> <argv>` runs the argv here, and says so.
+FAKE_PODMAN = '#!/bin/sh\necho "$1 $2 $3 $4 $6" >> "$0.calls"\n[ "$1" = exec ] || exit 64\nshift 2\nexec "$@"\n'
+
+
+class TestLiveHangup(unittest.TestCase):
+    """A command on a terminal in the container ends when the terminal goes: HANGUP run by a real sh on a real
+    pseudo-terminal, its command a stand-in for podman exec's client (it ends when its terminal does) that leaves a
+    marked process behind, in a session of its own, as the processes in the container are; the podman that ends them
+    is the test's, which runs the kill on this machine."""
+
+    def setUp(self):
+        if not (os.path.isdir("/proc/self") and shutil.which("setsid", path=REAL_PATH)):
+            self.skipTest("live: no /proc or setsid on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.podman = tmp.name + "/podman"
+        with open(self.podman, "w") as f:
+            f.write(FAKE_PODMAN)
+        os.chmod(self.podman, 0o755)
+
+    alive = TestLiveGuard.alive
+
+    def run_on_a_terminal(self, mark, end):
+        """HANGUP's exit status, after `end(master)` once the marked process runs."""
+        import pty
+        session = "WK_SESSION=" + mark
+        command = ("WK_TEST_MARK=%s setsid sleep 300 < /dev/null > /dev/null 2>&1 & echo ready; cat > /dev/null" % mark)
+        pid, master = pty.fork()
+        if pid == 0:
+            os.environ.update(PATH=os.path.dirname(self.podman) + ":" + REAL_PATH)
+            os.execvp("sh", ["sh", "-c", HANGUP, "wk-x", "WK_TEST_MARK=" + mark, "env", session, "sh", "-c", command])
+        self.addCleanup(lambda: [os.kill(int(p), signal.SIGKILL) for p in self.alive(mark)])
+        seen = b""
+        while b"ready" not in seen:
+            seen += os.read(master, 1024)
+        deadline = time.time() + 10
+        while not self.alive(mark) and time.time() < deadline:
+            time.sleep(0.1)
+        end(master)
+        _, status = os.waitpid(pid, 0)
+        return os.waitstatus_to_exitcode(status)
+
+    def calls(self):
+        if not os.path.exists(self.podman + ".calls"):
+            return []
+        with open(self.podman + ".calls") as f:
+            return f.read().splitlines()
+
+    def test_the_terminal_gone_ends_what_the_command_left_in_the_container(self):
+        mark = "hup-%d" % os.getpid()
+        self.run_on_a_terminal(mark, os.close)
+        deadline = time.time() + 15
+        while self.alive(mark) and time.time() < deadline:
+            time.sleep(0.2)
+        self.assertEqual((self.alive(mark), self.calls()), ([], ["exec wk-x sh -c WK_TEST_MARK=" + mark]))
+
+    def test_a_command_that_ends_with_its_terminal_still_there_leaves_what_it_started_as_a_terminal_would(self):
+        mark = "eof-%d" % os.getpid()
+        def ctrl_d(master):
+            os.write(master, b"\x04")
+        self.assertEqual(self.run_on_a_terminal(mark, ctrl_d), 0)
+        self.assertEqual((len(self.alive(mark)), self.calls()), (1, []))

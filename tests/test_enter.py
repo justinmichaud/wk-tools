@@ -1,3 +1,4 @@
+import os
 import shlex
 import unittest
 
@@ -6,7 +7,7 @@ from wk.core import seams
 from wk.core.machine import Result
 from wk.creds import human
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER
+from wk.workspace.drivers import ENTER, HANGUP
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 
 SRC = "/home/u/wk/ws/x/src"
@@ -56,14 +57,17 @@ class TestEnter(unittest.TestCase):
         sdk = "/home/u/wk/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
         upstream = ("env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-enter --quiet --exec --name wk-x%s --additional-flags "
                     "'--workdir {src} --env WK_WORKSPACE=x' -- env SHELL=/bin/bash ")
+        hung = "sh -c %s wk-x WK_SESSION=%d " % (shlex.quote(HANGUP), os.getpid())
         for on, before in (("lin", upstream), ("mac", "%.0senv WK_WORKSPACE=x ")):
             w = World(here=on, seams={"driver": driver})
             w.workspace("x", on=on)
             w.machines[on].on(("podman", "container", "exists"), Result(0))
             w.machines[on].on(("podman", "container", "inspect"), "/home/u\n")
             for tty in (False, True):
-                wrapper = "[%s] %ssh -c %s %s /home/u/wk/secrets/env.sh" % (
-                    on, before.format(s=sdk, src=SRC) % (" --no-tty" * (not tty)), shlex.quote(ENTER), SRC)
+                start = before.format(s=sdk, src=SRC) % (" --no-tty" * (not tty))
+                if on == "lin" and tty:
+                    start = hung + start.replace("WK_WORKSPACE=x'", "WK_WORKSPACE=x --env WK_SESSION=%d'" % os.getpid())
+                wrapper = "[%s] %ssh -c %s %s /home/u/wk/secrets/env.sh" % (on, start, shlex.quote(ENTER), SRC)
                 self.assertEqual(w.wk("enter", "x", "--", "git", "push", tty=tty).effects, [ASK, wrapper + " -c 'git push'"])
             self.assertEqual(w.wk("enter", "x", tty=True).effects, [ASK, wrapper])
 

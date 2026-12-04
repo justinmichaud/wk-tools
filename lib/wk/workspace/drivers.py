@@ -1,5 +1,6 @@
 """The two drivers: `container` (upstream's wkdev-create and wkdev-enter, the SDK image) and `plain` (the checkout itself)."""
 
+import os
 import shlex
 
 from wk.core.act import die, logged, must
@@ -10,22 +11,37 @@ from wk.workspace.place import sdk
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
 MADE = "wkdev.home-path"           # the label wkdev-create gives each container it makes
-# A task's command in the container. pueue kills the `wkdev-enter` and its `podman exec` on the server, never what they
-# started inside, which went on building (measured: ninja and 39 compiles left running after `wk build --kill`). The
-# container's side sees its stdin end when that client dies, and when the command has ended. So a watcher, detached and reading that stdin,
-# then ends every process marked WK_TASK=<this shell's pid>, which the command and all it starts carry, in whatever
-# group or session (ninja gives each compile a group of its own). dash gives a job started with `&` /dev/null for its
-# stdin, so the watcher reads it from fd 3; dash's kill takes no `--`.
-GUARD = """exec 3<&0
-(setsid sh -c 'cat > /dev/null
-for s in TERM TERM KILL; do
+# Ends every process in the container whose environment holds the line $0 (NAME=value), in whatever group or session
+# (ninja gives each compile a group of its own); dash's kill takes no `--`. No single quote: it is quoted whole below.
+KILL = """for s in TERM TERM KILL; do
     for e in /proc/[0-9]*/environ; do
-        if grep -qzx "WK_TASK=$0" "$e"; then p=${e#/proc/}; kill -$s ${p%/environ}; fi
+        if grep -qzx "$0" "$e"; then p=${e#/proc/}; kill -$s ${p%/environ}; fi
     done
     sleep 2
-done' $$ <&3 > /dev/null 2>&1 &)
+done"""
+# A task's command in the container. pueue kills the `wkdev-enter` and its `podman exec` on the server, never what they
+# started inside, which went on building (measured: ninja and 39 compiles left running after `wk build --kill`). The
+# container's side sees its stdin end when that client dies, and when the command has ended. So a watcher, detached and
+# reading that stdin, then ends every process marked WK_TASK=<this shell's pid>, which the command and all it starts
+# carry. dash gives a job started with `&` /dev/null for its stdin, so the watcher reads it from fd 3.
+GUARD = """exec 3<&0
+(setsid sh -c 'cat > /dev/null
+%s' "WK_TASK=$$" <&3 > /dev/null 2>&1 &)
 WK_TASK=$$; export WK_TASK
-exec "$@" < /dev/null 3<&-"""
+exec "$@" < /dev/null 3<&-""" % KILL
+# A command on a terminal in the container, on the server's side. The terminal podman exec makes inside is not hung up
+# when the person's goes (a dropped ssh), so what runs there went on: `wk samply`'s server listening (STATUS.md, P9).
+# The server's side is: its terminal is gone (a hung-up terminal is no terminal) when wkdev-enter returns. Then the
+# processes marked $1 (WK_SESSION=<wk's pid>), which the command and all it starts carry, are ended in the container
+# $0. A hang-up, ctrl-C or ctrl-\ leaves this shell to see it (a handler, not an ignored signal, which wkdev-enter would
+# inherit); a command whose terminal is still there when it ends leaves what it started as a terminal would.
+HANGUP = """trap : HUP INT QUIT
+m=$1
+shift
+"$@"
+s=$?
+if [ ! -t 0 ]; then podman exec "$0" sh -c '%s' "$m" > /dev/null 2>&1; fi
+exit $s""" % KILL
 WKDEV_SLEEP = 20                    # wkdev-enter's own seconds between its tries (--sleep-duration)
 ENTER = 'cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && exec "$SHELL" -l "$@"'
 
@@ -151,7 +167,12 @@ class Container(Driver):
             return direct(ws, argv, cwd)
         # wkdev-enter splits its additional flags on blanks: a workspace's path has none.
         flags = ["--workdir", cwd or ws.path + "/src", "--env", "WK_WORKSPACE=" + ws.name] + [w for name in sorted(inherit) for w in ("--env", name)]
-        return (self.upstream("wkdev-enter", "--quiet", "--exec", "--name", "wk-" + ws.name) + ["--no-tty"] * (not tty)
+        hangup = []
+        if tty and not task:
+            mark = "WK_SESSION=%d" % os.getpid()
+            flags += ["--env", mark]
+            hangup = ["sh", "-c", HANGUP, "wk-" + ws.name, mark]
+        return hangup + (self.upstream("wkdev-enter", "--quiet", "--exec", "--name", "wk-" + ws.name) + ["--no-tty"] * (not tty)
                 + ["--max-retries", str(tries)] * bool(tries)
                 + ["--additional-flags", " ".join(flags), "--"] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
 

@@ -3,6 +3,7 @@ typed over fake machines, for a Linux container server, a Mac, the controller an
 Only the machines as the playbook leaves them, the daemon behind pueue, the credentials and HTTP are
 scripted."""
 
+import os
 import shlex
 import unittest
 
@@ -16,7 +17,7 @@ from wk.creds import human
 from wk.core.machine import Result
 from wk.tasks import sizing
 from wk.workspace import mirror
-from wk.workspace.drivers import ENTER, GUARD, INSIDE
+from wk.workspace.drivers import ENTER, GUARD, HANGUP, INSIDE
 
 HOME = "/home/u/wk"
 WS = HOME + "/ws/x"
@@ -115,7 +116,8 @@ WKDEV_ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter"
 FLAGS = ["--additional-flags", "--workdir %s --env WK_WORKSPACE=x" % SRC, "--"]
 PODMAN, PLAIN = WKDEV_ENTER + ["--no-tty"] + FLAGS, ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
 EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
-EXEC_TTY = dict(EXEC, lin=WKDEV_ENTER + FLAGS)
+EXEC_TTY = dict(EXEC, lin=["sh", "-c", HANGUP, "wk-x", "WK_SESSION=%d" % os.getpid()] + WKDEV_ENTER
+                + [FLAGS[0], FLAGS[1] + " --env WK_SESSION=%d" % os.getpid(), FLAGS[2]])
 TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its wkdev-enter
 RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-x --home /home/u --shared-dir {h} --shell /bin/bash "
                    "--no-pull").format(s=SDK, h=HOME),
