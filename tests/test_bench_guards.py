@@ -212,6 +212,16 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.DISMISS), Result(1, "untrusted\n"))
         self.assertEqual(dict(guards.fix(self.w.inv("mac"), self.w.confs["mac"]))["panels"], "failed: untrusted")
 
+    def test_time_machine_with_a_destination_must_have_automatic_backups_off(self):
+        self.assertEqual(self.row("time machine")[:2], ("ok", "no destination"))
+        self.m.on(("tmutil", "destinationinfo"), "==================================================\nName          : backup\nKind          : Local\n")
+        self.m.on(("defaults", "read", "/Library/Preferences/com.apple.TimeMachine", "AutoBackup"), "1\n")
+        self.assertEqual(self.row("time machine"), ("missing", "a destination, and automatic backups are on", "`sudo tmutil disable` on mac"))
+        self.m.on(("defaults", "read", "/Library/Preferences/com.apple.TimeMachine", "AutoBackup"), "0\n")
+        self.assertEqual(self.row("time machine")[:2], ("ok", "a destination, automatic backups off"))
+        self.m.on(("tmutil", "destinationinfo"), Result(1, "", "tmutil: not permitted\n"))
+        self.assertEqual(self.row("time machine")[:2], ("unknown", "tmutil: not permitted"))
+
     def test_on_its_battery_or_in_low_power_mode_is_missing_and_a_mac_with_neither_has_no_row(self):
         self.m.on(("pmset", "-g", "batt"), "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; present: true\n")
         self.assertEqual(self.row("charger"), ("missing", "on its battery", "plug mac into its charger"))

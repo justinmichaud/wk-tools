@@ -1052,7 +1052,10 @@ results directory and the log. What follows is the design after that decision.
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the
       lockout, `Command.runs` and `dispatch.owned`: enter, run, samply, ai, new, sync and doctor refused while a
       bench task runs on the server, naming it, `--force` crossing; the confirmation between legs is K12's reading
-      after every leg. Left: the quiescing fixes per kind, below.) Lockout: while a bench or a
+      after every leg. The Mac's quiescing, read on tolken 2026-12-04 night through a task: the logged-in session
+      holds no launch agent of the user's but wk.pueued and ssh-agent (448 of Apple's, which SIP keeps, K18's
+      measurement if ever), and Time Machine has no destination, now a guard, `time machine`. Left: the Linux and
+      board fixes, below, with K21's moose and K21b.) Lockout: while a bench or a
       collection runs, every wk command that would run a process on that machine is refused naming the task
       (`--force` crosses). Quiescing by the task at its start, each a guard with a `fix` read back and restored at
       the end: Linux's governor at `performance` with min = max, `irqbalance` and the system's timers stopped, every

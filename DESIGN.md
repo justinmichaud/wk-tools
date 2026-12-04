@@ -1147,7 +1147,8 @@ All of it runs on the controller, typed by the person.
   DisplayServices; a guard wk puts right itself, its `fix`: a benchmark's task
   runs the setup's `brightness.py` at its start, logged and kept in
   guards.json, then reads it, and `wk bench` does not refuse it before
-  queuing but says "wk sets it at the start"), Spotlight and the software-update preferences, the
+  queuing but says "wk sets it at the start"), Time Machine (no destination, or
+  automatic backups off: a backup during a leg is its disk and cpu), Spotlight and the software-update preferences, the
   uptime past Apple's update scan; on any
   server the load, the rest since the last build or test pueue lists ended,
   no other task, and no process above a share of a core. A guard only time

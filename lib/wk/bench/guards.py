@@ -312,6 +312,22 @@ def display_fix(c):
     return c.m.run(["/usr/bin/python3", "-I", BRIGHTNESS, str(VARS["wk_display_brightness"])])
 
 
+def time_machine(c):
+    """Time Machine backs nothing up: a backup during a leg is its disk and its cpu (K22). A Mac with no destination has
+    nothing to back up (tolken, 2026-12-04: "No destinations configured"); with one, automatic backups must be off
+    (`tmutil disable`, root's: the person's to type, as the destination was theirs to add)."""
+    r = c.m.run(["tmutil", "destinationinfo"])
+    said = (r.out + r.err).strip()
+    if "No destinations configured" in said:
+        return DoctorRow("time machine", OK, "no destination")
+    if not r.ok:
+        return DoctorRow("time machine", UNKNOWN, " ".join(said.split()) or "`tmutil destinationinfo` did not answer")
+    auto = c.m.run(["defaults", "read", "/Library/Preferences/com.apple.TimeMachine", "AutoBackup"])
+    if auto.ok and auto.out.strip() == "0":
+        return DoctorRow("time machine", OK, "a destination, automatic backups off")
+    return DoctorRow("time machine", BAD, "a destination, and automatic backups are on", "`sudo tmutil disable` on %s" % c.conf.name)
+
+
 def spotlight(c):
     return rows.spotlight(c.m, c.setup)
 
@@ -485,6 +501,7 @@ GUARDS = (
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),
     Guard("display", MAC, display, fix=display_fix),
+    Guard("time machine", MAC, time_machine),
     Guard("spotlight", MAC, spotlight),
     Guard("updates", MAC, updates),
     Guard("uptime", MAC, uptime, waits=True, left=uptime_left),

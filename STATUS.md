@@ -4104,3 +4104,13 @@ unattended." Done in code, nothing run live (below, why):
   force. The setup on tolken (wheels, the pinned Speedometer 3, the Accessibility panel) is the next live step, typed
   on alce once this is published; the panel is answered at the screen. Then AB-STATUS's K13 steps 5.2 to 5.5, K5's
   sp3 alone, and K12's js3 A/A.
+- **K22 on the Mac, 2026-12-04 night:** the lockout is in code (`Command.runs`, `dispatch.owned`: enter, run,
+  samply, ai, new, sync and doctor refused while a bench task runs on the server, naming it; builds and benches
+  queue; status reads). Read on tolken through a one-shot task (`launchctl print gui/501`): the session holds no
+  launch agent of the user's but `wk.pueued` and `com.openssh.ssh-agent`, and 448 of Apple's, so there is no list
+  of the user's to boot out; Apple's are SIP's and K18's to measure, if ever. `tmutil destinationinfo`: "No
+  destinations configured", so Time Machine has nothing to back up; a `time machine` guard reads it (ok with no
+  destination, or with one and `AutoBackup` 0; bad otherwise, `sudo tmutil disable` the person's). Bluetooth's
+  `ControllerPowerState` key does not exist in `/Library/Preferences/com.apple.Bluetooth` on macOS 27 (K16 reads it
+  another way). The Mac's K22 is then: the lockout, K13's dismissal, K12's reading after every leg, and what the
+  setup already declares. The Linux and board fixes stay under K22 for K21's moose and K21b.

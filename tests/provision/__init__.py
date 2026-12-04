@@ -184,6 +184,7 @@ def mac(m):
     m.on(tuple(guards.PANELS), "read 6\n")
     m.on(tuple(guards.DISMISS), "dismissed 0\n")
     m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
+    m.on(("tmutil", "destinationinfo"), Result(0, "", "tmutil: No destinations configured.\n"))
     m.on(tuple(guards.DISPLAY), DISPLAY % (VARS["wk_display_brightness"], 0))
     m.on(("/usr/bin/python3", "-I", guards.BRIGHTNESS, str(VARS["wk_display_brightness"])), "kept\n")
     m.on(("sysctl", "-n", "kern.boottime"), BOOT % 0)
