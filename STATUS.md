@@ -3819,3 +3819,32 @@ retried to 22 of 45) and `wk build cache4 jsc-release`, which failed in 7 s: "[F
   alce's known_hosts on first contact). So neither key is authorised there, its architecture was not read, and the
   person authorises the controller's key on bbox-12-arm64 first (DESIGN.md, Shared machines). Given the shared home
   found on buildbox4, whether bbox-12-arm64's home is its own is to be read before its setup.
+
+## Every user unit starts on its own machine alone (S8), 2026-12-04 (f53e5361)
+
+The home buildbox4 found shared (above) is mounted by buildbox2, buildbox3 and buildbox4, LXC containers on one host
+(established by the coordinator). buildbox3's user manager lingers, so it started the `wk-pueued` and `podman.socket`
+buildbox4's setup had enabled in the home; its pueued held wk's socket, buildbox4's own restarted over 1000 times, and
+a `wk build` typed on buildbox4 ran on buildbox3. The stray podman files on buildbox4 were removed and, with the
+person's go-ahead, the coordinator stopped buildbox3's `wk-pueued`, `podman.socket`, `podman.service` and podman's
+pause scope (N12). The person's decision: "add this condition".
+
+- Every user unit wk installs carries `ConditionHost=` with the name of the machine whose setup wrote it: Ansible's
+  `nodename` (gethostname's; `alce`, `moose`, `buildbox4` each report their conf's name), `wk_unit_host` in
+  site.yml's play vars; the tunnel's is the controller's, read with `uname -n` there. Upstream's `podman.socket` is
+  given the same in `~/.config/systemd/user/podman.socket.d/wk.conf`. The `user.slice` drop-in is left without.
+- `./wk selftest` on ante: 1064 tests OK (skipped=2); `LC_ALL=C.UTF-8 ./wk selftest` in a scratch clone on alce:
+  1064 tests OK (skipped=7). `tests/test_unit_host.py` renders each unit with a real Ansible and this machine's facts
+  and asks `systemd-analyze condition` (true here, false for another name).
+- `wk machine setup` typed on alce (logs `~/s8-setup-<machine>-<n>.log` on alce): alce `changed=3`, then
+  `changed=0`; buildbox4 `changed=7` (its tunnel's unit on alce among them), then `changed=0`; moose `changed=5`,
+  then `changed=0`. Each exit 0.
+- `systemctl --user show -p ConditionResult -p ActiveState`: alce's `wk-api`, `wk-injector`, `wk-tunnel-buildbox4`
+  (`ConditionHost=alce`) `yes`, `active`; buildbox4's `wk-pueued` and `podman.socket` (`ConditionHost=buildbox4`, the
+  socket's from the drop-in) `yes`, `active`, `wk-pueued` with `NRestarts=0`; moose's two (`ConditionHost=moose`)
+  `yes`, `active`.
+- On buildbox4 with its own pueued running: `wk rm cache4 --yes` removed the throwaway workspace and its container
+  (`podman ps -a` lists `wk-on-buildbox4` alone); `wk doctor --on buildbox4` from alce: every row ok, exit 0.
+- Not touched: buildbox2 and buildbox3. buildbox3's user manager still holds the units as loaded before the
+  condition; a start there after `systemctl --user daemon-reload` is skipped by the condition, and a boot loads them
+  with it.

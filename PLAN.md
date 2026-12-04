@@ -233,7 +233,8 @@ These block the tracks named. Nothing in this file works around them.
       screenshot; or (b) fix it upstream: skip the success screenshot when no diagnose directory was given (`if
       self._diagnose_dir and not any(...)`, in both runners), a WebKit change that is the person's to send.
 
-- [ ] **N12. buildbox4's home is shared (STATUS.md, 2026-12-04).** Another machine mounting
+- [x] **N12. buildbox4's home is shared (STATUS.md, 2026-12-04).** (Done 2026-12-04: the stray files removed on
+      buildbox4, buildbox3's units stopped with the person's go-ahead, and wk's units given `ConditionHost=`, S8.) Another machine mounting
       `/home/igalia/jmichaud` runs `wk-pueued` from it and holds wk's pueue socket; a task it ran wrote a BoltDB and
       vfs into the container storage, and podman on buildbox4 lists nothing since. (1) Undo it on buildbox4:
       `cd ~/.local/share/containers/storage && rm -r libpod/bolt_state.db vfs vfs-containers vfs-images vfs-layers`.
@@ -1058,7 +1059,7 @@ arm box is set up as a shared machine on the same path (S7); and B4a is decided 
       room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
       a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.
 
-- [ ] **S8. Every user unit wk installs starts on its own machine alone** (the person, 2026-12-04: "add this
+- [x] **S8. Every user unit wk installs starts on its own machine alone** (the person, 2026-12-04: "add this
       condition"): `ConditionHost=<the machine's hostname>` in `wk-pueued`, `wk-api`, `wk-injector`,
       `wk-tunnel-<machine>`, and a `podman.socket.d/wk.conf` drop-in; `wk machine setup` on alce for buildbox4, moose
       and alce twice each (the second unchanged), and `systemctl --user show -p ConditionResult` `yes` on each.
