@@ -36,6 +36,7 @@
 
 - name: Ask for pueued's screen capture on a Mac
   ansible.builtin.import_tasks: screen.yml
+  when: "'mac' in group_names"
 
 - name: Ask for pueued's Accessibility on a Mac
   ansible.builtin.import_tasks: accessibility.yml
