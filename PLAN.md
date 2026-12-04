@@ -1065,7 +1065,10 @@ arm box is set up as a shared machine on the same path (S7); and B4a is decided 
       applies `podman update` to the container's init cgroup alone, so `wk enter` and builds run under no ceiling of
       the container's own, only wk's user.slice share (STATUS.md). How a container's scope gets its ceiling on podman
       4.3 is the person's to decide: e.g. wk sets it on the scope with `systemctl --user set-property --runtime
-      libpod-<id>.scope` on every machine, or a shared machine needs podman 4.9 or later.) arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
+      libpod-<id>.scope` on every machine, or a shared machine needs podman 4.9 or later. **Decided** 2026-12-04, the
+      person: "Do 3.", podman 4.9 or later: the sdk role asserts it on every Linux server (`wk_podman_minimum`), and
+      devbox-arm64-2's setup now stops there, naming its 4.3.1. **Waits on its admins' podman upgrade**; its setup is
+      otherwise left as it is.) arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
       by reaching it): a shared machine on the same path (`kind=linux`, the gateway, `memory=64G`, cores leaving
       room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
       a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.

@@ -26,6 +26,7 @@
     }
   },
   "wk_sdk_repo": "https://github.com/Igalia/webkit-container-sdk.git",
+  "wk_podman_minimum": "4.9",
   "wk_injector_port": 3128,
   "wk_api_port": 3129,
   "wk_claude_version": "2.1.308",

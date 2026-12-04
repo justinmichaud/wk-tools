@@ -3,6 +3,9 @@
 # webkit-container-sdk at the image's own tag, whose wkdev-create makes each workspace's container and wkdev-enter
 # enters it (DESIGN.md, Workspaces).
 
+- name: Assert podman bounds a container whole
+  ansible.builtin.import_tasks: podman.yml
+
 - name: Pull the pinned SDK image
   ansible.builtin.import_tasks: pull.yml
 

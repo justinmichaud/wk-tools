@@ -1670,3 +1670,41 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         self.assertEqual((code, self.every_call()), (2, ["user sw_vers -productVersion"]), out)
         self.assertIn("localhost is on macOS 26.7.3, not the pinned 27.2.1, and the controller holds no password of its account to install "
                       "the update with: `wk key set mac/localhost/password`, then this again", out)
+
+
+class TestPodmanIsNewEnough(unittest.TestCase):
+    """The sdk role's podman.yml played alone by a real Ansible against a podman of the test's: one older than the pin
+    fails the setup naming the version found and that the machine's admins upgrade it (the person, 2026-12-04)."""
+
+    def setUp(self):
+        self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
+        if not self.ansible:
+            self.skipTest("live: ansible-playbook is not installed on this machine")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        with open(self.tmp + "/play.yml", "w") as f:
+            f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
+                    "    - ansible.builtin.include_role:\n        name: sdk\n        tasks_from: podman\n")
+
+    def play(self, version):
+        with open(self.tmp + "/podman", "w") as f:
+            f.write("#!/bin/sh\necho 'podman version %s'\n" % version)
+        os.chmod(self.tmp + "/podman", 0o755)
+        r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json",
+                            "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", self.tmp + "/play.yml"],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
+                           env=dict(os.environ, PATH=self.tmp + ":" + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
+                                    ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
+        return r.returncode, " ".join(r.stdout.decode().split())
+
+    def test_live_moose_and_buildbox4s_pass_unchanged_and_debian_12s_fails_naming_it_and_its_admins(self):
+        self.assertEqual(VARS["wk_podman_minimum"], "4.9")
+        for version in ("4.9.3", "5.4.2"):
+            code, out = self.play(version)
+            self.assertEqual((code, "failed=0" in out, "changed=0" in out), (0, True, True), out)
+        code, out = self.play("4.3.1")
+        self.assertEqual(code, 2, out)
+        self.assertIn("podman 4.3.1 on localhost is older than 4.9, which wk needs: before it, `podman update` bounds a container's "
+                      "init alone, and the container's builds run under no ceiling of its own. The admins of localhost must "
+                      "upgrade podman to 4.9 or later; then `wk machine setup localhost` again.", out)

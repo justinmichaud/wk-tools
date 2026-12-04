@@ -1,0 +1,21 @@
+---
+# The podman a container's bound needs (the person, 2026-12-04): before 4.9 (Debian 12's 4.3.1), `podman update` gives
+# the memory and cpus to the container's init cgroup alone (`libpod-<id>.scope/container`), and every `podman exec`,
+# so `wk enter` and every build, runs in the scope under no ceiling of the container's own (STATUS.md, S7). A machine's
+# podman is its own: wk installs none, and its admins upgrade it.
+- name: Read podman's version
+  ansible.builtin.command:
+    argv: [podman, --version]
+  register: wk_podman_version
+  changed_when: false
+  check_mode: false
+
+- name: Assert podman is {{ wk_podman_minimum }} or later
+  ansible.builtin.assert:
+    that: wk_podman_version.stdout.split()[-1] is version(wk_podman_minimum, '>=')
+    fail_msg: >-
+      podman {{ wk_podman_version.stdout.split()[-1] }} on {{ inventory_hostname }} is older than {{ wk_podman_minimum }},
+      which wk needs: before it, `podman update` bounds a container's init alone, and the container's builds run under no
+      ceiling of its own. The admins of {{ inventory_hostname }} must upgrade podman to {{ wk_podman_minimum }} or later;
+      then `wk machine setup {{ inventory_hostname }}` again.
+    quiet: true
