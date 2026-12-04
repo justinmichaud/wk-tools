@@ -607,8 +607,7 @@ converges. A half-made workspace is wiped, never repaired.
   own word at the pinned version): the last ones are removed first, so what
   is left is this run's or nothing. On a terminal, when the program ends,
   `samply load --no-open --address <the server's tailnet address>` serves
-  the profile, on the server itself (a container's network is its own),
-  and prints profiler.firefox.com's URL, which names that address for the
+  the profile, on the server itself, and prints profiler.firefox.com's URL, which names that address for the
   profile and for its symbols. ctrl-C ends the server and the command, and
   nothing is left running or listening.
   - **Without a terminal** (an agent's session, a pipe, a task) it records
@@ -651,7 +650,8 @@ converges. A half-made workspace is wiped, never repaired.
     give them samply's buffer for each core (`kernel.perf_event_mlock_kb`
     1028 or more: at the kernel's 516 samply's mappings were refused on
     moose's 80 cores), both the samply role's; where it does not, the
-    command is refused naming the stage.
+    command is refused naming the stage, or, on a shared machine, its
+    admins (buildbox4's is 3: nothing is recorded there).
   - **On a Mac** a jsc preset alone is recorded. samply is handed a
     process's task port by a library it has dyld insert, which macOS strips
     from a system program's environment: jsc is started by samply itself,
@@ -659,9 +659,14 @@ converges. A half-made workspace is wiped, never repaired.
     `run-minibrowser` starts with the system's perl, is refused. No `samply
     setup` is needed for a program samply starts.
   - **Serving needs a tailnet address,** asked for before anything is
-    recorded: a terminal inside a workspace's container, or on a shared
-    machine off the tailnet, is refused naming the way to record alone. A
-    shared machine is given no samply.
+    recorded. It is the source of the machine's route to the tailnet (a
+    datagram socket connected to Tailscale's 100.100.100.100, which sends
+    nothing), not `tailscale ip -4`: a workspace's container on Linux is in
+    the server's network (upstream's `wkdev-create`) and has no tailscale,
+    so typed in `wk enter` it serves on the server's address as outside (the
+    person, 2026-12-04: "wk samply should work in containers"). A shared
+    machine off the tailnet is refused, naming the way to record alone, and
+    is given no samply.
 
 ## Where wk departs from upstream
 

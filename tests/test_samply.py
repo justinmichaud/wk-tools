@@ -18,6 +18,8 @@ from tests import ROOT
 from tests.pueue import world
 from tests.test_runtest import HOME, OUT, SRC, built, made
 from wk import webkit, workspace
+from wk.cmd.samply import ROUTE
+from wk.core import conf
 from wk.core.machine import Result
 from wk.core.vars import VARS
 from wk.workspace.drivers import INSIDE
@@ -25,6 +27,7 @@ from wk.workspace.drivers import INSIDE
 SAMPLY = "%s/cache/samply-%s/samply" % (HOME, VARS["wk_samply_version"])
 PROFILE, SYMS = OUT + "/profile.json.gz", OUT + "/profile.json.syms.json"
 ADDRESS = "100.64.0.7"
+ASK = ("python3", "-I", "-c", ROUTE)        # this machine's tailnet address, the source of its route to the tailnet
 WIPE = ["[%s] remove " + PROFILE, "[%s] remove " + SYMS]
 RECORD = SAMPLY + " record --save-only --unstable-presymbolicate --output " + PROFILE
 JSC = ("[lin] fake-exec -t x %s %s -- sh -c 'export LD_LIBRARY_PATH=\"$0/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\" && "
@@ -41,7 +44,7 @@ def server(w, on="lin", rc=0, profile=True, paranoid="1\n", mlock="1028\n"):
     if w.confs[on].kind == "linux":
         m.files["/proc/sys/kernel/perf_event_paranoid"] = paranoid
         m.files["/proc/sys/kernel/perf_event_mlock_kb"] = mlock
-    m.on(("tailscale", "ip", "-4"), ADDRESS + "\n")
+    m.on(ASK, ADDRESS + "\n")
 
     def record(call):
         if profile:
@@ -66,7 +69,7 @@ class TestSamply(unittest.TestCase):
         self.assertEqual((r.code, r.err), (0, SERVING))
         self.assertEqual(r.effects, [line % "lin" for line in WIPE] + [JSC + " -e 'print(1)'", SERVE % "lin"])
         self.assertEqual((w.machines["lin"].files[PROFILE], SYMS in w.machines["lin"].files), ("a profile", False))
-        self.assertEqual([(call.argv[0], call.tty) for call in w.machines["lin"].calls[before:]][-3:], [("tailscale", False), ("fake-exec", True), (SAMPLY, True)])
+        self.assertEqual([(call.argv[0], call.tty) for call in w.machines["lin"].calls[before:]][-3:], [("python3", False), ("fake-exec", True), (SAMPLY, True)])
 
     def test_ctrl_c_at_the_server_ends_the_command_and_the_exit_code_is_the_recordings(self):
         for rc in (0, 3):
@@ -105,13 +108,13 @@ class TestSamply(unittest.TestCase):
     def test_without_a_terminal_it_records_the_same_program_prints_where_the_profile_is_and_ends_serving_nothing(self):
         for on, rc in (("lin", 0), ("mac", 3)):
             w = server(made("jsc-release", on), on=on, rc=rc)
-            w.machines[on].on(("tailscale", "ip", "-4"), Result(127, "", "not asked"))
+            w.machines[on].on(ASK, Result(127, "", "not asked"))
             r = w.wk("samply", "x", "--", "-e", "print(1)")
             self.assertEqual((r.code, r.err, r.out), (rc, "", "profile %s\nsymbols %s\n" % (PROFILE, SYMS)), on)
             self.assertEqual(r.effects[2:], [{"lin": JSC.replace(" -t x ", " x ") + " -e 'print(1)'",
                                               "mac": "[mac] fake-exec x %s env DYLD_FRAMEWORK_PATH=%s/cmake-mac/Release %s -- %s/cmake-mac/Release/jsc "
                                                      "--validateOptions=1 -e 'print(1)'" % (SRC, OUT, RECORD, OUT)}[on]])
-            self.assertEqual([c for c in r.calls if "tailscale" in c or " load " in c], [])
+            self.assertEqual([c for c in r.calls if ROUTE in c or " load " in c], [])
 
     def test_an_agent_in_the_workspaces_own_container_records_there_as_wk_run_runs_there(self):
         w = server(built())
@@ -126,16 +129,42 @@ class TestSamply(unittest.TestCase):
         self.assertEqual((r.code, r.out, r.err), (0, "profile %s\nsymbols %s\n" % (PROFILE, SYMS), ""))
         # The same line as `wk run`'s there, with samply's words before the program's.
         self.assertEqual((len(ran), r.effects[2:]), (1, [ran[0].replace(" %s sh -c " % SRC, " %s %s -- sh -c " % (SRC, RECORD))]))
+        self.assertEqual([c for c in r.calls if "podman" in c or ROUTE in c], [])
+
+    def test_typed_on_a_terminal_in_the_workspaces_container_it_records_and_serves_there_on_the_servers_tailnet_address(self):
+        """The container is in the server's network (upstream's wkdev-create), so samply inside binds the server's own
+        tailnet address, read from the route, as outside: it has no tailscale."""
+        w = server(built())
+        m = w.machines["lin"]
+        w.seams["driver"] = workspace.driver
+        m.files[INSIDE] = ""
+        direct = ("sh", "-c", 'cd "$0" && exec "$@"', SRC)
+        m.on(direct + (SAMPLY,), lambda call: m.files.update({PROFILE: "a profile"}))
+        r = w.wk("samply", "x", "--", "-e", "1", env={"WK_WORKSPACE": "x"}, tty=True)
+        self.assertEqual((r.code, r.err, r.effects[-1]), (0, SERVING, SERVE % "lin"))
         self.assertEqual([c for c in r.calls if "podman" in c or "tailscale" in c], [])
 
-    def test_a_machine_with_no_tailnet_address_is_refused_before_anything_is_recorded(self):
+    def test_a_machine_with_no_route_to_the_tailnet_is_refused_before_anything_is_recorded(self):
         w = server(built())
-        w.machines["lin"].on(("tailscale", "ip", "-4"), Result(127, "", "sh: tailscale: not found\n"))
+        w.machines["lin"].on(ASK, Result(1, "", "Traceback (most recent call last):\nOSError: [Errno 101] Network is unreachable\n"))
         r = w.wk("samply", "x", tty=True)
         self.assertEqual((r.code, r.effects), (1, []))
-        self.assertEqual(r.err, "error: lin has no tailnet address to serve a profile on, so no device could open it: `tailscale ip -4` said "
-                                "sh: tailscale: not found\n    on a terminal `wk samply` is typed on a server on the tailnet, outside a workspace's container; "
-                                "with no terminal (`wk samply x ... < /dev/null`) it records and serves nothing\n")
+        self.assertEqual(r.err, "error: lin has no route to the tailnet to serve a profile on, so no device could open it: OSError: [Errno 101] "
+                                "Network is unreachable\n    with no terminal (`wk samply x ... < /dev/null`) it records and serves nothing\n")
+
+    def test_a_shared_machine_off_the_tailnet_serves_nothing_and_its_kernel_is_named_as_its_admins(self):
+        w = server(made("jsc-release", "lin"))
+        w.confs["lin"] = conf.parse("lin", "kind=linux\ngateway=gate.example:6789\nmemory=64G\ncores=64")
+        r = w.wk("samply", "x", tty=True)
+        self.assertEqual((r.code, r.effects, [c for c in r.calls if ROUTE in c]), (1, [], []))
+        self.assertEqual(r.err, "error: lin is off the tailnet, so no device could open a profile served there\n"
+                                "    with no terminal (`wk samply x ... < /dev/null`) it records and serves nothing\n")
+        self.assertEqual(w.wk("samply", "x").code, 0)
+        w.machines["lin"].files["/proc/sys/kernel/perf_event_paranoid"] = "3\n"
+        r = w.wk("samply", "x")
+        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertEqual(r.err, "error: the kernel of lin lets no user profile: kernel.perf_event_paranoid is 3, and samply needs 1 or lower\n"
+                                "    it is a shared machine's, set by its admins and not by wk\n")
 
     def test_a_linux_kernel_that_lets_no_user_profile_is_refused_naming_the_stage_that_sets_it_and_a_mac_is_not_asked(self):
         r = server(built(), paranoid="4\n").wk("samply", "x", tty=True)
@@ -252,12 +281,12 @@ class TestAsARealProcess(unittest.TestCase):
         self.samply = webkit.samply_bin(self.home)
         for path, text in ((self.home + "/ws/x/src/.git/config", '[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'),
                            (self.home + "/ws/x/.ready", ""), (self.home + "/ws/x/build/keep", ""), (self.samply, SHIM),
-                           (self.tmp + "/bin/tailscale", "#!/bin/sh\necho 127.0.0.1\n"),
+                           (self.tmp + "/bin/python3", '#!/bin/sh\n[ "$1 $2" = "-I -c" ] && echo 127.0.0.1 && exit\nexec %s "$@"\n' % sys.executable),
                            (self.tmp + "/typed.py", TYPED % {"lib": ROOT + "/lib", "root": ROOT, "home": self.home})):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
                 f.write(text)
-        for path in (self.samply, self.tmp + "/bin/tailscale"):
+        for path in (self.samply, self.tmp + "/bin/python3"):
             os.chmod(path, 0o755)
         self.typed = [sys.executable, "-I", self.tmp + "/typed.py"]
         self.env = dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + os.environ["PATH"])
