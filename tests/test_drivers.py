@@ -27,7 +27,7 @@ CREATE = ("[lin] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-
 UPDATE = "[lin] podman update --memory=98304m --memory-swap=98304m --cpus=64 wk-x"
 ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
 FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
-WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
+WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "45", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
 ENV_SH = HOME + "/secrets/env.sh"
 LIMITS = HOME + "/limits"
 

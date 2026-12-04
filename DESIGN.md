@@ -753,9 +753,10 @@ nothing done that changes the machine for them.
   `127.0.0.1:<injector port>`, the tunnel's forward.
 - **Nothing of wk's reaches the machine's other users:** the user's own
   units, slice drop-in and podman socket, and containers under the user's
-  share. `wkdev-create` itself would run sudo where it finds an NVIDIA GPU
-  (`nvidia-smi`), and `xhost` where there is a display: a shared machine is
-  read for both before its first container.
+  share. `wkdev-create` and `wkdev-enter` are used as upstream intends, their
+  own system steps theirs (the person, 2026-12-04: "Trust in upstream
+  wkdev"); wk reads nothing before them, and what fails is reported with
+  its output.
 - **A person's credentials** are as on every server (Credentials): the
   session's memory alone. `wkdev-enter` takes them by name, never on a
   command line, which every user of the machine can read.

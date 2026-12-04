@@ -83,8 +83,10 @@ class Container(Driver):
         must(self.m, ["podman", "update", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "wk-" + ws.name], setup)
         # wkdev-enter waits for upstream's initialisation (its apt update, the sudoers line), so it ends here and not in
-        # the first command.
-        must(self.m, self.exec_argv(ws, ["true"]), "`podman logs wk-%s` says how its initialisation ended" % ws.name)
+        # the first command. Its own 10 tries 20 s apart are too few where the login's uid is not the image's user's
+        # (1000): .wkdev-init then chowns /opt/rust and /jhbuild whole, copying every file up (5 min 33 s on buildbox4,
+        # uid 5035, against 21 s on moose), so it is given 45, 15 min.
+        must(self.m, self.exec_argv(ws, ["true"], tries=45), "`podman logs wk-%s` says how its initialisation ended" % ws.name)
 
     def limits(self):
         """(MB, cores) every workspace may use together: what the pueue role gave the user's slice, written to `limits`.
@@ -115,7 +117,7 @@ class Container(Driver):
         made = self.m.run(["podman", "container", "inspect", "--format", '{{index .Config.Labels "%s"}}' % MADE, "wk-" + ws.name]).out.strip()
         return READY if made and made != "<no value>" else BROKEN
 
-    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=()):
+    def exec_argv(self, ws, argv, cwd=None, tty=False, task=False, inherit=(), tries=None):
         """`inherit`: variables the command takes from wkdev-enter's own environment by name (podman exec's `--env
         NAME`), so a value (a session's login) is never on a command line, which every user of a shared machine can
         read."""
@@ -124,6 +126,7 @@ class Container(Driver):
         # wkdev-enter splits its additional flags on blanks: a workspace's path has none.
         flags = ["--workdir", cwd or ws.path + "/src", "--env", "WK_WORKSPACE=" + ws.name] + [w for name in sorted(inherit) for w in ("--env", name)]
         return (self.upstream("wkdev-enter", "--quiet", "--exec", "--name", "wk-" + ws.name) + ["--no-tty"] * (not tty)
+                + ["--max-retries", str(tries)] * bool(tries)
                 + ["--additional-flags", " ".join(flags), "--"] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
 
     def enter_argv(self, ws, argv=(), tty=False, inherit=()):

@@ -3569,7 +3569,9 @@ The person's decision on N11: grant Screen Recording once, at tolken's screen.
   read it: the person's decision (its users are trusted).
 - **Not run on buildbox4** (the person's approval first). What `wk machine setup buildbox4` would change there, and
   what to read before it:
-  1. Read first: `ssh buildbox4 'command -v nvidia-smi; lsmod | grep -c ^nvidia; ss -ltn "sport = :3128"; echo $HOME;
+  1. (Superseded 2026-12-04 by the person: "Why are you checking for gpu and xhost? Ignore that. It sounds like you
+     are adding a bunch of ad hoc checks instead of careful layering", and "Trust in upstream wkdev": no such reading
+     is taken; wkdev-create does its own steps, and a setup or tunnel that fails says so in its log.) Read first: `ssh buildbox4 'command -v nvidia-smi; lsmod | grep -c ^nvidia; ss -ltn "sport = :3128"; echo $HOME;
      command -v xhost; systemctl --user is-enabled podman.socket'`. An NVIDIA GPU with `nvidia-smi` makes
      wkdev-create run `wkdev-setup-nvidia-gpu-for-container` and `sudo tee /etc/modprobe.d/...` plus an initramfs
      rebuild at each create: stop there (the machine is not wk's to change; no sudo there anyway). A port 3128 held
@@ -3691,3 +3693,38 @@ on tolken. No `--force`; no run VOID or NOT RUN; no guard refused but the one be
   compilation cache when possible." In PLAN.md: B4a decided (B4b), P6 and P9, R4, Track S's S5 to S7.
 - **S5.** `machines/buildbox4.conf` `memory=64G` (was 96G); `cores=64` unchanged (of 128; nothing said otherwise).
   The machine read 2026-12-04: 128 cores, 168 GB, no swap, load 0.7.
+
+## buildbox4 set up at U1/U2's tree (S6), 2026-12-04
+
+- **Found, the first setup** (alce's `~/bb4-setup-u2-1.log`): exit 2, `bench : Install scipy for compare-results`
+  "Missing sudo password" (Track K's role asked apt for python3-scipy on every Linux server). Fixed (52a597bf): a
+  shared machine is given no package, so the role neither asks nor installs it where the conf names a gateway, as
+  the samply role is skipped there; an A/B's compare-results on buildbox4 fails on its import, as upstream's says.
+- `wk machine setup buildbox4`, typed on alce at 52a597bf (`~/bb4-setup-u2-2.log`): exit 0, `ok=64 changed=7` (wk's
+  checkout, the SDK clone, `podman.socket` started, pi, the agent's instructions, env.sh, `wk gc`); the first run had
+  already written the tunnel's unit and restarted it, the slice's drop-in, pueued's unit and JetStream. Again
+  (`~/bb4-setup-u2-3.log`): exit 0, `changed=0`. Then: alce's `wk-tunnel-buildbox4` active with `-R
+  127.0.0.1:3128:100.76.223.32:3128`; on buildbox4 `127.0.0.1:3128` listening, `user.slice` `MemoryMax=68719476736`
+  (64 GB), `MemorySwapMax=0`, `CPUQuotaPerSecUSec=1min 4s`, `wk-pueued` in `user.slice`, `podman.socket` active.
+- `podman rm --force wk-on-buildbox4` (approved; only the old relay ran in it); then `wk enter on-buildbox4 -- true
+  < /dev/null` remade it with wkdev-create, but **failed after 3 min 12 s**: "Container does not start". Measured:
+  upstream's initialisation took 5 min 33 s, of which `[12/14] /jhbuild` 40 s and `[13/14] /opt/rust` 4 min 31 s:
+  `.wkdev-init` chowns both whole when the user cannot write them, which is when the login's uid is not the image's
+  user's (buildbox4 5035; moose 1000, where it skips both and the whole initialisation was 21 s). Overlay without
+  metacopy (both machines) copies every file up for it. wkdev-enter's default wait is 10 tries 20 s apart (200 s).
+  Fixed in the driver: the create's wait passes upstream's own `--max-retries 45` (15 min); every later entry keeps
+  upstream's default, the initialisation being done. A cost of every new workspace on buildbox4: 5.5 min and a copy of
+  /opt/rust in the user's container storage.
+- In the remade container (`wk enter on-buildbox4 -- sh -c ...`): hostname `wk-on-buildbox4.buildbox4`, uid 5035, `sudo
+  -n true` 0, `memory.max` 68719476736, `memory.swap.max` 0, `cpu.max` `6400000 100000`, `WK_WORKSPACE=on-buildbox4`,
+  the checkout as directory; `CgroupParent` `user.slice`, the `wkdev.home-path` label. `wk ls`: `on-buildbox4 ready`.
+- `rm ~/.config/systemd/user/wk.slice`, `daemon-reload`, `systemctl --user stop wk.slice` (empty): no wk slice left.
+- `wk doctor --on buildbox4` on alce: exit 0, every row ok (the injector through the forwarded port: the login, 14
+  days left).
+- The person, 2026-12-04, while this ran: "Why are you checking for gpu and xhost? Ignore that. It sounds like you are
+  adding a bunch of ad hoc checks instead of careful layering", and "Trust in upstream wkdev". So nothing is read
+  before a setup or a container (the reading taken this morning is not recorded; U2's "Read first" is marked
+  superseded, DESIGN.md's Shared machines says wkdev's steps are its own). The one change to how wkdev-enter is
+  called is its own documented `--max-retries`, at the create's wait alone, for its own slow first initialisation:
+  for the person to say whether it stays.
+- `./wk selftest` on ante: 1055 tests OK (skipped=2).

@@ -1041,8 +1041,8 @@ system steps are acceptable where they cannot break another user's wkdev; wk's s
 arm box is set up as a shared machine on the same path (S7); and B4a is decided yes (B4b).
 
 - [x] **S5. buildbox4's share is 64 GB:** `machines/buildbox4.conf` `memory=64G` (cores stay 64).
-- [ ] **S6. buildbox4 set up at U1/U2's tree.** Read first (GPU, port 3128, `xhost`, `podman.socket`, other users'
-      containers); `wk machine setup buildbox4` on alce twice (the second unchanged); `podman rm --force
+- [x] **S6. buildbox4 set up at U1/U2's tree.** (No reading before it: the person, 2026-12-04, "Trust in upstream
+      wkdev"; a layer that fails is reported with its log.) `wk machine setup buildbox4` on alce twice (the second unchanged); `podman rm --force
       wk-on-buildbox4` (approved), the next `wk enter on-buildbox4` makes it with wkdev-create; in it `sudo -n true`
       and the cgroup's `memory.max` 64 GB; `rm ~/.config/systemd/user/wk.slice` there; `wk doctor --on buildbox4` ok.
 - [ ] **S7. arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
