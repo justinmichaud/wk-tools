@@ -378,9 +378,11 @@ converges. A half-made workspace is wiped, never repaired.
   Git settings carry the measured fixes: no tags, commit-graph writing off.
   The person's identity is every server's (`roles/wk/files/person.gitconfig`).
 - The first person's `wk enter` in a checkout runs `git-webkit setup
-  --defaults` there, under the system's `PATH` first (a login's newer
+  --defaults --merge` there, under the system's `PATH` first (a login's newer
   `python3` lacks archives WebKit pins), with their GitHub login: WebKit's git configuration and
-  hooks, and their fork verified. `git-webkit pr` then asks nothing.
+  hooks, and their fork verified. `git-webkit pr` then asks nothing. `--merge` is upstream's own
+  switch away from rebasing (the person, 2026-12-04: "turn off rebasing by default"): it sets
+  `pull.rebase false`, which `git pull` and `git-webkit pr` both read.
 - **A workspace of another repository:** `wk new <ws> <repo>` makes a
   workspace of any git repository, in the same `ws/<ws>/src`, with the same
   reservation, lock, container and `.ready`. With no `<repo>` it is WebKit's,
@@ -716,7 +718,7 @@ longer holds is removed. The lines are in `lib/wk/webkit/`.
 | `wk run` on a jsc preset runs `jsc` itself, its libraries first on `LD_LIBRARY_PATH` (Linux) or `DYLD_FRAMEWORK_PATH` (Mac) | `run-jsc` always adds `--useDollarVM=1` and re-splits its arguments through a shell |
 | `wk test` on a full port: software GL in the environment, and the named layout tests checked to exist first | a server has no GPU, and run-webkit-tests exits 0 for a path it cannot find |
 | A task's environment is emptied to the system's `PATH` and a few of the login's variables | a login's `PATH`, or the `SDKROOT` Apple's `python3` exports, breaks WebKit's scripts (Tasks) |
-| `git-webkit setup --defaults` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
+| `git-webkit setup --defaults --merge` runs under the system's `PATH` | a login's newer `python3` finds no archives WebKit pins (Workspaces) |
 | The checkout: cloned from the mirror with `--no-tags`, `origin` fetching `main` alone, commit-graph writing off | the measured fixes: tag negotiation, lock collisions (Workspaces) |
 | The container: upstream's `wkdev-create` and `wkdev-enter`, with `--home <login's home> --shared-dir <wk home> --shell /bin/bash --no-pull`, then `podman update --memory --memory-swap --cpus` with wk's share; the first `wkdev-enter`'s tries given again while the container's log grows | `wkdev-create` takes no podman argument: the share is given after, and the ceiling of every container together is the user slice podman makes them under. `--no-pull` because the sdk role pulled the image the checkout names. Podman 4.9 or later, which the sdk role asserts (`wk_podman_minimum`; the person, 2026-12-04): before it `podman update` bounds the container's init cgroup alone, and `podman exec`, so every build, runs in the scope above it unbounded (devbox-arm64-2's 4.3.1). The home and the wk home at the server's paths, where Claude's and git's settings and the mirror are. The first entry waits for upstream's initialisation for as long as its log grows (the person, 2026-12-04: "Replace waiting with a check for forward progress"): a stalled one ends the command once its log has not grown for `wk_sdk_init_stall`, longer than its longest silent step (the chown of /opt/rust, 4.5 min on buildbox4). The image itself and the SDK's scripts are used unchanged |
 | `wkdev-enter`'s additional flags: `--workdir`, `--env WK_WORKSPACE=<ws>` and a person's logins as `--env <NAME>` | the command runs in the checkout or the directory named, marked as a workspace's (the prompt, wk typed inside); a login reaches the container by name and is never on a command line |

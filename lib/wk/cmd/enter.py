@@ -4,7 +4,7 @@
 logins and holds them in its environment alone, nothing written, so `git push` (over HTTPS, with the token),
 `git-webkit` and `gh` work in it. An agent session running on this server could read that environment, which is said.
 A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout of WebKit runs
-`git-webkit setup --defaults` there, once; a workspace of another repository has no such setup, and its shell is
+`git-webkit setup --defaults --merge` there, once (merging, not rebasing); a workspace of another repository has no such setup, and its shell is
 the same one, with the same logins, in which that repository's own scripts run. `wk enter <ws> -- <command>` has that
 shell run the command and returns its exit code; it gets a terminal when wk has one. A container that is not running
 is started first."""
@@ -28,7 +28,7 @@ def set_up(inv, ws, driver, logins=None):
     config = m.read(ws.path + "/src/.git/config")
     if inv.env.get("WK_AGENT") or not webkit.owns(repo.remote(config, "origin")) or webkit.set_up(config):
         return
-    info("setting up git-webkit in %s, once: `git-webkit setup --defaults`" % ws.name)
+    info("setting up git-webkit in %s, once: `git-webkit setup --defaults --merge`" % ws.name)
     r = m.act(driver.enter_argv(ws, webkit.SETUP_ARGV, False, inherit=logins or {}), stream=True, env=logins or None)
     if not r.ok:
         warn("git-webkit setup exited %d, so git-webkit may ask for what it lacks: `Tools/Scripts/git-webkit setup` in the "

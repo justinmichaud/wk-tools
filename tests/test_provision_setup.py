@@ -83,7 +83,7 @@ class TestInventory(unittest.TestCase):
             "ansible_python_interpreter": "/usr/bin/python3",
             "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.https_push()],
             "wk_logins": [list(pair) for pair in human.env()],
-            "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults < /dev/null'],
+            "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults --merge < /dev/null'],
             "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
         self.assertEqual(self.inventory["all"]["vars"]["wk_checkout"][0][-2:], ["{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}"])
 
@@ -674,7 +674,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
                               os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), ("of wpe", False, False))
             # git-webkit's setup ran once, in the checkout, with the login this machine holds.
             with open(heard) as f:
-                self.assertEqual(f.read(), "ghp_t setup --defaults\n")
+                self.assertEqual(f.read(), "ghp_t setup --defaults --merge\n")
             self.assertEqual(said("config", "--get", "webkitscmpy.setup"), "true")
             self.assertNotIn("ghp_t", out)
             # Again: nothing is made or set up again, and what the person has there stays.
