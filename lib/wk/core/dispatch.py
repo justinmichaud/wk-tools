@@ -95,9 +95,9 @@ def forward(inv, name, argv):
 
 
 def typed(inv, on, argv):
-    """`wk --on <machine> -- <argv>`: the argv itself typed on that machine, on wk's own line, with this terminal when
-    there is one; its exit code, which wk's line carries where plain ssh to a Mac reads 0. A state change: under
-    --dry-run it is printed and not typed."""
+    """`wk --on <machine> -- <argv>`: the argv itself typed on that machine, on wk's own line (the login shell, the
+    tailnet's host keys), with this terminal when there is one; its exit code. A state change: under --dry-run it is
+    printed and not typed."""
     if not argv:
         raise Usage("%s <machine> -- needs a command after `--`" % ON)
     name = there(inv, None, None, on)

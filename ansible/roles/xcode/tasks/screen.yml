@@ -54,14 +54,13 @@
       when: not ansible_check_mode
 
 # The desktop shows a still picture (wk_wallpaper), set through AppKit's NSWorkspace as System Settings sets it, with
-# the pyobjc the user's python3 was given (wheels.yml), and read back on every screen. It prints `set` when it set it,
-# last: a script's output through Tailscale's ssh begins with /usr/bin/login's "Last login" line (tolken, 2026-12-02).
+# the pyobjc the user's python3 was given (wheels.yml), and read back on every screen. It prints `set` when it set it.
 - name: Show a still picture on the desktop
   ansible.builtin.script:
     cmd: wallpaper.py {{ wk_wallpaper | quote }}
     executable: "{{ wk_mac_python }}"
   register: wk_wallpaper_set
-  changed_when: wk_wallpaper_set.stdout_lines[-1:] == ['set']
+  changed_when: wk_wallpaper_set.stdout_lines == ['set']
   when: not ansible_check_mode
 
 # The built-in display at a fixed, low brightness (wk_display_brightness), with automatic brightness off, at the
@@ -69,11 +68,11 @@
 # the ambient light sensor moves is a condition a browser benchmark (MotionMark) does not hold still. On tolken every
 # level above 0 up to the pin, 1/16, gives the panel's floor, 2.0 nits (IOMFBBrightnessLevel), and 0.0 gives 0 nits, the
 # backlight off (STATUS.md, 2026-12-03): the pin is the lowest that keeps the panel lit, with room above 0. It is set
-# and read back through DisplayServices by brightness.py, which prints its word last, as wallpaper.py does.
+# and read back through DisplayServices by brightness.py, which prints `set` when it set it, as wallpaper.py does.
 - name: Hold the display at a fixed brightness, automatic brightness off
   ansible.builtin.script:
     cmd: brightness.py {{ wk_display_brightness | quote }}
     executable: "{{ wk_mac_python }}"
   register: wk_brightness_set
-  changed_when: wk_brightness_set.stdout_lines[-1:] == ['set']
+  changed_when: wk_brightness_set.stdout_lines == ['set']
   when: not ansible_check_mode

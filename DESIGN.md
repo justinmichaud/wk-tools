@@ -207,22 +207,17 @@ server holds what is never a setting of the machine typed on: no command
 searches the servers for a workspace, and what the fleet as a whole knows, the
 controller holds.
 
-The exit code is carried by wk's own ssh line, not by ssh: Tailscale's ssh
-server on a Mac runs every command through `/usr/bin/login`, which exits 0
-whatever the command did. So the far end of every line to a server (Linux
-too, where it changes nothing) is a line of `sh`, sent with the command and
-installed nowhere: it runs the command in the login shell, then prints its
-status as `ESC ] wk;<nonce>;<status> BEL` and exits with it. The nonce is made
-for the one call, so no output of the command's is taken for it. It travels
-on the output because that is the one channel a terminal leaves: on a
-pseudo-terminal stdout and stderr are one stream, and a status file read by a
-second ssh would cost every read a round trip. It is a terminal's OSC sequence
-so that even shown it shows nothing; wk takes it out wherever it is (captured,
-after the fact; streamed, as the output passes, holding back only what could
-be its start, and letting that go after 50 ms of silence). A signal's death is
-128+n as sh says it, and on a terminal the `sh` traps ctrl-C so that it lives
-to say 130 while the program is signalled as before. A line with no status at
-its end was cut off: with ssh's own 255 it is unreachable, never 0.
+The exit code is ssh's, which is the far command's: a Mac is reached by its
+OpenSSH on the tailnet port (Fleet), because Tailscale's ssh server there
+loses it. wk's line runs the command in the login shell (`"$SHELL" -lc`),
+whose PATH has wk's bin. ssh's own failure is 255, which wk calls
+unreachable, never an answer. On a terminal (`ssh -t`) ctrl-C is a byte to
+the far terminal: a far `wk` catches it and exits 130 as it does here, and a
+far program a signal ends (ctrl-C, a kill) ends ssh with 255, OpenSSH's report
+of its exit-signal, which wk passes on as its own code rather than calling
+the machine unreachable; whatever ssh said of a failure of its own is already
+on that terminal. Without a terminal, ctrl-C is this side's: wk kills its ssh
+and exits 130.
 
 The controller's API (`wk serve`, one systemd user unit, standard library
 HTTP on the tailnet address):
@@ -257,8 +252,7 @@ These are enforced once, in the dispatcher, from a table each command declares.
   `wk --on <machine> -- <argv>`, with no command, types the argv itself
   there, on wk's line, and exits with its code: the one way anything of wk's
   types a line that is not a wk command on a server (the check from a
-  workstation), since plain ssh to a Mac reads 0 whatever the line did
-  (Shape). It is a state change: `--dry-run` prints it.
+  workstation). It is a state change: `--dry-run` prints it.
 - `inv` is the one object a command reaches machines, the clock, the fleet,
   drivers, tasks and secrets through. A test builds it of fakes. A machine's
   wk home is asked of it and computed nowhere else.

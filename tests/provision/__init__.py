@@ -119,8 +119,8 @@ def console(locked=None, on_console=True):
 
 # What tolken printed, 2026-12-03: powermetrics' thermal sampler, the boot time, the load; top's two screens cut to a few lines.
 THERMAL = "Machine model: Mac16,12\n\n**** Thermal pressure ****\n\nCurrent pressure level: %s\n\n"
-# The display's reader (guards.DISPLAY) on tolken through Tailscale's ssh: the level and whether it is automatic.
-DISPLAY = "Last login: Thu Dec  3 12:01:07 from 100.87.5.118\n%.4f %d\n"
+# The display's reader (guards.DISPLAY) on tolken: the level and whether it is automatic.
+DISPLAY = "%.4f %d\n"
 BOOT = "{ sec = %d, usec = 959930 } Wed Dec  2 13:39:15 2026\n"
 MAC_SCREEN = ("Processes: 633 total, 2 running, 631 sleeping, 2249 threads \nLoad Avg: 1.14, 1.41, 1.44 \n"
               "CPU usage: 0.8%% user, 0.81%% sys, 99.9%% idle \n\nPID    %%CPU COMMAND         \n"

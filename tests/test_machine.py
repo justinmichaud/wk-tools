@@ -207,11 +207,9 @@ class TestSsh(OnDisk):
         r = Local().run(["ssh", "srv", "true"])
         self.assertEqual((r.rc, r.err), (REACHED, "a unit test reached the real ssh: srv true\n"))
 
-    def test_a_command_goes_to_the_tailnet_name_wrapped_in_the_login_shell_by_sh_which_says_its_status(self):
-        with mock.patch("secrets.token_hex", return_value="n0nce"):
-            self.m.run(["git", "status", "a b"])
-        self.assertEqual(self.sent("argv").splitlines(), SSH + ["srv", "exec sh -c %s sh %s n0nce" % (shlex.quote(machine.FAR), shlex.quote("git status 'a b'"))])
-        self.assertEqual(machine.FAR, 'trap : INT QUIT; "$SHELL" -lc "$1"; s=$?; printf "\\033]wk;%s;%d\\007" "$2" "$s"; exit "$s"')
+    def test_a_command_goes_to_the_tailnet_name_wrapped_in_the_login_shell(self):
+        self.m.run(["git", "status", "a b"])
+        self.assertEqual(self.sent("argv").splitlines(), SSH + ["srv", "\"$SHELL\" -lc 'git status '\"'\"'a b'\"'\"''"])
 
     def test_the_options_bound_a_dead_address_and_a_vanished_session_and_share_one_connection(self):
         for option in ("BatchMode=yes", "ConnectTimeout=10", "ServerAliveInterval=15", "ServerAliveCountMax=3",
@@ -223,9 +221,8 @@ class TestSsh(OnDisk):
         self.assertFalse([o for o in SSH if o.startswith("StrictHostKeyChecking")])
 
     def test_cwd_and_env_become_part_of_the_remote_command(self):
-        mark = machine.Mark()
-        self.assertEqual(self.m.argv(["wk", "build"], cwd="/w s", env={"A": "1", "B": "1"}, mark=mark)[-1],
-                         mark.far("cd '/w s' && env A=1 B=1 wk build"))
+        self.assertEqual(self.m.argv(["wk", "build"], cwd="/w s", env={"A": "1", "B": "1"})[-1],
+                         "\"$SHELL\" -lc 'cd '\"'\"'/w s'\"'\"' && env A=1 B=1 wk build'")
 
     def test_a_conf_that_names_a_user_logs_in_as_that_user(self):
         self.assertEqual(Ssh("srv", "jm").argv(["true"])[-2], "jm@srv")
@@ -250,6 +247,14 @@ class TestSsh(OnDisk):
                 ask()
             self.assertEqual(caught.exception.status, 4)
 
+    def test_on_a_terminal_255_is_the_far_programs_signal_and_wk_ends_with_it(self):
+        """OpenSSH reports a far program a signal ended (ctrl-C on the terminal) as 255; on a terminal what ssh said of
+        its own failure is already shown, so the status is passed on, not called unreachable."""
+        self.rc(255)
+        self.assertEqual(self.m.run(["sleep", "60"], stream=True, tty=True).rc, 255)
+        with self.assertRaises(Unreachable):
+            self.m.run(["sleep", "60"], stream=True)
+
     def test_a_written_secret_travels_on_stdin_and_never_in_the_argv(self):
         self.m.write("/home/u/wk/secrets/token", "s3cret", mode="600")
         self.assertEqual(self.sent("stdin"), "s3cret")
@@ -257,170 +262,26 @@ class TestSsh(OnDisk):
         self.assertIn("/home/u/wk/secrets/token 600", self.sent("argv"))
 
 
-# ssh and the far side's sshd in one, for real sh on both ends. On a terminal (-t) the command gets a pseudo-terminal
-# of its own, as sshd gives it, this one's in raw mode so ctrl-C travels as a byte. WK_LOGIN says what ssh then exits
-# with: `login`, 0 whatever the command did, as macOS's /usr/bin/login under Tailscale's ssh server; `sshd`, the
-# command's status, a signal's death as 255; `drop`, the connection lost mid-output, 255; `cut`, output and then 0
-# with no more, a far end killed under a login that hides it.
-LOGIN = """#!%s -I
-import os, pty, subprocess, sys
-mode, line = os.environ["WK_LOGIN"], ["sh", "-c", sys.argv[-1]]
-os.environ["SHELL"] = "/bin/sh"
-if mode in ("drop", "cut"):
-    os.write(1, b"half")
-    sys.exit(255 if mode == "drop" else 0)
-code = os.waitstatus_to_exitcode(pty.spawn(line)) if "-t" in sys.argv else subprocess.call(line)
-sys.exit(0 if mode == "login" else 255 if code < 0 else code)
-"""
-
-# wk's side: one command on the server through Ssh, streamed or captured, its output to this process's, its status
-# this process's.
-TYPED = """import os, sys
-sys.path.insert(0, %r)
-from wk.core.errors import Refused
-from wk.core.machine import Ssh
-try:
-    r = Ssh("srv").run(["sh", "-c", sys.argv[1]], stream=sys.argv[2] != "captured", tty=sys.argv[2] == "tty")
-except Refused as e:
-    sys.stderr.write(str(e))
-    sys.exit(e.status)
-os.write(1, r.raw)
-sys.exit(r.rc)
-"""
-
-MARKER_LIKE = r"printf '\033]wk;0123456789abcdef;3\007\033]wk;\000\377\033'"
-
-
-class TestTheStatusComesBackThroughALoginThatLosesIt(unittest.TestCase):
-    """Real sh at both ends of the line, through a stand-in for ssh that discards the status as a Mac's login does."""
+class TestWkOnAServer(unittest.TestCase):
+    """wk itself, through a stand-in ssh that runs the line it is given in sh and exits with its status, as sshd does."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = tmp.name
-        for name, text in (("bin/ssh", LOGIN % sys.executable), ("typed.py", TYPED % (ROOT + "/lib"))):
-            os.makedirs(os.path.dirname(os.path.join(self.dir, name)), exist_ok=True)
-            with open(os.path.join(self.dir, name), "w") as f:
-                f.write(text)
+        os.makedirs(self.dir + "/bin")
+        with open(self.dir + "/bin/ssh", "w") as f:
+            f.write('#!/bin/sh\nfor last; do :; done\nSHELL=/bin/sh exec sh -c "$last" </dev/null\n')
         os.chmod(self.dir + "/bin/ssh", 0o755)
-        self.master = None
 
-    def env(self, mode):
-        return dict(os.environ, PATH=self.dir + "/bin" + os.pathsep + os.environ["PATH"], WK_LOGIN=mode)
-
-    def typed(self, command, how="captured", mode="login"):
-        """(wk's exit code, what it printed, what it said on stderr), typed on a pipe."""
-        r = subprocess.run([sys.executable, "-I", self.dir + "/typed.py", command, how], stdin=subprocess.DEVNULL,
-                           capture_output=True, env=self.env(mode), timeout=30)
-        return r.returncode, r.stdout, r.stderr.decode()
-
-    def test_the_commands_status_whatever_the_login_says_captured_or_streamed(self):
-        for mode in ("login", "sshd"):
-            for how in ("captured", "streamed"):
-                for command, rc in (("exit 0", 0), ("exit 5", 5), ("exit 255", 255), ("kill -INT $$", 130), ("kill -TERM $$", 143)):
-                    self.assertEqual(self.typed(command, how, mode)[:2], (rc, b""), (mode, how, command))
-
-    def test_the_output_is_the_commands_to_the_byte_with_or_without_a_last_newline_and_whatever_it_holds(self):
-        for how in ("captured", "streamed"):
-            for command, out in (("printf abc; exit 5", b"abc"), ("echo abc", b"abc\n"),
-                                 (MARKER_LIKE, b"\x1b]wk;0123456789abcdef;3\x07\x1b]wk;\x00\xff\x1b"),
-                                 ("head -c 300000 /dev/zero | tr '\\0' '\\033'", b"\x1b" * 300000)):
-                self.assertEqual(self.typed(command, how), (5 if "exit 5" in command else 0, out, ""), (how, command))
-
-    def test_a_connection_lost_or_a_status_that_never_came_is_unreachable_never_0(self):
-        for mode in ("drop", "cut"):
-            for how in ("captured", "streamed"):
-                rc, out, err = self.typed("exit 0", how, mode)
-                self.assertEqual(rc, 4, (mode, how))
-                self.assertIn("cannot reach srv", err)
-
-    def test_an_escape_printed_alone_reaches_the_terminal_while_the_command_still_runs(self):
-        p = subprocess.Popen([sys.executable, "-I", self.dir + "/typed.py", "printf '\\033'; sleep 5", "streamed"],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, env=self.env("login"))
-        self.addCleanup(p.stdout.close)
-        self.addCleanup(p.wait)
-        self.addCleanup(p.kill)
-        self.assertTrue(select.select([p.stdout], [], [], 3)[0])
-        self.assertEqual(os.read(p.stdout.fileno(), 10), b"\x1b")
-
-    def terminal(self, command, mode="login"):
-        """wk on a pseudo-terminal of its own, as a person types it: (its process, the terminal's far end)."""
-        self.master, slave = pty.openpty()
-        self.addCleanup(os.close, self.master)
-        p = subprocess.Popen([sys.executable, "-I", self.dir + "/typed.py", command, "tty"], stdin=slave, stdout=slave,
-                             stderr=slave, start_new_session=True, env=self.env(mode),
-                             preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0))
-        os.close(slave)
-        self.addCleanup(p.wait)
-        self.addCleanup(lambda: p.poll() is None and p.kill())
-        return p
-
-    def shown(self, until=None):
-        """What the terminal showed, up to `until` or to its end."""
-        seen = b""
-        while until is None or until not in seen:
-            if not select.select([self.master], [], [], 20)[0]:
-                self.fail("the terminal never showed %r: %r" % (until, seen))
-            try:
-                data = os.read(self.master, 4096)
-            except OSError:     # EIO: every process on the terminal is gone
-                break
-            if not data:
-                break
-            seen += data
-        return seen
-
-    def test_on_a_terminal_the_status_comes_back_and_the_terminal_never_shows_it(self):
-        for mode in ("login", "sshd"):
-            for command, rc in (("printf abc; exit 5", 5), ("echo abc", 0)):
-                p = self.terminal(command, mode)
-                shown = self.shown()
-                self.assertEqual((p.wait(20), shown.rstrip(b"\r\n")), (rc, b"abc"), (mode, command))
-                self.assertNotIn(b"\x1b]", shown)
-
-    def running(self, pid, args):
-        """Wait until a process under `pid` runs `args`: it has been exec'd, so it has its own signal handling."""
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            table = [line.split(None, 2) for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid=,args="], capture_output=True,
-                                                                   text=True, check=True).stdout.splitlines()]
-            parent = {int(row[0]): int(row[1]) for row in table}
-            for row in table:
-                if row[2:] == [args]:
-                    up = int(row[0])
-                    while up > 1 and up != pid:
-                        up = parent.get(up, 1)
-                    if up == pid:
-                        return
-            time.sleep(0.05)
-        self.fail("%r never ran under %d" % (args, pid))
-
-    def test_ctrl_c_on_the_terminal_reaches_the_far_program_and_wk_exits_130(self):
-        for mode in ("login", "sshd"):
-            p = self.terminal("echo ready; sleep 60; echo never", mode)
-            self.shown(b"ready")
-            # Typed once sleep runs: dash, run with -c, catches SIGINT and waits for its child, so a ctrl-C between
-            # `echo ready` and the fork of sleep is the shell's alone, and sleep, born after it, runs its 60 s.
-            self.running(p.pid, "sleep 60")
-            os.write(self.master, b"\x03")
-            shown = self.shown()
-            self.assertEqual(p.wait(20), 130, mode)
-            self.assertNotIn(b"never", shown)
-            self.assertNotIn(b"\x1b]", shown)
-
-    def test_a_status_split_across_reads_anywhere_is_still_found_and_never_passed_on(self):
-        mark = machine.Mark()
-        line = b"out\x1b[1m" + mark.head + b"5\x07"
-        for cut in range(1, len(line)):
-            mark.status = None
-            passed = mark.feed(line[:cut]) + mark.feed(line[cut:]) + mark.feed(b"", end=True)
-            self.assertEqual((passed, mark.status), (b"out\x1b[1m", 5), cut)
+    def env(self):
+        return dict(os.environ, PATH=self.dir + "/bin" + os.pathsep + os.environ["PATH"])
 
     def test_wk_on_a_server_with_an_argv_types_it_on_wks_line_and_exits_with_its_code_as_the_check_from_a_workstation_does(self):
         os.makedirs(self.dir + "/machines")
         with open(self.dir + "/machines/srv.conf", "w") as f:
             f.write("kind=mac\n")
-        env = dict(self.env("login"), WK_MACHINES_DIR=self.dir + "/machines")
+        env = dict(self.env(), WK_MACHINES_DIR=self.dir + "/machines")
         # The check's step: the server's shell, -lc, a script, its $0 and arguments.
         for script, rc in (('printf "%s" "$0"; exit 5', 5), ('echo "$0"', 0)):
             r = subprocess.run([ROOT + "/wk", "--on", "srv", "--", "sh", "-lc", script, "a b"], stdin=subprocess.DEVNULL,

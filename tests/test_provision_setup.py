@@ -1599,8 +1599,7 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         has been shown yet; a setting
         of a picture is a call of the user's, and does nothing where state/stuck is. The display's level and whether it is
         automatic are `display`, where nothing has set them yet: tolken's, with automatic brightness on, by default. The account's password is
-        state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one. Its output begins
-        with the line Tailscale's ssh has /usr/bin/login print before any command's."""
+        state/password as sysadminctl reads it, and `held` is the controller's copy, if it holds one."""
         os.makedirs(self.tmp + "/pyobjc", exist_ok=True)
         with open(self.tmp + "/pyobjc/AppKit.py", "w") as f:
             f.write("T = %r\n" % self.tmp + FAKE_APPKIT)
@@ -1613,7 +1612,7 @@ class TestWhatAMacIsGiven(unittest.TestCase):
                 with open("%s/state/%s" % (self.tmp, name), "w") as f:
                     f.write(value)
         with open(self.tmp + "/bin/python3-mac", "w") as f:
-            f.write("#!/bin/sh\necho 'Last login: Thu Dec  3 00:22:59 from 100.76.223.32'\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n"
+            f.write("#!/bin/sh\nPYTHONPATH=%s/pyobjc exec %s \"$@\"\n"
                     % (self.tmp, sys.executable))
         os.chmod(self.tmp + "/bin/python3-mac", 0o755)
         with open(self.tmp + "/state/screens", "w") as f:

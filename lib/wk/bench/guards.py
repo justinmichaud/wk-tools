@@ -151,7 +151,7 @@ def session(c):
     while locked, and no such key once unlocked (read on tolken, 2026-12-02 and 03)."""
     r = c.m.run(ROOT)
     try:
-        users = plistlib.loads(r.out[r.out.index("<?xml"):].encode())["IOConsoleUsers"] if r.ok else None
+        users = plistlib.loads(r.out.encode())["IOConsoleUsers"] if r.ok else None
     except Exception as e:      # plistlib raises what its XML parser raises
         return DoctorRow("session", UNKNOWN, "`ioreg -n Root` is not read: %s" % (str(e) or type(e).__name__))
     if users is None:

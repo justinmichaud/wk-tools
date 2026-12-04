@@ -149,8 +149,6 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.ROOT), console(on_console=False))
         self.assertEqual(self.row("session"), ("missing", "nobody is logged in at the screen",
                                                "log in at the screen of mac, or restart it: it logs its user in by itself"))
-        self.m.on(tuple(guards.ROOT), "Last login: Thu Dec  3 08:30:01 on ttys000\n" + console())
-        self.assertEqual(self.row("session")[:2], ("ok", "u, unlocked"))
         self.m.on(tuple(guards.ROOT), "<?xml version=")
         self.assertEqual(self.row("session")[0], "unknown")
 

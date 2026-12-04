@@ -158,9 +158,9 @@ class TestClient(unittest.TestCase):
 
     def test_a_read_is_a_task_started_at_once_in_the_default_group_and_removed_once_its_output_is_read(self):
         busy = self.t.add(["make"], "x")
-        self.m.on(("python3", "-c", "print(1)"), "Last login\n1\n")
+        self.m.on(("python3", "-c", "print(1)"), "1\n")
         r = self.t.read(["python3", "-c", "print(1)"], 60)
-        self.assertEqual((r.rc, r.out), (0, "Last login\n1\n"))
+        self.assertEqual((r.rc, r.out), (0, "1\n"))
         self.assertEqual([c.argv[3:] for c in self.m.calls if c.argv[3:4] == ("add",)][-1],
                          ("add", "--immediate", "--print-task-id", "--group", "default", "--label", "wk:read", "--working-directory", "/home/u",
                           "--", CLEAN + " " + shlex.join(["python3", "-c", "print(1)"])))
