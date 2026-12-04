@@ -496,9 +496,14 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       beside it: assert each is on the login's `PATH` and name `brew install cmake ninja ccache` when one is not, as
       the wk role asserts python3 and git; add them to the Mac's join line (`lib/wk/provision/join.py`), which
       already installs Homebrew; a `wk doctor` row for each on a Mac. Needs N5 to prove from a fresh Mac.
-- [ ] **B1b. For the person to decide:** a Mac's `jsc-release` is now upstream's `--release` with no `-g` (the old
+- [x] **B1b. (Decided by the person 2026-12-04: "Add a new preset with debug info so we can easily do both": `jsc-release`
+      stays upstream's `--release`, and B1d adds a second preset with `-g`.) For the person to decide:** a Mac's `jsc-release` is now upstream's `--release` with no `-g` (the old
       Xcode Release had debug info, and Linux's release keeps `-O3 -g`). Say whether it should carry `-g`; measure
       its cost before adding it.
+- [ ] **B1d. A release preset with debug info** (the person, 2026-12-04, B1b): a second jsc release preset that is
+      `jsc-release` plus `-g`, on every kind of server, so a profile with source lines and an upstream-identical
+      release are both one `wk build` away. Its name, and whether a port's release gets the same twin, are part of the
+      item; measure its build time and size against `jsc-release`.
 - [x] **B1c.** Spotlight indexed a workspace's build directory on tolken during builds. Answered by the person:
       Spotlight goes off on a Mac server at its install (M0). Whatever the deep dive of 2026-11-30 measured for a
       marker file is recorded in STATUS.md and not put into wk.
@@ -1289,6 +1294,12 @@ exit codes are right. wk's own code keeps one path: a Mac's difference is a `Por
 - [x] **T5. (2026-12-04, f7c29033) macOS's permissions under sshd:** nothing of wk's read the screen with tailscaled's grants (reads are
       tasks, pueued's grants); the comments that named tailscaled say sshd. Any consent panel is the person's.
 - [x] **T6. (2026-12-04) DESIGN.md says it,** and STATUS.md's "No report of it was found upstream" (M9) points to the issue.
+- [ ] **T7. macOS's own Remote Login stays on unless it adds noise** (the person, 2026-12-04: "It's fine unless it adds
+      noise. If it adds noise, turn it off"). It answers on the LAN's port 22 and wk does not use it. launchd starts its
+      sshd only on a connection, so idle it should run nothing: confirm in a `wk bench` run's guards (the cpu guard and
+      `top`'s sample) that nothing of it shows; if it does, the Mac's setup turns Remote Login off.
+- [x] **T8. `wk status` lists tasks, `wk ls` workspaces** (the person, 2026-12-04: "leave status alone, ls is fine").
+      Nothing to do.
 
 ## Not planned
 
