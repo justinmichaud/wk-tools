@@ -2447,7 +2447,10 @@ installed and no setting changed on either server.
   1.104.7): its ssh server runs a session through `login` when it is root and finds one, and on macOS for a command
   as for a shell ("login cannot be used to execute commands except on macOS"); it then replaces itself with
   `login`, so nothing of Tailscale's is left to report the status. The tailnet's `ssh-behavior-v1` attribute changes
-  `su` and SFTP, not this. No report of it was found upstream (one search).
+  `su` and SFTP, not this. No report of it was found upstream (one search). **(Superseded 2026-12-04: it is
+  reported, [tailscale#18256](https://github.com/tailscale/tailscale/issues/18256), with a fix in
+  [PR #22539](https://github.com/tailscale/tailscale/pull/22539), open and not merged; a Mac is now reached by its
+  OpenSSH: "A Mac is reached by OpenSSH on a tailnet port", at the end.)**
 - **So, on a Mac server alone, since its reinstall with the open-source tailscaled:** every command typed from the
   workstation or the controller on a workspace of tolken's (`wk build`, `wk test`, `wk status --wait`, `wk run`, a
   refusal) ends 0 there whatever happened; what it prints is right. Typed on tolken itself (Zed's terminal, an
@@ -3938,3 +3941,78 @@ d9cd896c. `./wk selftest` on ante: 1072 tests OK (skipped=2).
   terminal: 0 where 130 was expected, and "^C" echoed); that class alone passes on alce. The same two fail in the
   same way at the base commit, 86e6eb97, in a scratch clone on alce run the same day (1064 tests, failures=2), where S8
   recorded 1064 OK: they are not this work's, and are not looked into here (for the person: a flaky or changed alce).
+
+## A Mac is reached by OpenSSH on a tailnet port; wk's exit-code wrapper goes (Track T), 2026-12-04 (94ec40c0, 3b77d76f, 3721fd4a, f7c29033)
+
+- **Why.** Tailscale's ssh server on macOS runs every command through `/usr/bin/login`, which exits 0 whatever the
+  command did (M9; tailscale 1.104.7, `ssh/tailssh/incubator.go` tryExecLogin and loginArgs for darwin). It is known
+  upstream: [tailscale#18256](https://github.com/tailscale/tailscale/issues/18256), fix
+  [PR #22539](https://github.com/tailscale/tailscale/pull/22539) open, not merged; no supported workaround. The
+  person's decision: keep Tailscale SSH; on Macs alone use it to install the keys, then plain OpenSSH; remove wk's
+  wrapper. Linux keeps Tailscale SSH (its statuses are right).
+- **T1 (94ec40c0).** site.yml's first play, over Tailscale SSH (port 22): the key of each machine on the tailnet in
+  tolken's `~/.ssh/authorized_keys` (ante's `wk ante`, alce's `jmichaud@alce controller`, both existing; moose's `wk
+  moose`, new: a server reaches a Mac too, by DESIGN's "servers into each other" and a workspace command typed on one
+  for another's workspace, and Tailscale SSH needed no key for it; every tailnet machine's key is now made by the wk
+  role's ssh.yml, the workstation's task moved there); `/etc/ssh/wk_sshd_config` (keys alone, `AllowUsers jmichaud`,
+  PAM's account and session, Apple's crypto.conf, sftp; `sshd -t` checks it); `/Library/LaunchDaemons/wk.sshd.plist`,
+  Apple's ssh.plist on port 2222 running `/usr/sbin/sshd -i -f /etc/ssh/wk_sshd_config`. Both files root:wheel 0644;
+  launchd listens on `*:2222` (IPv4 and IPv6). Setups of tolken from alce: the first `changed=8`, the second
+  `changed=0` (`~/t1-setup-tolken-{1,2}.log`). moose's key was made first by `--stage wk` (`~/t1-setup-moose-wk.log`).
+- **T2: the tailnet's policy already let the port through.** Before the daemon, a TCP connect to tolken:2222 from
+  ante, alce and moose was refused (it reached tolken), where a port the policy denies (moose to ante:22, moose to
+  alce:22) times out. Nothing applied; wk manages no policy (`wk_tailnet_api` makes keys and retires nodes).
+- **The exit codes, before any config changed (from ante):**
+
+  | Line | LAN `192.168.1.41:22` (Remote Login's sshd) | tailnet `100.117.239.37:2222` (wk.sshd) |
+  | --- | --- | --- |
+  | `exit 3` | 3 | 3 |
+  | `false` | 1 | 1 |
+  | `nosuchcommand-xyz` | 127 | 127 |
+  | `true` | 0 | 0 |
+  | `kill -TERM $$` | | 255 (exit-signal) |
+
+  Without a key: `Permission denied (publickey)`; the port offers `publickey` alone. From alce and moose, `exit 3` on
+  2222 says 3.
+- **Trust unchanged.** With no known_hosts at all and `StrictHostKeyChecking=yes`, ante, alce and moose connect to
+  tolken:2222 through `KnownHostsCommand known_hosts.py %H` (ssh asks for `[tolken]:2222`); `ssh-keyscan -p 2222
+  tolken`'s three keys are the tailnet's `sshHostKeys` for tolken and its `/etc/ssh/ssh_host_*_key.pub`.
+- **Zed before the switch:** `zed ssh://jmichaud@tolken:2222/Users/jmichaud/wk/ws/myamac/src` on ante: Zed.log shows
+  the remote platform discovered and the remote server started; on tolken it runs under `sshd-session`.
+- **T3 (3b77d76f).** The wk role's tailnet block on every tailnet machine adds `Host tolken` / `Port 2222`. Setups typed
+  on alce: alce `changed=3` then 0, ante `changed=6` then 1 (the GNOME settings' merge, which changes on every run
+  there, not this), moose `changed=2` then 0 (`~/t3-setup-<m>-<n>.log`); `ssh -G tolken` on each says port 2222.
+  Then tolken over the port: `changed=2`, then 0 (`~/t3-setup-tolken-{1,2}.log`).
+- **T4 (3721fd4a).** wk's line is `"$SHELL" -lc <command>` again; the OSC mark, its tests and the "Last login"
+  allowances are gone. 255 off a terminal is unreachable; on one it is passed on. Live from ante (wk at 3721fd4a):
+
+  | Typed on ante | Exit |
+  | --- | --- |
+  | `wk --on tolken -- sh -c 'exit 3'` | 3 |
+  | `wk --on tolken -- false` | 1 |
+  | `wk --on tolken -- nosuchcommand-xyz` | 127 |
+  | `wk status --on tolken` | 0 |
+  | `wk doctor --on tolken` | 1 (lid closed, a notification on screen: the person's) |
+  | `wk new tssh --on tolken` | 0 (18 s) |
+  | `wk build tssh jsc-release` | 0 (164 s) |
+  | `wk build tssh nosuch-preset` | 1 |
+  | `wk run tssh -- -e 'throw 1'` | 3 (jsc's own, as typed on tolken) |
+  | `wk run tssh -- -e 'quit(3)'` | 0: jsc's `quit()` exits `EXIT_SUCCESS` whatever its argument (jsc.cpp, `functionQuit`); typed on tolken it is 0 too |
+  | on a terminal, ctrl-C: `wk --on tolken -- sleep 60` | 255, "Connection to tolken closed." |
+  | on a terminal, ctrl-C: `wk run tssh -- -e 'for(;;){}'` | 130 (the far wk's) |
+  | on a terminal, ctrl-C: `wk --on tolken -- sh -c 'trap "exit 7" INT; sleep 60 & wait'` | 7 |
+  | `wk rm tssh --yes` | 0 |
+
+  Nothing left running on tolken after the ctrl-Cs. `wk zed myamac` (the config's port): Zed.log shows the connection
+  and the remote server started, under `sshd-session`.
+- **T5 (f7c29033).** Nothing of wk's read the screen under tailscaled's grants: `wk doctor --on tolken` over sshd reads
+  `screen capture` ok and the panels row's window list through tasks (pueued's grant), and tolken's setups over the
+  port ran wallpaper.py and brightness.py with no consent asked. Neither ssh server can read the system TCC.db (no Full
+  Disk Access), so which grants tailscaled holds was not read.
+- **Suites:** `./wk selftest` on ante after T1: 1075 tests, one failure (the new play's tag, fixed and rerun); after T4:
+  1070 tests, one failure in `TestLiveGuard` (a timing test of unchanged code; it passes on four reruns).
+- **For the person:** tolken's Remote Login is on (Apple's sshd on `*:22` of the LAN, offering `publickey,password,
+  keyboard-interactive`); wk neither needs nor set it, and it is the person's to keep or switch off. tailscaled's
+  Screen Recording grant (2026-12-03) is no longer used by anything of wk's. The panels row names a notification on
+  tolken's screen since the setup (likely macOS's "Background Items Added" for wk.sshd; not read): dismiss it there.
+  tolken's lid reads closed.

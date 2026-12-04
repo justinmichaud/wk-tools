@@ -37,18 +37,39 @@ two is a bug.
   personal data: the controller alone may ssh into it, to set it up and to
   save its settings. The person installs its Debian and gives the conf's user
   sudo without a password; `wk machine setup` does the rest.
-- Every connection is Tailscale: ssh is Tailscale SSH, authorised by the
-  tailnet's policy, and no machine holds an `authorized_keys` entry or an ssh
-  key for another, but for a shared machine off the tailnet: the controller
-  and each workstation hold one key for it, authorised there and on its
-  gateway. The person and the controller may ssh into every machine,
-  and servers into each other; nothing but the person logs in to the
-  controller.
+- Every connection is Tailscale, authorised by the tailnet's policy. ssh to a
+  Linux machine is Tailscale SSH, and no Linux machine on the tailnet holds an
+  `authorized_keys` entry. A Mac is reached by its own OpenSSH on a tailnet
+  port of wk's (`wk_mac_ssh_port`, 2222), because Tailscale's ssh server on
+  macOS runs every command through `/usr/bin/login`, which exits 0 whatever
+  the command did ([tailscale#18256](https://github.com/tailscale/tailscale/issues/18256),
+  its fix [#22539](https://github.com/tailscale/tailscale/pull/22539) not
+  merged when this was decided; the person, 2026-12-04). Tailscale SSH on
+  the Mac's port 22 stays, and is what a Mac's setup first reaches it by:
+  site.yml's first play, over it, authorises the key of every machine on
+  the tailnet in the Mac's `~/.ssh/authorized_keys` (added, never removed: a
+  machine's key that is gone is taken out by hand), writes a key-only
+  configuration of wk's for Apple's sshd (`/etc/ssh/wk_sshd_config`: public
+  keys alone, no password or keyboard-interactive, the conf's user alone;
+  Apple's own `sshd_config` is Remote Login's), and loads a launchd daemon
+  (`/Library/LaunchDaemons/wk.sshd.plist`) that runs `sshd -i` for each
+  connection on the port, as Apple's `ssh.plist` does on 22. It listens on
+  every address, as Remote Login does; on the tailnet the policy says who
+  reaches it, and anywhere it takes those keys alone. Every machine on the
+  tailnet holds a key of its own for it (`~/.ssh/id_ed25519`, the wk role's),
+  and every ssh config wk writes there names the Mac's port (`Host <mac>
+  Port <port>`): the difference is the config's, and wk's code has one path.
+  A shared machine off the tailnet is the other exception: the controller and
+  each workstation hold one key for it, authorised there and on its gateway.
+  The person and the controller may ssh into every machine, and servers into
+  each other; nothing but the person logs in to the controller.
 - A machine on the tailnet is known by the ssh host keys the tailnet
   publishes for it: a node joined with `--ssh` puts the keys its Tailscale
   SSH server presents in its record, which the coordination server hands
   every peer (`tailscale status --json`, each peer's `sshHostKeys`), the
-  trust `tailscale ssh` itself gives them. ssh asks for them at each
+  trust `tailscale ssh` itself gives them. On a Mac they are the keys in its
+  `/etc/ssh`, which its OpenSSH presents too, so they vouch for it on its
+  port (`[name]:port`, taken out of the brackets). ssh asks for them at each
   connection through `KnownHostsCommand` (OpenSSH 8.5), which runs
   `lib/wk/core/known_hosts.py %H`: wk passes it on its own ssh line and
   Ansible's, and every machine on the tailnet has it in `~/.ssh/config`
@@ -156,7 +177,7 @@ two is a bug.
   lookup. There is no secrets daemon.
 - Network, identity and ssh: Tailscale, with Tailscale SSH on every machine
   (on a Mac, the open-source `tailscaled`, the one macOS variant that serves
-  ssh).
+  ssh); a Mac is reached by Apple's OpenSSH on a tailnet port (Fleet).
 - Linux build environment: the WebKit container SDK image under rootless
   podman. Mac: Xcode, and WebKit's own scripts; its jsc presets are those
   scripts' CMake build, which also needs `cmake`, `ninja` and `ccache`: each
@@ -169,7 +190,7 @@ two is a bug.
 
 | Term | Meaning |
 | --- | --- |
-| workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest and an ssh key of its own for a shared machine, and builds JavaScriptCore by hand. |
+| workstation | Where the person sits: Zed, ssh, wk driving the servers, and their own `claude`. Holds no workspace; holds the person's GitHub and Bugzilla logins at rest and an ssh key of its own for a shared machine and a Mac, and builds JavaScriptCore by hand. |
 | controller | The one machine that holds the credentials and the injector, and provisions, installs and checks servers. |
 | server | A machine that holds workspaces: `linux` or `mac`. Cattle. |
 | workspace | A named, disposable checkout of one git repository for one task, on one server: WebKit's, unless `wk new` named another. |
@@ -372,8 +393,9 @@ converges. A half-made workspace is wiped, never repaired.
   refused with the address that is right. A repository on any other host is
   refused before the name is reserved, since a person's session could push
   nothing there. An `https://` address is refused with the ssh one to type,
-  and there is no shorthand. A server holds no ssh key and wk's ssh forwards
-  no agent, so the checkout's `origin` is the same host and path over HTTPS,
+  and there is no shorthand. A server holds no ssh key a git host knows (its
+  own reaches a Mac alone: Fleet) and wk's ssh forwards no agent, so the
+  checkout's `origin` is the same host and path over HTTPS,
   which `wk new` says: a plain `git clone` of it, no mirror, the branch the
   clone checks out, `origin` alone.
 - **The login a clone and a fetch go with.** One rule for every host: the
@@ -1188,7 +1210,8 @@ controller. The BMC is OpenBMC.
   `iw` now and a udev rule at each appearance, and `wk doctor`'s `wifi` row
   reads it), `console` (optional, `ttyAMA0,115200`), `user`.
 - The installed system: Ubuntu on LVM over the largest disk; one user with
-  sudo without a password and no ssh key; the packages of
+  sudo without a password and no ssh key (its first setup makes the one it
+  reaches a Mac with: Fleet); the packages of
   `wk_install_packages` in `ansible/group_vars/all.json` (git, podman, uidmap,
   python3, curl, openssl, tar, xz-utils, ca-certificates,
   dbus-user-session, tailscale), and wpasupplicant and iw where the conf names a
