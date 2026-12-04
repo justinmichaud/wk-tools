@@ -220,7 +220,9 @@ These block the tracks named. Nothing in this file works around them.
       `wk key set litellm-key` on alce. Blocks C9's live half and E5.
 - [x] **N9. Decided** (2026-11-30): the Igalia hosts live in conf files in this repository, as machines of a
       `remote` kind. That is item C15.
-- [ ] **N10. Decide:** C12 (a workspace's path in the controller's record, and the remote `Machine` removed).
+- [x] **N10. Decided (the person, 2026-12-04: "decision 1 looks good"):** C12 goes ahead. The controller's record
+      holds each workspace's server and its path (`<wk home>/ws/<name>`), and a workspace's name is defined as its
+      path's last part, so the two cannot disagree; commands keep taking the short name, unique across the fleet.
 - [x] **N11. Decided (K5): how run-benchmark's success screenshot is taken.** (2026-12-03, the person: (a), grant
       Screen Recording once at tolken's screen. tccd attributes a task's capture to pueued
       (`~/wk/cache/pueue-<version>/pueued`; over ssh to tailscaled), so the grant is pueued's, once for each pueue pin;
@@ -351,7 +353,7 @@ Do these while the machines are out of reach. Each is small. Order matters only 
       there); `secrets/` made by both the `wk` and `credentials` roles (keep the `wk` role's); `~/.ssh` made in
       three roles (keep one per play).
       Done when: the suite and syntax checks pass and `git grep` finds one of each.
-- [ ] **C12. (Needs N10: ask first.) The controller's record holds a workspace's path, and nothing runs a wk
+- [ ] **C12. (N10 decided 2026-12-04: the record holds the server and the path; the name is the path's last part.) The controller's record holds a workspace's path, and nothing runs a wk
       command on another machine.** Today `wk zed` sshes to the server only to read `$HOME`, and that is the one
       use of the remote `Machine` (`lib/wk/core/machine.py` `Ssh`) outside provisioning's ssh options. If the
       person agrees: `PUT /ws/<name>` stores `"<server> <checkout path>"`, `GET /ws` returns both, `wk zed` and
@@ -984,6 +986,16 @@ results directory and the log. What follows is the design after that decision.
       by `Tools/Scripts/pgo-profile`, then the measured build with it) is the model, rebuilt on upstream's scripts as a
       wk preset; `wk bench` measures PGO builds by default, and a profile's validity is checked and shown in the
       summary. On Linux, upstream's PGO options (`USE_PGO_PROFILE`, `ENABLE_LLVM_PROFILE_GENERATION`) likewise.
+- [ ] **K21. A/B runs scheduled across several machines** (the person, 2026-12-04: "Make sure that the A/B track also
+      includes scheduling AB runs across multiple machines"). One A/B request (two refs or workspaces, the suites)
+      becomes builds and `wk bench` runs on each machine named, each queued in that machine's own pueue, with one
+      summary that gathers every machine's upstream result and guard readings, and logs a failure on any one without
+      losing the others. Design first, for the person: what one overnight run across the Mac, a Linux server and the
+      Raspberry Pi 5, 4 and 3 looks like, with PGO builds (K20): where each arm is built (a Pi cannot build WebKit
+      itself: cross builds, and where their PGO profiles are collected), what runs where and in what order, how long
+      each part takes and whether it fits a night, what the morning's report shows, and what the boards need that
+      the fleet does not have yet (DESIGN.md's Pass 2 is the earlier sketch). Shared machines never run benchmarks
+      (K15).
 
 
 ## Track Q: the Mac's declared state

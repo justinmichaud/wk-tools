@@ -194,6 +194,23 @@ an A/A before and after; a standing item to drive the noise down further (K18); 
 code layout between runs, so an A/B's confidence covers layout bias (K19); and every performance build a PGO build,
 as the previous tree's `mac-release-pgo` was, on upstream's `collect-pgo-profiles` and `pgo-profile` (K20).
 
+### K21. A/B across several machines, overnight, with PGO
+
+The person, 2026-12-04: "Make sure that the A/B track also includes scheduling AB runs across multiple machines", and
+the next agent is "to think about how running benchmarks across mac, linux, rpi5, 4 and 3 should look during one
+overnight run, with PGO". Before building anything, write the design and bring it to the person:
+
+- one A/B request (two refs or workspaces, the suites) turned into builds and `wk bench` runs on each machine, each
+  queued in that machine's own pueue (no scheduler of wk's own where pueue does it), and one summary gathering every
+  machine's upstream result, guard readings and failures;
+- per machine: where each arm is built (the Pis cannot build WebKit themselves: cross builds, from which machine),
+  where each PGO profile is collected (K20: on the machine it is for), which suites run there, the order, and the
+  time each part takes, so the whole fits one night;
+- what the morning's report shows, and how a failure on one machine is reported without losing the others;
+- what the Raspberry Pi 5, 4 and 3 need that the fleet does not have yet (DESIGN.md's Pass 2, the bench lab, is the
+  earlier sketch, and was out of scope until now), and what the person must provide;
+- shared machines never run benchmarks (K15).
+
 ## For the person, not the agent
 
 - Answer pueued's Accessibility panel when K13's setup raises it (the agent says when).
