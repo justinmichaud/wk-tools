@@ -256,6 +256,10 @@ These block the tracks named. Nothing in this file works around them.
       (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
       has it, so `collect-pgo-profiles --browser minibrowser` works for everyone. wk's collection reads the profile
       directory itself (K20), so nothing of wk's waits on it.
+- [ ] **N17. At tolken's screen (2026-12-05):** answer the Accessibility consent panel the setup raised for pueued
+      (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
+      Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
+      K12's checks, K20's builds.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps.

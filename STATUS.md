@@ -4127,3 +4127,12 @@ unattended." Done in code, nothing run live (below, why):
   CMake's is `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<one .profdata>` (one profile for all, so a
   port on CMake, wpe, is K21b's). Live: nothing (the lid); jsc-release-pgo on moose in a workspace of the agent's own
   is the next live step.
+- **The setup of tolken, 2026-12-05 00:50 (from alce, at 92084ab3):** ok=95 changed=12 failed=0. It installed the two
+  wheels (pyobjc-framework-applicationservices, -coretext), checked out the controller's commit, fetched the pinned
+  Speedometer 3 into `cache/speedometer3-1386415be8fe`, and its Accessibility task said `asked`: macOS's consent panel
+  for pueued is on tolken's screen. `wk doctor --on tolken` after it: `MISSING accessibility pueued may not use the
+  Accessibility API`, and `MISSING panels on screen: Notification Center's 'Notification Center',
+  universalAccessAuthWarn's 'Device Control and Data Access'` (the consent panel's title on macOS 27; the panels
+  guard names it and the dismisser leaves it alone, by construction); `time machine no destination` ok; the lid still
+  closed. **For the person (N17):** at tolken's screen, answer the panel (Open System Settings, pueued switched on
+  under Privacy & Security, Accessibility), and open the lid; then every suite and the PGO build can run.
