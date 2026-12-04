@@ -534,12 +534,18 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       8. The incremental case an engineer lives in: one edited file was 23 s (debug) and 45 s (release): where does
          it go (the link, the unified bundle recompiled, split DWARF), and can it be shorter?
       Report cold, warm, no-op and one-edit times before and after for both presets, then `gtk-debug` once.
-- [ ] **B4a. For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
+- [x] **B4a. (Decided by the person 2026-12-04: "Always use the shared compilation cache when possible." Done by
+      B4b.) For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
       of wk's departures there, each of which loses every hit: the build directory under `<ws>/build` (upstream's
       `WebKitBuild/<Port>/<Config>` in the checkout instead), debug info in release, `CCACHE_NOHASHDIR=true`, and
       `--no-fatal-warnings`. Debug info matters to the person, so the likely answer is no for release, or a
       separate preset that is upstream's exact line. Not measured: a whole port build, GTK, and whether ARM64 bots
       fill the store (moose).
+- [ ] **B4b. Always the shared cache, where the store can be reached** (B4a's decision). On a machine that reaches
+      the Igalia store, every preset the store holds builds with upstream's exact line, so it hits, and reads the
+      store read-only as the bots' consumers do. Where a hit costs something the person relied on (debug info in
+      release), the trade-off is written in STATUS.md and DESIGN.md's departures, with one way kept. Done when: a cold
+      workspace's build on buildbox4 prints ccache's hit rate before and after, in STATUS.md.
 - [ ] **B5. The SDK image.** The pin is now `2.55-v6-e170d4c` (2026-11-30), what WebKit's `.wkdev-sdk-version` on
       main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
       workspace's container uses it), then `wk machine check`. Then make the pin upstream's own: the tree states its
@@ -624,8 +630,8 @@ the design into DESIGN.md first (R1), get the person's yes, then build it. Do no
       departures table loses the job-sizing row or keeps a smaller one. `wk machine check` gains a step that a
       build typed by hand with every core asked for (`ninja -j$(nproc)` in `wk enter`) completes or is killed
       without the server ceasing to answer.
-- [ ] **R4. Prove it on each machine**: moose, buildbox4 (inside wk's share: the other users of the machine must
-      not notice), tolken after its reinstall, and ante's by-hand container.
+- [ ] **R4. Prove it on each machine**: moose, buildbox4 (inside wk's share, `memory=64G` since the person's
+      decision of 2026-12-04, "Limit should be 64gb of ram": the other users of the machine must not notice), tolken after its reinstall, and ante's by-hand container.
 
 ## Track L: the Linux server (moose), live
 
@@ -1029,6 +1035,21 @@ Needs N1 to N4.
       MemoryCurrent -p MemoryMax` stays under the conf's `memory=96G`, and the machine's other users are
       unaffected (`uptime` load not above `cores=64` from wk).
 
+Decided by the person on 2026-12-04, in their words: "You may setup buildbox4 and remove containers there; wk samply should work in containers, and we don't need to worry about wkdev doing system things as long as it won't break other users of wkdev on buildbox4. Limit should be 64gb of ram. Then, set up arm-devbox-2 just like buildbox4. Always use the shared compilation cache when possible."
+So U2 goes live on buildbox4 (the setup, and `podman rm --force wk-on-buildbox4`, approved); wkdev-create's own
+system steps are acceptable where they cannot break another user's wkdev; wk's share there is 64 GB of memory; the
+arm box is set up as a shared machine on the same path (S7); and B4a is decided yes (B4b).
+
+- [x] **S5. buildbox4's share is 64 GB:** `machines/buildbox4.conf` `memory=64G` (cores stay 64).
+- [ ] **S6. buildbox4 set up at U1/U2's tree.** Read first (GPU, port 3128, `xhost`, `podman.socket`, other users'
+      containers); `wk machine setup buildbox4` on alce twice (the second unchanged); `podman rm --force
+      wk-on-buildbox4` (approved), the next `wk enter on-buildbox4` makes it with wkdev-create; in it `sudo -n true`
+      and the cgroup's `memory.max` 64 GB; `rm ~/.config/systemd/user/wk.slice` there; `wk doctor --on buildbox4` ok.
+- [ ] **S7. arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
+      by reaching it): a shared machine on the same path (`kind=linux`, the gateway, `memory=64G`, cores leaving
+      room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
+      a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.
+
 ## Track F: the fallbacks work, with wk out of the way
 
 The owner's rule: when wk breaks, work goes on with the upstream tools typed by hand, and that is a tested
@@ -1155,8 +1176,14 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
       show; if it is minutes, or the symbols are missing, say so in STATUS.md before changing anything.
 - [x] **P5. (2026-12-02, after a terminal's ssh got a connection of its own) ctrl-C while it runs, and a dropped ssh:** P3 with a script that loops: ctrl-C ends jsc and the profile
       is served; then close the terminal's window instead of typing ctrl-C, and the server is gone on the server.
-- [ ] **P6. (2026-12-02: tolken and moose done; buildbox4 is left, it was not set up.) The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
+- [ ] **P6. (2026-12-02: tolken and moose done; buildbox4 is left, it was not set up. 2026-12-04, the person:
+      "wk samply should work in containers": the refusal inside `wk enter` goes, P9.) The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
       inside `wk enter <ws>` on moose and on buildbox4 (no tailnet address, each naming `< /dev/null`).
+- [ ] **P9. `wk samply` works in a workspace's container** (the person, 2026-12-04, "wk samply should work in
+      containers"). Typed inside `wk enter` on a Linux server (moose, buildbox4, the arm box), the profile recorded
+      there can be opened by the person, as one recorded from outside is: the smallest change, upstream samply's own
+      options first. Done when: live on moose and buildbox4 with a throwaway workspace, a short jsc run recorded in
+      the container and its profile answering from the controller's side; opening it on a device is P7's.
 - [ ] **P7. Another device:** the URL opened on a second device on the tailnet, and which browsers there show it
       (STATUS.md says which should and which cannot).
 

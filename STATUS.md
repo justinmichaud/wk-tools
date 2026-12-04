@@ -3682,3 +3682,12 @@ on tolken. No `--force`; no run VOID or NOT RUN; no guard refused but the one be
   sh). Neither is changed by wk.
 - `./wk selftest` on ante: 1055 tests OK (skipped=2); in an alce scratch clone at efa094d7 with `LC_ALL=C.UTF-8`:
   1055 tests OK (skipped=7). tolken's workspaces are `bench` and `jspi`, as before.
+
+## The person's decisions of 2026-12-04: buildbox4 set up, 64 GB, samply in containers, the shared cache, the arm box
+
+- The person, 2026-12-04: "You may setup buildbox4 and remove containers there; wk samply should work in containers,
+  and we don't need to worry about wkdev doing system things as long as it won't break other users of wkdev on
+  buildbox4. Limit should be 64gb of ram. Then, set up arm-devbox-2 just like buildbox4. Always use the shared
+  compilation cache when possible." In PLAN.md: B4a decided (B4b), P6 and P9, R4, Track S's S5 to S7.
+- **S5.** `machines/buildbox4.conf` `memory=64G` (was 96G); `cores=64` unchanged (of 128; nothing said otherwise).
+  The machine read 2026-12-04: 128 cores, 168 GB, no swap, load 0.7.
