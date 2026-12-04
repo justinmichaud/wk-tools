@@ -4042,3 +4042,15 @@ two things only the person can do (N15: the MiniBrowser driver's PGO hook, upstr
   measured build never run for disk (56 + 45 + 71 GB); a leg of sp3 30 s, js3 60 s, motionmark 335 s; sp3's spread
   0.36 to 0.40% a round, 29 rounds a side for 0.3%; motionmark's run-to-run spread 3.5%.
 - Suites not run: no code changed.
+- **The same night, the person's answers folded in** (AB-STATUS.md, Questions): Q1 to Q9 as recommended ("This looks
+  good"); tolken has plenty of disk; the Pi 3, 4 and 5 exist, both Yocto and Buildroot images must keep working, the
+  Pi 4 and 5 take 32- and 64-bit builds, every board runs the browser and the jsc cli; every task may take the
+  machine (governor, lockout, aggressive quiescing confirmed between runs: new K22); every device is on the tailnet
+  over Wi-Fi, always. **Correction:** the previous tree's PGO worked (the person; its README: every macOS number and
+  every 2.52 board number was a profile-guided build's); the "measured build never ran" above was one Tart guest's
+  run of 2026-09-06. The old bench lab was read (origin/main `image/`, `boot/`, `bench/onboard/`, python-core's
+  `board.py`): Yocto through upstream's `cross-toolchain-helper` (rpi3-32, rpi4-64, rpi5-64, rpi5-32), Buildroot from
+  WPE's fork (rpi3; the Pi 4's never booted, no Pi 5 defconfig), no netboot and no power control by the person's
+  rules, boot drivers that hung at times, run-benchmark on the workstation through a driver of its own. K21b is
+  rewritten on it; K20's collection is wk's own steps over the plans plus upstream's `pgo-profile`, so the
+  MiniBrowser driver's missing hook (N15) blocks nothing.

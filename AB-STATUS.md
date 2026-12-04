@@ -1,7 +1,8 @@
 # A/B benchmarking on the Mac: where it stands, and what is left
 
 For the agent who finishes A/B testing on the Mac (tolken). Written 2026-12-04; the designs of K12, K19, K20 and K21
-and the questions for the person were added the same evening, from the research recorded at the end. Read this
+and the questions for the person were added the same evening, from the research recorded at the end, and the
+person's answers the same night ("This looks good"; the boards; exclusive use; PGO worked; Wi-Fi) are folded in. Read this
 first, then PLAN.md's Track K (K1 to K21), DESIGN.md's benchmark sections, and STATUS.md's entries from "Track K"
 on (newest last). When this work is done, its record goes in STATUS.md and PLAN.md as usual, and this file is deleted.
 
@@ -30,6 +31,9 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
   `LC_ALL=C.UTF-8 ./wk selftest` passes in an alce scratch clone. Publish with
   `ssh alce 'cd ~/wk/tools && git fetch -q jmichaud@ante:wk/tools rewrite && git merge -q --ff-only FETCH_HEAD && git push -q origin rewrite'`,
   then deploy with `wk machine setup tolken` typed on alce. Never claim what wasn't seen live.
+- **A benchmark task owns the machine** (the person, 2026-12-04 evening): it may set the governor or whatever else
+  it needs for exclusive use of the hardware, wk locks other tasks out while it runs, quiesces aggressively, and
+  confirms the quiescing again between legs, so nothing falsifies a result (K22).
 - **Simple.** No flag, conf key or command that no item asks for. One code path for the Mac, Linux and a board
   wherever the upstream tool is the same. A measure is adopted only where an A/A's spread falls.
 
@@ -48,18 +52,28 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
   - **Drift:** within 10 consecutive js3 legs the score falls by about 0.5%, at Nominal pressure throughout.
   - micro's geometric mean moved about 2.4% between runs 30 minutes apart, so A and B are only comparable within one
     run.
+- **The previous tree's PGO worked** (the person, 2026-12-04 evening; origin/main README.md line 862: "Every macOS
+  number is taken from a profile-guided build: mac-release-pgo", and "Every number from a 2.52 board is a
+  profile-guided build's"). Its shape is K20's model: three phases in one command, a profile per arm, the payloads
+  pinned, the collection gated at both ends. The one record of a measured build stopping for disk was a Tart
+  guest's run of 2026-09-06, not the tree's state.
 - **The previous tree's numbers** (origin/main, `docs/HANDOFF-mac-ab-first-result.md`, tolken, 2026-09): one leg of
-  mac-release costs about 30 s for sp3, 60 s for js3 and 335 s for motionmark. sp3's per-round spread was 0.36 to
+  mac-release-pgo costs about 30 s for sp3, 60 s for js3 and 335 s for motionmark. sp3's per-round spread was 0.36 to
   0.40% of the score, so 0.3% needs about 29 rounds a side; motionmark's run-to-run spread was 3.5%, and its first
   A/B's minimal detectable effect at 2 rounds was 29%.
-- tolken: Mac16,12 (M4, 10 cores, 32 GB), 926 GB disk with 598 GB free (2026-12-04 evening). A mac-release build's
-  products are 30 GB; cold mac-release 51 min, warm 44 min, jsc-release 3 min (STATUS.md).
+- tolken: Mac16,12 (M4, 10 cores, 32 GB), 926 GB disk with 598 GB free (2026-12-04 evening; the person: it should
+  have lots of disk, so `wk ab` never refuses for space). A mac-release build's products are 30 GB; cold
+  mac-release 51 min, warm 44 min, jsc-release 3 min (STATUS.md).
+- **Every device is on the tailnet over Wi-Fi, always** (the person, 2026-12-04 evening): tolken, moose and the
+  boards. Nothing of wk's turns Wi-Fi off or expects Ethernet; the A/As measure the floor with it on, and nothing
+  of wk's talks to a machine while a leg runs.
 
 ## What is left, in order
 
-The order: K12 and K13 (the Mac's A/B is honest), K5, K20 on the Mac (PGO), the Mac's build-level A/A (the noise
-floor declared), K16 to K18 as A/As allow, K19's decision, then K21a (Mac and moose together) and K21b (the boards).
-The person's answers (Questions, below) are needed before K19, K20 and K21 are coded; K12, K13 and K5 need none.
+The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive use, quiescing confirmed), K20 on
+the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
+K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
+2026-12-04 evening (recorded under Questions); Q10 to Q13 are open and block only what they name.
 
 ### K12. A and B alternate, by stitching upstream runs together (design final)
 
@@ -202,38 +216,26 @@ The method, the person's: one measure at a time, adopted only where an A/A's spr
 adopted or left. Each is an Ansible step read back by `wk doctor` or a guard, never a hand setting. From the research
 (sources at the end), in the order of expected gain:
 
+K22 (below) is where the quiescing itself lives, decided by the person; K18 is what remains after it: what still
+moves an A/A once a task owns the machine.
+
 **The Mac**
 1. **The build-level A/A first** (below, under K20): until it is run, nothing says how much of the spread is the
    build's. Everything under this item is judged against it.
-2. **Wi-Fi off when on Ethernet** (candidate already listed). Ask the person whether tolken is on Ethernet.
-3. **Time Machine off** (`tmutil disable`, read back by `tmutil status`), and **no iCloud login** on the bench Mac
-   (photoanalysisd and its kin have no supported off switch; the person says whether tolken is signed in).
-4. **App Nap off for the session** (`NSAppSleepDisabled` in the global domain) only if an A/A shows the browser
-   napping; MiniBrowser is frontmost, so likely nothing.
-5. **The first launch after a build**: read from the build-level A/A's per-leg scores (K12). If the first leg of a
+2. **The first launch after a build**: read from the build-level A/A's per-leg scores (K12). If the first leg of a
    fresh build is low, the remedy is one discarded launch of each new build before the first round, never a rule
    about "the first N iterations" (Barrett et al.: warmup assumptions fail).
-6. **A dmesg-like invalidation**: on the Mac the thermal guard already reads pressure at each leg's end (K12); a
-   leg during which `powermetrics` would have said other than Nominal is already void.
-7. Not done, on purpose: `taskpolicy` (it can only demote; nothing pins to P-cores), pausing daemons (the old tree's
-   quiesce: deadlocks, no measured benefit), a second volume, SIP off, ASLR off (below).
+3. **App Nap** (`NSAppSleepDisabled`) only if an A/A shows the browser napping; MiniBrowser is frontmost, so likely
+   nothing.
+4. Not done, on purpose: `taskpolicy` (it can only demote; nothing pins to P-cores), `SIGSTOP` of daemons (the old
+   tree's quiesce deadlocked mdutil, pgrep and tmutil, and SIP refuses it for XProtect), a second volume, SIP off,
+   ASLR off (K19).
 
-**moose (Linux)**
-1. **The governor**: moose runs `ondemand` (STATUS.md, 2026-11); a benchmark wants `performance` with
-   `scaling_min_freq` = max. A `governor` guard with a `fix` (root's, sudo without a password is a server's) that the
-   task sets at its start and restores at its end, and a `wk doctor` row. The single most reported measure
-   (pyperf, LLVM's guide, Krun).
-2. **IRQs and the system's timers off the measured cores**: `irqbalance` stopped for the run; `unattended-upgrades`,
-   `apt-daily`, `fstrim` timers as `wk doctor` wants them. Then, if an A/A still shows it: the benchmark's task in a
-   systemd slice with `AllowedCPUs=` and `system.slice` confined to the rest (SUSE's and Ubuntu's documented
-   shielding; `cset` is dead on cgroup v2). wk already makes `wk.slice`; this would be one drop-in.
-3. **Transparent huge pages**: one setting (`madvise`), the same for both arms, read by `wk doctor`.
-4. ASLR stays on (pyperf: "must not be disabled").
+**moose (Linux)**: after K22, transparent huge pages fixed at one setting (`madvise`) for both arms, read by
+`wk doctor`; then whatever the A/A still shows.
 
-**The boards** (K21b): the clock pinned (`performance`, min = max; `arm_boost=0` on a Pi 4 so every Pi 4 matches),
-`vcgencmd get_throttled` read at each leg's end (any change in bits 16 to 19, "has occurred", voids the leg), the
-temperature at rest, the official supply and an active cooler on the Pi 5, the products on NVMe or a USB SSD rather
-than the SD card, swap read at each leg's end on the Pi 3.
+**The boards** (K21b): after K22, the temperature at rest before a leg, swap read at each leg's end on the Pi 3,
+and the Wi-Fi's interrupt load measured by an A/A with the radio associated and idle (it cannot be off: the tailnet).
 
 ### K19. Randomise what biases a measurement (decided shape, pending the person's answer: Q4)
 
@@ -286,11 +288,13 @@ The person, 2026-12-04: "all perf builds should be pgo builds (the previous vers
   run-benchmark options (`local-copy`, `timeout`). It refuses an output directory that is not empty.
 - **The MiniBrowser driver lacks the hook.** `--generate-pgo-profiles` needs the driver's
   `pgo_profile_output_directories`; `osx_safari_driver.py` has it (`/private/tmp/WebKitPGO`), `osx_minibrowser_driver.py`
-  does not, so `collect-pgo-profiles --browser minibrowser` raises NotImplementedError. The previous tree
-  monkey-patched it through `--run-benchmark-harness` and called that "exists to be deleted". The fix is a few lines
-  upstream (the property on OSXMiniDriver, the frameworks write the same directory), and is the person's to send:
-  **N15**. Until it lands, the workspaces an A/B builds carry it as a commit on top of each ref (both arms alike), or
-  the collection does not run.
+  does not, so `collect-pgo-profiles --browser minibrowser` raises NotImplementedError; the Linux drivers lack it
+  too. The previous tree monkey-patched it through `--run-benchmark-harness` and called that "exists to be deleted".
+  The hook only clears the profile directory before a run and copies it into the diagnose directory after: the
+  instrumented frameworks write their `.profraw` there whether or not run-benchmark knows. So the collection below
+  runs the plans without `--generate-pgo-profiles` and reads the directory itself, on every machine alike, and
+  `collect-pgo-profiles` (macOS-only by its compress step anyway) is not used. The few-line upstream fix is still
+  worth sending (N15), but blocks nothing.
 - **CMake (Linux, the boards, and the Mac's jsc-release).** Upstream since 310954@main (2026-04, bug 309318):
   `-DENABLE_LLVM_PROFILE_GENERATION=ON [-DPGO_PROFILE_DIR=<dir>]` (clang only; needs `libclang_rt.profile`;
   `LLVM_PROFILE_FILE` overrides the directory at run time) and `-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged
@@ -301,20 +305,24 @@ The person, 2026-12-04: "all perf builds should be pgo builds (the previous vers
   gave unreadable profiles), so merging runs where the build does: Xcode's on the Mac, the SDK container's on Linux,
   for a board's profile too.
 
-**Lessons of the previous tree** (origin/main `build/mac-pgo.sh`, `lib/wkpgo.py`, `docs/HANDOFF-mac-perf-mode.md`,
-`docs/HANDOFF-board-pgo.md`; read 2026-12-04):
-- Its `mac-release-pgo` ran three phases in one `wk build`: the instrumented build into `<products>-instr`, the
-  collection, the measured build. The instrumented build took 65 min in a Tart guest; the collection of all three
-  benchmarks completed (profiles: JavaScriptCore 24k functions 1.8 MB, WebCore 33k 2.2 MB, WebKit 15k 0.9 MB); **the
-  measured build never ran, for disk** (instrumented products 56 GB, measured 45 GB, DerivedData 71 GB). tolken has
-  598 GB free: two arms fit, four do not.
-- `ENABLE_USER_SCRIPT_SANDBOXING=NO` was needed for the "Copy Profiling Data" phase (its sandbox declares arm64e and
-  x86_64 only). Whether it still is: the first live build says.
-- **A covered or throttled browser profiles the wrong code and writes every file the build expects.** Its 2026-09
-  baseline collection ran four hours behind a Screen Recording consent panel. MiniBrowser out of focus is
-  rAF-throttled to about 1 Hz. Hence a gate before collecting (the console's owner, a main screen, nothing drawn
-  over) and a check after (`llvm-profdata show`: functions > 1000, no zero peaks, each leg touching ≥ 25% of the
-  library's functions).
+**What the previous tree did, and it worked** (the person; origin/main `build/mac-pgo.sh`, `lib/wkpgo.py`,
+README.md 862 to 905, `docs/HANDOFF-board-pgo.md`; read 2026-12-04):
+- `mac-release-pgo` was three phases in one `wk build`: an instrumented thin-LTO build into `<products>-instr`
+  (`--lto-mode=thin ENABLE_LLVM_PROFILE_GENERATION=YES`), `collect-pgo-profiles` driving Speedometer 3, JetStream 3
+  and MotionMark through it, then the measured build: `--lto-mode=full`, `-O3` on every framework
+  (`WK_DEFAULT_GCC_OPTIMIZATION_LEVEL=3`), `-fprofile-use` (`WK_ENABLE_CLANG_PGO_USE=YES
+  WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>`), `ENABLE_USER_SCRIPT_SANDBOXING=NO` (the "Copy Profiling Data"
+  phase's sandbox declares arm64e and x86_64 only), real dSYMs (`DEBUG_INFORMATION_FORMAT=dwarf-with-dsym`) and
+  `-fno-omit-frame-pointer`. The instrumented build took 65 min in a Tart guest; profiles: JavaScriptCore 24k
+  functions 1.8 MB, WebCore 33k 2.2 MB, WebKit 15k 0.9 MB; products about 56 GB instrumented and 45 GB measured.
+- **A covered or throttled browser profiles the wrong code and writes every file the build expects.** One 2026-09
+  collection ran four hours behind a Screen Recording consent panel; MiniBrowser out of focus is rAF-throttled to
+  about 1 Hz. So it was gated at both ends, and the gates are kept (below): before, the instrumented build driven at
+  a page through run-benchmark's own launch path, requiring a WebGL context (WebKit has no software fallback on
+  macOS), a GPU process holding a client on the IOAccelerator, and a requestAnimationFrame rate above the throttle
+  floor (44 to 58 Hz seen in front, about 1 Hz behind); after, the profile read back with `llvm-profdata show`:
+  every library and benchmark present, functions > 1000, a non-zero peak, each benchmark touching at least 25% of
+  the functions the combined profile knows (the thinnest leg seen was 53%): coverage, not counts.
 - **Never share a profile between arms**: "one arm's profile leaves the other arm's new functions cold, which reads as
   a regression that is not there". Chromium shares profiles (collected periodically, developers rebase onto the
   profile's commit); Firefox's CI profiles every build in three tasks. An A/B of a change is the Firefox case.
@@ -328,38 +336,44 @@ The person, 2026-12-04: "all perf builds should be pgo builds (the previous vers
   run-benchmark itself.
 
 **The design:**
-- **Two presets, one shape.** `mac-release-pgo` (Xcode, the Mac) and `jsc-release-pgo` (CMake; Linux and the Mac),
-  rows of `PRESETS` beside the plain ones, which stay for development. `wk bench` measures the PGO preset by default
-  (sp2, sp3, motionmark: mac-release-pgo; js2, js3, micro: jsc-release-pgo), `--preset` names the plain one when
-  wanted. A PGO preset's `wk build` is one task of three phases, each an upstream command, in the build group as
-  today:
+- **Three presets, one shape.** `mac-release-pgo` (Xcode, the Mac), `jsc-release-pgo` (CMake; Linux and the Mac)
+  and `wpe-release-pgo` (CMake, cross, for a board: K21b), rows of `PRESETS` beside the plain ones, which stay for
+  development. `wk bench` measures the PGO preset by default, `--preset` names the plain one when wanted. A PGO
+  preset's `wk build` is one task of three phases, each of upstream commands, in the build group as today:
   1. **instrumented**: the plain preset's flags plus `ENABLE_LLVM_PROFILE_GENERATION=YES` (Xcode) or
-     `-DENABLE_LLVM_PROFILE_GENERATION=ON -DPGO_PROFILE_DIR=<products>/pgo/raw` (CMake), into products of its own
-     (`Release-gen` under the preset's directory, so a killed build re-runs, not rebuilds);
-  2. **collection**, into `<products>/pgo/`: for mac-release-pgo, upstream's `collect-pgo-profiles --benchmarks
-     speedometer3 jetstream3 motionmark --browser minibrowser --build-directory <gen> --output-directory
-     <products>/pgo --compressed-profile-sub-path arm64 --benchmark-custom-options <plan> local-copy:<payload>
-     timeout:7200` (one per plan), which merges, combines and compresses; for jsc-release-pgo, one JetStream 3
-     `cli.js` run under the instrumented jsc with `LLVM_PROFILE_FILE=<products>/pgo/raw/jsc_%m_%p.profraw`, then
-     upstream's `pgo-profile merge <products>/pgo/raw` (the SDK's or Xcode's `llvm-profdata`, on PATH). The workload
-     is what the suites measure, as upstream's and Firefox's is.
+     `-DENABLE_LLVM_PROFILE_GENERATION=ON -DPGO_PROFILE_DIR=<profiles>` (CMake), into products of its own (`-gen`
+     beside the preset's, so a killed build re-runs, not rebuilds);
+  2. **collection**: the suites' own legs (K12's `Step`s, so one code path on every machine), each at count 1 under
+     the instrumented products, with the profile directory cleared before and read after: for a port, sp3, js3 and
+     motionmark through run-benchmark (`--timeout 7200`: an instrumented run is several times slower and is not
+     timed) with `--local-copy` of the pinned payloads; for jsc, one JetStream 3 `cli.js` run. Then upstream's
+     `pgo-profile merge <dir>` per plan, `pgo-profile combine --speedometer3 ... --jetstream3 ... --motionmark ...`
+     (its weights 0.6/0.2/0.2; a jsc profile is one merge, no combine) and, on the Mac, `pgo-profile compress` into
+     `<profiles>/arm64/`. The profile directory is what the instrumented build writes: `/private/tmp/WebKitPGO` for
+     the Mac's frameworks (verified at the first live collection), `PGO_PROFILE_DIR` for CMake. The `llvm-profdata`
+     is the build's own toolchain's (Xcode's, the SDK container's, the cross SDK's): a `.profraw` is readable by the
+     toolchain that wrote it.
   3. **measured**: the plain flags plus `WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=
-     <products>/pgo [ENABLE_USER_SCRIPT_SANDBOXING=NO]` (Xcode) or `-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=
-     <products>/pgo/raw/merged.profdata` (CMake), into the preset's products. LTO stays upstream's default (thin);
-     no flag of wk's.
-- **The collection is guarded like a benchmark.** Before it runs, the task reads the guards a browser suite reads
-  (session, lid, screen capture, panels with its fix, display with its fix, cpu, charger, low power, thermal), not
-  the waits (a profile counts, it does not time: rest, uptime, load). A bad reading stops the build NOT BUILT, naming
-  the guard, exactly as a bench says NOT RUN. The same table, read by one more caller. For jsc-release-pgo on Linux
-  only cpu and the products apply.
-- **What is checked and shown.** After the collection: the profile files the measured build will read exist and are
-  not empty, and `pgo-profile summarize` (upstream's) is printed into the build's log. `wk-built` in the products
-  records the sha, the preset and the profile's sha (the instrumented build's), and the products guard refuses a
-  profile of another commit as it refuses products of another commit. The collection's own run-benchmark JSONs are
-  kept under `<products>/pgo/`: a throttled collection shows as a score far below a plain run's, in the summary,
-  without a threshold of wk's own. The previous tree's coverage thresholds are not redone unless a live collection
-  gets past the guards wrong.
-- **Where it runs:** on the machine the products are for (K20: a profile is the machine's). For a board, K21b.
+     <profiles>` and the previous tree's proven settings (`ENABLE_USER_SCRIPT_SANDBOXING=NO`, dSYMs; full LTO and
+     `-O3` pending Q10) (Xcode), or `-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<profiles>/merged.profdata` (CMake),
+     into the preset's products.
+- **The collection is gated at both ends, as the previous tree's was, and the gates are guards.** Before: the guards
+  a browser suite reads (session, lid, screen capture, panels with its fix, display with its fix, cpu, charger, low
+  power, thermal), not the waits (a profile counts, it does not time), plus a `browser` guard that drives the
+  instrumented build at a page through run-benchmark's own launch path and reads a WebGL context, a GPU process on
+  the accelerator and the rAF rate (the previous tree's `mac-browser-check.py`, kept as a guard with a `wk doctor`
+  row that reads the plain build). A bad reading stops the build NOT BUILT, naming the guard, as a bench says NOT
+  RUN. After: a `profile` guard reads the merged profile back with `llvm-profdata show` (through upstream's
+  `pgo-profile summarize` where it prints enough): every library present, functions above 1000, a non-zero peak,
+  each plan's leg touching at least 25% of the combined profile's functions. A bad profile stops the build NOT
+  BUILT, with the readings. The same guard table, read by one more caller; the thresholds are the previous tree's,
+  measured then.
+- **What is shown.** `pgo-profile summarize`'s output and the collection's own scores in the build's log and the
+  bench summary (a throttled collection shows as a score far below a plain run's). `wk-built` in the products records
+  the sha, the preset and the profile's sha (the instrumented build's), and the products guard refuses a profile of
+  another commit as it refuses products of another commit.
+- **Where it runs:** the build on the builder, the collection on the machine the products are for (a profile is the
+  machine's: the Mac's on tolken, moose's on moose, a board's on the board, K21b).
 - **Cost on tolken, estimated** (to be measured in the first live build; the plain numbers are STATUS.md's and the
   previous tree's): mac-release-pgo per arm: instrumented build 50 to 65 min (cold: new flags), collection 25 to 35
   min (count 1 of each plan at 3 to 5 times plain: sp3 2 min, js3 4 min, motionmark 20 min, merges), measured build
@@ -373,8 +387,8 @@ The person, 2026-12-04: "all perf builds should be pgo builds (the previous vers
   guard stops the collection NOT BUILT; the products guard refuses a profile of another commit; `wk bench`'s default
   preset.
 - **Live, in order:** jsc-release-pgo on tolken (cheap, proves CMake's path and `pgo-profile merge`); jsc-release-pgo
-  on moose (the container's clang and `libclang_rt.profile`: S-track if missing); mac-release-pgo on tolken once N15
-  is in the workspace; then the build-level A/A.
+  on moose (the container's clang and `libclang_rt.profile`: S-track if missing); mac-release-pgo on tolken; then
+  the build-level A/A.
 
 ### K21. A/B runs scheduled across several machines, overnight (design, pending Q5 to Q8)
 
@@ -421,7 +435,7 @@ the board edges, and those are one blocking `--on` command inside a board's task
   machines' run directories each time: no file of wk's own.
 - Beside each suite's result, the report prints the latest build-level A/A's summary for that suite and machine when
   one exists (K20): the reader sees the floor next to the number, and wk computes nothing.
-- The workspaces stay (the results are in them); `wk rm` them when read. Two A/Bs on tolken fill its disk (Q7).
+- The workspaces stay (the results are in them); `wk rm` them when read. Disk is not refused for (Q7: tolken has plenty).
 - **One night on tolken, estimated** (K20's and K12's numbers; measured in K12's live step 3): both arms built with
   jsc-release-pgo (30 min) and mac-release-pgo (4 h 30); then, at 5 rounds, js3 in jsc 10 legs of about 2 min = 20
   min, sp3 10 legs of 2.5 min = 25 min, js3 in the browser 10 legs of 5.5 min = 55 min, motionmark 10 legs of 17 min
@@ -431,75 +445,184 @@ the board edges, and those are one blocking `--on` command inside a board's task
 - Tests: the chain's argv per machine with `--after`; the report with one machine failed; fleet-unique names.
 - Live: an A/A `wk ab aa <sha> <sha> --on tolken,moose` overnight; then a real A/B with K12's deliberate slowdown.
 
-**K21b. The boards (Raspberry Pi 5, 4, 3): what they need, and the shape.** Nothing here is built before the person
-answers Q8; it is written so the questions are concrete.
+**K21b. The boards (Raspberry Pi 5, 4, 3): images, cross builds, and the chain.** The person, 2026-12-04 evening:
+the Pi 3, 4 and 5 exist and had handling in the old design, with both Yocto and Buildroot images (not every Pi
+supported both, but both must still work; the Pi 4 and 5 take 32- and 64-bit builds); every board runs the full
+browser and the jsc cli as options; all are on the tailnet over Wi-Fi. The old design's facts, read 2026-12-04 from
+origin/main and origin/python-core, and the person's rules then, are the base. The rules that stand: "no netboot, at
+all" (a network root sits inside the measurement); bench mode "always lives on media of its own"; "A/B testing is
+one image, two webkits. There should not be a reboot between them"; "Never write the overclock to the EEPROM";
+"stick runs are never compared with SSD runs"; "Every number from a 2.52 board is a profile-guided build's"; a
+profile per arm, never shared; the same code on both sides, verified in the running binary.
 
-- **The shape: a board is a Linux machine of the fleet whose builder is a server.** Its conf is `kind=linux` with
-  `builder=moose` (one new key, the only one): same tailnet, same `wk machine setup` (pueue, podman, the SDK
-  container, the bench role), no mirror and no builds of its own. The Pi 5 and Pi 4 run 64-bit Raspberry Pi OS, so
-  **the SDK container image is the same arm64 image moose runs** (`wkdev-sdk:2.55-v5`): products built on moose
-  inside it run on the board inside it unchanged, and the toolchain that merges a board's `.profraw` is the one that
-  wrote it. No cross toolchain, no sysroot, no image of wk's own (the old tree's Yocto and buildroot lanes are not
-  redone). One code path: a bench on a board is `wk bench` on a `kind=linux` machine.
-- **A board's chain is one chain.** A workspace on a board holds no source: `wk new <ws> --on pi5` makes the
-  workspace on the builder and the record names the board; `wk build <ws> <preset> --on pi5` is a task in the
-  board's pueue that runs the builder's `wk build` through `--on` (blocking; the builder's pueue sees an ordinary
-  build) and then pulls the products with rsync. A PGO build's collection phase runs on the board (the instrumented
-  products pulled, the raw profiles pushed back, the measured build on the builder, the products pulled again): the
-  same three phases, the copies between them. So the board's `--after` chain is K21a's, and `wk ab --on pi5` needs
-  nothing new.
-- **Suites on a board:** js2, js3 and micro in jsc (run-jsc-benchmarks and cli.js inside the container), first. The
-  browser suites on a board (WPE's MiniBrowser or cog on DRM or under cage, in the container with `/dev/dri`, at a
-  fixed 1080p60 mode on a real display or a dummy plug; `run-benchmark --browser minibrowser-wpe` needs the Tools
-  tree on the board) are a later item of their own, after the jsc suites measure.
-- **The Pi 3** (1 GB, and 32-bit unless the person installs the 64-bit OS): the SDK image is arm64 and 15 GB; jsc
-  under JetStream 3 in 1 GB with no swap-free guard is a question, the browser is out. Either the Pi 3 runs the
-  64-bit OS and the jsc suites alone, with a swap guard, or it is left out.
-- **Guards of a board** (K18's list): clock pinned, `get_throttled`, temperature, swap; all readable in the
-  container through `/sys` and `vcgencmd` (the latter needs `/dev/vcio` passed through).
-- **What the person must provide** (Q8): the boards themselves, each with the official supply, an active cooler
-  (Pi 5) or a fan case (Pi 4, 3), NVMe (Pi 5) or a USB SSD (Pi 4) for the container image and products, Ethernet
-  (DESIGN.md said the boards are Wi-Fi only; Ethernet is steadier and is one less radio), the 64-bit OS installed and
-  the tailnet joined; podman ≥ 4.9 is Debian 13's (Pi OS Trixie).
-- **A night on the boards, estimated:** the builds are moose's (15 min per arm of jsc-release-pgo, plus the copies);
-  the collection on the Pi 5 about 15 min per arm, the Pi 4 30, the Pi 3 an hour; js3 10 legs at perhaps 5 min
-  (Pi 5), 10 (Pi 4), 20 (Pi 3): 50 min, 1 h 40, 3 h 20; micro at 40 rounds in the same order. The Pi 3 bounds the
-  boards' night at about 5 h; everything fits one night, in parallel with the Mac's.
+- **The images** (upstream's and a real project's, built on moose, each a workspace's `wk build` of an `image`
+  preset or a `wk image` command: Q11):
+  - **Yocto: WebKit's own `Tools/yocto` through `Tools/Scripts/cross-toolchain-helper`**, the image recipe
+    `webkit-dev-ci-tools` (`lib32-` for a 32-bit userland), targets `rpi3-32bits-mesa`, `rpi4-64bits-mesa`,
+    `rpi5-64bits-mesa` and the derived `rpi5-32bits-mesa` (a 32-bit userland on the 64-bit kernel; a 4K-page kernel,
+    `bcm2712d0.dtbo`, `os_check=0`). The image pins the commits of the WebKit that runs on it, and its toolchain
+    (`populate_sdk`) is the cross build's. The old tree's layers on top are kept as layers, not tools: meta-wk
+    (clang's link cap), meta-wk-tailnet (tailscale and a join unit), meta-wk-wifi, meta-wk-multilib. Yocto
+    scarthgap's supported host stops at Ubuntu 24.04 and the SDK image is 26.04, so the image builds in a second
+    container (`ubuntu:24.04`), as before; `YOC_CHROMIUM=0`. Hours per image stage; clang alone 146 min.
+  - **Buildroot: WebPlatformForEmbedded's `buildroot` fork, branch `wpe`** (pinned; the 2020.02 tag lacks the cog
+    defconfigs), the old tree's external defconfigs `raspberrypi3_wpe_2_46_cog` (and 2.38) and the derived
+    `raspberrypi4_wpe_2_38_cog`: wpa_supplicant, OpenSSH (dropbear refuses ed25519), TUN and netfilter for
+    tailscaled, iptables, python3. No Buildroot defconfig ever existed for the Pi 5, and the Pi 4's never booted (a
+    Pi 2/3 kernel config, an LZ4 zImage, 2020-01 firmware on a rev 1.4 board): both are work, listed under Q11.
+    The Pi 3's graphics stack on Buildroot is wpebackend-rdk on dispmanx; the Pi 4's must be KMS (no vchiq GL on
+    VideoCore VI): wpebackend-fdo, mesa v3d, weston on DRM.
+  - Which image on which board: Pi 3 (armv7, 931 MB): Yocto 32 and Buildroot 32 (zram so Speedometer 3 fits;
+    Speedometer 3 did not complete in 10 min at 2.52: the web process held 74% of 623 MB; Speedometer 2 did, 11.27).
+    Pi 4 (4 GB): Yocto 64, Buildroot 32 (to be made to boot). Pi 5 (16 GB, D0): Yocto 64 and Yocto 32; Buildroot
+    none yet.
+  - Every image carries: sshd for root, tailscale with the join unit, Wi-Fi, python3 (run-benchmark, the seat shim),
+    weston or cage where the browser needs a compositor, cog and MiniBrowser, a watchdog that reboots unless a run
+    holds the board (`/run/wk-keep-running`), `/etc/wk-image` naming itself, the governor at `performance` with the
+    clock pinned, disk swap off, `perf_event_paranoid` -1. The Pi 4's config.txt: `arm_freq=1500 arm_freq_min=1500
+    arm_boost=0` (it throttles at boost without a heatsink); the overclock only in a per-image config.txt.
+- **Boot selection: by hand first (Q12).** The old tree's drivers (the Pi 3's `os_prefix` on one card, the Pi 4's
+  tryboot staging, the Pi 5's one-shot `vcmailbox` order and `boot_partition`) worked at times and hung at others
+  (the Pi 4 wedged after about 20 reboots in one A/B, firmware#1559; no power control, no serial console, recovery
+  was a person at the board). An A/B never reboots (the rule), so selection is between runs: the person boots the
+  image they want; wk reads `/etc/wk-image` and the root device, and an `image` guard refuses a board that is not
+  on the image the run names. The drivers come back as one `wk board boot <machine> <image>` only if the person
+  asks, and with power control first ("get the console working before the first risky boot").
+- **The cross build**, on moose, in the image's own toolchain: `build-webkit --wpe --release --cross-target=<target>`
+  through `cross-toolchain-helper` (upstream's; the target's `BUILD_WEBKIT_ARGS`, `-DENABLE_WPE_PLATFORM=ON`), as
+  preset `wpe-release` for a target and `wpe-release-pgo` (K20's three phases; the instrumented products run on the
+  board, its `.profraw` pulled back and merged with the cross SDK's `llvm-profdata`, upstream's `pgo-profile`; the
+  SDK's clang: GCC stops at `HAVE_CLANG_PROFILE_RUNTIME`; lld, bug 326282); jobs sized (the old tree: `-j8` at 2560
+  MB, unified sources OOM at `-j$(nproc)`). A Buildroot build is `WPEWEBKIT_OVERRIDE_SRCDIR` and `make
+  wpewebkit-rebuild` in the fork's tree. Products land in the workspace as a slot: `bin` and `lib` with a manifest
+  (sha256 per file, the commit, the preset), copied to the board as `<slot>.part`, checked with `sha256sum -c` on
+  the board, then moved into place: an A/B is two slots on one image, no reboot. No LTO (as before; Q10).
+- **A board is a machine of the fleet** (`kind=board`, `builder=moose`, `image=<name>`): the same tailnet, ssh as
+  root (the image's), `wk machine setup <board>` through Ansible (python3 is on the image) installing pueue (its
+  static aarch64 or armv7 musl binary, the same pin) and a copy of wk, so the board runs its own `wk bench` in its
+  own pueue and K21a's chain is the board's chain: a build step runs the builder's cross build through `--on` and
+  pulls the slot; a collection step runs the instrumented slot on the board; a bench step is `wk bench` there.
+  One code path: the guards table gets the board's rows (clock pinned, `get_throttled`, image, swap, display), and
+  the quiescing is K22's. No driver of wk's own on the server side: run-benchmark runs on the board
+  (`--browser minibrowser-wpe`, upstream's linux driver, `MiniBrowser --fullscreen` on the WPE platform's DRM
+  backend where it works, else under weston or cage with the old tree's seat shim; its http server local, so the
+  tailnet's ACL and the Wi-Fi are out of the leg), with the Tools tree's `webkitpy` and the pinned payloads copied
+  beside the slot. The old tree ran run-benchmark on the workstation through a tunnel and a driver of its own
+  (`board_driver.py`): not redone (Q13).
+- **Suites on a board:** js2, js3 and micro in jsc (cli.js and run-jsc-benchmarks: Ruby on the image, or
+  run-jsc-benchmarks' own `--remote` from the builder), and sp2, sp3 and motionmark in the browser. On a 32-bit arm
+  JetStream 3's four wasm SIMD tests cannot run (argon2, dotnet-aot, dotnet-interp, transformersjs-bert: JSC enables
+  wasm SIMD on x86_64 and arm64 only), so the old tree's subtest exclusions apply to both arms when either is 32-bit
+  (`--subtests` is upstream's).
+- **What the old lab verified in the running binary, kept as guards:** the reporting WPEWebProcess's executable and
+  the mapped library against the slot's manifest, no other libWPEWebKit mapped (`binary`); the ELF class, the
+  `*_dri.so` mapped (v3d, not swrast), `/dev/dri` open (`gpu`); the JIT tiers reached, counted from
+  `JSC_reportFTLCompileTimes`/`DFG` lines of a warmup leg (FTL 1465/DFG 7317 on the Pi 5's 64-bit arm, DFG 40/FTL 0
+  on its 32-bit arm; a 64-bit arm with no FTL or a 32-bit arm with no DFG refused) but read from the warmup leg
+  only: the reporting crashed the web process (JITWorker sig=11, 2 of 2 legs); the cache directory removed before
+  every launch (4 of 6 Speedometer 3 failures on the Pi 5 were a warm cache; a cached load on the Pi 3 never
+  starts); `dmesg` saved on failure. A forced display or a software-composited run "proves the path", never a
+  number.
+- **A night on the boards, estimated** (the old lab's: sp3 153 s plain on the Pi 5, 7.3 min on the Pi 3; a Pi 5 PGO
+  collection of the three plans 15 min): the cross builds are moose's (an arm's three phases about 1 h with the
+  collection on the board); then at 5 rounds, the Pi 5 about 4 h for all suites, the Pi 4 about 6, the Pi 3 (jsc,
+  sp2, no sp3) about 5. Everything fits one night in parallel with the Mac's.
+- **What the person must provide (N16):** the three boards on the tailnet with their media (the Pi 5's NVMe
+  workstation install is never written; bench media of its own: SSD, not a stick, for comparable numbers), the
+  official supplies and cooling, and a monitor or dummy plug on each board that runs the browser suites (the Pi 4
+  was headless, forcing a mode hung its vc4 probe); power control (a smart plug) before any boot selection of wk's.
 
-## Questions for the person (N14)
+### K22. A benchmark task owns the machine: lockout, aggressive quiescing, confirmed between legs (design)
 
-Answer in PLAN.md's N14, or here. K12, K13 and K5 go ahead without them.
+The person, 2026-12-04 evening: all tasks may set the governor or do whatever they need to ensure exclusive use of
+the hardware; the planner accounts for it and locks out other tasks; aggressive quiescing; confirmed repeatedly
+between runs so nothing falsifies the results. This replaces K18's per-measure caution for the quiescing itself (an
+A/A still records what each changed, so STATUS.md keeps the evidence); K18 keeps what is left after it.
 
-- **Q1 (K12). Inner count.** A leg of a browser suite runs the plan's own count (sp3 4, js3 5, motionmark 3) with no
-  new flag, and `--rounds` counts outer rounds. Recommended. The alternative is a second flag for the inner count.
-- **Q2 (K20). Presets.** `mac-release-pgo` and `jsc-release-pgo` beside the plain presets, `wk bench` measuring the
-  PGO ones by default, `--preset` for a plain one. Recommended (a plain mac-release stays 44 min for development;
-  the PGO one is about 2 h 15). The alternative, every release build PGO, makes development builds 2 h.
-- **Q3 (K20). Per-arm profiles.** Each arm profiled with its own instrumented build (the Firefox way; the previous
-  tree's rule), at twice the build cost. Recommended. The alternative, one profile for both arms (Chromium's way),
-  leaves the changed functions cold on one arm.
-- **Q4 (K19). Randomisation.** ASLR on and nothing more until the build-level A/A says layout bias is visible; then
-  lld's section padding per round on Linux and the boards; the Mac keeps reporting its build-level floor. Recommended.
-  The alternative is environment padding and section shuffling from the start, measured by the same A/A.
-- **Q5 (K21). No CI tool**: pueue's `--after` per machine, `wk ab` as a loop over machines through `--on`, the report
-  composed from the run directories. Recommended. If you want a web UI and history of runs across the fleet,
-  Buildbot is upstream's and the only one worth the daemons; say so and K21a is designed on it instead.
-- **Q6 (K21a). `wk ab`'s names**: `<name>-<machine>-a` and `-b`, fleet-unique, kept until `wk rm`. Or do you prefer
-  to make the workspaces yourself and give `wk ab` workspaces instead of refs?
-- **Q7 (K20, K21a). Disk on tolken**: an A/B is about 200 GB; 598 GB is free. Fine to keep two A/Bs at a time, or
-  should `wk ab` refuse when the free space is under one A/B's?
-- **Q8 (K21b). The boards**: which Pis exist (RAM, storage, cooling, Ethernet), 64-bit OS on all three, and whether
-  the Pi 3 runs the jsc suites alone or is left out; browser suites on the boards as a later item. And is tolken on
-  Ethernet and signed into iCloud (K18's items 2 and 3)?
-- **Q9 (K18). moose's governor**: may a benchmark task set `performance` for its duration (root's, restored at the
-  end), with a doctor row, or is moose's governor yours?
+- **Lockout.** While a bench or a collection task runs on a machine, every wk command that would run a process
+  there (`wk enter`, `wk run`, `wk test`, `wk samply`, `wk zed`, `wk doctor`'s tasks) is refused naming the task
+  and its workspace (`--force` crosses it, the person's); builds and benches typed meanwhile queue behind it, as
+  today (one slot), and a chain `wk ab` queues is queued at once, so nothing of another's interleaves with it. The
+  cpu guard, read between legs, names anything that ran anyway, and voids the leg.
+- **Quiescing, by the task at its start, each a guard with a `fix` (K9), read back, logged in `guards.json`, and
+  restored at the task's end** (the fixes are declared once per machine kind in the bench role; `wk doctor` reports
+  each as it is):
+  - **Linux (moose):** the governor `performance` with `scaling_min_freq` = max (the task's `fix`, root's; moose
+    runs `ondemand` today); `irqbalance` stopped and IRQs steered to the housekeeping cores; the system's timers
+    stopped for the duration (`apt-daily`, `unattended-upgrades`, `fstrim`, `man-db`, `logrotate`, `e2scrub`, and
+    whatever `systemctl list-timers` shows that the role lists); `system.slice`, `user.slice` and every other
+    slice but `wk.slice` confined to a few housekeeping cores with `AllowedCPUs=` for the duration (`systemctl
+    set-property --runtime`, upstream's shielding on cgroup v2; the task keeps every other core); swap off; THP
+    fixed; ASLR on. Each is a `fix` whose read-back is the guard, and the end of the task restores what it changed.
+  - **The Mac:** every supported quieting the setup already declares (pmset, Spotlight, updates, screen, the
+    wallpaper, brightness, K16's Bluetooth, K17's widgets), Time Machine off (`tmutil disable`, read back), no
+    iCloud login (the person's), notifications dismissed (K13), and the user's launch agents that a `launchctl
+    bootout gui/<uid>/<label>` really stops (measured once, the list declared in the bench role; the old tree found
+    17 of 21 running again within a second after `disable`, so only what stays stopped is listed) booted out at the
+    start and bootstrapped back at the end; never `SIGSTOP` (deadlocks), nothing SIP refuses. macOS has no
+    governor and no cpusets: the Mac's exclusivity is the browser frontmost on an otherwise empty screen, nothing
+    else above a share of a core, and the thermal pressure Nominal.
+  - **A board:** the image is quiet by construction (BusyBox init or a minimal systemd, nothing but sshd, tailscaled
+    and the compositor); the task kills foreign processes (every process of another ssh login, cog, MiniBrowser and
+    the WPE processes, netdata: the old `clear.sh`), pins the clock, holds the watchdog, clears the browser cache.
+- **Confirmed repeatedly.** The readings are taken at the task's start (after the fixes), **after every leg**
+  (K12's rule) and at the end: the governor and clocks as set, the services and timers still stopped, the slices'
+  `AllowedCPUs` as set, `get_throttled`'s "has occurred" bits unchanged, the thermal pressure, the cpu guard's list
+  of what ran above a share, the load, the panels and the display on a Mac, the `binary` and `gpu` rows on a board,
+  and, on Linux and a board, `dmesg` since the leg's start (Krun's rule: a line is a reading first, a void once a
+  measured list says which lines matter: throttling, OOM, USB resets, a Wi-Fi reassociation). A reading that differs
+  from the set state voids that leg, the fix re-applies, the leg runs again; a second void ends the run NOT
+  MEASURED, naming both. Nothing reads while a leg runs.
+- Tests: the lockout's refusals and `--force`; each fix's command, read-back and restore in the fake world; a
+  reading that drifted between legs voids the leg and re-applies; the end restores everything.
+- Live: on tolken (K22 before K20's collection, since the collection is a browser run), then on moose with an A/A
+  before and after the governor and the shielding, each recorded.
+
+## Questions for the person (N14), and the answers so far
+
+Answered 2026-12-04 evening ("This looks good", the boards, exclusive use, PGO worked, Wi-Fi):
+
+- **Q1 (K12). Inner count:** the plan's own count per leg, `--rounds` outer, no new flag. **Accepted.**
+- **Q2 (K20). Presets:** `mac-release-pgo` and `jsc-release-pgo` (and `wpe-release-pgo` for the boards) beside the
+  plain ones, `wk bench` measuring PGO by default. **Accepted.**
+- **Q3 (K20). A profile per arm.** **Accepted** (the previous tree's rule, and it worked).
+- **Q4 (K19). ASLR on, nothing more until the build-level A/A asks.** **Accepted.**
+- **Q5 (K21). No CI tool; pueue's `--after`, `wk ab` as a loop over machines.** **Accepted.**
+- **Q6 (K21a). `wk ab`'s names** `<name>-<machine>-a`/`-b`, kept until `wk rm`. **Accepted.**
+- **Q7. Disk on tolken:** "should have lots of disk space": `wk ab` never refuses for space.
+- **Q8. The boards:** the Pi 3, 4 and 5 exist; both Yocto and Buildroot must work; the Pi 4 and 5 take 32- and
+  64-bit builds; every board runs the full browser and the jsc cli; every device is on the tailnet over Wi-Fi,
+  always. K21b is rewritten on that.
+- **Q9. The governor, and more:** a task may set the governor and whatever else it needs for exclusive use; wk locks
+  out other tasks, quiesces aggressively, and confirms it between runs. K22.
+
+Open (each blocks only what it names):
+
+- **Q10 (K20). The measured build's flags.** The previous tree's proven set was full LTO and `-O3` on every
+  framework (`--lto-mode=full WK_DEFAULT_GCC_OPTIMIZATION_LEVEL=3`), with dSYMs and frame pointers; upstream's
+  release default is thin LTO and the xcconfigs' own levels, and that is what Apple's own PGO builds use. Keep the
+  previous tree's set (recommended: it worked, and a change is a new A/A), or upstream's defaults? The boards had no
+  LTO at all.
+- **Q11 (K21b). The images as wk builds.** An image is hours of Yocto in a second container on moose. Is it a
+  workspace's `wk build <ws> image-<target>` (the image pins that workspace's WebKit, as `webkit-dev-ci-tools`
+  does) or a `wk image <target>` of its own? And which images first: Yocto rpi5-64 and rpi3-32 (both ran), then
+  Yocto rpi4-64 (rendered only sometimes), then Buildroot rpi3 (ran) and the Pi 4's Buildroot (never booted), and a
+  Pi 5 Buildroot defconfig (never existed)?
+- **Q12 (K21b). Boot selection by hand first**, the old drivers only on request and after power control exists.
+  Recommended. Or do you want `wk board boot` from the start?
+- **Q13 (K21b). run-benchmark on the board** (upstream's own linux driver, no tunnel, no driver of wk's; the image
+  carries python3 and gets `webkitpy` and the payloads with the slot), the board a `kind=board` machine with its own
+  pueue and wk. Recommended. The alternative is the old tree's shape: run-benchmark on the server through an ssh
+  tunnel and a browser driver of wk's own.
 
 ## For the person, not the agent
 
 - Answer pueued's Accessibility panel when K13's setup raises it (the agent says when).
-- **N15:** send upstream the MiniBrowser driver's PGO hook (`pgo_profile_output_directories` on `OSXMiniDriver`,
-  as `osx_safari_driver.py` has it), so `collect-pgo-profiles --browser minibrowser` works; and, if you care, the
-  `echo -e` in `run-jsc-benchmarks`' runscript (K14).
+- **N15 (optional, blocks nothing):** send upstream the MiniBrowser driver's PGO hook (`pgo_profile_output_directories`
+  on `OSXMiniDriver`, as `osx_safari_driver.py` has it), so `collect-pgo-profiles --browser minibrowser` works for
+  everyone; and, if you care, the `echo -e` in `run-jsc-benchmarks`' runscript (K14).
+- **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each, and a
+  smart plug before any boot selection of wk's (K21b).
 - Optionally, switch off tailscaled's Screen Recording on tolken: an earlier agent's mistake caused it, and nothing of
   wk's reads the screen over ssh now.
 
@@ -532,4 +655,8 @@ Answer in PLAN.md's N14, or here. K12, K13 and K5 go ahead without them.
   make-over-ssh very low but a DAG of its own; Snakemake and Nextflow medium, no ssh executor; Buildbot, GitHub
   Actions runners, Jenkins, Nomad, Argo, Airflow: a daemon per machine and a server.
 - **The previous tree** (origin/main, origin/python-core): `build/mac-pgo.sh`, `lib/wkpgo.py`, `docs/HANDOFF-*.md`,
-  `docs/Urgent/*`, `bench/mac-ab.sh`; the numbers and lessons quoted under K20 and "What works today".
+  `docs/Urgent/*`, `bench/mac-ab.sh`; the numbers and lessons quoted under K20 and "What works today". The bench lab
+  (read the same night): `image/yocto.sh`, `image/yocto-build.sh`, `image/buildroot/external/configs/README`,
+  `image/boards/rpi5/*`, `boot/*` (`pi-sd`, `pi-tryboot`, `rpi5-usb`, `rpi-eeprom.sh`), `bench/onboard/*.sh`,
+  `bench/wk_board_driver.py`, python-core's `lib/wk/bench/board.py`, `boot/machines/rpi{3,4,5}.conf`,
+  `docs/HANDOFF-boot.md`, `docs/HANDOFF-netboot.md`; the facts and rules quoted under K21b.
