@@ -240,7 +240,9 @@ These block the tracks named. Nothing in this file works around them.
       `cd ~/.local/share/containers/storage && rm -r libpod/bolt_state.db vfs vfs-containers vfs-images vfs-layers`.
       (2) Decide whether wk's home on a shared machine moves off the shared home, or the other machine's user manager
       is stopped. Blocks S6's use, B4b and S7.
-- [ ] **N13. Authorise the controller's key on bbox-12-arm64** (arm-devbox-2), or say which machine it is. Blocks S7.
+- [ ] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
+      is authorised there, alce's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/K6IY7JuUtJutsMmSA0dGj9mMAnSSEf0Sb0vQWc6bK wk
+      alce` is not: STATUS.md.)
 
 ## Track C: code, no machine needed
 

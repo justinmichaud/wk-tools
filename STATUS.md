@@ -3848,3 +3848,19 @@ pause scope (N12). The person's decision: "add this condition".
 - Not touched: buildbox2 and buildbox3. buildbox3's user manager still holds the units as loaded before the
   condition; a start there after `systemctl --user daemon-reload` is skipped by the condition, and a boot loads them
   with it.
+
+## S7 (devbox-arm64-2) read again, stopped on the controller's key, 2026-12-04
+
+- From ante, through its `Host devbox-arm64-2` (`HostName bbox-12-arm64`, `ProxyJump igalia.com`), ante's key is
+  authorised now (`wk ante` in `authorized_keys`): `aarch64`, `uname -n` `devbox-arm64-2`, 80 cores, 250 GB, Debian 12,
+  podman 4.3.1, an LXC container (`systemd-detect-virt`). Its home is a mount of the host's
+  `/dev/mapper/vgnvme-home--igalia` at `/home/igalia` (ext4), the same arrangement as buildbox4's, so it is likely
+  shared with sibling containers: S8's condition is what covers that. The SDK image at wk's pin is arm64 (moose's).
+- The gateway resolves the name `devbox-arm64-2` itself, to the same host key as `bbox-12-arm64`, so a conf named
+  `devbox-arm64-2` needs no `host=` (a shared machine's Host block has no HostName).
+- From alce, the controller's key (`~/.ssh/id_wk_shared`, `wk alce`) through `igalia.com:6789` is still refused
+  ("Permission denied (publickey,password)", by either name; alce's known_hosts took the host key under the name
+  `devbox-arm64-2` on that contact). Setup runs from the controller, and a person authorises its key (DESIGN.md,
+  Shared machines), so nothing was set up and `machines/devbox-arm64-2.conf` is unchanged. Proposed when it goes
+  ahead: `kind=linux`, `user=jmichaud`, `gateway=igalia.com:6789`, `memory=64G`, `cores=40` (half of 80, as buildbox4
+  has 64 of 128).
