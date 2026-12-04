@@ -542,14 +542,14 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       8. The incremental case an engineer lives in: one edited file was 23 s (debug) and 45 s (release): where does
          it go (the link, the unified bundle recompiled, split DWARF), and can it be shorter?
       Report cold, warm, no-op and one-edit times before and after for both presets, then `gtk-debug` once.
-- [x] **B4a. (Decided by the person 2026-12-04: "Always use the shared compilation cache when possible." Done by
-      B4b.) For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
+- [x] **B4a. (Decided by the person 2026-12-04: "Always use the shared compilation cache when possible"; then,
+      the same day, after B4b's findings: "Abandon the shared compilation cache then." Nothing of it is built.) For the person to decide:** use the store for `wpe-release` and `gtk-release` on x86_64? It costs four
       of wk's departures there, each of which loses every hit: the build directory under `<ws>/build` (upstream's
       `WebKitBuild/<Port>/<Config>` in the checkout instead), debug info in release, `CCACHE_NOHASHDIR=true`, and
       `--no-fatal-warnings`. Debug info matters to the person, so the likely answer is no for release, or a
       separate preset that is upstream's exact line. Not measured: a whole port build, GTK, and whether ARM64 bots
       fill the store (moose).
-- [ ] **B4b. (Stopped 2026-12-04: buildbox4's podman broken by another machine's pueued sharing its home; what was read is in STATUS.md.) Always the shared cache, where the store can be reached** (B4a's decision). On a machine that reaches
+- [x] **B4b. (Abandoned 2026-12-04 by the person: "Abandon the shared compilation cache then." Stopped earlier that day: buildbox4's podman broken by another machine's pueued sharing its home; what was read is in STATUS.md.) Always the shared cache, where the store can be reached** (B4a's decision). On a machine that reaches
       the Igalia store, every preset the store holds builds with upstream's exact line, so it hits, and reads the
       store read-only as the bots' consumers do. Where a hit costs something the person relied on (debug info in
       release), the trade-off is written in STATUS.md and DESIGN.md's departures, with one way kept. Done when: a cold
