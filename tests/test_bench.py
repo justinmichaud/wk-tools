@@ -70,7 +70,7 @@ class TestNoBenchmarkOnASharedMachine(unittest.TestCase):
         w = World(confs=dict(CONFS, lin="kind=linux\ngateway=gate.example:6789"))
         shared, own = w.confs["lin"], parse("moose", "kind=linux")
         self.assertEqual((bench_hooks.doctor(w.inv("lin"), shared, None), bench_hooks.pins(w.inv("lin"), shared)), ([], []))
-        self.assertEqual(bench_hooks.pins(w.inv("lin"), own), [suites.jetstream3_name()])
+        self.assertEqual(bench_hooks.pins(w.inv("lin"), own), [suites.pinned("jetstream3"), suites.pinned("speedometer3")])
 
 
 class TestTheGuardsBeforeQueuing(Bench):
@@ -98,7 +98,7 @@ class TestTheGuardsBeforeQueuing(Bench):
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
 
-    def test_screen_recording_refuses_a_browser_suite_and_is_not_read_for_the_shells(self):
+    def test_screen_recording_refuses_a_browser_suite_and_is_not_read_for_the_shells_which_read_the_accessibility_and_the_panels(self):
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.m.files[PORT % "x"] = ""
         self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
@@ -106,20 +106,24 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.assertEqual(r.code, 1)
         self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
                       "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
-        self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
-
-    def test_a_panel_on_screen_refuses_a_browser_suite_and_is_not_read_for_the_shells(self):
-        self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\nread 7\n")
-        self.m.files[PORT % "x"] = ""
-        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
-        r = self.bench("bench", "x", "sp3")
-        self.assertEqual(r.code, 1)
-        self.assertIn("    panels: on screen: IOUIAgent\n        fix: dismiss each at the screen of mac\n", r.err)
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
         self.w.tasks("mac").reads.clear()
         self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
-        self.assertEqual(self.w.tasks("mac").reads, [])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
+
+    def test_a_panel_on_screen_is_dismissed_at_the_start_for_every_suite_and_the_accessibility_it_needs_refuses(self):
+        self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\nread 7\n")
+        self.m.files[PORT % "x"] = ""
+        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
+        for suite in ("sp3", "js3"):
+            r = self.bench("--dry-run", "bench", "x", suite)
+            self.assertEqual(r.code, 0, r.err)
+            self.assertIn("==> the panels: on screen: Notification Center's 'Notification Center'; wk sets it at the start\n", r.err)
+        self.m.on(tuple(guards.ACCESSIBILITY), "0\n")
+        r = self.bench("bench", "x", "js3")
+        self.assertEqual(r.code, 1)
+        self.assertIn("    accessibility: pueued may not use the Accessibility API, and wk dismisses notifications through it\n"
+                      "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
 
     def test_an_agents_force_is_refused_before_anything_is_read_and_the_persons_is_not(self):
         self.m.on(LID, CLAMSHELL % "Yes")
@@ -278,16 +282,18 @@ class TestTheTask(Task):
         r = self.task("micro", "--preset", "jsc-release", "--rounds", "3", "--", "a-b", "c")
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "3", "--microbenchmarks", "--output-name",
-                                                             RUN + "/1-micro/1/micro", "--benchmarks", r"^Microbenchmarks/(a\-b|c)$",
+                                                             RUN + "/1-micro/micro/micro", "--benchmarks", r"^Microbenchmarks/(a\-b|c)$",
                                                              "A:" + MAC_JSC + "/jsc"])])
         summary = ("x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release at c0ffeec0ffee on mac, 3 rounds: a-b c\n"
-                   "result: %s/1-micro/1\n%sdirectory: %s/1-micro\n" % (RUN, REPORT, RUN))
+                   "%sdirectory: %s/1-micro\n" % (REPORT, RUN))
         self.assertEqual(self.summary(), summary)
         self.assertTrue(r.out.endswith(summary), r.out)
+        self.assertIn("results in %s/1-micro\nsets the panels: dismissed 0\nsets the display: kept\nleg micro\nRunning...\n" % RUN, r.out)
         self.assertEqual(self.m.files[RUN + "/1-micro/log"], r.out)
-        self.assertEqual(self.m.files[RUN + "/1-micro/1/micro.out"], "Running...\n")
+        self.assertEqual(self.m.files[RUN + "/1-micro/micro/out"], "Running...\n")
         readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
-        self.assertEqual((list(readings), readings["1"]["start"]["lid"], readings["1"]["end"]["thermal"]), (["1"], ["ok", "open"], ["ok", "Nominal"]))
+        self.assertEqual((list(readings), readings["start"]["lid"], readings["micro"]["thermal"]),
+                         (["fixed", "start", "micro"], ["ok", "open"], ["ok", "Nominal"]))
         # It pauses nothing: pueue runs it alone in the group of builds and tests.
         self.assertEqual([e for e in r.effects if e.startswith("[mac] task ")], [])
         self.assertEqual(self.task("micro", "--rounds", "1").code, 0)
@@ -300,10 +306,11 @@ class TestTheTask(Task):
         r = self.task("js3", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual(self.ran, [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc", "--validateOptions=1", "cli.js"])] * 2)
-        self.assertEqual(self.summary(suite="js3").splitlines()[1:4], ["result: %s/1-js3/1" % RUN, "A-1: Overall Score                                  101 pts",
-                                                                       "A-2: Overall Score                                  102 pts"])
+        self.assertEqual(self.summary(suite="js3").splitlines()[1:3], ["1-A: Overall Score                                  101 pts",
+                                                                       "2-A: Overall Score                                  102 pts"])
+        self.assertEqual(self.m.files[RUN + "/1-js3/2-A/out"], SCORE % 102)
 
-    def test_a_run_that_ends_under_a_bad_guard_is_void_says_so_and_is_run_once_more_and_twice_void_is_no_result(self):
+    def test_a_leg_that_ends_under_a_bad_guard_is_void_moved_aside_and_run_once_more_and_a_second_void_leg_is_no_result(self):
         def closing(runs):
             """Each of the runs `runs` closes the lid, which the next reading alone sees closed."""
             def answer(cwd, argv):
@@ -315,17 +322,18 @@ class TestTheTask(Task):
         self.upstream(closing({1}))
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
-        void = "VOID: run 1 (%s/1-micro/1), at its end: lid: closed: a benchmark run is void" % RUN
-        self.assertIn(void + "; it is run again\n", r.out)
-        self.assertEqual(self.summary().splitlines()[1:3], [void, "result: %s/1-micro/2" % RUN])
+        void = "VOID: leg micro (%s/1-micro/micro), at its end: lid: closed: a benchmark run is void" % RUN
+        self.assertIn(void + "; it is run again\nsets the panels: dismissed 0\nsets the display: kept\nleg micro\n", r.out)
+        self.assertEqual(self.summary().splitlines()[1:3], [void, REPORT.splitlines()[0]])
         self.assertEqual(len(self.ran), 2)
-        self.assertEqual(list(json.loads(self.m.files[RUN + "/1-micro/guards.json"])), ["1", "2"])
+        self.assertIn("[mac] mv %s/1-micro/micro %s/1-micro/void-micro" % (RUN, RUN), r.effects)
+        self.assertEqual(list(json.loads(self.m.files[RUN + "/1-micro/guards.json"])), ["fixed", "start", "micro void", "micro fixed", "micro"])
         self.upstream(closing({1, 2}))
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 1, r.out)
         lines = self.summary(2).splitlines()
-        self.assertEqual([line.split(" (")[0] for line in lines[1:3]], ["VOID: run 1", "VOID: run 2"])
-        self.assertEqual(lines[3], "NOT MEASURED: both runs were void, and neither's numbers are a result")
+        self.assertEqual([line.split(" (")[0] for line in lines[1:3]], ["VOID: leg micro", "VOID: leg micro"])
+        self.assertEqual(lines[3], "NOT MEASURED: two legs were void, and a run with a void leg is no result")
         self.assertNotIn("definitely", self.summary(2))
 
     def test_a_bad_guard_at_its_start_runs_nothing_and_forced_it_runs_and_says_so_at_the_top(self):
@@ -336,7 +344,7 @@ class TestTheTask(Task):
         self.assertEqual(self.summary().splitlines()[1], "NOT RUN: at its start, lid: closed: a benchmark run is void")
         r = self.task("micro", "--rounds", "1", "--force")
         self.assertEqual((r.code, len(self.ran)), (0, 1))
-        self.assertEqual(self.summary(2).splitlines()[1:3], ["FORCED past: lid: closed: a benchmark run is void", "result: %s/2-micro/1" % RUN])
+        self.assertEqual(self.summary(2).splitlines()[1:3], ["FORCED past: lid: closed: a benchmark run is void", REPORT.splitlines()[0]])
 
     def test_the_display_is_set_back_at_each_runs_start_before_the_guards_are_read_and_the_log_and_readings_keep_it(self):
         pin = VARS["wk_display_brightness"]
@@ -350,7 +358,7 @@ class TestTheTask(Task):
         self.assertTrue(os.path.isfile(guards.BRIGHTNESS), guards.BRIGHTNESS)
         self.assertEqual([c.argv for c in self.m.calls].count(fix), 1)
         readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
-        self.assertEqual((readings["1"]["fixed"], readings["1"]["start"]["display"][0]), ({"display": "set"}, "ok"))
+        self.assertEqual((readings["fixed"], readings["start"]["display"][0]), ({"panels": "dismissed 0", "display": "set"}, "ok"))
         # A fix that fails leaves the guard bad, and the run is not run.
         self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 0))
         self.m.on(fix, Result(1, "", "display 1 was set to %s, and reads 0.5000\n" % pin))
@@ -384,14 +392,14 @@ class TestTheTask(Task):
         self.upstream(beside)
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
-        self.assertIn("VOID: run 1 (%s/1-micro/1), at its end: other tasks: y:test:x running" % RUN, self.summary())
+        self.assertIn("VOID: leg micro (%s/1-micro/micro), at its end: other tasks: y:test:x running" % RUN, self.summary())
 
     def test_an_upstream_command_that_fails_ends_the_run_with_the_end_of_its_output_and_its_path(self):
         self.upstream(lambda cwd, argv: (1, "Running...\nFAILED: #<RuntimeError: no jsc>\n"))
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 1)
         self.assertEqual(self.summary().splitlines()[1:5], [
-            "FAILED: Tools/Scripts/run-jsc-benchmarks exited 1; the last 2 lines of its log, %s/1-micro/1/micro.out:" % RUN,
+            "FAILED: Tools/Scripts/run-jsc-benchmarks exited 1; the last 2 lines of its log, %s/1-micro/micro/out:" % RUN,
             "    | Running...", "    | FAILED: #<RuntimeError: no jsc>", "directory: %s/1-micro" % RUN])
         self.assertIn("FAILED: #<RuntimeError: no jsc>\n", self.m.files[RUN + "/1-micro/log"])
 
@@ -451,13 +459,13 @@ class TestAnAB(AB):
         self.assertEqual(r.code, 0, r.out)
         y = MAC_JSC.replace("/x/", "/y/")
         self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "4", "--microbenchmarks", "--output-name",
-                                                             RUN + "/1-micro/1/micro", "A:%s/jsc" % MAC_JSC, "B:%s/jsc" % y])])
+                                                             RUN + "/1-micro/micro/micro", "A:%s/jsc" % MAC_JSC, "B:%s/jsc" % y])])
         lines = self.summary().splitlines()
         self.assertEqual(lines[0], "x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release on mac: "
                                    "A x at c0ffeec0ffee, B y at decadedecade, 4 rounds")
         self.assertIn("a-b   10.0+-0.1 ^ 9.0+-0.1 ^ definitely 1.1111x faster", lines)
 
-    def test_js3_runs_each_arm_in_turn_dumping_its_json_and_compare_results_over_them_is_the_result(self):
+    def test_js3_alternates_the_arms_between_legs_a_b_then_b_a_each_dumping_its_json_and_compare_results_over_them_is_the_result(self):
         def answer(cwd, argv):
             if argv[0] == "python3":
                 return COMPARED
@@ -467,12 +475,12 @@ class TestAnAB(AB):
         self.assertEqual(r.code, 0, r.out)
         y = MAC_JSC.replace("/x/", "/y/")
         run = ["--validateOptions=1", "cli.js", "--", "--dump-json-results"]
-        jsons = ["%s/1-js3/1/%s.json" % (RUN, arm) for arm in ("A-1", "A-2", "B-1", "B-2")]
-        self.assertEqual(self.ran, [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc"] + run)] * 2
-                         + [(JS3, ["env", "DYLD_FRAMEWORK_PATH=" + y, y + "/jsc"] + run)] * 2
-                         + [(None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a"] + jsons[:2] + ["-b"] + jsons[2:])])
-        self.assertEqual([json.loads(self.m.files[path]) for path in jsons], [{"JetStream3.0": {"n": n}} for n in (1, 2, 3, 4)])
-        self.assertEqual(self.summary(suite="js3").splitlines()[2:-1], COMPARED.splitlines())
+        jsons = ["%s/1-js3/%s/result.json" % (RUN, leg) for leg in ("1-A", "2-A", "1-B", "2-B")]
+        a, b = (JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc"] + run), (JS3, ["env", "DYLD_FRAMEWORK_PATH=" + y, y + "/jsc"] + run)
+        self.assertEqual(self.ran, [a, b, b, a, (None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a"] + jsons[:2] + ["-b"] + jsons[2:])])
+        self.assertEqual([json.loads(self.m.files[path]) for path in jsons], [{"JetStream3.0": {"n": n}} for n in (1, 4, 2, 3)])
+        self.assertEqual(self.summary(suite="js3").splitlines()[1:-1], COMPARED.splitlines())
+        self.assertEqual([line for line in r.out.splitlines() if line.startswith("leg ")], ["leg 1-A", "leg 1-B", "leg 2-B", "leg 2-A"])
 
     def test_js2_runs_the_jetstream_of_as_checkout_for_both_arms_and_one_that_prints_no_json_fails(self):
         self.upstream(lambda cwd, argv: COMPARED if argv[0] == "python3" else '{"JetStream2.0": {}}\n')
@@ -481,7 +489,7 @@ class TestAnAB(AB):
         self.assertEqual(self.ran[0][1][-3:], ["-e", "dumpJSONResults = true", "cli.js"])
         self.upstream(lambda cwd, argv: "JetStream2 failed: oops\n")
         self.assertEqual(self.task("js2", "--rounds", "1", "--against", "y").code, 1)
-        self.assertIn("FAILED: %s/2-js2/1/A-1.out holds no line of JSON" % RUN, self.summary(2, "js2"))
+        self.assertIn("FAILED: %s/2-js2/1-A/out holds no line of JSON" % RUN, self.summary(2, "js2"))
 
 
 class TestAnABOnLinux(AB):
@@ -507,9 +515,9 @@ class TestTheBrowserSuites(AB):
             self.m.files[PORT % ws] = ""
             self.m.files["/home/u/wk/ws/%s/build/Release/wk-built" % ws] = "%s mac-release\n" % head
 
-    def run_benchmark(self, ws, plan, count, out, arm):
-        return ["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws,
-                "--count", count, "--diagnose-directory", out + "diagnose/" + arm, "--output-file", out + arm + ".json"]
+    def run_benchmark(self, ws, plan, out, leg, copy=None):
+        return (["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws]
+                + (["--local-copy", copy] if copy else []) + ["--diagnose-directory", out + leg + "/diagnose", "--output-file", out + leg + "/result.json"])
 
     def answer(self, cwd, argv):
         if "--read-results-json" in argv:
@@ -519,26 +527,28 @@ class TestTheBrowserSuites(AB):
         self.m.files[argv[-1]] = '{"Speedometer-3": {}}\n'
         return "Starting the benchmark\n"
 
-    def test_sp3_alone_is_run_benchmark_of_its_products_and_upstreams_reading_of_its_json_is_the_result(self):
+    def test_sp3_alone_is_a_leg_a_round_of_run_benchmark_at_the_plans_count_of_the_pinned_payload_and_upstreams_reading_of_each_json_is_the_result(self):
         r = self.w.wk("--dry-run", "bench", "x", "sp3")
         self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release --rounds 5"])
         self.upstream(self.answer)
-        r = self.task("sp3", "--preset", "mac-release", "--rounds", "3")
+        r = self.task("sp3", "--preset", "mac-release", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
-        out = RUN + "/1-sp3/1/"
-        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "speedometer3", "3", out, "A")),
-                                    ("/home/u/wk/ws/x/src", ["Tools/Scripts/run-benchmark", "--read-results-json", out + "A.json"])])
-        self.assertEqual(self.summary(suite="sp3").splitlines()[1:3], ["result: " + out[:-1], SP3.strip()])
+        out, src, copy = RUN + "/1-sp3/", "/home/u/wk/ws/x/src", "/home/u/wk/cache/speedometer3-" + VARS["wk_speedometer3"]["commit"]
+        self.assertEqual(self.ran, [(src, self.run_benchmark("x", "speedometer3", out, "1-A", copy)), (src, self.run_benchmark("x", "speedometer3", out, "2-A", copy)),
+                                    (src, ["Tools/Scripts/run-benchmark", "--read-results-json", out + "1-A/result.json"]),
+                                    (src, ["Tools/Scripts/run-benchmark", "--read-results-json", out + "2-A/result.json"])])
+        self.assertEqual(self.summary(suite="sp3").splitlines()[1:5], ["1-A:", SP3.strip(), "2-A:", SP3.strip()])
 
     def test_an_ab_runs_each_arm_and_compare_results_and_motionmark_and_sp2_are_their_plans(self):
         self.upstream(self.answer)
         r = self.task("motionmark", "--preset", "mac-release", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
-        out = RUN + "/1-motionmark/1/"
-        self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", self.run_benchmark("x", "motionmark", "2", out, "A")),
-                                    ("/home/u/wk/ws/x/src", self.run_benchmark("y", "motionmark", "2", out, "B")),
-                                    (None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a", out + "A.json", "-b", out + "B.json"])])
-        self.assertEqual(self.summary(suite="motionmark").splitlines()[2:-1], COMPARED.splitlines())
+        out, src = RUN + "/1-motionmark/", "/home/u/wk/ws/x/src"
+        self.assertEqual(self.ran, [(src, self.run_benchmark("x", "motionmark", out, "1-A")), (src, self.run_benchmark("y", "motionmark", out, "1-B")),
+                                    (src, self.run_benchmark("y", "motionmark", out, "2-B")), (src, self.run_benchmark("x", "motionmark", out, "2-A")),
+                                    (None, ["python3", src + "/Tools/Scripts/compare-results", "-a", out + "1-A/result.json", out + "2-A/result.json",
+                                            "-b", out + "1-B/result.json", out + "2-B/result.json"])])
+        self.assertEqual(self.summary(suite="motionmark").splitlines()[1:-1], COMPARED.splitlines())
         self.upstream(self.answer)
         self.assertEqual(self.task("sp2", "--preset", "mac-release", "--rounds", "1").code, 0)
         self.assertEqual(self.ran[0][1][2], "speedometer2")
@@ -573,8 +583,9 @@ class TestUpstreamsRunJscBenchmarks(unittest.TestCase):
             with open(jsc, "w") as f:
                 f.write("#!/bin/sh\n")
             os.chmod(jsc, 0o755)
-        run = SimpleNamespace(preset=preset, arms=arms, rounds=2, dir=self.tmp + "/out/1", names=["ArrayBuffer-DataView-alloc-long-lived"])
-        step, = suites.micro(run)
+        run = SimpleNamespace(preset=preset, arms=arms, rounds=2, base=self.tmp + "/out/1", names=["ArrayBuffer-DataView-alloc-long-lived"])
+        leg, = suites.micro(run)
+        step, = leg.steps
         r = subprocess.run(["ruby", self.tmp + "/" + step.argv[0], "--prepare-only"] + step.argv[1:], cwd=self.tmp,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.assertEqual(r.returncode, 0, r.stdout.decode())
@@ -597,11 +608,14 @@ class TestUpstreamsRunBenchmarkReading(unittest.TestCase):
             self.skipTest("live: no WebKit checkout at %s" % WEBKIT)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        with open(tmp.name + "/A.json", "w") as f:
+        os.mkdir(tmp.name + "/1-A")
+        with open(tmp.name + "/1-A/result.json", "w") as f:
             json.dump({"Speedometer-3": {"metrics": {"Score": {"current": [[20.1], [20.5], [19.9]]}}}}, f)
-        run = SimpleNamespace(preset=webkit.resolve("mac-release", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=3,
-                              dir=tmp.name)
-        step = suites.get("sp3", parse("mac", "kind=mac")).steps(run)[-1]
+        run = SimpleNamespace(preset=webkit.resolve("mac-release", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=1,
+                              base=tmp.name, home=tmp.name)
+        suite = suites.get("sp3", parse("mac", "kind=mac"))
+        run.legs = suite.legs(run)
+        step = suite.finish(run, {"A": [run.legs[0].json]})[-1]
         self.assertEqual(step.cwd, tmp.name + "/src")
         r = subprocess.run(step.argv, cwd=WEBKIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, PATH=REAL_PATH))
         self.assertEqual((r.returncode, r.stdout.decode().strip().splitlines()[-1]), (0, SP3.strip()), r.stdout.decode())

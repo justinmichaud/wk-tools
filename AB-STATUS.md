@@ -75,7 +75,7 @@ the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
 2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions); nothing is open.
 
-### K12. A and B alternate, by stitching upstream runs together (design final)
+### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
 The person, 2026-12-04: "WebKit should alternate, but run-benchmark isn't the place to do it; multiple run-benchmark
 runs should be stitched together", and the same evening: alternate A/B between outer run-benchmark runs, but let
@@ -100,7 +100,7 @@ run-benchmark run with a few iterations inside each.
   used by every suite but micro (run-jsc-benchmarks interleaves its VMs itself; leave it alone).
 - A leg is one upstream run:
   - browser suites: `run-benchmark --plan <p> --count <the plan's own count> --local-copy <payload>
-    --output-file <run>/<attempt>/<round>-<arm>.json --diagnose-directory <run>/<attempt>/diagnose/<round>-<arm>`.
+    --output-file <run>/<round>-<arm>/result.json --diagnose-directory <run>/<round>-<arm>/diagnose`.
     The inner count is upstream's own, so no flag is added; `--rounds` becomes the number of outer rounds (today it
     is passed as `--count`). The payload is a copy pinned by its upstream commit, as `~/wk/cache/jetstream3-<commit>`
     already is for cli.js: both arms and every leg then see one revision, and no leg clones from GitHub.
@@ -110,8 +110,8 @@ run-benchmark run with a few iterations inside each.
   for the subtests (its Benjamini-Hochberg significance is upstream's).
 - **Guards between legs.** After every leg, the task reads every guard that is a reading and not a wait (all but
   uptime, load, rest and other tasks), the way the run's end reading works today. A bad reading voids that leg alone:
-  its files move under `<attempt>/void/`, the guard's `fix` runs (K13's dismisser, the display), and the leg runs
-  once more. A second void leg in the same run ends it NOT MEASURED, naming both. Nothing reads anything while a leg
+  its directory moves to `void-<leg>/`, the waits are waited out again, the guard's `fix` runs (K13's dismisser, the
+  display), and the leg runs once more. A second void leg in the same run ends it NOT MEASURED, naming both. Nothing reads anything while a leg
   runs. One rule for every guard, so K13's panels need no case of their own. The run's start and end readings stay.
 - **The first leg is not thrown away.** K7's first legs were within range (the highest, in fact). The old tree's
   "first run after a build is not like the rest" (code-signature validation, dyld closures, a cold cache) is a
@@ -128,7 +128,7 @@ run-benchmark run with a few iterations inside each.
      right direction. Remove the workspace afterwards.
   3. The cost of one round per suite, measured and written in STATUS.md (the table under K21a needs it).
 
-### K13. Notifications are dismissed automatically, and a run stops when one appears
+### K13. Notifications are dismissed automatically, and a run stops when one appears (in code 2026-12-04 night; live pending the setup's consent panel)
 
 The person, 2026-12-04: "Notifications must be dismissed automatically, and we must stop runs when we detect them."
 This replaces K8's "dismiss each at the screen", which asked the person.

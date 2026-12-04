@@ -1,4 +1,8 @@
 ---
-wk_jetstream3_url: "https://github.com/WebKit/JetStream/archive/{{ wk_jetstream3.commit }}.tar.gz"
-wk_jetstream3_dir: "{{ wk_home }}/cache/jetstream3-{{ wk_jetstream3.commit }}"
-wk_jetstream3_stage: "{{ wk_home }}/cache/jetstream3.stage"
+# The payloads `wk bench` runs that a workspace's checkout does not hold (lib/wk/bench/suites.py, PAYLOADS), each at
+# its pin in group_vars (wk_<name>: a commit of github.com/WebKit/<repo>, and the sha256 of its archive), unpacked under
+# cache/ as <name>-<commit>; `file` is one the unpacked tree holds. `wk gc` keeps a pinned one and reclaims an earlier
+# pin's.
+wk_bench_payloads:
+  - {name: jetstream3, repo: JetStream, pin: "{{ wk_jetstream3 }}", file: cli.js}
+  - {name: speedometer3, repo: Speedometer, pin: "{{ wk_speedometer3 }}", file: index.html}

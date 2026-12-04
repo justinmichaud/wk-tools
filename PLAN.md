@@ -932,7 +932,7 @@ results directory and the log. What follows is the design after that decision.
 - [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
       (2026-12-03, reworked as K3; STATUS.md.)
 - [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
-      --count N --diagnose-directory <run>/diagnose/<arm>`, a JSON per arm, compare-results for an A/B), MiniBrowser in the logged-in
+      --diagnose-directory <leg>/diagnose` at the plan's own count, a JSON per leg, compare-results for an A/B: K12), MiniBrowser in the logged-in
       session. (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
       MiniBrowser ran Speedometer 3's first iteration on tolken, and run-benchmark then crashed taking its
       "test-successful" screenshot with no diagnose directory, an upstream bug; N11 decided: a diagnose directory
@@ -963,16 +963,32 @@ results directory and the log. What follows is the design after that decision.
       test that ended less than the longest rest ago, so the rest guard reads pueue's list alone, as before, whatever was
       removed. Live: on tolken, a bench submitted right after removing a throwaway workspace that just built still waits
       for the rest.
-- [ ] **K12. A and B alternate, by stitching upstream runs** (the person, 2026-12-04: "WebKit should alternate, but
+- [x] **K12. A and B alternate, by stitching upstream runs** (the person, 2026-12-04: "WebKit should alternate, but
       run-benchmark isn't the place to do it; multiple run-benchmark runs should be stitched together"; the same
       evening: alternate between outer run-benchmark runs, each of a few iterations): an A/B is `--rounds` rounds of
       one upstream run per arm at the plan's own count, the order flipped each round (A B, B A, ...), and
       compare-results over every leg's JSON (verified 2026-12-04: it pools the files' iterations itself,
       `benchmark_json_merge`); the guards are read after every leg, a bad one voids that leg alone and it is run once
-      more. The design is final in AB-STATUS.md.
+      more. The design is final in AB-STATUS.md. (2026-12-04 night, in code: a run is legs, `suites.Leg`, built by
+      `suites.alternating`; `run.Run.main` reads the guards after each, moves a void leg's outputs to `void-<leg>/`,
+      waits the waits out again, runs the fixes and the leg once more, and a second void leg ends the run NOT
+      MEASURED; `--rounds` is outer rounds for every suite, run-benchmark at its plan's own count; Speedometer 3's
+      payload pinned by the bench role (`wk_speedometer3`, `--local-copy`), one code path with JetStream 3's
+      (`wk_bench_payloads`). Alone, a browser suite's result is upstream's reading of each leg's JSON: its JSON merger
+      has no command line. **Live, not run:** tolken's lid reads closed and a Notification Center panel is on screen,
+      both the person's; K12's three live checks (the js3 A/A, the deliberate slowdown, the cost of a round) wait on
+      them and on K13.)
 - [ ] **K13. Notifications dismissed automatically, a run stopped when one appears** (the person, 2026-12-04):
       the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and is read after every leg, never
       during one (watching would be noise): a leg after which a panel is found is voided and run again. AB-STATUS.md has the detail.
+      (2026-12-04 night, in code: the `accessibility` guard, read by a task's `AXIsProcessTrusted`; the bench role's
+      accessibility.yml asks once by a task's `AXIsProcessTrustedWithOptions`, as screen.yml does for the screen; the
+      panels' `fix` is the bench role's dismiss.py as a task, the Accessibility API through pyobjc's
+      ApplicationServices (two wheels pinned beside Cocoa and Quartz), performing every "Close" or "Clear All" action
+      under Notification Center's windows and naming what it closed, nothing of another process; the panels are read
+      for every suite; the stop is K12's rule. **Live, not run:** the setup on tolken (the wheels, the consent panel
+      pueued raises, which the person answers at the screen), then steps 5.2 to 5.5 of AB-STATUS's K13; tolken's
+      lid reads closed, which refuses every suite until the person opens it.)
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
       unmeasured). AB-STATUS.md has the detail.
 

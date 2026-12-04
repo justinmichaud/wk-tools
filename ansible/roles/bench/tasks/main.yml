@@ -1,53 +1,21 @@
 ---
 # What `wk bench` runs that a workspace's checkout does not hold (lib/wk/bench/suites.py): on a Linux server the scipy
 # that Tools/Scripts/compare-results imports for an A/B, from the distribution (a Mac's user python3 is given it with
-# pyobjc, the xcode role's wheels.yml); and JetStream 3, whose shell runner is its own repository's cli.js (github.com/WebKit/JetStream, the JetStream3.0 branch upstream's
-# run-benchmark plan names), at a pinned commit, its archive checksummed, unpacked once under cache/. `wk gc` keeps it
-# and reclaims an earlier pin's. A Linux workspace's container holds the wk home at the server's own path, so a leg
-# reads the same files inside.
+# pyobjc, the xcode role's wheels.yml); and the payloads the suites run that no checkout holds (defaults/main.yml:
+# JetStream 3, whose shell runner is its own repository's cli.js, and Speedometer 3, whose run-benchmark plan names a
+# moving branch), each at a pinned commit, its archive checksummed, unpacked once under cache/. `wk gc` keeps them and
+# reclaims an earlier pin's. A Linux workspace's container holds the wk home at the server's own path, so a leg reads
+# the same files inside.
 
-- name: Look for the pinned JetStream 3
-  ansible.builtin.stat:
-    path: "{{ wk_jetstream3_dir }}/cli.js"
-  register: wk_jetstream3_found
-
-# Unpacked in a staging directory that is then moved into place whole, so a pinned JetStream is never half of one.
-- name: Fetch and unpack JetStream 3 at {{ wk_jetstream3.commit }}
-  when: not wk_jetstream3_found.stat.exists and not ansible_check_mode
-  block:
-    - name: Clear the staging directory
-      ansible.builtin.file:
-        path: "{{ wk_jetstream3_stage }}"
-        state: absent
-
-    - name: Make the staging directory
-      ansible.builtin.file:
-        path: "{{ wk_jetstream3_stage }}"
-        state: directory
-        mode: "0755"
-
-    - name: Fetch the pinned archive
-      ansible.builtin.get_url:
-        url: "{{ wk_jetstream3_url }}"
-        dest: "{{ wk_jetstream3_stage }}/jetstream3.tar.gz"
-        checksum: "sha256:{{ wk_jetstream3.sha256 }}"
-        mode: "0644"
-        timeout: 600
-
-    - name: Unpack it
-      ansible.builtin.command:
-        argv: [tar, -xzf, "{{ wk_jetstream3_stage }}/jetstream3.tar.gz", -C, "{{ wk_jetstream3_stage }}"]
-        creates: "{{ wk_jetstream3_stage }}/JetStream-{{ wk_jetstream3.commit }}/cli.js"
-
-    - name: Move the unpacked JetStream into place
-      ansible.builtin.command:
-        argv: [mv, "{{ wk_jetstream3_stage }}/JetStream-{{ wk_jetstream3.commit }}", "{{ wk_jetstream3_dir }}"]
-        creates: "{{ wk_jetstream3_dir }}"
-
-    - name: Remove the staging directory
-      ansible.builtin.file:
-        path: "{{ wk_jetstream3_stage }}"
-        state: absent
+- name: Fetch the pinned payloads
+  ansible.builtin.include_tasks: payload.yml
+  loop: "{{ wk_bench_payloads }}"
+  loop_control:
+    loop_var: wk_payload
+    label: "{{ wk_payload.name }}"
+  vars:
+    wk_payload_dir: "{{ wk_home }}/cache/{{ wk_payload.name }}-{{ wk_payload.pin.commit }}"
+    wk_payload_stage: "{{ wk_home }}/cache/{{ wk_payload.name }}.stage"
 
 # compare-results runs on the server itself, under the system's python3 (a task's PATH is the system's). A shared
 # machine is given no bench role (site.yml): no benchmark runs there.
@@ -68,4 +36,7 @@
 
 - name: Ask for pueued's screen capture on a Mac
   ansible.builtin.import_tasks: screen.yml
+
+- name: Ask for pueued's Accessibility on a Mac
+  ansible.builtin.import_tasks: accessibility.yml
   when: "'mac' in group_names"

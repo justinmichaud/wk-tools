@@ -560,47 +560,64 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk bench <ws> <suite>` (PLAN.md Track K) measures a suite of the table
   `lib/wk/bench/suites.py` on the suite's preset (`--preset` names another
   of its kind) by **upstream's own runner**; wk adds the guards around it
-  and nothing between. `micro` is `Tools/Scripts/run-jsc-benchmarks
-  --outer <rounds> --microbenchmarks` given one jsc, or A's and B's with
-  `--against` (each named by its letter, a Linux one with its products'
-  `lib/` for itself), which interleaves them and writes its report, its
-  95% intervals and "definitely" faster or slower: that report is the
-  result. run-jsc-benchmarks runs no JetStream, and run-benchmark runs
-  them in a browser alone, so `js2` and `js3` are JetStream's own
-  `cli.js` in jsc, `--rounds` times an arm (JetStream 2 from A's
-  checkout, JetStream 3 from its own repository at `wk_jetstream3`, which
-  the bench role fetches into the cache): alone each run's score line is
-  the result; in an A/B each dumps run-benchmark's JSON (JetStream's
-  flag) and `Tools/Scripts/compare-results` over them is, on the server
-  itself, with the scipy the bench role (Linux, the distribution's) or
-  the xcode role's wheels (a Mac) give its python3. `sp2`, `sp3` and
-  `motionmark` (a Mac) are `Tools/Scripts/run-benchmark --plan <plan>
-  --browser minibrowser --platform osx --build-directory <products>
-  --count <rounds> --diagnose-directory <run>/diagnose/<arm>` for each
-  arm, from A's checkout, in the logged-in session (pueued is its launchd
-  agent), its JSON and upstream's screenshot of each successful run kept
-  (the screenshot is why pueued has Screen Recording, the `screen capture`
-  guard): alone `run-benchmark --read-results-json` of it is the
-  result, in an A/B compare-results. Before it queues it
-  reads the benchmark guards: a bad or unread one refuses, naming each and
-  its remedy, through `barrier`, so `--force` crosses it and says so; one
-  only time ends is waited for. An agent's session (WK_AGENT) may not
-  force it. Past the guards it queues itself: a pueue task in the one
-  group of builds and tests (`build`, one at a time, so pueue keeps them
-  apart), `<ws>:bench:<suite>`, which is `wk bench` again with the words
-  it was typed with; it knows itself by the group pueue gives a task
-  (`PUEUE_GROUP`, the one variable of pueue's a task keeps). The task
-  reads the guards at its start (the load and other tasks again every
-  `wk_bench_poll`, then the rest and the uptime slept once to their
-  computed end, up to `wk_bench_wait`) and at its end: one still bad at
-  the start runs nothing; one bad at the end, or another task that ran,
-  voids the run (the rest, load and uptime are then its own), which says
-  so and is run once more, and a void run's numbers are never the result.
-  `<ws>/build/bench/<n>-<suite>/` keeps `log`, `guards.json`, each run's
-  upstream outputs (`1/`, and `2/` after a void one) and `summary.txt`
-  (wk's lines, then upstream's result), printed last and by `wk bench <ws>
-  --last`; an upstream command that fails ends it with the last 30 lines
-  of its output and the file's path.
+  and nothing between. A run is legs, one upstream run of one arm each,
+  and in an A/B (`--against <ws>`) the arms alternate between legs:
+  `--rounds` rounds of a leg per arm, the order flipped each round (A B,
+  B A, ...) so drift cancels instead of landing on one arm; alone,
+  `--rounds` legs of the one arm. The order is wk's only addition (the
+  person, 2026-12-04: "WebKit should alternate, but run-benchmark isn't
+  the place to do it; multiple run-benchmark runs should be stitched
+  together"). `micro` is one leg, `Tools/Scripts/run-jsc-benchmarks
+  --outer <rounds> --microbenchmarks` given one jsc, or A's and B's (each
+  named by its letter, a Linux one with its products' `lib/` for itself),
+  which interleaves them itself and writes its report, its 95% intervals
+  and "definitely" faster or slower: that report is the result.
+  run-jsc-benchmarks runs no JetStream, and run-benchmark runs them in a
+  browser alone, so a `js2` or `js3` leg is JetStream's own `cli.js` in
+  jsc once (JetStream 2 from A's checkout, JetStream 3 from its own
+  repository at `wk_jetstream3`, which the bench role fetches into the
+  cache): alone each leg's score line is the result; in an A/B each
+  dumps run-benchmark's JSON (JetStream's flag) and
+  `Tools/Scripts/compare-results -a <A's legs> -b <B's legs>` over every
+  leg's file is (it pools the files' iterations itself and runs Welch's
+  t: no statistics of wk's), on the server itself, with the scipy the
+  bench role (Linux, the distribution's) or the xcode role's wheels (a
+  Mac) give its python3. An `sp2`, `sp3` or `motionmark` leg (a Mac) is
+  `Tools/Scripts/run-benchmark --plan <plan> --browser minibrowser
+  --platform osx --build-directory <products> --diagnose-directory
+  <leg>/diagnose --output-file <leg>/result.json` at the plan's own count
+  (its iterations restart the browser each), from A's checkout, in the
+  logged-in session (pueued is its launchd agent), its JSON and
+  upstream's screenshot of each successful iteration kept (the screenshot
+  is why pueued has Screen Recording, the `screen capture` guard);
+  Speedometer 3's plan names a moving branch, so its leg is given
+  `--local-copy` of the bench role's pinned copy (`wk_speedometer3`), and
+  every leg of both arms sees one revision with no clone over the
+  network: alone `run-benchmark --read-results-json` of each leg's JSON
+  is the result, in an A/B compare-results over A's legs and B's. Before
+  it queues it reads the benchmark guards: a bad or unread one refuses,
+  naming each and its remedy, through `barrier`, so `--force` crosses it
+  and says so; one only time ends is waited for. An agent's session
+  (WK_AGENT) may not force it. Past the guards it queues itself: a pueue
+  task in the one group of builds and tests (`build`, one at a time, so
+  pueue keeps them apart), `<ws>:bench:<suite>`, which is `wk bench`
+  again with the words it was typed with; it knows itself by the group
+  pueue gives a task (`PUEUE_GROUP`, the one variable of pueue's a task
+  keeps). The task reads the guards at its start (the load and other
+  tasks again every `wk_bench_poll`, then the rest and the uptime slept
+  once to their computed end, up to `wk_bench_wait`) and after every
+  leg, never during one (watching would be noise): one still bad at the
+  start runs nothing; one bad after a leg, or another task that ran,
+  voids that leg alone (the rest, load and uptime are then its own),
+  whose outputs move aside (`void-<leg>/`), the waits are waited out
+  again, the fixes run, and the leg is run once more; a second void leg
+  ends the run NOT MEASURED, and a void leg's numbers are never the
+  result. `<ws>/build/bench/<n>-<suite>/` keeps `log`, `guards.json`
+  (the start's reading and each leg's), each leg's upstream outputs
+  (`1-A/`, `1-B/`, ...; micro's `micro/`), `result.out` and
+  `summary.txt` (wk's lines, then upstream's result), printed last and
+  by `wk bench <ws> --last`; an upstream command that fails ends it with
+  the last 30 lines of its output and the file's path.
 - `wk run <ws> -- <args>` and `wk test <ws> -- <tests and options>` run
   `Tools/Scripts` in the workspace for the preset built last (`--preset`
   names another); a test run is a task too. A jsc preset's tests are the
@@ -1108,12 +1125,23 @@ All of it runs on the controller, typed by the person.
   one-shot task's `CGPreflightScreenCaptureAccess`, which raises no panel;
   read for the browser suites, not the shell's; where it is missing, a Mac's
   setup asks once by a one-shot task's `CGRequestScreenCaptureAccess`, whose
-  panel a person answers), `panels` (no notification, alert or system
-  panel on screen: a one-shot task lists the windows through CoreGraphics
-  and names each, above the desktop, of an agent rather than a regular
-  application or above normal windows, but the menu bar's, the Dock's and
-  MiniBrowser's, whose image alone shows a pixel; browser suites only;
-  dismissing one is a person's), the charger, Low
+  panel a person answers), `accessibility` (whether pueued may use the
+  Accessibility API, which dismissing notifications needs: a one-shot
+  task's `AXIsProcessTrusted`, no panel; where it is missing the setup
+  asks once by a task's `AXIsProcessTrustedWithOptions` with the prompt,
+  the bench role's accessibility.py, whose panel a person answers),
+  `panels` (no notification, alert or system panel on screen: a one-shot
+  task lists the windows through CoreGraphics and names each, above the
+  desktop, of an agent rather than a regular application or above normal
+  windows, but the menu bar's, the Dock's and MiniBrowser's, whose image
+  alone shows a pixel; read for every suite, a banner's animation being
+  WindowServer's and the cpu's whatever runs; its `fix`, the bench role's
+  dismiss.py as a task, performs every "Close" or "Clear All" action under
+  Notification Center's windows through the Accessibility API and says
+  what it closed, and nothing of another process: a consent panel or an
+  alert stays a person's; the person, 2026-12-04: "Notifications must be
+  dismissed automatically, and we must stop runs when we detect them",
+  the stop being the task's own rule, a leg read bad after it void), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
   setup's brightness with automatic brightness off (`wk_display_brightness`,
   DisplayServices; a guard wk puts right itself, its `fix`: a benchmark's task

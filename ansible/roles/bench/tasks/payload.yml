@@ -1,0 +1,44 @@
+---
+# One pinned payload (wk_payload, a row of wk_bench_payloads), fetched once: its archive checksummed, unpacked in a
+# staging directory that is then moved into place whole, so a pinned payload is never half of one.
+- name: Look for the pinned {{ wk_payload.name }}
+  ansible.builtin.stat:
+    path: "{{ wk_payload_dir }}/{{ wk_payload.file }}"
+  register: wk_payload_found
+
+- name: Fetch and unpack {{ wk_payload.name }} at {{ wk_payload.pin.commit }}
+  when: not wk_payload_found.stat.exists and not ansible_check_mode
+  block:
+    - name: Clear the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_payload_stage }}"
+        state: absent
+
+    - name: Make the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_payload_stage }}"
+        state: directory
+        mode: "0755"
+
+    - name: Fetch the pinned archive
+      ansible.builtin.get_url:
+        url: "https://github.com/WebKit/{{ wk_payload.repo }}/archive/{{ wk_payload.pin.commit }}.tar.gz"
+        dest: "{{ wk_payload_stage }}/{{ wk_payload.name }}.tar.gz"
+        checksum: "sha256:{{ wk_payload.pin.sha256 }}"
+        mode: "0644"
+        timeout: 600
+
+    - name: Unpack it
+      ansible.builtin.command:
+        argv: [tar, -xzf, "{{ wk_payload_stage }}/{{ wk_payload.name }}.tar.gz", -C, "{{ wk_payload_stage }}"]
+        creates: "{{ wk_payload_stage }}/{{ wk_payload.repo }}-{{ wk_payload.pin.commit }}/{{ wk_payload.file }}"
+
+    - name: Move the unpacked {{ wk_payload.name }} into place
+      ansible.builtin.command:
+        argv: [mv, "{{ wk_payload_stage }}/{{ wk_payload.repo }}-{{ wk_payload.pin.commit }}", "{{ wk_payload_dir }}"]
+        creates: "{{ wk_payload_dir }}"
+
+    - name: Remove the staging directory
+      ansible.builtin.file:
+        path: "{{ wk_payload_stage }}"
+        state: absent

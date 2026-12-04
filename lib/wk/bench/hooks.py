@@ -11,5 +11,5 @@ def doctor(inv, conf, ws):
 
 
 def pins(inv, conf):
-    """What a benchmark runs that a checkout does not hold: JetStream 3, the bench role's, which a shared machine is not given."""
-    return [suites.jetstream3_name()] if conf.holds_workspaces and not conf.gateway else []
+    """What a benchmark runs that a checkout does not hold: the payloads the bench role pins, which a shared machine is not given."""
+    return [suites.pinned(name) for name in suites.PAYLOADS] if conf.holds_workspaces and not conf.gateway else []

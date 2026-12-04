@@ -4066,3 +4066,41 @@ two things only the person can do (N15: the MiniBrowser driver's PGO hook, upstr
   nothing of wk's on the board, a pueue group per board on moose. Upstream's open tree has no iOS driver (the
   listing of `browser_driver/` read 2026-12-04: manual, linux, osx drivers only); the internal one is the shape.
   N14 is done. Nothing run: no code changed.
+
+## The Mac A/B in code: K12 (legs alternated, stitched by upstream) and K13 (notifications dismissed), 2026-12-04 night
+
+The person, 22:30: "Finish the plan, then start on mac benchmarking end to end. Start the timer again, you are running
+unattended." Done in code, nothing run live (below, why):
+
+- **K12.** `lib/wk/bench/suites.py`: a run is legs (`Leg`), one upstream run of one arm each, built by `alternating`
+  (`--rounds` rounds of a leg per arm, A B then B A); `--rounds` is outer rounds for every suite, and a browser leg is
+  run-benchmark at its plan's own count (no `--count`). `lib/wk/bench/run.py`: the guards are read after every leg,
+  never during one; a bad reading voids that leg alone, its directory moves to `void-<leg>/`, the waits are waited out
+  again, the fixes run, and the leg runs once more; a second void leg in the run ends it NOT MEASURED. The run
+  directory is flat now: `<leg>/out`, `<leg>/result.json`, `<leg>/diagnose/`, `result.out`, `summary.txt`,
+  `guards.json` keyed `fixed`, `start`, then each leg (`1-A`, `1-A void`, `1-A fixed`, ...). An A/B's result is
+  `compare-results -a <A's legs> -b <B's legs>`; alone, a browser suite's is `run-benchmark --read-results-json` of
+  each leg (upstream's `benchmark_json_merge` has no command line, read 2026-12-04), a JetStream suite's each leg's
+  score line. Speedometer 3's payload is pinned: `wk_speedometer3` (release/3.1's head 1386415be8fe on 2026-12-04,
+  the archive's sha256 recorded), fetched by the bench role as JetStream 3 is (`wk_bench_payloads`, one
+  `payload.yml`), given to run-benchmark as `--local-copy`; Speedometer 2's plan pins an in-tree archive and
+  MotionMark's a commit of its own, so those need nothing. `wk gc` keeps both pins (`bench.hooks.pins`).
+- **K13.** `guards.accessibility`: pueued may use the Accessibility API, read by a task's `AXIsProcessTrusted` (over
+  ssh on tolken it reads False for sshd, as expected; the symbols `kAXTrustedCheckOptionPrompt` and `kCFBooleanTrue`
+  resolve through ctypes, probed 2026-12-04). The bench role's `accessibility.yml` asks once by a task's
+  `AXIsProcessTrustedWithOptions` with the prompt (`accessibility.py`, ctypes, a CFDictionary of CoreFoundation's own
+  callbacks), the mirror of `screen.yml`. The panels guard's `fix` is `dismiss.py` as a task: through pyobjc's
+  ApplicationServices (pinned with CoreText beside Cocoa and Quartz, 11.1, the cp39 universal2 wheels' sha256 from
+  PyPI) it performs the first action described "Close" or "Clear All" under Notification Center's windows, again
+  until none is left, and prints `dismissed <n>: <what>`; nothing of another process is touched, so a consent panel
+  stays the person's and the run does not start. The panels are read for every suite now, not the browser's alone.
+  Notification Center on tolken is pid 437, `com.apple.notificationcenterui`; its python3 has no
+  `ApplicationServices` yet (the setup installs it).
+- **Tests:** 129 in the bench, guards, doctor and gc modules pass; the whole selftest on ante is running as this is
+  written (a first run from a snapshot of tracked files alone failed 5 tests for the snapshot's own reasons: the
+  untracked new role files, and a scratch path holding `-j`).
+- **Live, blocked by the person:** tolken's lid reads closed (`wk doctor --on tolken`, 22:40: `MISSING lid closed`)
+  and Notification Center's window is on screen; every suite refuses on the lid before queuing, and an agent may not
+  force. The setup on tolken (wheels, the pinned Speedometer 3, the Accessibility panel) is the next live step, typed
+  on alce once this is published; the panel is answered at the screen. Then AB-STATUS's K13 steps 5.2 to 5.5, K5's
+  sp3 alone, and K12's js3 A/A.

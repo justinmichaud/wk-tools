@@ -1520,7 +1520,8 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         with open(self.tmp + "/state/asked") as f:
             self.assertEqual(f.read(), "".join("%s==%s%s\n" % (name, wheel["version"], "".join(" --hash=sha256:" + d for d in wheel["sha256"]))
                                                for name, wheel in VARS["wk_mac_wheels"].items()))
-        self.assertEqual(sorted(name for name in VARS["wk_mac_wheels"]), ["numpy", "pyobjc-core", "pyobjc-framework-cocoa", "pyobjc-framework-quartz", "scipy"])
+        self.assertEqual(sorted(name for name in VARS["wk_mac_wheels"]), ["numpy", "pyobjc-core", "pyobjc-framework-applicationservices", "pyobjc-framework-cocoa",
+                                                                          "pyobjc-framework-coretext", "pyobjc-framework-quartz", "scipy"])
         self.assertEqual(len(VARS["wk_mac_wheels"]["numpy"]["sha256"]), 2)
         code, out = self.wheels()
         self.assertEqual((code, "changed=0" in out, [c for c in self.calls("user") if " install " in c]), (0, True, []), out)
