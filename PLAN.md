@@ -1252,6 +1252,12 @@ minimally invasive": one container path for every Linux server, no second driver
       Every user of the machine can then use the claude.ai login through that port (the person: they are
       trusted); none can read it. Done when `./wk selftest` passes; live only with the person's yes (Track S).
 
+- [ ] **U3. The first entry waits while upstream's initialisation progresses** (the person, 2026-12-04: "Replace
+      waiting with a check for forward progress"), in place of `--max-retries 45`: wkdev-enter's own wait, its tries
+      filling `wk_sdk_init_stall` (600 s, all.json), given again while the container's log (`podman logs`) grows, and
+      the command ended with the log's last 30 lines once it has not grown through a whole wait. Done when: `./wk
+      selftest` passes; live, `wk new` of a throwaway workspace on buildbox4 and on moose, then `wk rm` of both.
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.

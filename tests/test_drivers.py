@@ -13,6 +13,7 @@ from tests.ws import FETCH, HOME, LOCK, MAKE, RESERVE, inv, server
 from wk.core import seams
 from wk.core.errors import Refused
 from wk.core.machine import Local, Result
+from wk.core.vars import VARS
 from wk.workspace import driver
 from wk.workspace.drivers import ENTER as WRAPPER, GUARD, INSIDE, Container, Plain
 from wk.workspace.place import place
@@ -27,7 +28,8 @@ CREATE = ("[lin] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-
 UPDATE = "[lin] podman update --memory=98304m --memory-swap=98304m --cpus=64 wk-x"
 ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
 FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
-WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "45", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
+WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "30", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
+LOGS = ("sh", "-c", 'exec podman logs "$0" 2>&1', "wk-x")
 ENV_SH = HOME + "/secrets/env.sh"
 LIMITS = HOME + "/limits"
 
@@ -71,6 +73,37 @@ class TestContainer(unittest.TestCase):
         podman(self.m, None)
         self.d.create(X)
         self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT], [CREATE, UPDATE, WAIT]))
+
+    def waits(self, logs, entered_at):
+        """wkdev-enter's wait runs out until its `entered_at`th call; the container's log is each of `logs` in turn."""
+        podman(self.m, None)
+        calls = []
+        self.m.on(tuple(ENTER), lambda call: calls.append(call) or (Result(0) if len(calls) == entered_at else
+                  Result(1, "", "   Retry 29/30 in 20 seconds...\n[FATAL] Container does not start, please investigate using 'podman logs -f wk-x'\n")))
+        self.m.on(LOGS, lambda call: logs.pop(0))
+        return calls
+
+    def test_while_its_log_grows_wkdev_enter_waits_again_and_its_tries_fill_the_pinned_stall(self):
+        self.assertEqual(VARS["wk_sdk_init_stall"], 600)
+        calls = self.waits(["[1/14] hosts\n", "[1/14] hosts\n[13/14] /opt/rust\n"], 3)
+        self.d.create(X)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, WAIT, WAIT])
+
+    def test_a_log_that_did_not_grow_through_a_whole_wait_ends_the_command_with_its_last_30_lines(self):
+        log = "".join("line %d\n" % n for n in range(40))
+        calls = self.waits(["[1/14] hosts\n", log, log], 99)
+        with self.assertRaises(Refused) as e:
+            self.d.create(X)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(str(e.exception), "the initialisation of wk-x on lin made no progress: its log did not grow in 600 s, and "
+                         "wkdev-enter said: [FATAL] Container does not start, please investigate using 'podman logs -f wk-x'\n    "
+                         "the last 30 lines of its log, `podman logs wk-x`:\n" + "\n".join("    | line %d" % n for n in range(10, 40)))
+
+    def test_a_log_podman_cannot_read_ends_the_command_with_both_sayings(self):
+        self.waits([Result(125, "Error: no container with name or ID \"wk-x\" found: no such container\n")], 99)
+        self.assertRaisesRegex(Refused, r"wkdev-enter did not enter wk-x on lin \(exit 1\): \[FATAL\] Container does not start, .*\n"
+                               r"    and its log is not read: Error: no container with name", self.d.create, X)
 
     def test_create_leaves_a_container_wkdev_create_made_alone_running_or_not(self):
         podman(self.m, True)

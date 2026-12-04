@@ -2,8 +2,9 @@
 
 import shlex
 
-from wk.core.act import die, must
+from wk.core.act import die, logged, must
 from wk.core.seams import ABSENT, BROKEN, READY, UNKNOWN, Driver
+from wk.core.vars import VARS
 from wk.tasks import sizing
 from wk.workspace.place import sdk
 
@@ -25,7 +26,13 @@ for s in TERM TERM KILL; do
 done' $$ <&3 > /dev/null 2>&1 &)
 WK_TASK=$$; export WK_TASK
 exec "$@" < /dev/null 3<&-"""
+WKDEV_SLEEP = 20                    # wkdev-enter's own seconds between its tries (--sleep-duration)
 ENTER = 'cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && exec "$SHELL" -l "$@"'
+
+
+def said(r):
+    """The last line a failed command said."""
+    return ((r.err or r.out).strip().splitlines() or ["nothing"])[-1]
 
 
 def direct(ws, argv, cwd):
@@ -82,11 +89,30 @@ class Container(Driver):
         # sizes its jobs inside. No swap.
         must(self.m, ["podman", "update", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "wk-" + ws.name], setup)
-        # wkdev-enter waits for upstream's initialisation (its apt update, the sudoers line), so it ends here and not in
-        # the first command. Its own 10 tries 20 s apart are too few where the login's uid is not the image's user's
-        # (1000): .wkdev-init then chowns /opt/rust and /jhbuild whole, copying every file up (5 min 33 s on buildbox4,
-        # uid 5035, against 21 s on moose), so it is given 45, 15 min.
-        must(self.m, self.exec_argv(ws, ["true"], tries=45), "`podman logs wk-%s` says how its initialisation ended" % ws.name)
+        self.initialised(ws)
+
+    def initialised(self, ws):
+        """Wait for upstream's initialisation (its apt update, the sudoers line) for as long as it makes progress, so it
+        ends here and not in the first command (the person, 2026-12-04: "Replace waiting with a check for forward
+        progress"). The wait is wkdev-enter's own, its tries 20 s apart, given as many as fill wk_sdk_init_stall; when
+        they run out, the container's log (`podman logs`, its init's output) has grown or not: grown, wkdev-enter waits
+        again; not, the initialisation is stalled, and the command ends with the log's last lines. The bound is the
+        longest step that says nothing: where the login's uid is not the image's user's, .wkdev-init chowns /opt/rust
+        whole, silently, 4 min 31 s on buildbox4 (its whole initialisation 5 min 33 s; 21 s on moose)."""
+        stall = VARS["wk_sdk_init_stall"]
+        tries, seen = -(-stall // WKDEV_SLEEP), None
+        while True:
+            r = self.m.act(self.exec_argv(ws, ["true"], tries=tries))
+            if r.ok:
+                return
+            log = self.m.run(["sh", "-c", 'exec podman logs "$0" 2>&1', "wk-" + ws.name])
+            if not log.ok:
+                die("wkdev-enter did not enter wk-%s on %s (exit %d): %s\n    and its log is not read: %s"
+                    % (ws.name, self.server, r.rc, said(r), said(log)))
+            if log.out == seen:
+                die(logged("the initialisation of wk-%s on %s made no progress: its log did not grow in %d s, and wkdev-enter "
+                           "said: %s\n    " % (ws.name, self.server, stall, said(r)), log.out, "`podman logs wk-%s`" % ws.name))
+            seen = log.out
 
     def limits(self):
         """(MB, cores) every workspace may use together: what the pueue role gave the user's slice, written to `limits`.
