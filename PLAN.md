@@ -925,6 +925,15 @@ results directory and the log. What follows is the design after that decision.
       test that ended less than the longest rest ago, so the rest guard reads pueue's list alone, as before, whatever was
       removed. Live: on tolken, a bench submitted right after removing a throwaway workspace that just built still waits
       for the rest.
+- [ ] **K12. A and B alternate, by stitching upstream runs** (the person, 2026-12-04: "WebKit should alternate, but
+      run-benchmark isn't the place to do it; multiple run-benchmark runs should be stitched together"): an A/B is
+      rounds of one upstream run per arm, the order flipped each round, and compare-results over every leg's JSON.
+      AB-STATUS.md has the detail.
+- [ ] **K13. Notifications dismissed automatically, a run stopped when one appears** (the person, 2026-12-04):
+      the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and a leg is watched, voided and
+      run again when a panel appears. AB-STATUS.md has the detail.
+- [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
+      unmeasured, Q4's widgets). AB-STATUS.md has the detail.
 
 ## Track Q: quiet, repeatable benchmarks on the Mac
 
