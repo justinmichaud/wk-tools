@@ -4,3 +4,11 @@
 # shared machine off the tailnet and its gateway are known by known_hosts alone.
 Host {{ (['*'] + (wk_off_tailnet | map('regex_replace', '^', '!') | list)) | join(' ') }}
   KnownHostsCommand {{ wk_known_hosts }} %H
+{% if groups['mac'] | default([]) %}
+# A Mac is reached by its OpenSSH on the tailnet port, with this machine's key: Tailscale SSH on a Mac runs every
+# command through /usr/bin/login, which exits 0 whatever the command did (DESIGN.md, Fleet). The tailnet's keys for
+# it are those of the same /etc/ssh.
+
+Host {{ groups['mac'] | sort | join(' ') }}
+  Port {{ wk_mac_ssh_port }}
+{% endif %}

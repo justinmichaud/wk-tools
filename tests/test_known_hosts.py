@@ -109,7 +109,7 @@ class TestLive(unittest.TestCase):
                            env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH))
         self.assertEqual((r.returncode, r.stdout.decode(), r.stderr.decode()), (0, "moose %s\nmoose %s\n" % (RSA, ED), ""))
 
-    def setup(self, groups, **variables):
+    def setup(self, groups, macs=(), **variables):
         """Ansible's wk role's ssh tasks, run on this machine with HOME a scratch directory: the config they leave."""
         ansible = shutil.which("ansible-playbook", path=REAL_PATH)
         if not ansible:
@@ -117,7 +117,8 @@ class TestLive(unittest.TestCase):
         home = self.tmp + "/home"
         os.makedirs(home, exist_ok=True)
         with open(self.tmp + "/inventory.json", "w") as f:
-            json.dump({"all": {"hosts": {"here": {"ansible_connection": "local"}}}, **{g: {"hosts": {"here": {}}} for g in groups}}, f)
+            json.dump({"all": {"hosts": {"here": {"ansible_connection": "local"}}}, **{g: {"hosts": {"here": {}}} for g in groups},
+                       **({"mac": {"hosts": {m: {} for m in macs}}} if macs else {})}, f)
         with open(self.tmp + "/play.yml", "w") as f:
             f.write("- hosts: here\n  gather_facts: true\n  gather_subset: [min]\n  tasks:\n"
                     "    - ansible.builtin.import_role:\n        name: wk\n        tasks_from: ssh\n")
@@ -134,13 +135,13 @@ class TestLive(unittest.TestCase):
         self.assertEqual(oct(os.stat(home + "/.ssh/config").st_mode & 0o777), "0o600")
         return home + "/.ssh/config"
 
-    def ssh_g(self, config, host):
+    def ssh_g(self, config, host, word="knownhostscommand"):
         ssh = shutil.which("ssh", path=REAL_PATH)
         if not ssh:
             self.skipTest("live: ssh is not installed on this machine")
         r = subprocess.run([ssh, "-G", "-F", config, host], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, PATH=REAL_PATH))
         self.assertEqual(r.returncode, 0, r.stderr.decode())
-        return [line.split(None, 1)[1] for line in r.stdout.decode().splitlines() if line.startswith("knownhostscommand ")]
+        return [line.split(None, 1)[1] for line in r.stdout.decode().splitlines() if line.startswith(word + " ")]
 
     def test_live_a_server_or_workstation_asks_its_checkout_for_every_host_but_a_shared_machine_and_its_gateway(self):
         config = self.setup(["linux"], wk_home="/home/u/wk", wk_gateways={"box": "gw.example:2222", "box2": "gw.example:2222"})
@@ -150,6 +151,12 @@ class TestLive(unittest.TestCase):
             self.assertEqual(self.ssh_g(config, host), ["/home/u/wk/tools/lib/wk/core/known_hosts.py %H"], host)
         for host in ("box", "box2", "gw.example"):
             self.assertEqual(self.ssh_g(config, host), [], host)
+
+    def test_live_a_mac_is_reached_on_the_tailnet_port_and_still_known_by_the_tailnets_keys_and_any_other_on_22(self):
+        config = self.setup(["linux"], macs=("tolken", "mac2"), wk_home="/home/u/wk", wk_gateways={}, wk_mac_ssh_port=2222)
+        for host, port in (("tolken", "2222"), ("mac2", "2222"), ("moose", "22"), ("github.com", "22")):
+            self.assertEqual((self.ssh_g(config, host, "port"), self.ssh_g(config, host)),
+                             ([port], ["/home/u/wk/tools/lib/wk/core/known_hosts.py %H"]), host)
 
     def test_live_the_controller_asks_the_checkout_that_provisions(self):
         config = self.setup(["controller"], wk_home="/home/u/wk", wk_root="/home/u/wk/tools", wk_gateways={})

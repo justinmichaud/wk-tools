@@ -1,5 +1,6 @@
-# Written by wk's workstation role. The fleet's machines are reached by Tailscale SSH under each conf's user=, and
-# known by the host keys the tailnet publishes for them (the wk role's block, `wk tailnet host keys`). A remote
+# Written by wk's workstation role. The fleet's machines are reached under each conf's user=, by Tailscale SSH, and a
+# Mac by its OpenSSH on the tailnet port, and known by the host keys the tailnet publishes for them (the wk role's
+# block, `wk tailnet host keys`, which names a Mac's port). A remote
 # machine, somebody else's, is reached as its conf says (kind=remote: user=, host=, gateway=), with the workstation's
 # key; a gateway's own Host is the shared machines' block's.
 {% for name, user in wk_users | dictsort %}
