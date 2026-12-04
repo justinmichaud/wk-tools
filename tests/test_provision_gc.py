@@ -162,7 +162,7 @@ SDK = "webkit-container-sdk-" + __import__("wk.webkit", fromlist=["PROJECT"]).PR
 INSTALLED = {
     "desk": [CLAUDE, ANSIBLE, SAMPLY],
     "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:] + [SDK],
-    "box": SERVER + [SDK],
+    "box": [pin for pin in SERVER if pin != JETSTREAM3] + [SDK],
     "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"], SAMPLY] + SERVER[-1:],
     "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
               VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],
@@ -171,7 +171,7 @@ INSTALLED = {
 
 class TestEachKindPinsWhatItsRolesInstall(unittest.TestCase):
     def test_the_pins_of_each_kind_of_machine_are_exactly_what_its_roles_install_in_its_cache(self):
-        """`box` is a shared machine off the tailnet, which is given no samply."""
+        """`box` is a shared machine off the tailnet, which is given no samply and no JetStream 3."""
         w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04", box="kind=linux\ngateway=gw.example:22"))
         self.assertEqual({name: hooks.collect("pins", w.inv(name), w.confs[name]) for name in INSTALLED}, INSTALLED)
 

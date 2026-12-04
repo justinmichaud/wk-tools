@@ -13,9 +13,10 @@ from types import SimpleNamespace
 
 from tests import REAL_PATH
 from tests.provision import CLAMSHELL, DISPLAY, LID, THERMAL, mac, mac_top, provisioned, server
-from tests.world import World
+from tests.world import CONFS, World
 from wk import webkit
-from wk.bench import guards, suites
+from wk.bench import guards, hooks as bench_hooks, suites
+from wk.core.conf import parse
 from wk.core.machine import Result
 from wk.core.vars import VARS
 
@@ -46,6 +47,30 @@ class Bench(unittest.TestCase):
         r = self.w.wk(*words, **how)
         self.assertEqual((r.effects, self.w.tasks(self.here).status()), ([], []))
         return r
+
+
+class TestNoBenchmarkOnASharedMachine(unittest.TestCase):
+    """The person, 2026-12-04: "Ab tasks won't happen on shared boxes"."""
+
+    def test_it_is_refused_before_any_guard_is_read_or_task_queued_and_forcing_does_not_cross_it(self):
+        w = World(confs=dict(CONFS, lin="kind=linux\ngateway=gate.example:6789"), here="lin")
+        m = w.machines["lin"]
+        server(m)
+        provisioned(m)
+        w.workspace("x", on="lin")
+        before = len(m.calls)
+        for force in ((), ("--force",)):
+            r = w.wk("bench", "x", "micro", *force)
+            self.assertEqual((r.code, r.effects, w.tasks("lin").status()), (1, [], []))
+            self.assertEqual(r.err, "error: lin is a shared machine (its conf names a gateway), and no benchmark runs on one: its "
+                                    "other users' work is the benchmark's noise\n    a server of wk's own runs it\n")
+        self.assertEqual(m.calls[before:], [])
+
+    def test_doctor_has_no_benchmark_row_there_and_the_setup_gives_it_no_jetstream(self):
+        w = World(confs=dict(CONFS, lin="kind=linux\ngateway=gate.example:6789"))
+        shared, own = w.confs["lin"], parse("moose", "kind=linux")
+        self.assertEqual((bench_hooks.doctor(w.inv("lin"), shared, None), bench_hooks.pins(w.inv("lin"), shared)), ([], []))
+        self.assertEqual(bench_hooks.pins(w.inv("lin"), own), [suites.jetstream3_name()])
 
 
 class TestTheGuardsBeforeQueuing(Bench):
@@ -576,7 +601,7 @@ class TestUpstreamsRunBenchmarkReading(unittest.TestCase):
             json.dump({"Speedometer-3": {"metrics": {"Score": {"current": [[20.1], [20.5], [19.9]]}}}}, f)
         run = SimpleNamespace(preset=webkit.resolve("mac-release", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=3,
                               dir=tmp.name)
-        step = suites.get("sp3", "mac").steps(run)[-1]
+        step = suites.get("sp3", parse("mac", "kind=mac")).steps(run)[-1]
         self.assertEqual(step.cwd, tmp.name + "/src")
         r = subprocess.run(step.argv, cwd=WEBKIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, PATH=REAL_PATH))
         self.assertEqual((r.returncode, r.stdout.decode().strip().splitlines()[-1]), (0, SP3.strip()), r.stdout.decode())

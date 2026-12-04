@@ -4,11 +4,12 @@ from wk.bench import guards, suites
 
 
 def doctor(inv, conf, ws):
-    if ws is not None or not conf.holds_workspaces:
+    """None on a shared machine, where no benchmark runs (suites.get)."""
+    if ws is not None or not conf.holds_workspaces or conf.gateway:
         return []
     return [row for _, row in guards.read(inv, conf)]
 
 
 def pins(inv, conf):
-    """What a benchmark runs that a checkout does not hold: JetStream 3, the bench role's."""
-    return [suites.jetstream3_name()] if conf.holds_workspaces else []
+    """What a benchmark runs that a checkout does not hold: JetStream 3, the bench role's, which a shared machine is not given."""
+    return [suites.jetstream3_name()] if conf.holds_workspaces and not conf.gateway else []

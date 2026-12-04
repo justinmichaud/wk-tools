@@ -152,14 +152,18 @@ SUITES = (
 )
 
 
-def get(name, kind):
-    """The suite `name`, which runs on a server of `kind`."""
+def get(name, conf):
+    """The suite `name`, which runs on a server of its kinds, and never on a shared machine (its conf names a gateway):
+    the person, 2026-12-04, "Ab tasks won't happen on shared boxes"."""
+    if conf.gateway:
+        die("%s is a shared machine (its conf names a gateway), and no benchmark runs on one: its other users' work is the "
+            "benchmark's noise\n    a server of wk's own runs it" % conf.name)
     found = [s for s in SUITES if s.name == name]
     if not found:
         die("no suite named %s: the suites are %s" % (name, ", ".join(s.name for s in SUITES)))
     suite = found[0]
-    if kind not in suite.kinds:
-        die("%s runs on a %s server, and this one is %s" % (name, " or ".join(suite.kinds), kind))
+    if conf.kind not in suite.kinds:
+        die("%s runs on a %s server, and this one is %s" % (name, " or ".join(suite.kinds), conf.kind))
     return suite
 
 

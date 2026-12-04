@@ -22,6 +22,8 @@ prints the latest. Without --detach wk follows the task. An agent types `wk benc
 `wk status <ws> --wait`, reads `wk bench <ws> --last`, and reports what went wrong; it never runs a suite, a browser
 or a measurement itself.
 
+No benchmark runs on a shared machine (a conf with a gateway): it is refused there before anything is read.
+
 Exit code: 0 measured, 1 refused by a guard, void twice, not run or failed, 4 an agent's --force."""
 
 import os
@@ -64,7 +66,7 @@ def main(args, inv):
         return last(inv, args)
     if not args.suite:
         die("which suite? `wk bench %s <suite>`, or `wk bench %s --last`" % (args.ws, args.ws))
-    suite = suites.get(args.suite, here.kind)
+    suite = suites.get(args.suite, here)
     if args.tail and not suite.names:
         die("%s takes no names after `--`" % suite.name)
     rounds = args.rounds or str(VARS["wk_bench_rounds"])

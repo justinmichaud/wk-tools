@@ -116,7 +116,9 @@
       tags: [pueue]
     - role: mirror
       tags: [mirror]
+    # A shared machine is given none: no benchmark runs there (the person, 2026-12-04).
     - role: bench
+      when: wk_gateway is not defined
       tags: [bench]
 
 - name: Keep a WiFi server's radio awake

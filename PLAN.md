@@ -952,6 +952,11 @@ results directory and the log. What follows is the design after that decision.
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
       unmeasured, Q4's widgets). AB-STATUS.md has the detail.
 
+- [x] **K15. No benchmark on a shared machine** (the person, 2026-12-04: "Ab tasks won't happen on shared boxes").
+      `wk bench` is refused on a machine whose conf names a gateway, before any guard is read, naming why; `--force`
+      does not cross it. `wk doctor` has no benchmark row there, and the setup gives it no bench role (no JetStream 3,
+      no scipy), as samply's. (2026-12-04, STATUS.md.)
+
 ## Track Q: quiet, repeatable benchmarks on the Mac
 
 Asked for by the person on 2026-12-01; **superseded by Track K on 2026-12-03** (wk runs the measurements, and the

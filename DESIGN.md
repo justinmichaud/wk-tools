@@ -774,6 +774,9 @@ nothing done that changes the machine for them.
   machine's own the condition is simply true. The `user.slice` drop-in is
   left without it: a slice whose condition failed would be worse, and on
   another machine its limit bounds only the person's own processes.
+- **No benchmark** runs there (the person, 2026-12-04: "Ab tasks won't
+  happen on shared boxes"): `wk bench` is refused, `wk doctor` has no
+  benchmark row, and the setup gives it no bench role.
 - **A person's credentials** are as on every server (Credentials): the
   session's memory alone. `wkdev-enter` takes them by name, never on a
   command line, which every user of the machine can read.
