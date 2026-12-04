@@ -18,7 +18,7 @@ CONFS = {"desk": "kind=workstation", "lin": "kind=linux\nuser=jm", "box": "kind=
          "vault": "kind=controller", "far": FAR, "near": "kind=remote\nuser=you"}
 MACHINES = os.path.join(ROOT, "machines")
 TEMPLATE = os.path.join(ROOT, "ansible", "roles", "workstation", "templates", "ssh_config.j2")
-# What the template itself said of the two machines before their confs did, to the byte.
+# What the template itself said of the two machines before their confs did, to the byte (devbox-arm64-2 is the fleet's since S7).
 BEFORE = ["Host devbox-arm64-2\n  HostName bbox-12-arm64\n  User jmichaud\n  ProxyJump igalia.com\n",
           "Host devbox-armhf-2\n  HostName bbox-12-armhf\n  User jmichaud\n  ProxyJump igalia.com\n"]
 LIN = "Host lin\n  User jm\n  ServerAliveInterval 30\n  ServerAliveCountMax 6\n"
@@ -127,7 +127,8 @@ class TestTheWorkstationsSshConfig(unittest.TestCase):
             text = f.read()
         return [block + "\n" for block in text[:-1].split("\n\n")]
 
-    def test_live_the_two_remote_machines_in_the_tree_are_the_hosts_the_template_named_to_the_byte(self):
+    def test_live_the_remote_machine_left_in_the_tree_is_the_host_the_template_named_to_the_byte(self):
+        """devbox-arm64-2 is a shared machine of the fleet since S7; devbox-armhf-2 is still only named."""
         confs = {}
         for entry in sorted(os.listdir(MACHINES)):
             with open(os.path.join(MACHINES, entry)) as f:
@@ -135,8 +136,8 @@ class TestTheWorkstationsSshConfig(unittest.TestCase):
         here = next(name for name, text in confs.items() if "kind=controller\n" in text)
         shared = json.loads(make(confs, here).wk("machine", "inventory").out)["all"]["vars"]
         blocks = self.render(wk_users=shared["wk_users"], wk_remotes=shared["wk_remotes"])
-        self.assertEqual([block for block in blocks if block.startswith("Host devbox-")], BEFORE)
-        self.assertEqual(len(blocks), 1 + len(shared["wk_users"]) + 2, "the comment, a Host per fleet machine, and one per remote machine")
+        self.assertEqual([block for block in blocks if block.startswith("Host devbox-armhf")], BEFORE[1:])
+        self.assertEqual(len(blocks), 1 + len(shared["wk_users"]) + 1, "the comment, a Host per fleet machine, and one per remote machine")
         with open(TEMPLATE) as f:
             source = f.read()
         self.assertEqual([name for name in list(confs) + ["bbox", "igalia", "Igalia"] if name in source], [])
