@@ -73,7 +73,7 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
 The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive use, quiescing confirmed), K20 on
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
-2026-12-04 evening (recorded under Questions); Q10 to Q13 are open and block only what they name.
+2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions); nothing is open.
 
 ### K12. A and B alternate, by stitching upstream runs together (design final)
 
@@ -267,7 +267,7 @@ per build); ASLR must stay on (pyperf).
    `-order_file` per link) would be a tool of wk's and fights PGO's own ordering, so the Mac keeps measuring the
    build-level A/A and reporting its floor. None of this is built before the measurement says it is needed.
 
-### K20. Every performance build is a PGO build (design, pending Q1 to Q3)
+### K20. Every performance build is a PGO build (design; Q1 to Q3 and Q10 answered)
 
 The person, 2026-12-04: "all perf builds should be pgo builds (the previous version of wk did this)".
 
@@ -354,9 +354,11 @@ README.md 862 to 905, `docs/HANDOFF-board-pgo.md`; read 2026-12-04):
      is the build's own toolchain's (Xcode's, the SDK container's, the cross SDK's): a `.profraw` is readable by the
      toolchain that wrote it.
   3. **measured**: the plain flags plus `WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=
-     <profiles>` and the previous tree's proven settings (`ENABLE_USER_SCRIPT_SANDBOXING=NO`, dSYMs; full LTO and
-     `-O3` pending Q10) (Xcode), or `-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<profiles>/merged.profdata` (CMake),
-     into the preset's products.
+     <profiles>` and `--lto-mode=full` (Xcode), or `-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<profiles>/merged.profdata
+     -DLTO_MODE=full` (CMake), into the preset's products. **Full LTO, otherwise upstream's defaults** (the person,
+     Q10): no `-O3`, no dSYMs, no frame pointers of the previous tree's. `ENABLE_USER_SCRIPT_SANDBOXING=NO` only if
+     the "Copy Profiling Data" phase refuses its sandbox on arm64 at the first live measured build (a build mechanic,
+     not codegen; recorded in STATUS when seen). The measured phase of every arm, on every machine, is one line.
 - **The collection is gated at both ends, as the previous tree's was, and the gates are guards.** Before: the guards
   a browser suite reads (session, lid, screen capture, panels with its fix, display with its fix, cpu, charger, low
   power, thermal), not the waits (a profile counts, it does not time), plus a `browser` guard that drives the
@@ -390,7 +392,7 @@ README.md 862 to 905, `docs/HANDOFF-board-pgo.md`; read 2026-12-04):
   on moose (the container's clang and `libclang_rt.profile`: S-track if missing); mac-release-pgo on tolken; then
   the build-level A/A.
 
-### K21. A/B runs scheduled across several machines, overnight (design, pending Q5 to Q8)
+### K21. A/B runs scheduled across several machines, overnight (design; Q5 to Q9 and Q11 to Q13 answered)
 
 The person, 2026-12-04: "Make sure that the A/B track also includes scheduling AB runs across multiple machines",
 and: how one overnight run across the Mac, Linux and the Raspberry Pi 5, 4 and 3 should look, with PGO; manage the
@@ -455,8 +457,10 @@ one image, two webkits. There should not be a reboot between them"; "Never write
 "stick runs are never compared with SSD runs"; "Every number from a 2.52 board is a profile-guided build's"; a
 profile per arm, never shared; the same code on both sides, verified in the running binary.
 
-- **The images** (upstream's and a real project's, built on moose, each a workspace's `wk build` of an `image`
-  preset or a `wk image` command: Q11):
+- **The images** (upstream's and a real project's, built on moose, each a workspace's `wk build <ws> <image preset>`
+  (the person, Q11): the image pins that workspace's WebKit, as `webkit-dev-ci-tools` does, and lands under the
+  workspace's `build/` like any preset's products. **Yocto rpi5-64 first**, then Yocto rpi3-32 and rpi4-64, then
+  Buildroot rpi3, then the Pi 4's and a Pi 5's Buildroot):
   - **Yocto: WebKit's own `Tools/yocto` through `Tools/Scripts/cross-toolchain-helper`**, the image recipe
     `webkit-dev-ci-tools` (`lib32-` for a 32-bit userland), targets `rpi3-32bits-mesa`, `rpi4-64bits-mesa`,
     `rpi5-64bits-mesa` and the derived `rpi5-32bits-mesa` (a 32-bit userland on the 64-bit kernel; a 4K-page kernel,
@@ -469,7 +473,7 @@ profile per arm, never shared; the same code on both sides, verified in the runn
     defconfigs), the old tree's external defconfigs `raspberrypi3_wpe_2_46_cog` (and 2.38) and the derived
     `raspberrypi4_wpe_2_38_cog`: wpa_supplicant, OpenSSH (dropbear refuses ed25519), TUN and netfilter for
     tailscaled, iptables, python3. No Buildroot defconfig ever existed for the Pi 5, and the Pi 4's never booted (a
-    Pi 2/3 kernel config, an LZ4 zImage, 2020-01 firmware on a rev 1.4 board): both are work, listed under Q11.
+    Pi 2/3 kernel config, an LZ4 zImage, 2020-01 firmware on a rev 1.4 board): both are work, after the Yocto images.
     The Pi 3's graphics stack on Buildroot is wpebackend-rdk on dispmanx; the Pi 4's must be KMS (no vchiq GL on
     VideoCore VI): wpebackend-fdo, mesa v3d, weston on DRM.
   - Which image on which board: Pi 3 (armv7, 931 MB): Yocto 32 and Buildroot 32 (zram so Speedometer 3 fits;
@@ -481,13 +485,14 @@ profile per arm, never shared; the same code on both sides, verified in the runn
     holds the board (`/run/wk-keep-running`), `/etc/wk-image` naming itself, the governor at `performance` with the
     clock pinned, disk swap off, `perf_event_paranoid` -1. The Pi 4's config.txt: `arm_freq=1500 arm_freq_min=1500
     arm_boost=0` (it throttles at boost without a heatsink); the overclock only in a per-image config.txt.
-- **Boot selection: by hand first (Q12).** The old tree's drivers (the Pi 3's `os_prefix` on one card, the Pi 4's
-  tryboot staging, the Pi 5's one-shot `vcmailbox` order and `boot_partition`) worked at times and hung at others
-  (the Pi 4 wedged after about 20 reboots in one A/B, firmware#1559; no power control, no serial console, recovery
-  was a person at the board). An A/B never reboots (the rule), so selection is between runs: the person boots the
-  image they want; wk reads `/etc/wk-image` and the root device, and an `image` guard refuses a board that is not
-  on the image the run names. The drivers come back as one `wk board boot <machine> <image>` only if the person
-  asks, and with power control first ("get the console working before the first risky boot").
+- **Boot selection: the old tree's drivers, ported (Q12).** They worked without a smart plug (the person: "boot
+  selection was working just fine"): the Pi 3's `os_prefix` line in the rescue's config.txt, the Pi 4's tryboot
+  staging, the Pi 5's one-shot `vcmailbox` boot order and `boot_partition`; each armed system disarms itself after
+  one boot, so the boot after it is the rescue again whatever happened (origin/main README 567 to 591, `wk boot`,
+  `board_driver.py`). They come back as `wk board boot <machine> <image>`: one boot into the named image, waited
+  for over the tailnet, `/etc/wk-image` read back. An A/B still never reboots (the rule): selection is between runs,
+  queued as the first step of a board's chain when the run names an image the board is not on, and the `image`
+  guard refuses a board on the wrong image. No power control is needed; none is planned (N16).
 - **The cross build**, on moose, in the image's own toolchain: `build-webkit --wpe --release --cross-target=<target>`
   through `cross-toolchain-helper` (upstream's; the target's `BUILD_WEBKIT_ARGS`, `-DENABLE_WPE_PLATFORM=ON`), as
   preset `wpe-release` for a target and `wpe-release-pgo` (K20's three phases; the instrumented products run on the
@@ -496,19 +501,28 @@ profile per arm, never shared; the same code on both sides, verified in the runn
   MB, unified sources OOM at `-j$(nproc)`). A Buildroot build is `WPEWEBKIT_OVERRIDE_SRCDIR` and `make
   wpewebkit-rebuild` in the fork's tree. Products land in the workspace as a slot: `bin` and `lib` with a manifest
   (sha256 per file, the commit, the preset), copied to the board as `<slot>.part`, checked with `sha256sum -c` on
-  the board, then moved into place: an A/B is two slots on one image, no reboot. No LTO (as before; Q10).
-- **A board is a machine of the fleet** (`kind=board`, `builder=moose`, `image=<name>`): the same tailnet, ssh as
-  root (the image's), `wk machine setup <board>` through Ansible (python3 is on the image) installing pueue (its
-  static aarch64 or armv7 musl binary, the same pin) and a copy of wk, so the board runs its own `wk bench` in its
-  own pueue and K21a's chain is the board's chain: a build step runs the builder's cross build through `--on` and
-  pulls the slot; a collection step runs the instrumented slot on the board; a bench step is `wk bench` there.
-  One code path: the guards table gets the board's rows (clock pinned, `get_throttled`, image, swap, display), and
-  the quiescing is K22's. No driver of wk's own on the server side: run-benchmark runs on the board
-  (`--browser minibrowser-wpe`, upstream's linux driver, `MiniBrowser --fullscreen` on the WPE platform's DRM
-  backend where it works, else under weston or cage with the old tree's seat shim; its http server local, so the
-  tailnet's ACL and the Wi-Fi are out of the leg), with the Tools tree's `webkitpy` and the pinned payloads copied
-  beside the slot. The old tree ran run-benchmark on the workstation through a tunnel and a driver of its own
-  (`board_driver.py`): not redone (Q13).
+  the board, then moved into place: an A/B is two slots on one image, no reboot. Full LTO as everywhere (Q10; the
+  old tree's boards had none: if the cross link does not fit a job's memory on moose, STATUS records it and the
+  board's preset says so).
+- **A board is a device of its builder, as an iPhone is of its Mac** (the person, Q13: "adapt upstream's driver,
+  not make our own; it already supports iPhones internally"). run-benchmark runs on moose (`kind=board`,
+  `builder=moose`, `image=<name>`): its http server there, the board's browser loading from it over the tailnet
+  (Wi-Fi, always; the old tree's tunnel did the same), the plan's own count and timeouts, `--local-copy` of the
+  pinned payload. The driver is upstream's, adapted: upstream has, since 2026, `browser_driver_manual.py`
+  (Igalia: "testing a browser from another device (like an embedded board) than where the server runs"; it rewrites
+  `0.0.0.0` to the host's route address and prints the URL) and `linux_minibrowserwpe_driver.py` (MiniBrowser's
+  args, `--fullscreen`, the kill of the browser's tree). The adaptation is one subclass, `minibrowser-wpe-remote`,
+  registered with `BrowserDriverFactory` as every driver is: `launch_url` runs MiniBrowser on the board over ssh
+  (the slot's binary, the URL rewritten to the builder's tailnet address), `close_browsers` kills it over ssh,
+  `prepare_env` removes the cache directory, `collect_pgo_profile` pulls the board's `.profraw` (K20; the base class
+  declares the hooks). It goes upstream (the same bug as N15's hook), and until it lands it is a patch on the
+  workspace's Tools tree, never a file of wk's. Nothing runs on the board but sshd, tailscaled, the compositor and
+  the browser: no pueue, no wk, no python of wk's (the image's python3 serves run-jsc-benchmarks' `--remote` for
+  the jsc suites, upstream's, from moose). A board's chain is a group in moose's pueue (`pueue group add rpi5`,
+  one slot), so three boards run in parallel with moose's own group; `wk bench <ws> sp3 --on rpi5` is a task in
+  that group. One code path: the guards table gets the board's rows (clock pinned, `get_throttled`, image, swap,
+  display), read over ssh by the same reader, and the quiescing is K22's. The old tree's `board_driver.py`,
+  `wk_board_driver.py` and `bench/board.py` are the record, not the code.
 - **Suites on a board:** js2, js3 and micro in jsc (cli.js and run-jsc-benchmarks: Ruby on the image, or
   run-jsc-benchmarks' own `--remote` from the builder), and sp2, sp3 and motionmark in the browser. On a 32-bit arm
   JetStream 3's four wasm SIMD tests cannot run (argon2, dotnet-aot, dotnet-interp, transformersjs-bert: JSC enables
@@ -530,7 +544,7 @@ profile per arm, never shared; the same code on both sides, verified in the runn
 - **What the person must provide (N16):** the three boards on the tailnet with their media (the Pi 5's NVMe
   workstation install is never written; bench media of its own: SSD, not a stick, for comparable numbers), the
   official supplies and cooling, and a monitor or dummy plug on each board that runs the browser suites (the Pi 4
-  was headless, forcing a mode hung its vc4 probe); power control (a smart plug) before any boot selection of wk's.
+  was headless, forcing a mode hung its vc4 probe). No power control: the boot drivers never needed it (Q12).
 
 ### K22. A benchmark task owns the machine: lockout, aggressive quiescing, confirmed between legs (design)
 
@@ -596,24 +610,17 @@ Answered 2026-12-04 evening ("This looks good", the boards, exclusive use, PGO w
 - **Q9. The governor, and more:** a task may set the governor and whatever else it needs for exclusive use; wk locks
   out other tasks, quiesces aggressively, and confirms it between runs. K22.
 
-Open (each blocks only what it names):
+Answered 2026-12-04, 22:30 (the person: "Full lto, otherwise upstream defaults; images are built in workspaces via
+wk build preset, yocto rpi5 first. Previously, boot selection was working just fine without a smart plug. We should
+adapt upstream's driver, not make our own (note that it already supports iphones internally)"):
 
-- **Q10 (K20). The measured build's flags.** The previous tree's proven set was full LTO and `-O3` on every
-  framework (`--lto-mode=full WK_DEFAULT_GCC_OPTIMIZATION_LEVEL=3`), with dSYMs and frame pointers; upstream's
-  release default is thin LTO and the xcconfigs' own levels, and that is what Apple's own PGO builds use. Keep the
-  previous tree's set (recommended: it worked, and a change is a new A/A), or upstream's defaults? The boards had no
-  LTO at all.
-- **Q11 (K21b). The images as wk builds.** An image is hours of Yocto in a second container on moose. Is it a
-  workspace's `wk build <ws> image-<target>` (the image pins that workspace's WebKit, as `webkit-dev-ci-tools`
-  does) or a `wk image <target>` of its own? And which images first: Yocto rpi5-64 and rpi3-32 (both ran), then
-  Yocto rpi4-64 (rendered only sometimes), then Buildroot rpi3 (ran) and the Pi 4's Buildroot (never booted), and a
-  Pi 5 Buildroot defconfig (never existed)?
-- **Q12 (K21b). Boot selection by hand first**, the old drivers only on request and after power control exists.
-  Recommended. Or do you want `wk board boot` from the start?
-- **Q13 (K21b). run-benchmark on the board** (upstream's own linux driver, no tunnel, no driver of wk's; the image
-  carries python3 and gets `webkitpy` and the payloads with the slot), the board a `kind=board` machine with its own
-  pueue and wk. Recommended. The alternative is the old tree's shape: run-benchmark on the server through an ssh
-  tunnel and a browser driver of wk's own.
+- **Q10 (K20). The measured build's flags: full LTO, otherwise upstream's defaults.** `--lto-mode=full` /
+  `-DLTO_MODE=full` and nothing else of the previous tree's (`-O3`, dSYMs, frame pointers dropped).
+- **Q11 (K21b). An image is a workspace's `wk build <ws> <image preset>`.** Yocto rpi5-64 first.
+- **Q12 (K21b). Boot selection by the old tree's drivers, ported** as `wk board boot`; they worked without power
+  control. (My reading that they hung was wrong: corrected above.)
+- **Q13 (K21b). run-benchmark on the builder with upstream's driver adapted** (the manual driver's URL rewrite,
+  the WPE MiniBrowser driver's launch, over ssh), sent upstream; nothing of wk's on the board.
 
 ## For the person, not the agent
 
@@ -621,8 +628,8 @@ Open (each blocks only what it names):
 - **N15 (optional, blocks nothing):** send upstream the MiniBrowser driver's PGO hook (`pgo_profile_output_directories`
   on `OSXMiniDriver`, as `osx_safari_driver.py` has it), so `collect-pgo-profiles --browser minibrowser` works for
   everyone; and, if you care, the `echo -e` in `run-jsc-benchmarks`' runscript (K14).
-- **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each, and a
-  smart plug before any boot selection of wk's (K21b).
+- **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each (K21b).
+  No smart plug: boot selection never needed one.
 - Optionally, switch off tailscaled's Screen Recording on tolken: an earlier agent's mistake caused it, and nothing of
   wk's reads the screen over ssh now.
 

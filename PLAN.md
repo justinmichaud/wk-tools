@@ -246,10 +246,11 @@ These block the tracks named. Nothing in this file works around them.
 - [x] **N13. Authorise the controller's key on bbox-12-arm64** (devbox-arm64-2). Blocks S7. (2026-12-04: ante's key
       is authorised there, alce's `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB/K6IY7JuUtJutsMmSA0dGj9mMAnSSEf0Sb0vQWc6bK wk
       alce` is not: STATUS.md.)
-- [ ] **N14. Answer AB-STATUS.md's open questions** (Q1 to Q9 answered 2026-12-04 evening: "This looks good", the
-      boards, exclusive use, PGO worked, Wi-Fi; recorded there). Open: Q10 the measured build's flags (the previous
-      tree's full LTO and -O3, or upstream's defaults), Q11 the images as wk builds and which first, Q12 boot
-      selection by hand first, Q13 run-benchmark on the board. Q10 blocks K20's measured phase; Q11 to Q13 block K21b.
+- [x] **N14. Answer AB-STATUS.md's open questions** (Q1 to Q9 answered 2026-12-04 evening: "This looks good", the
+      boards, exclusive use, PGO worked, Wi-Fi; Q10 to Q13 at 22:30: full LTO and otherwise upstream's defaults,
+      images as `wk build <ws> <image preset>` with Yocto rpi5 first, the old boot drivers ported (they never needed
+      a smart plug), run-benchmark on the builder with upstream's driver adapted as the internal iPhone setup is;
+      all recorded there). Nothing open.
 - [ ] **N15. (Optional, blocks nothing.) Send upstream the MiniBrowser driver's PGO hook**:
       `pgo_profile_output_directories` on `OSXMiniDriver`
       (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
@@ -257,8 +258,7 @@ These block the tracks named. Nothing in this file works around them.
       directory itself (K20), so nothing of wk's waits on it.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
-      each that runs the browser suites, and a smart plug before any boot selection of wk's. Blocks K21b's live
-      steps.
+      each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps.
 
 ## Track C: code, no machine needed
 
@@ -999,7 +999,7 @@ results directory and the log. What follows is the design after that decision.
       (AB-STATUS.md, K19 and the research record): ASLR stays on everywhere (the per-process layout sample the t-test
       needs; pyperf's rule), no padding or shuffling of wk's own up front; the build-level A/A of K20 (two separately
       built and profiled products of one commit) declares the floor, and only if it shows what the same-build A/A
-      does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Pending Q4 (N14).
+      does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Q4 answered (N14): ASLR on, nothing more until the A/A asks.
 - [ ] **K20. Every performance build is a PGO build** (the person, 2026-12-04: "all perf builds should be pgo builds
       (the previous version of wk did this)"). The previous tree's `mac-release-pgo` (main's `build/mac-pgo.sh` and
       README.md: an instrumented build, `Tools/Scripts/collect-pgo-profiles` driving the benchmarks, the profile merged
@@ -1010,7 +1010,7 @@ results directory and the log. What follows is the design after that decision.
       and the Mac), one task of three upstream phases, the collection guarded as a browser suite is, a profile per
       arm, `pgo-profile summarize` and the profile's sha in the products; a plain `build-webkit --release` carries no
       profile at all (the open-source tree checks in none), so without K20 mac-release measures code Apple never
-      ships. Needs N15 (the MiniBrowser driver's PGO hook, upstream's). Pending Q2, Q3 (N14).
+      ships. N15 optional (wk reads the profile directory itself). Q2, Q3 and Q10 answered (N14): full LTO, otherwise upstream's defaults.
 - [ ] **K21. A/B runs scheduled across several machines** (the person, 2026-12-04: "Make sure that the A/B track also
       includes scheduling AB runs across multiple machines"). One A/B request (two refs or workspaces, the suites)
       becomes builds and `wk bench` runs on each machine named, each queued in that machine's own pueue, with one
@@ -1028,7 +1028,9 @@ results directory and the log. What follows is the design after that decision.
       `kind=board` machine with `builder=` and `image=`, booting a Yocto image of upstream's `Tools/yocto` or a
       Buildroot image of WPE's fork, its WebKit cross-built on moose through `cross-toolchain-helper` as a slot
       (`wpe-release`, `wpe-release-pgo`), two slots on one image and no reboot in an A/B, run-benchmark on the
-      board, boot selection by hand first. Q5 to Q9 answered; pending Q10 to Q13 (N14) and N16.
+      builder driving the board through an adaptation of upstream's manual and WPE MiniBrowser drivers (sent
+      upstream; nothing of wk's on the board), the old tree's boot drivers ported as `wk board boot`, an image a
+      workspace's `wk build` of an image preset (Yocto rpi5 first). Q5 to Q13 answered (N14); pending N16.
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). Lockout: while a bench or a

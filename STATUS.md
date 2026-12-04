@@ -4054,3 +4054,15 @@ two things only the person can do (N15: the MiniBrowser driver's PGO hook, upstr
   rules, boot drivers that hung at times, run-benchmark on the workstation through a driver of its own. K21b is
   rewritten on it; K20's collection is wk's own steps over the plans plus upstream's `pgo-profile`, so the
   MiniBrowser driver's missing hook (N15) blocks nothing.
+- 2026-12-04, 22:30: the person answered Q10 to Q13 ("Full lto, otherwise upstream defaults; images are built in
+  workspaces via wk build preset, yocto rpi5 first. Previously, boot selection was working just fine without a smart
+  plug. We should adapt upstream's driver, not make our own (note that it already supports iphones internally)").
+  Folded into AB-STATUS.md and PLAN.md: K20's measured phase is `--lto-mode=full` / `-DLTO_MODE=full` and nothing
+  else of the previous tree's; an image is `wk build <ws> <image preset>`, Yocto rpi5-64 first; the old tree's boot
+  drivers come back as `wk board boot` (my reading that they hung was wrong; no smart plug, N16 corrected); a board
+  is a device of its builder as an iPhone is of its Mac: run-benchmark on moose, the driver an adaptation of
+  upstream's `browser_driver_manual.py` (2026, Igalia: a browser on "an embedded board" loading the host's server)
+  and `linux_minibrowserwpe_driver.py`, launched and killed over ssh, registered with the factory, sent upstream;
+  nothing of wk's on the board, a pueue group per board on moose. Upstream's open tree has no iOS driver (the
+  listing of `browser_driver/` read 2026-12-04: manual, linux, osx drivers only); the internal one is the shape.
+  N14 is done. Nothing run: no code changed.
