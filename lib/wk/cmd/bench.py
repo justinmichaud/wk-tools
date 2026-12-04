@@ -20,7 +20,8 @@ The benchmark is a task in the one group of builds and tests, which pueue runs o
 <ws>:bench:<suite>. The task reads the guards again at its start, sleeping out the rest, and after every leg, never
 during one: a leg that ends under a bad one is void, says so, and is run once more; a second void leg ends the run NOT
 MEASURED. It keeps upstream's outputs, the readings and its log in <ws>/build/bench/<n>-<suite>/, and prints the summary
-last, upstream's result under wk's lines; `wk bench <ws> --last` prints the latest. Without --detach wk follows the
+last, upstream's result under wk's lines; `wk bench <ws> --last` prints the latest, `wk bench <ws> <suite> --last` the
+latest of that suite. Without --detach wk follows the
 task. An agent types `wk bench <ws> <suite> --detach`, waits with `wk status <ws> --wait`, reads `wk bench <ws> --last`,
 and reports what went wrong; it never runs a suite, a browser or a measurement itself.
 
@@ -59,7 +60,7 @@ COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True,
                         Opt("--rounds", "rounds of one upstream run per arm, alternated (wk_bench_rounds by default)", "n"),
                         Opt("--against", "an A/B: measure the workspace against this one, built with the same preset", "ws"),
                         Opt("--detach", "return once the benchmark is queued"),
-                        Opt("--last", "print the workspace's latest summary and its directory")))
+                        Opt("--last", "print the workspace's latest summary (of the suite, when one is named) and its directory")))
 
 
 def main(args, inv):
@@ -115,9 +116,9 @@ def main(args, inv):
 
 def last(inv, args):
     ws = launch.workspace(inv, args.ws, "bench")
-    where = run.latest(inv.here, ws)
+    where = run.latest(inv.here, ws, args.suite)
     if where is None:
-        die("%s has no benchmark run: `wk bench %s <suite>` makes one" % (ws.name, ws.name))
+        die("%s has no benchmark run%s: `wk bench %s %s` makes one" % (ws.name, " of " + args.suite if args.suite else "", ws.name, args.suite or "<suite>"))
     summary = inv.here.read(where + "/summary.txt")
     print(summary.rstrip("\n") if summary else "no summary yet: the run has not ended, or ended before it wrote one (its log is %s/log)" % where)
     if not summary:

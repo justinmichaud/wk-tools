@@ -4136,3 +4136,10 @@ unattended." Done in code, nothing run live (below, why):
   guard names it and the dismisser leaves it alone, by construction); `time machine no destination` ok; the lid still
   closed. **For the person (N17):** at tolken's screen, answer the panel (Open System Settings, pueued switched on
   under Privacy & Security, Accessibility), and open the lid; then every suite and the PGO build can run.
+- **K21a in code, 2026-12-05 night:** `wk ab` (`lib/wk/cmd/ab.py`, tests/test_ab.py), `wk bench <ws> <suite> --last`,
+  and the products guard waiting on a build of the preset queued ahead, so a chain of builds and benches queues at
+  once. **The setup of moose (01:20, from alce at 0f3074b7) failed** in the bench role: K13's Accessibility import
+  was placed between the screen task's import and its Mac-only `when`, so the Accessibility program (macOS
+  frameworks through ctypes) ran on Linux and the role failed on its answer; `when: "'mac' in group_names"` on both
+  imports now. moose got the rest (ok=41 changed=6): the commit, the pinned payloads. The setup is run again after
+  the fix is published.

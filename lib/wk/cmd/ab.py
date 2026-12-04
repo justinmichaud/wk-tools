@@ -1,0 +1,124 @@
+"""An A/B of two refs across the fleet's servers, queued at once (PLAN.md, K21a): for each machine two workspaces,
+`<name>-<machine>-a` and `<name>-<machine>-b`, each checked out at its ref, the performance builds of both, and a
+benchmark of A against B for each suite the machine's kind has, as a chain in that machine's own task queue, which
+runs them in order; a benchmark queued behind a build of its preset waits for it (the products guard).
+
+    wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3] [--rounds N]
+
+Every step is the existing command typed on that machine (`wk new`, `wk enter -- git checkout`, `wk build --detach`,
+`wk bench --against --detach`), printed as it is typed; the first that fails ends `wk ab` with its code, and what was
+queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
+suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
+shared. The command returns once everything is queued.
+
+`wk ab <name> --wait` waits for each machine's chain (`wk status <ws> --wait` there), then prints the report: per
+machine and suite, the latest benchmark's summary (`wk bench <ws> <suite> --last` there: compare-results' lines under
+wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
+would be, and the others' results stand. `wk ab <name> --last` prints the report again without waiting. The report is
+composed from the machines' run directories each time: no file of wk's own. The workspaces stay (the results are in
+them): `wk rm` them when read.
+
+Exit code: 0 queued, or every machine measured; 1 a step failed, a machine failed, or a suite ended NOT MEASURED, NOT
+RUN or FAILED."""
+
+from wk.bench import suites
+from wk.core.act import die, info
+from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
+from wk.core.vars import VARS
+
+COMMAND = Command(on=CONTROLLER + WORKSTATION + SERVERS, takes=("name", "ref_a?", "ref_b?"),
+                  opts=(Opt("--machines", "the servers to run on, comma-separated (every unshared server by default)", "names"),
+                        Opt("--suites", "the suites to run, comma-separated (every suite the machine has by default)", "names"),
+                        Opt("--rounds", "rounds of one upstream run per arm, alternated (wk_bench_rounds by default)", "n"),
+                        Opt("--wait", "wait for every machine's chain, then print the report"),
+                        Opt("--last", "print the report without waiting")))
+BAD = ("NOT MEASURED", "NOT RUN", "NOT BUILT", "FAILED")
+
+
+def machines(inv, named):
+    fleet = inv.fleet
+    if named:
+        return [fleet.get(n) for n in named.split(",")]
+    return [c for c in fleet.servers() if c.holds_workspaces and not c.gateway]
+
+
+def chosen(conf, named):
+    """The suites run on `conf`: those named that its kind has, or every one it has; (the suites, those named it lacks)."""
+    names = named.split(",") if named else [s.name for s in suites.SUITES]
+    unknown = [n for n in names if not any(s.name == n for s in suites.SUITES)]
+    if unknown:
+        die("no suite named %s: the suites are %s" % (", ".join(unknown), ", ".join(s.name for s in suites.SUITES)))
+    have = [s for s in suites.SUITES if s.name in names and conf.kind in s.kinds]
+    return have, [n for n in names if n not in [s.name for s in have]]
+
+
+def typed(inv, conf, argv):
+    """`wk <argv>` typed on `conf`, printed first; its exit code."""
+    info("%s: wk %s" % (conf.name, " ".join(argv)))
+    return inv.machine(conf.name).run(["wk"] + argv, stream=True).rc
+
+
+def arms(name, conf):
+    return [("a", "%s-%s-a" % (name, conf.name)), ("b", "%s-%s-b" % (name, conf.name))]
+
+
+def queue(inv, args):
+    if not args.ref_a or not args.ref_b:
+        die("an A/B needs two refs: `wk ab %s <ref-a> <ref-b>`, or `wk ab %s --wait` / `--last` for its report" % (args.name, args.name))
+    rounds = args.rounds or str(VARS["wk_bench_rounds"])
+    if not rounds.isdigit() or int(rounds) < 1:
+        die("--rounds takes a number of runs, at least 1: %s is not one" % rounds)
+    refs = {"a": args.ref_a, "b": args.ref_b}
+    for conf in machines(inv, args.machines):
+        have, lacks = chosen(conf, args.suites)
+        if lacks:
+            info("%s: %s has no %s, left out" % (conf.name, conf.kind, ", ".join(lacks)))
+        if not have:
+            continue
+        for arm, ws in arms(args.name, conf):
+            for argv in (["new", ws], ["enter", ws, "--", "git", "checkout", "--detach", refs[arm]]):
+                rc = typed(inv, conf, argv)
+                if rc:
+                    die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)
+        for preset in dict.fromkeys(s.preset for s in have):
+            for arm, ws in arms(args.name, conf):
+                rc = typed(inv, conf, ["build", ws, preset, "--detach"])
+                if rc:
+                    die("%s: `wk build %s %s` exited %d; what was queued before it stays queued" % (conf.name, ws, preset, rc), rc)
+        a, b = [ws for _, ws in arms(args.name, conf)]
+        for suite in have:
+            rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"])
+            if rc:
+                die("%s: `wk bench %s %s --against %s` exited %d; what was queued before it stays queued" % (conf.name, a, suite.name, b, rc), rc)
+    info("%s is queued: `wk ab %s --wait` waits for it and prints the report" % (args.name, args.name))
+    return 0
+
+
+def report(inv, args, wait):
+    """The report, after waiting for each machine's chain when `wait`; 1 where a machine failed or a suite did not measure."""
+    bad = 0
+    for conf in machines(inv, args.machines):
+        have, _ = chosen(conf, args.suites)
+        if not have:
+            continue
+        a, b = [ws for _, ws in arms(args.name, conf)]
+        print("== %s" % conf.name)
+        if wait:
+            failed = [ws for ws in (a, b) if typed(inv, conf, ["status", ws, "--wait"])]
+            if failed:
+                print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], conf.name))
+                bad = 1
+        for suite in have:
+            print("-- %s" % suite.name)
+            r = inv.machine(conf.name).run(["wk", "bench", a, suite.name, "--last"])
+            text = r.out if r.ok else "no result: %s" % (r.err.strip() or "`wk bench %s %s --last` exited %d" % (a, suite.name, r.rc))
+            print(text.rstrip("\n"))
+            if not r.ok or any(line.startswith(BAD) for line in text.splitlines()):
+                bad = 1
+    return bad
+
+
+def main(args, inv):
+    if args.wait or args.last:
+        return report(inv, args, args.wait)
+    return queue(inv, args)

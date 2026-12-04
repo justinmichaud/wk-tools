@@ -1063,6 +1063,17 @@ results directory and the log. What follows is the design after that decision.
       builder driving the board through an adaptation of upstream's manual and WPE MiniBrowser drivers (sent
       upstream; nothing of wk's on the board), the old tree's boot drivers ported as `wk board boot`, an image a
       workspace's `wk build` of an image preset (Yocto rpi5 first). Q5 to Q13 answered (N14); pending N16.
+- [ ] **K21a (in code 2026-12-05 night): `wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3]
+      [--rounds N]`** (`lib/wk/cmd/ab.py`): on each server two workspaces `<name>-<machine>-a/-b` made and checked out at
+      their refs (`wk new`, `wk enter -- git checkout --detach`), the suites' PGO presets built for both arms (`wk build
+      --detach`), and a bench of A against B per suite the kind has (`wk bench --against --detach`), each typed on that
+      machine, queued at once in its one-slot queue: the products guard waits on a build of the preset queued ahead
+      (`guards.built`), so the chain queues before the builds end. `wk ab <name> --wait` waits for each machine's chain
+      (`wk status <ws> --wait` there) and prints the report, per machine and suite, from `wk bench <ws> <suite> --last`
+      (new: the latest run of that suite); `--last` prints it without waiting; exit 1 where a machine failed or a suite
+      ended NOT MEASURED, NOT RUN or FAILED. `--machines`, not `--on`, which is wk's own forwarding flag. Left: the
+      build-level A/A's summary beside each result (once one exists). **Live, not run:** the A/A `wk ab aa <sha> <sha>
+      --machines tolken,moose` waits on N17 (the lid) for tolken; moose alone is possible once its setup passes.
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the

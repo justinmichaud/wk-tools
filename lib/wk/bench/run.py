@@ -34,15 +34,15 @@ def root(ws):
     return ws.path + "/build/bench"
 
 
-def runs(m, ws):
-    """[(n, its directory's name)] of the workspace's runs, oldest first."""
-    found = [re.match(r"(\d+)-", name) for name in m.listdir(root(ws))]
-    return sorted((int(f.group(1)), f.string) for f in found if f)
+def runs(m, ws, suite=None):
+    """[(n, its directory's name)] of the workspace's runs, oldest first; of one suite's when `suite` is named."""
+    found = [re.match(r"(\d+)-(.*)", name) for name in m.listdir(root(ws))]
+    return sorted((int(f.group(1)), f.string) for f in found if f and (suite is None or f.group(2) == suite))
 
 
-def latest(m, ws):
-    """The directory of the workspace's last run, or None."""
-    done = runs(m, ws)
+def latest(m, ws, suite=None):
+    """The directory of the workspace's last run (of `suite`), or None."""
+    done = runs(m, ws, suite)
     return "%s/%s" % (root(ws), done[-1][1]) if done else None
 
 

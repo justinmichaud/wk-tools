@@ -557,6 +557,16 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk build`, `wk run`, `wk samply`, `wk test` and `wk bench` are for a workspace of WebKit alone
   (Workspaces): there is no preset, sizing or script of wk's for another
   repository.
+- `wk ab <name> <ref-a> <ref-b>` (PLAN.md K21a) is an A/B of two refs across
+  the fleet's servers, queued at once: on each, two workspaces at their
+  refs, the suites' PGO presets built for both arms and a bench of A
+  against B per suite the kind has, every step an existing command typed
+  on that machine (`wk new`, `wk enter -- git checkout`, `wk build
+  --detach`, `wk bench --against --detach`), a chain in its one-slot
+  queue, where a bench queued behind a build of its preset waits for it
+  (the products guard). `wk ab <name> --wait` waits for each machine's
+  chain and prints the report from `wk bench <ws> <suite> --last` on
+  each: nothing of wk's own on a schedule, no file of its own.
 - A performance build is a PGO build (PLAN.md K20; the person: "all perf
   builds should be pgo builds"): `jsc-release-pgo` and `mac-release-pgo`
   are rows of PRESETS whose `pgo` names the plain preset, and `wk build`
