@@ -4010,7 +4010,9 @@ d9cd896c. `./wk selftest` on ante: 1072 tests OK (skipped=2).
   port ran wallpaper.py and brightness.py with no consent asked. Neither ssh server can read the system TCC.db (no Full
   Disk Access), so which grants tailscaled holds was not read.
 - **Suites:** `./wk selftest` on ante after T1: 1075 tests, one failure (the new play's tag, fixed and rerun); after T4:
-  1070 tests, one failure in `TestLiveGuard` (a timing test of unchanged code; it passes on four reruns).
+  1070 tests, one failure in `TestLiveGuard` (a timing test of unchanged code; it passes on four reruns). At 2ebe8d0a:
+  `./wk selftest` on ante 1070 OK (skipped=2); `LC_ALL=C.UTF-8 ./wk selftest` in alce's scratch clone (`~/scratch-ssh`,
+  `~/t-selftest-alce.log`) 1070 OK (skipped=7), the two test_machine failures of the base commit gone with their class.
 - **For the person:** tolken's Remote Login is on (Apple's sshd on `*:22` of the LAN, offering `publickey,password,
   keyboard-interactive`); wk neither needs nor set it, and it is the person's to keep or switch off. tailscaled's
   Screen Recording grant (2026-12-03) is no longer used by anything of wk's. The panels row names a notification on
