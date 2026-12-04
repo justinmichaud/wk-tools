@@ -930,8 +930,8 @@ results directory and the log. What follows is the design after that decision.
       rounds of one upstream run per arm, the order flipped each round, and compare-results over every leg's JSON.
       AB-STATUS.md has the detail.
 - [ ] **K13. Notifications dismissed automatically, a run stopped when one appears** (the person, 2026-12-04):
-      the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and a leg is watched, voided and
-      run again when a panel appears. AB-STATUS.md has the detail.
+      the `panels` guard gets a `fix` (pueued's Accessibility, asked by the setup), and is read after every leg, never
+      during one (watching would be noise): a leg after which a panel is found is voided and run again. AB-STATUS.md has the detail.
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
       unmeasured, Q4's widgets). AB-STATUS.md has the detail.
 

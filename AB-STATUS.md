@@ -74,9 +74,9 @@ Either way, drift lands entirely on B: both of K7's A/As put B lower. micro is a
   JetStream and the browser suites (`Run.steps` yields legs; `suites` says what one leg is).
 - Consider throwing away the first leg of each arm (Track Q's method). Measure it with K7's data first, and adopt it
   only if the first legs are measurably off. K7's first js3 legs were within range.
-- The guards between legs: today they are read at the run's start and end only. With K13 (below), the panels guard
-  is read during each leg. Decide, with a reason, whether a bad reading voids one leg (rerun that leg) or the whole
-  run.
+- The guards between legs: today they are read at the run's start and end only. With K13 (below), `panels` is read
+  after every leg and voids that leg alone. Decide, with a reason, whether the other guards are also read between
+  legs, and whether a bad one voids one leg or the whole run. Nothing is read while a leg runs.
 - Alone (no `--against`), nothing changes: N legs of one arm.
 - DESIGN.md's benchmark section, `wk bench --help`'s A/B method and PLAN K3/K4/K5's wording change to match.
   Update `tests/test_bench.py` for the order (the steps for a 3-round A/B are A B B A A B, then compare).
@@ -125,25 +125,27 @@ accessory prompt has no preference. Prevention is not the way; dismissal is.
    - What cannot be dismissed (a consent panel, an alert with no close action) stays bad, and the run does not
      start.
    - Log what was dismissed, by owner and title, in the run's log and `guards.json`.
-2. **Stop on detection.** While a leg runs, wk watches for panels. When one appears:
-   - wk stops the leg: it ends the upstream process group and gives MiniBrowser time to exit;
-   - it voids the leg, saying which panel;
-   - it dismisses the panel (the fix), and reruns the leg once, as a void run is today.
-   - A second appearance in the same run ends the run as NOT MEASURED, naming the panels.
+2. **Stop on detection, between legs only.** Nothing watches the screen while a leg runs: reading windows costs
+   CPU and WindowServer time, which would be the noise it guards against (the person, 2026-12-04: "Watching the
+   screen would affect results, no? We should just check between runs"). With K12, each leg is its own upstream run,
+   so `panels` is read after every leg. When the reading after a leg finds one:
+   - wk voids that leg, saying which panel;
+   - it dismisses the panel (the fix), and reruns the leg once, as a void run is today;
+   - a second panel in the same run ends the run as NOT MEASURED, naming the panels.
 
    Notes for the design:
-   - The watcher is a child of the benchmark's task, so it already has pueued's grants. Check this live: a process the
+   - A banner that comes and goes within a leg is still caught afterwards, because macOS keeps it in Notification
+     Center, which the reading sees. Check this live with the test notification in step 5.
+   - The reading runs from the benchmark's task, so it already has pueued's grants. Check this live: a process the
      pueue task spawns is attributed to pueued.
-   - Its interval is a pinned variable in `ansible/group_vars/all.json`, kept cheap so it doesn't become the noise it
-     guards against. Measure its own CPU cost with the cpu guard's method.
-   - Use what upstream offers if it has a hook. Otherwise wk runs the watcher beside the step in `Run.step`.
 3. **Which suites:** the person said "runs", not "browser runs". Decide whether `panels`, the dismisser and the
    watcher apply to the shell suites too: a notification's animation costs WindowServer and CPU time. Note
    `PANEL_ALLOWED` and the cpu guard's WindowServer exception. Reading `panels` for every Mac suite is the simple
    answer, unless a measurement says the cost is visible.
 4. **Tests:**
    - the fix's command and its log;
-   - a fake panel appearing mid-leg voids the leg, reruns it, and a second appearance ends the run;
+   - a fake panel read after a leg voids the leg and reruns it, a second ends the run, and nothing reads the screen
+     while a leg runs;
    - consent panels are never dismissed;
    - the request in setup, against the fake world (`tests/test_bench_guards.py`, `tests/test_bench.py`).
 5. **Live on tolken:**
@@ -152,7 +154,8 @@ accessory prompt has no preference. Prevention is not the way; dismissal is.
    2. `wk doctor --on tolken`: `panels` reads ok, or "wk dismisses at the start".
    3. `wk bench bench sp3 --rounds 2 --on tolken` dismisses the three notifications (logged), runs, and ends with
       upstream's result. This is also K5's first full browser result.
-   4. A notification raised during a leg is caught: the leg is stopped, voided and rerun.
+   4. A notification raised during a leg is caught by the reading after it: the leg is voided, the notification
+      dismissed and the leg rerun.
       - Raising one must be reproducible and harmless, and must not need the person. For example,
         `osascript -e 'display notification ...'` run *as a pueue task* (never over ssh).
       - Check first that it really lands in Notification Center as a banner.
