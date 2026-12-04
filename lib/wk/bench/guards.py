@@ -70,7 +70,7 @@ BRIGHTNESS = os.path.normpath(os.path.join(os.path.dirname(__file__), *[os.pardi
 # never the menu bar's or the Dock's (the Window Server's and the Dock's) or MiniBrowser's. Notification Center keeps one
 # window over the whole screen whether it shows anything or not, so a window counts only where its image, alone, holds a
 # pixel that is not transparent (premultiplied, so any byte that is not zero). Taking that image without Screen
-# Recording raises macOS's consent panel (tolken, 2026-12-03, over ssh: tailscaled's), so it is taken only after the
+# Recording raises macOS's consent panel (tolken, 2026-12-03, over ssh: then tailscaled's), so it is taken only after the
 # preflight says it may, and the guard is read by a task, as `screen capture` is. A window prints `panel <owner>
 # <title>` (tab-separated), one whose image is not given `unseen <owner> <title>`, a reader that may not record the
 # screen `unseen` alone; the last line is `read <windows on screen>`.
@@ -170,8 +170,8 @@ def screen_capture(c):
     """The logged-in session's pueued may record the screen: run-benchmark screenshots every successful run with
     `screencapture` into its diagnose directory (WebKit bug 292793), and macOS's TCC asks the consent of the process
     responsible for it, which for a task is pueued itself (tccd's log on tolken, 2026-12-03: AUTHREQ_ATTRIBUTION
-    responsible=.../pueue-<version>/pueued; over ssh it is tailscaled, so a read over ssh says nothing of a task's). So it
-    is read as a task, by a one-shot task's preflight, which raises no panel. Without it the screenshot's consent panel
+    responsible=.../pueue-<version>/pueued; over ssh it is the ssh server, a Mac's sshd since 2026-12-04, tailscaled
+    before: a read over ssh says nothing of a task's). So it is read as a task, by a one-shot task's preflight, which raises no panel. Without it the screenshot's consent panel
     sits over the browser. The setup's task asks for it where it is missing (the bench role's screen.yml), which raises
     macOS's panel; answering it is a person's, at the Mac's screen, once for each pueue pin."""
     pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
@@ -192,8 +192,9 @@ def panels(c):
     prompt, a consent) covers the page, and a banner animates beside it (the person, 2026-12-03: "notifications that need
     to be dismissed to prevent benchmarking noise"). Which windows count is PANELS', by what draws them, not a list of
     cases. Read by a task, whose Screen Recording (the `screen capture` row) its images need, never over ssh: there the
-    image asks tailscaled's consent (it did on tolken, 2026-12-03, and the person granted it; they may switch it off
-    once nothing reads the screen over ssh). Dismissing one is a person's, at the Mac's screen."""
+    image asks the ssh server's consent (tailscaled's on tolken, 2026-12-03, which the person granted; since 2026-12-04 a
+    Mac's ssh server is sshd, which nothing of wk's asks, and tailscaled's grant may be switched off). Dismissing one is
+    a person's, at the Mac's screen."""
     r = c.inv.tasks(c.m).read(PANELS, SCREEN_TIMEOUT)
     lines = [line.split("\t") for line in r.out.splitlines()]
     if r.ok and ["unseen"] in lines:

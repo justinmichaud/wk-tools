@@ -1,10 +1,10 @@
 ---
 # A Mac's pueued may record the screen: run-benchmark screenshots every successful run of a browser suite (WebKit bug
 # 292793), and macOS's TCC asks the consent of the process responsible for the screenshot, which for a task is pueued
-# (tccd's log on tolken, 2026-12-03; over ssh it is tailscaled, so the consent is asked from a task, not from Ansible's
-# own session). Where pueued has none, a one-shot task of its asks for it once (screen_capture.py), which raises
-# macOS's panel at the Mac's screen; answering it is a person's (`wk doctor`'s `screen capture` row). Where it has it,
-# the task asks nothing. The task is removed whatever happens, as `wk doctor`'s own read of it is.
+# (tccd's log on tolken, 2026-12-03; over ssh it is the ssh server, sshd since 2026-12-04 and tailscaled before, so the
+# consent is asked from a task, not from Ansible's own session). Where pueued has none, a one-shot task of its asks
+# for it once (screen_capture.py), which raises macOS's panel at the Mac's screen; answering it is a person's (`wk
+# doctor`'s `screen capture` row). Where it has it, the task asks nothing. The task is removed whatever happens, as `wk doctor`'s own read of it is.
 - name: Ask for pueued's screen capture where it has none
   when: not ansible_check_mode
   block:
