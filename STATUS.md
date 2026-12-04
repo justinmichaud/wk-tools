@@ -3728,3 +3728,94 @@ on tolken. No `--force`; no run VOID or NOT RUN; no guard refused but the one be
   called is its own documented `--max-retries`, at the create's wait alone, for its own slow first initialisation:
   for the person to say whether it stays.
 - `./wk selftest` on ante: 1055 tests OK (skipped=2).
+
+## `wk samply` in a workspace's container (P9), 2026-12-04 (8a62a026)
+
+- **In code** (8a62a026): the address samply serves on is the source of the machine's route to Tailscale's own
+  100.100.100.100 (`python3 -I -c`, a datagram socket connected, nothing sent), not `tailscale ip -4`, which a
+  container has not; the container is in the server's network (upstream's `--network host`), so samply inside binds
+  the server's own tailnet address. Read on every machine before the change, against `tailscale ip -4`: moose
+  100.113.9.14, tolken 100.117.239.37, alce 100.76.223.32, ante 100.87.5.118, the same both ways; buildbox4
+  192.168.10.31 (its LAN: no tailnet). A shared machine off the tailnet (`gateway=`) is refused by its conf; its
+  kernel's `perf_event_paranoid` above 1 is named as its admins', not a stage of wk's.
+- `wk machine setup moose` and `buildbox4` on alce at 8a62a026: `changed=1` each (wk's checkout).
+- **moose, live**, a throwaway workspace `p9probe` (`wk new` then `wk build p9probe jsc-release`: 5 min 45 s,
+  ccache 0/541). Typed from ante on a terminal, `ssh -tt moose "wk enter p9probe -- wk samply p9probe -- -e '<a loop
+  of 3e8>'"`: jsc printed its sum, then "serving the profile on the tailnet", samply's `Local server listening at
+  http://100.113.9.14:3000` and the profiler URL naming that address. From alce (the controller), `curl` of the URL's
+  `profile.json`: 200, 11037 bytes, gzip; decoded, jsc's main thread 583 samples; the symbol server's
+  `symbolicate/v5` answered 200; `profile.json.syms.json` names JSC functions (`JSC::VM`, ...). Opening it on a device
+  is P7's, the person's.
+- **ctrl-C inside the container**, through a pseudo-terminal of a script on ante (`ssh -tt`, the byte 0x03 written
+  once samply served): `wk-exit=0`, the ssh closed, and on moose no samply process was left.
+- **Found: a dropped terminal does not end the server inside the container.** The first run's ssh was ended from ante
+  (as a dropped connection): on moose `wk samply` and `samply load` were still running and `100.113.9.14:3000` still
+  listening. Outside a container (P5) the same drop hangs both up. Inside, the process's terminal is the one podman
+  exec made in the container, which a client gone does not hang up (upstream's wkdev-enter and podman). Not changed;
+  for the person. The two processes were killed by hand (`kill`, the throwaway workspace's).
+- **buildbox4:** samply cannot record there: `kernel.perf_event_paranoid` is 3 (Debian's), which lets no user and no
+  container's root open perf events; only the machine's admins could lower it, for every user. So nothing was
+  recorded or served there, and nothing was built to serve one through the controller (it would serve nothing). What
+  wk says there is below (S7's workspace).
+
+## buildbox4's home is not buildbox4's alone: another pueued took wk's socket, and its task broke podman, 2026-12-04 (work stopped)
+
+Measured on buildbox4 after `wk new cache4` (a throwaway workspace for B4b, made in 7 min 59 s: wkdev-enter's wait
+retried to 22 of 45) and `wk build cache4 jsc-release`, which failed in 7 s: "[FATAL] Cannot find container
+'wk-cache4'" (pueue's `task_logs/0.log`).
+
+- buildbox4 is an LXC container (`systemd-detect-virt`: `lxc`; `ps` lists 37 processes, all its own), and the home
+  `/home/igalia/jmichaud` is the host's volume `ssd8704tb-home--igalia` bind-mounted in (`master:54`), the users from
+  LDAP (`nslcd`).
+- **wk's pueued on buildbox4 has not run since the first setup.** At 09:02:40 the setup restarted `wk-pueued` (its unit
+  moved to `user.slice`); every start since says "There seems to be an active pueue daemon" (restart counter 762 by
+  10:12). Yet `pueue status` answers and a Python `connect` to `~/wk/pueue/pueue_jmichaud.socket` succeeds, while no
+  pueued is in buildbox4's process list and the socket is in neither `ss -xl` nor `/proc/net/unix`: the listener is
+  in another network and pid namespace that shares this home. Before 09:02 buildbox4's own pueued logged "Failed to
+  accept client: early eof" every ~5 s from 2026-12-03 11:04 to 09:02:35 (14382 times): another `wk-pueued` restart
+  loop's own check, probing the socket. So another machine (most likely a sibling LXC on the same host with the same
+  home) runs `wk-pueued` from this home's `~/.config/systemd/user` (enabled there, so any machine where this login's
+  user manager runs starts it), and since 09:02 it holds the socket and runs wk's tasks.
+- **Its task broke podman on buildbox4.** The build's task ran there (10:11:59 to 10:12:00), and its podman, another
+  build of podman, wrote `~/.local/share/containers/storage/libpod/bolt_state.db` and empty `vfs`, `vfs-containers`,
+  `vfs-images`, `vfs-layers` into this home's container storage. Since then podman on buildbox4 prefers the BoltDB:
+  every command says `User-selected graph driver "overlay" overwritten by graph driver "vfs" from database` and lists
+  no container, though `wk-on-buildbox4` and `wk-cache4` still run (their conmons are there). `wk enter`, `wk build`
+  and `wk rm` cannot work there until it is undone.
+- **Not undone:** removing those five paths (all created at 10:11:59 to 10:12:14, empty but for the lock files and the
+  32 kB db) was refused to the agent. For the person, on buildbox4, nothing of theirs running in a container:
+  `cd ~/.local/share/containers/storage && rm -r libpod/bolt_state.db vfs vfs-containers vfs-images vfs-layers`, then
+  `podman ps -a` lists `wk-on-buildbox4` and `wk-cache4`.
+- **What this means for wk:** DESIGN.md assumes a server's home is its own. On a shared machine whose home other
+  machines mount, what the setup enables in the home (`wk-pueued`, `podman.socket`, the `user.slice` drop-in with the
+  64 GB share) is enabled on each of them, and the pueue directory, the container storage and the run directory are
+  shared. Which machine the other one is, is not known from buildbox4 (it may be one the person or an earlier setup
+  logged in to). For the person: whether wk's home on a shared machine must move off the shared home, or whether the
+  other machine is to be found and its user manager stopped. Nothing was changed to work around it.
+- Left on buildbox4: the throwaway workspace `cache4` (checkout and container), to be removed with `wk rm cache4 --yes`
+  once podman answers. B4b's measurements (below) and S7 are stopped here.
+
+## B4b and S7: read, not done, 2026-12-04
+
+- **B4b (the shared cache), what was read before the work stopped; nothing changed, nothing measured live** (the
+  "before" build is the one above that failed). The store answers from buildbox4 with no knock (`/status`: 5425278
+  files, 623 GB); from moose it refuses at once (curl exit 7 in 0.14 s), so naming it on a machine that cannot reach
+  it costs a refused connection a miss. Upstream's consumer setup is the SDK's `wkdev-setup-remote-ccache`:
+  `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel|connect-timeout=500` and `reshare = true` in
+  the user's ccache.conf (read and written, not read-only), and a knock script as `BUILD_WEBKIT_PRE_SCRIPT`, which
+  build-webkit runs before a build (Tools/Scripts/build-webkit:311). wk's per-workspace `CCACHE_DIR` makes ccache
+  read `$CCACHE_DIR/ccache.conf`, not the user's, so the store would be named in wk's line as
+  `CCACHE_REMOTE_STORAGE=...|read-only=true`. In the SDK, build-webkit re-runs itself in a mount namespace where the
+  checkout is `/sdk/webkit` (webkitdirs.pm, `maybeUseContainerSDKRootDir`), so a hit needs the build directory at
+  upstream's `WebKitBuild/<Port>/<Config>` inside the checkout: with B4's other three departures, the trade-off for
+  the port presets is unchanged from B4a's (their release would lose `-g`). Still to do, once buildbox4's podman
+  answers: the JavaScriptCore target of `wpe-release`, `gtk-release` and `gtk-debug` with upstream's exact line in a
+  wkdev-create container, with and without `CCACHE_DEPEND`, then the change and a whole cold `wpe-release` before and
+  after.
+- **S7 (arm-devbox-2), stopped before anything was set up.** `machines/devbox-arm64-2.conf` (`host=bbox-12-arm64`)
+  through the gateway: from ante, first "Host key verification failed" (an unknown key, `StrictHostKeyChecking ask`
+  for a remote machine), then with the key accepted "jmichaud@bbox-12-arm64: Permission denied (publickey,password)";
+  from alce with the controller's `~/.ssh/id_wk_shared` through `igalia.com:6789` the same (its key accepted into
+  alce's known_hosts on first contact). So neither key is authorised there, its architecture was not read, and the
+  person authorises the controller's key on bbox-12-arm64 first (DESIGN.md, Shared machines). Given the shared home
+  found on buildbox4, whether bbox-12-arm64's home is its own is to be read before its setup.

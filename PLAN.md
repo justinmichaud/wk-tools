@@ -233,6 +233,14 @@ These block the tracks named. Nothing in this file works around them.
       screenshot; or (b) fix it upstream: skip the success screenshot when no diagnose directory was given (`if
       self._diagnose_dir and not any(...)`, in both runners), a WebKit change that is the person's to send.
 
+- [ ] **N12. buildbox4's home is shared (STATUS.md, 2026-12-04).** Another machine mounting
+      `/home/igalia/jmichaud` runs `wk-pueued` from it and holds wk's pueue socket; a task it ran wrote a BoltDB and
+      vfs into the container storage, and podman on buildbox4 lists nothing since. (1) Undo it on buildbox4:
+      `cd ~/.local/share/containers/storage && rm -r libpod/bolt_state.db vfs vfs-containers vfs-images vfs-layers`.
+      (2) Decide whether wk's home on a shared machine moves off the shared home, or the other machine's user manager
+      is stopped. Blocks S6's use, B4b and S7.
+- [ ] **N13. Authorise the controller's key on bbox-12-arm64** (arm-devbox-2), or say which machine it is. Blocks S7.
+
 ## Track C: code, no machine needed
 
 Do these while the machines are out of reach. Each is small. Order matters only where "Needs" says so.
@@ -541,7 +549,7 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       `--no-fatal-warnings`. Debug info matters to the person, so the likely answer is no for release, or a
       separate preset that is upstream's exact line. Not measured: a whole port build, GTK, and whether ARM64 bots
       fill the store (moose).
-- [ ] **B4b. Always the shared cache, where the store can be reached** (B4a's decision). On a machine that reaches
+- [ ] **B4b. (Stopped 2026-12-04: buildbox4's podman broken by another machine's pueued sharing its home; what was read is in STATUS.md.) Always the shared cache, where the store can be reached** (B4a's decision). On a machine that reaches
       the Igalia store, every preset the store holds builds with upstream's exact line, so it hits, and reads the
       store read-only as the bots' consumers do. Where a hit costs something the person relied on (debug info in
       release), the trade-off is written in STATUS.md and DESIGN.md's departures, with one way kept. Done when: a cold
@@ -1045,7 +1053,7 @@ arm box is set up as a shared machine on the same path (S7); and B4a is decided 
       wkdev"; a layer that fails is reported with its log.) `wk machine setup buildbox4` on alce twice (the second unchanged); `podman rm --force
       wk-on-buildbox4` (approved), the next `wk enter on-buildbox4` makes it with wkdev-create; in it `sudo -n true`
       and the cgroup's `memory.max` 64 GB; `rm ~/.config/systemd/user/wk.slice` there; `wk doctor --on buildbox4` ok.
-- [ ] **S7. arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
+- [ ] **S7. (Stopped 2026-12-04: no key of wk's is authorised on bbox-12-arm64, and buildbox4's home was found shared: STATUS.md.) arm-devbox-2 set up just like buildbox4** (the person's name; `machines/devbox-arm64-2.conf`, confirmed
       by reaching it): a shared machine on the same path (`kind=linux`, the gateway, `memory=64G`, cores leaving
       room for its other users), a tunnel from alce, `wk machine setup` twice, `wk machine check <it> --from ante`,
       a throwaway workspace's `jsc-release` (the shared cache's hit rate), run, removed.
@@ -1179,7 +1187,7 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
 - [ ] **P6. (2026-12-02: tolken and moose done; buildbox4 is left, it was not set up. 2026-12-04, the person:
       "wk samply should work in containers": the refusal inside `wk enter` goes, P9.) The refusals:** `wk samply <ws> --preset mac-release` on tolken, `wk samply <ws>` typed on a terminal
       inside `wk enter <ws>` on moose and on buildbox4 (no tailnet address, each naming `< /dev/null`).
-- [ ] **P9. `wk samply` works in a workspace's container** (the person, 2026-12-04, "wk samply should work in
+- [x] **P9. (2026-12-04, moose; buildbox4's kernel lets no user profile, `perf_event_paranoid` 3: STATUS.md) `wk samply` works in a workspace's container** (the person, 2026-12-04, "wk samply should work in
       containers"). Typed inside `wk enter` on a Linux server (moose, buildbox4, the arm box), the profile recorded
       there can be opened by the person, as one recorded from outside is: the smallest change, upstream samply's own
       options first. Done when: live on moose and buildbox4 with a throwaway workspace, a short jsc run recorded in
