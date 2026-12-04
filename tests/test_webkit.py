@@ -20,9 +20,11 @@ CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Releas
 
 class TestPresets(unittest.TestCase):
     def test_the_names_and_which_kind_of_machine_builds_each(self):
-        self.assertEqual(webkit.names(), ["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "mac-debug", "mac-release"])
+        self.assertEqual(webkit.names(), ["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "mac-debug", "mac-release",
+                                          "jsc-release-pgo", "mac-release-pgo"])
         self.assertEqual((webkit.names("linux"), webkit.names("mac")),
-                         (["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release"], ["jsc-debug", "jsc-release", "mac-debug", "mac-release"]))
+                         (["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "jsc-release-pgo"],
+                          ["jsc-debug", "jsc-release", "mac-debug", "mac-release", "jsc-release-pgo", "mac-release-pgo"]))
 
     def test_the_memory_of_a_job_is_by_build_system_and_port(self):
         self.assertEqual([webkit.resolve(name, kind).mb_per_job for name, kind in (("jsc-release", "linux"), ("gtk-debug", "linux"),
@@ -35,9 +37,9 @@ class TestPresets(unittest.TestCase):
 
     def test_a_preset_this_kind_of_machine_cannot_build_is_refused_naming_those_it_can(self):
         self.assertRaisesRegex(Refused, "mac-release builds on a mac server, and this one is linux: the presets that build here are "
-                                        "jsc-debug, jsc-release, gtk-debug, gtk-release, wpe-release", webkit.resolve, "mac-release", "linux")
+                                        "jsc-debug, jsc-release, gtk-debug, gtk-release, wpe-release, jsc-release-pgo", webkit.resolve, "mac-release", "linux")
         self.assertRaisesRegex(Refused, "gtk-debug builds on a linux server, and this one is mac: the presets that build here are "
-                                        "jsc-debug, jsc-release, mac-debug, mac-release", webkit.resolve, "gtk-debug", "mac")
+                                        "jsc-debug, jsc-release, mac-debug, mac-release, jsc-release-pgo, mac-release-pgo", webkit.resolve, "gtk-debug", "mac")
 
 
 class TestBuild(unittest.TestCase):

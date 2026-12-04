@@ -46,6 +46,7 @@ class Preset:
     products: str
     cmake: str = ""
     jsc_only: bool = False
+    pgo: str = None            # a profile-guided build of this plain preset (lib/wk/bench/pgo.py): its three phases in one task
 
     @property
     def mb_per_job(self):
@@ -65,6 +66,12 @@ PRESETS = (
     Preset("wpe-release", LINUX, CMAKE, "build-webkit", ("--wpe", "--release"), "WPE/Release", RELEASE + " -DENABLE_WPE_PLATFORM=ON"),
     Preset("mac-debug", MAC, XCODE, "build-webkit", ("--debug",), "Debug"),
     Preset("mac-release", MAC, XCODE, "build-webkit", ("--release",), "Release"),
+    # The performance builds (PLAN.md K20; the person, 2026-12-04: all perf builds are PGO builds): the plain preset's flags,
+    # built three times over by lib/wk/bench/pgo.py (instrumented, the collection, measured with full LTO), its products
+    # beside the plain ones.
+    Preset("jsc-release-pgo", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release-pgo", RELEASE, jsc_only=True, pgo="jsc-release"),
+    Preset("jsc-release-pgo", MAC, CMAKE, "cmake", ("--release",), "cmake-mac/Release-pgo", "--preset mac-dev-release", jsc_only=True, pgo="jsc-release"),
+    Preset("mac-release-pgo", MAC, XCODE, "build-webkit", ("--release",), "Release-pgo", pgo="mac-release"),
 )
 
 

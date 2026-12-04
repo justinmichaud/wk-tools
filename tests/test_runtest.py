@@ -135,7 +135,8 @@ class TestAWorkspaceOfAnotherRepository(unittest.TestCase):
     def test_each_is_refused_in_one_line_that_names_wk_enter_and_nothing_is_queued_or_asked_of_the_tasks(self):
         for words in (["build", "x", "jsc-release"], ["build", "x"], ["build", "x", "--kill"], ["run", "x", "--", "-e", "1"], ["test", "x", "--detach"]):
             r = self.w.wk(*words)
-            self.assertEqual((r.code, r.effects, r.calls), (1, [], []), words)
+            # `wk run`'s one call before it is K22's lockout, which reads the task queue for a benchmark that owns the machine.
+            self.assertEqual((r.code, r.effects, [c for c in r.calls if "pueue" not in c]), (1, [], []), words)
             self.assertEqual(r.err, "error: x is a workspace of https://github.com/justinmichaud/jspi-tests.git, and `wk %s` is for WebKit's "
                                     "alone: `wk enter x -- <command>` runs that repository's own commands in it\n" % words[0], words)
         self.assertEqual(self.w.pueue["lin"].tasks, {})

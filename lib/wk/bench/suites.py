@@ -194,16 +194,16 @@ class Suite:
 
 
 SUITES = (
-    Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release",
+    Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release-pgo",
           jetstream(lambda home, ws: "%s/cache/%s" % (home, pinned("jetstream3")), ["cli.js", "--", "--dump-json-results"]), compared,
           scores(r"^Overall Score\s.*$")),
-    Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release",
+    Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release-pgo",
           jetstream(lambda home, ws: ws.path + "/src/PerformanceTests/JetStream2", ["-e", "dumpJSONResults = true", "cli.js"]), compared,
           scores(r"^Total Score:.*$")),
-    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac"), JSC, "jsc-release", micro, nothing, report, names=True),
-    Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release", *browser("speedometer2")),
-    Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release", *browser("speedometer3", "speedometer3")),
-    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release", *browser("motionmark")),
+    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac"), JSC, "jsc-release-pgo", micro, nothing, report, names=True),
+    Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("speedometer2")),
+    Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("speedometer3", "speedometer3")),
+    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("motionmark")),
 )
 
 

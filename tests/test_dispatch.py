@@ -70,8 +70,9 @@ class TestParsing(Typed):
             self.assertEqual((r.code, r.calls), (0, []))
             listed = r.out[r.out.index("\npresets:\n"):r.out.index("\nglobal flags:\n")]
             self.assertEqual([line.split()[0] for line in listed.strip().splitlines()[1:]], webkit.names(), command)
-            self.assertIn("  jsc-release  builds on linux and mac\n", listed)
-            self.assertIn("  mac-debug    builds on mac\n", listed)
+            self.assertRegex(listed, r"\n  jsc-release +builds on linux and mac\n")
+            self.assertRegex(listed, r"\n  mac-debug +builds on mac\n")
+            self.assertRegex(listed, r"\n  mac-release-pgo +builds on mac\n")
 
     def test_a_bare_wk_lists_the_commands(self):
         self.assertIn("wk machine ls", self.w.wk().out)

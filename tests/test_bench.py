@@ -20,10 +20,10 @@ from wk.core.conf import parse
 from wk.core.machine import Result
 from wk.core.vars import VARS
 
-JSC = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/jsc", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release/bin/jsc"}
-BUILT = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release/wk-built", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release/wk-built"}
+JSC = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release-pgo/jsc", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release-pgo/bin/jsc"}
+BUILT = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release-pgo/wk-built", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release-pgo/wk-built"}
 HEAD, OLD = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
-ADD = "[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release --rounds 5%s"
+ADD = "[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5%s"
 REFUSED = ("error: mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
            "    --force crosses this\n")
 
@@ -40,7 +40,7 @@ class Bench(unittest.TestCase):
             mac(self.m)
         self.w.workspace("x", on=self.here)
         self.m.files[JSC[self.here]] = ""
-        self.m.files[BUILT[self.here]] = "%s jsc-release\n" % HEAD
+        self.m.files[BUILT[self.here]] = "%s jsc-release-pgo\n" % HEAD
         self.m.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
 
     def bench(self, *words, **how):
@@ -94,14 +94,14 @@ class TestTheGuardsBeforeQueuing(Bench):
         r = self.bench("--dry-run", "bench", "x", "js3", "--force")
         self.assertEqual(r.code, 0)
         forced = "mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
-        self.assertEqual(r.err, "warning: forced past: " + forced + "==> x:bench:js3: JetStream 3 in jsc, the shell of jsc-release, 5 rounds\n"
+        self.assertEqual(r.err, "warning: forced past: " + forced + "==> x:bench:js3: JetStream 3 in jsc, the shell of jsc-release-pgo, 5 rounds\n"
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
 
     def test_screen_recording_refuses_a_browser_suite_and_is_not_read_for_the_shells_which_read_the_accessibility_and_the_panels(self):
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.m.files[PORT % "x"] = ""
-        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
+        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo\n" % HEAD
         r = self.bench("bench", "x", "sp3")
         self.assertEqual(r.code, 1)
         self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
@@ -114,7 +114,7 @@ class TestTheGuardsBeforeQueuing(Bench):
     def test_a_panel_on_screen_is_dismissed_at_the_start_for_every_suite_and_the_accessibility_it_needs_refuses(self):
         self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\nread 7\n")
         self.m.files[PORT % "x"] = ""
-        self.m.files["/home/u/wk/ws/x/build/Release/wk-built"] = "%s mac-release\n" % HEAD
+        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo\n" % HEAD
         for suite in ("sp3", "js3"):
             r = self.bench("--dry-run", "bench", "x", suite)
             self.assertEqual(r.code, 0, r.err)
@@ -154,27 +154,27 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.m.on(tuple(guards.THERMAL), THERMAL % "Heavy")
         del self.m.files[JSC["mac"]]
         tasks = self.w.tasks("mac")
-        tasks.finish(tasks.add(["true"], "x:build:jsc-release", group="build"))
+        tasks.finish(tasks.add(["true"], "x:build:jsc-release-pgo", group="build"))
         self.w.clock.sleep(120)
         r = self.w.wk("bench", "x", "js3")
-        self.assertEqual((r.code, r.err), (1, "==> the task waits for the rest: 2 min since x:build:jsc-release ended, and a benchmark rests 8 min after a jsc build\n"
+        self.assertEqual((r.code, r.err), (1, "==> the task waits for the rest: 2 min since x:build:jsc-release-pgo ended, and a benchmark rests 8 min after a jsc build\n"
                                               "error: mac is not as a benchmark needs it:\n    thermal: the pressure is Heavy\n        fix: let mac cool until the pressure is Nominal\n"
-                                              "    products: x has no %s\n        fix: wk build x jsc-release\n    --force crosses this\n" % JSC["mac"]))
+                                              "    products: x has no %s\n        fix: wk build x jsc-release-pgo\n    --force crosses this\n" % JSC["mac"]))
 
     def test_typed_during_a_build_a_busy_process_is_waited_for_not_refused_and_one_of_no_tasks_refuses(self):
         self.m.on(tuple(guards.MAC_TOP), mac_top(88.0))
         r = self.w.wk("bench", "x", "js3", "--detach")
         self.assertEqual((r.code, r.err.split("\n")[0]), (1, "error: mac is not as a benchmark needs it:"))
         self.assertIn("    cpu: sysmond takes 88% of a core\n        fix: end it on mac, or wait for it\n", r.err)
-        self.w.tasks("mac").add(["true"], "y:build:mac-release", group="build")
+        self.w.tasks("mac").add(["true"], "y:build:mac-release-pgo", group="build")
         r = self.w.wk("bench", "x", "js3", "--detach")
         self.assertEqual(r.code, 0)
-        self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core, while y:build:mac-release runs\n", r.err)
-        self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["y:build:mac-release", "x:bench:js3"])
+        self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core, while y:build:mac-release-pgo runs\n", r.err)
+        self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["y:build:mac-release-pgo", "x:bench:js3"])
 
     def test_past_the_guards_it_queues_itself_in_the_one_group_of_builds_and_tests_and_detached_says_how_to_learn_the_outcome(self):
         r = self.w.wk("bench", "x", "js3", "--rounds", "3", "--detach")
-        self.assertEqual((r.code, r.effects), (0, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release --rounds 3"]))
+        self.assertEqual((r.code, r.effects), (0, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 3"]))
         self.assertEqual(r.err.splitlines()[-1], "==> task 0 is queued: `wk status x --wait` is its outcome, `wk bench x --last` its summary")
         self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build")])
 
@@ -190,7 +190,7 @@ class TestTheGuardsBeforeQueuing(Bench):
 
     def test_names_go_to_micro_alone_and_rounds_are_a_number(self):
         r = self.w.wk("--dry-run", "bench", "x", "micro", "--", "a-b", "c")
-        self.assertEqual(r.plan, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release --rounds 5 -- a-b c"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release-pgo --rounds 5 -- a-b c"])
         self.assertEqual(self.bench("bench", "x", "js3", "--", "a").err, "error: js3 takes no names after `--`\n")
         self.assertEqual(self.bench("bench", "x", "js3", "--rounds", "0").err, "error: --rounds takes a number of runs, at least 1: 0 is not one\n")
         self.assertEqual(self.bench("bench", "x").err, "error: which suite? `wk bench x <suite>`, or `wk bench x --last`\n")
@@ -204,11 +204,11 @@ class TestTheProductsGuard(Bench):
 
     def test_products_of_another_commit_than_the_checkouts_or_of_none_recorded_refuse_and_a_build_is_the_remedy(self):
         self.assertEqual(self.w.wk("--dry-run", "bench", "x", "js3").code, 0)
-        self.m.files[BUILT["mac"]] = "%s jsc-release\n" % OLD
+        self.m.files[BUILT["mac"]] = "%s jsc-release-pgo\n" % OLD
         self.assertEqual(self.products(), "error: mac is not as a benchmark needs it:\n    products: %s is of decadedecade, and x is at c0ffeec0ffee\n"
-                                          "        fix: wk build x jsc-release\n    --force crosses this\n" % JSC["mac"])
+                                          "        fix: wk build x jsc-release-pgo\n    --force crosses this\n" % JSC["mac"])
         del self.m.files[BUILT["mac"]]
-        self.assertIn("    products: %s records no commit it was built of\n        fix: wk build x jsc-release\n" % JSC["mac"], self.products())
+        self.assertIn("    products: %s records no commit it was built of\n        fix: wk build x jsc-release-pgo\n" % JSC["mac"], self.products())
         self.m.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), Result(128, "", "fatal: not a git repository\n"))
         self.assertIn("    products: not read, fatal: not a git repository\n", self.products())
 
@@ -216,10 +216,10 @@ class TestTheProductsGuard(Bench):
 class TestTheSuites(Bench):
     def test_a_suite_is_a_row_of_the_table_and_its_preset_of_its_kind(self):
         for words, said in ((("nope",), "no suite named nope: the suites are js3, js2, micro, sp2, sp3, motionmark"),
-                            (("js3", "--preset", "mac-release"), "js3 measures a jsc preset, and mac-release is not one"),
-                            (("sp3", "--preset", "jsc-release"), "sp3 measures a port's preset, and jsc-release is not one")):
+                            (("js3", "--preset", "mac-release-pgo"), "js3 measures a jsc preset, and mac-release-pgo is not one"),
+                            (("sp3", "--preset", "jsc-release-pgo"), "sp3 measures a port's preset, and jsc-release-pgo is not one")):
             self.assertEqual(self.bench("bench", "x", *words).err, "error: %s\n" % said)
-        self.assertIn("  js3         JetStream 3 in jsc, the shell; on linux and mac, jsc-release by default\n",
+        self.assertIn("  js3         JetStream 3 in jsc, the shell; on linux and mac, jsc-release-pgo by default\n",
                       self.w.wk("bench", "--help").out)
 
 
@@ -228,7 +228,7 @@ class TestOnLinux(Bench):
 
     def test_a_linux_server_reads_its_own_guards_and_its_jsc_under_bin(self):
         r = self.bench("--dry-run", "bench", "x", "js3")
-        self.assertEqual((r.code, r.plan), (0, ["[lin] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release --rounds 5"]))
+        self.assertEqual((r.code, r.plan), (0, ["[lin] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"]))
         self.assertEqual(self.bench("bench", "x", "sp3").err, "error: sp3 runs on a mac server, and this one is linux\n")
 
 
@@ -238,7 +238,7 @@ REPORT = "Benchmark report for Microbenchmarks on mac (MacBookAir).\n\n   A   B\
 SCORE = "Running...\nOverall Score                                  %s pts\nOverall Wall-Time   1.00 ms\n"
 COMPARED = "a mean = 100.00000\nb mean = 101.00000\npValue = 0.2000000000\n(Bigger means are better.)\n1.010 times better\nResults ARE NOT significant\n"
 TASK = {"PUEUE_GROUP": "build"}     # what pueue gives a task of wk's group
-MAC_JSC = "/home/u/wk/ws/x/build/cmake-mac/Release"
+MAC_JSC = "/home/u/wk/ws/x/build/cmake-mac/Release-pgo"
 
 
 class Task(Bench):
@@ -279,12 +279,12 @@ class Task(Bench):
 class TestTheTask(Task):
     def test_micro_is_run_jsc_benchmarks_whose_report_is_the_summary_and_the_run_keeps_its_log_readings_and_outputs(self):
         self.upstream(self.micro)
-        r = self.task("micro", "--preset", "jsc-release", "--rounds", "3", "--", "a-b", "c")
+        r = self.task("micro", "--preset", "jsc-release-pgo", "--rounds", "3", "--", "a-b", "c")
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "3", "--microbenchmarks", "--output-name",
                                                              RUN + "/1-micro/micro/micro", "--benchmarks", r"^Microbenchmarks/(a\-b|c)$",
                                                              "A:" + MAC_JSC + "/jsc"])])
-        summary = ("x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release at c0ffeec0ffee on mac, 3 rounds: a-b c\n"
+        summary = ("x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release-pgo at c0ffeec0ffee on mac, 3 rounds: a-b c\n"
                    "%sdirectory: %s/1-micro\n" % (REPORT, RUN))
         self.assertEqual(self.summary(), summary)
         self.assertTrue(r.out.endswith(summary), r.out)
@@ -369,7 +369,7 @@ class TestTheTask(Task):
 
     def test_the_load_is_read_again_until_it_falls_and_then_the_rest_is_slept_once_to_its_end(self):
         tasks = self.w.tasks("mac")
-        tasks.finish(tasks.add(["true"], "y:build:jsc-release", group="build"))
+        tasks.finish(tasks.add(["true"], "y:build:jsc-release-pgo", group="build"))
         self.w.clock.sleep(120)
         self.m.on(("sysctl", "-n", "vm.loadavg"), "{ 7.50 3.10 2.00 }\n")
         self.w.clock.after(90, lambda: self.m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.50 3.10 2.00 }\n"))
@@ -378,7 +378,7 @@ class TestTheTask(Task):
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual(r.out.count("waits for the load: 7.50, and at rest it is below 4.0\n"), 2)
-        self.assertIn("sleeps 4 min for the rest: 4 min since y:build:jsc-release ended, and a benchmark rests 8 min after a jsc build\n", r.out)
+        self.assertIn("sleeps 4 min for the rest: 4 min since y:build:jsc-release-pgo ended, and a benchmark rests 8 min after a jsc build\n", r.out)
         self.assertEqual(self.w.clock.now() - start, 2 * 60 + 4 * 60)
 
     def test_another_task_that_ran_beside_it_voids_the_run(self):
@@ -416,7 +416,7 @@ class TestTheTaskOnLinux(Task):
     def test_micro_runs_in_the_workspaces_container_its_jsc_given_the_products_libraries(self):
         self.upstream(self.micro)
         self.assertEqual(self.task("micro", "--rounds", "1").code, 0)
-        built = "/home/u/wk/ws/x/build/JSCOnly/Release"
+        built = "/home/u/wk/ws/x/build/JSCOnly/Release-pgo"
         self.assertEqual(self.ran[0][1][-1], "A:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (built, built))
         self.assertEqual([c.argv[1:3] for c in self.m.calls if c.argv[0] == "fake-exec"][-1], ("x", "/home/u/wk/ws/x/src"))
 
@@ -425,9 +425,9 @@ class TestBuildsQueueBehindABenchmark(Bench):
     def test_a_build_typed_while_a_benchmark_runs_is_queued_behind_it_in_the_same_group(self):
         self.m.on(("fake-exec",), "cores 10\ntotal_bytes 34359738368\n")
         self.w.tasks("mac").add(["wk"], "x:bench:js3", group="build")
-        r = self.w.wk("build", "x", "jsc-release", "--detach")
+        r = self.w.wk("build", "x", "jsc-release-pgo", "--detach")
         self.assertIn("==> mac runs x:bench:js3: this build is queued behind it\n", r.err)
-        self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build"), ("x:build:jsc-release", "build")])
+        self.assertEqual([(t.label, t.group) for t in self.w.tasks("mac").status()], [("x:bench:js3", "build"), ("x:build:jsc-release-pgo", "build")])
 
     def test_a_benchmark_owns_the_machine_so_a_command_that_would_run_a_process_beside_it_is_refused_until_it_ends(self):
         """K22's lockout: enter, run, samply, ai, new, sync and doctor are refused naming the task; a build or a bench queues; status reads."""
@@ -449,20 +449,20 @@ class AB(Task):
         super().setUp()
         self.w.workspace("y", on=self.here)
         self.m.files[JSC[self.here].replace("/x/", "/y/")] = ""
-        self.m.files[BUILT[self.here].replace("/x/", "/y/")] = "%s jsc-release\n" % OLD
+        self.m.files[BUILT[self.here].replace("/x/", "/y/")] = "%s jsc-release-pgo\n" % OLD
         self.m.on(("git", "-C", "/home/u/wk/ws/y/src", "rev-parse", "HEAD"), OLD + "\n")
 
 
 class TestAnAB(AB):
     def test_both_arms_must_be_built_and_the_task_is_queued_with_the_other(self):
         r = self.w.wk("--dry-run", "bench", "x", "micro", "--against", "y", "--rounds", "3", "--", "a")
-        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release --rounds 3 "
+        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release-pgo --rounds 3 "
                                                 "--against y -- a"]))
-        self.assertIn("==> x:bench:micro: JSTests/microbenchmarks through run-jsc-benchmarks of jsc-release against y, 3 rounds\n", r.err)
-        self.m.files[BUILT["mac"].replace("/x/", "/y/")] = "%s jsc-release\n" % HEAD
+        self.assertIn("==> x:bench:micro: JSTests/microbenchmarks through run-jsc-benchmarks of jsc-release-pgo against y, 3 rounds\n", r.err)
+        self.m.files[BUILT["mac"].replace("/x/", "/y/")] = "%s jsc-release-pgo\n" % HEAD
         r = self.bench("bench", "x", "micro", "--against", "y")
         self.assertEqual((r.code, r.err), (1, "error: mac is not as a benchmark needs it:\n    products: %s is of c0ffeec0ffee, and y is at "
-                                              "decadedecade\n        fix: wk build y jsc-release\n    --force crosses this\n" % JSC["mac"].replace("/x/", "/y/")))
+                                              "decadedecade\n        fix: wk build y jsc-release-pgo\n    --force crosses this\n" % JSC["mac"].replace("/x/", "/y/")))
         self.assertEqual(self.bench("bench", "x", "micro", "--against", "z").err, "error: no workspace named z on mac: `wk ls` lists them, `wk new z` makes it\n")
 
     def test_micro_gives_both_jsc_to_one_run_jsc_benchmarks_and_its_report_is_the_result(self):
@@ -473,7 +473,7 @@ class TestAnAB(AB):
         self.assertEqual(self.ran, [("/home/u/wk/ws/x/src", ["Tools/Scripts/run-jsc-benchmarks", "--outer", "4", "--microbenchmarks", "--output-name",
                                                              RUN + "/1-micro/micro/micro", "A:%s/jsc" % MAC_JSC, "B:%s/jsc" % y])])
         lines = self.summary().splitlines()
-        self.assertEqual(lines[0], "x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release on mac: "
+        self.assertEqual(lines[0], "x:bench:micro, JSTests/microbenchmarks through run-jsc-benchmarks, of jsc-release-pgo on mac: "
                                    "A x at c0ffeec0ffee, B y at decadedecade, 4 rounds")
         self.assertIn("a-b   10.0+-0.1 ^ 9.0+-0.1 ^ definitely 1.1111x faster", lines)
 
@@ -510,22 +510,22 @@ class TestAnABOnLinux(AB):
     def test_each_arms_jsc_is_given_its_own_products_libraries(self):
         self.upstream(self.micro)
         self.assertEqual(self.task("micro", "--rounds", "1", "--against", "y").code, 0)
-        built = "/home/u/wk/ws/%s/build/JSCOnly/Release"
+        built = "/home/u/wk/ws/%s/build/JSCOnly/Release-pgo"
         self.assertEqual(self.ran[0][1][-2:], ["%s:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (arm, built % ws, built % ws) for arm, ws in (("A", "x"), ("B", "y"))])
 
 
-PORT = "/home/u/wk/ws/%s/build/Release/Release"
+PORT = "/home/u/wk/ws/%s/build/Release-pgo/Release"
 SP3 = "Speedometer-3:Score: 20.2pt stdev=1.5% per-iteration=[20.1, 20.5, 19.9]\n"
 
 
 class TestTheBrowserSuites(AB):
-    """sp2, sp3 and motionmark: run-benchmark in MiniBrowser of each arm's mac-release, from A's checkout."""
+    """sp2, sp3 and motionmark: run-benchmark in MiniBrowser of each arm's mac-release-pgo, from A's checkout."""
 
     def setUp(self):
         super().setUp()
         for ws, head in (("x", HEAD), ("y", OLD)):
             self.m.files[PORT % ws] = ""
-            self.m.files["/home/u/wk/ws/%s/build/Release/wk-built" % ws] = "%s mac-release\n" % head
+            self.m.files["/home/u/wk/ws/%s/build/Release-pgo/wk-built" % ws] = "%s mac-release-pgo\n" % head
 
     def run_benchmark(self, ws, plan, out, leg, copy=None):
         return (["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws]
@@ -541,9 +541,9 @@ class TestTheBrowserSuites(AB):
 
     def test_sp3_alone_is_a_leg_a_round_of_run_benchmark_at_the_plans_count_of_the_pinned_payload_and_upstreams_reading_of_each_json_is_the_result(self):
         r = self.w.wk("--dry-run", "bench", "x", "sp3")
-        self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release --rounds 5"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release-pgo --rounds 5"])
         self.upstream(self.answer)
-        r = self.task("sp3", "--preset", "mac-release", "--rounds", "2")
+        r = self.task("sp3", "--preset", "mac-release-pgo", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
         out, src, copy = RUN + "/1-sp3/", "/home/u/wk/ws/x/src", "/home/u/wk/cache/speedometer3-" + VARS["wk_speedometer3"]["commit"]
         self.assertEqual(self.ran, [(src, self.run_benchmark("x", "speedometer3", out, "1-A", copy)), (src, self.run_benchmark("x", "speedometer3", out, "2-A", copy)),
@@ -553,7 +553,7 @@ class TestTheBrowserSuites(AB):
 
     def test_an_ab_runs_each_arm_and_compare_results_and_motionmark_and_sp2_are_their_plans(self):
         self.upstream(self.answer)
-        r = self.task("motionmark", "--preset", "mac-release", "--rounds", "2", "--against", "y")
+        r = self.task("motionmark", "--preset", "mac-release-pgo", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
         out, src = RUN + "/1-motionmark/", "/home/u/wk/ws/x/src"
         self.assertEqual(self.ran, [(src, self.run_benchmark("x", "motionmark", out, "1-A")), (src, self.run_benchmark("y", "motionmark", out, "1-B")),
@@ -562,7 +562,7 @@ class TestTheBrowserSuites(AB):
                                             "-b", out + "1-B/result.json", out + "2-B/result.json"])])
         self.assertEqual(self.summary(suite="motionmark").splitlines()[1:-1], COMPARED.splitlines())
         self.upstream(self.answer)
-        self.assertEqual(self.task("sp2", "--preset", "mac-release", "--rounds", "1").code, 0)
+        self.assertEqual(self.task("sp2", "--preset", "mac-release-pgo", "--rounds", "1").code, 0)
         self.assertEqual(self.ran[0][1][2], "speedometer2")
 
 
@@ -623,7 +623,7 @@ class TestUpstreamsRunBenchmarkReading(unittest.TestCase):
         os.mkdir(tmp.name + "/1-A")
         with open(tmp.name + "/1-A/result.json", "w") as f:
             json.dump({"Speedometer-3": {"metrics": {"Score": {"current": [[20.1], [20.5], [19.9]]}}}}, f)
-        run = SimpleNamespace(preset=webkit.resolve("mac-release", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=1,
+        run = SimpleNamespace(preset=webkit.resolve("mac-release-pgo", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=1,
                               base=tmp.name, home=tmp.name)
         suite = suites.get("sp3", parse("mac", "kind=mac"))
         run.legs = suite.legs(run)

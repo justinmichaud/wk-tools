@@ -557,6 +557,21 @@ converges. A half-made workspace is wiped, never repaired.
 - `wk build`, `wk run`, `wk samply`, `wk test` and `wk bench` are for a workspace of WebKit alone
   (Workspaces): there is no preset, sizing or script of wk's for another
   repository.
+- A performance build is a PGO build (PLAN.md K20; the person: "all perf
+  builds should be pgo builds"): `jsc-release-pgo` and `mac-release-pgo`
+  are rows of PRESETS whose `pgo` names the plain preset, and `wk build`
+  of one is a task that re-enters wk (`lib/wk/bench/pgo.py`) for three
+  phases of upstream commands: the plain preset built instrumented
+  (`ENABLE_LLVM_PROFILE_GENERATION`) into `<products>-gen`; the
+  collection, gated by the benchmark guards as a benchmark's task is (a
+  port's speedometer3, jetstream3 and motionmark plans in MiniBrowser of
+  the pinned payloads, a jsc build's one JetStream 3 run), merged,
+  combined and compressed by upstream's `pgo-profile`, and read back
+  through its `summarize` (more than `wk_pgo_functions` functions
+  counted, the top count above zero, or NOT BUILT); and the measured
+  build with the profile and full LTO, otherwise upstream's defaults
+  (the person, Q10), into the preset's products, recorded as any build.
+  `wk bench` measures the PGO preset by default.
 - `wk bench <ws> <suite>` (PLAN.md Track K) measures a suite of the table
   `lib/wk/bench/suites.py` on the suite's preset (`--preset` names another
   of its kind) by **upstream's own runner**; wk adds the guards around it

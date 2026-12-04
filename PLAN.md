@@ -1016,7 +1016,19 @@ results directory and the log. What follows is the design after that decision.
       needs; pyperf's rule), no padding or shuffling of wk's own up front; the build-level A/A of K20 (two separately
       built and profiled products of one commit) declares the floor, and only if it shows what the same-build A/A
       does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Q4 answered (N14): ASLR on, nothing more until the A/A asks.
-- [ ] **K20. Every performance build is a PGO build** (the person, 2026-12-04: "all perf builds should be pgo builds
+- [ ] **K20. Every performance build is a PGO build** (2026-12-05 night, in code: `lib/wk/bench/pgo.py` and the
+      presets `jsc-release-pgo` (Linux, the Mac) and `mac-release-pgo`, rows of PRESETS whose `pgo` names the plain
+      preset; `wk build` of one queues a task that re-enters wk and runs the three phases: the instrumented build into
+      `<products>-gen`, the collection (the guards read first as a benchmark's task reads them, the fixes run; a port's
+      three plans in MiniBrowser at `--timeout 7200` of the pinned payloads, the profile directory the frameworks compile
+      in, `/private/tmp/WebKitPGO`, cleared before and moved under the build's own after each; a jsc build's one
+      JetStream 3 run with `LLVM_PROFILE_FILE`; upstream's `pgo-profile merge`, `combine`, `compress`, and `summarize`
+      read back as the gate: more than wk_pgo_functions functions counted, the top count above zero), the measured build
+      with `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=` (Xcode) or
+      `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=` (CMake); `wk bench` measures the PGO preset by default.
+      Left: the `browser` guard (WebGL, GPU process, rAF rate) before a collection, the profile's sha in `wk-built`,
+      `wpe-release-pgo` with K21b. **Live, not run:** jsc-release-pgo on tolken waits on the lid; on moose it is the
+      next live step.) (the person, 2026-12-04: "all perf builds should be pgo builds
       (the previous version of wk did this)"). The previous tree's `mac-release-pgo` (main's `build/mac-pgo.sh` and
       README.md: an instrumented build, `Tools/Scripts/collect-pgo-profiles` driving the benchmarks, the profile merged
       by `Tools/Scripts/pgo-profile`, then the measured build with it) is the model, rebuilt on upstream's scripts as a

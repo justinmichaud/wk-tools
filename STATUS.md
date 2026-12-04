@@ -4114,3 +4114,16 @@ unattended." Done in code, nothing run live (below, why):
   `ControllerPowerState` key does not exist in `/Library/Preferences/com.apple.Bluetooth` on macOS 27 (K16 reads it
   another way). The Mac's K22 is then: the lockout, K13's dismissal, K12's reading after every leg, and what the
   setup already declares. The Linux and board fixes stay under K22 for K21's moose and K21b.
+- **K20 in code, 2026-12-05 night:** `lib/wk/bench/pgo.py`, the presets `jsc-release-pgo` (Linux and the Mac) and
+  `mac-release-pgo`, `wk build` of one a task re-entering wk for the three phases, `wk bench`'s default presets now
+  the PGO ones (the bench tests' fixtures moved to the `-pgo` products). Read upstream for it (2026-12-05): Xcode's
+  `ENABLE_LLVM_PROFILE_GENERATION=YES` adds a bare `-fprofile-generate` (BaseTarget.xcconfig), and each framework
+  compiles its own profile file name in, `/private/tmp/WebKitPGO/<Framework>_%m_pid%p%c.profraw` on macOS and
+  `%t/WebKitPGO/...` on iOS (JavaScriptCore's InitializeThreading.cpp; `LLVM_PROFILE_FILE` overrides it), which is
+  why the old tree's profiles came out named; `pgo-profile merge` resolves frameworks from those names (`name_%m...`,
+  llvm_profile_utils.py), so a jsc leg is given `LLVM_PROFILE_FILE=<raw>/JavaScriptCore_%m_pid%p%c.profraw`; the
+  Xcode use path is `WK_ENABLE_CLANG_PGO_USE=YES` (libJavaScriptCore.xcconfig, computed YES only with the internal
+  SDK, so passed on the command line) with `WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER/<arch>/<Project>.profdata.compressed`;
+  CMake's is `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<one .profdata>` (one profile for all, so a
+  port on CMake, wpe, is K21b's). Live: nothing (the lid); jsc-release-pgo on moose in a workspace of the agent's own
+  is the next live step.

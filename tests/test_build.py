@@ -77,7 +77,7 @@ class TestBuild(unittest.TestCase):
     def test_with_no_preset_and_no_build_remembered_it_is_refused_naming_the_presets_that_build_here(self):
         r = held("mac").wk("build", "x")
         self.assertEqual((r.code, r.err), (1, "error: x has built nothing, so there is no preset to repeat: name one of jsc-debug, jsc-release, "
-                                              "mac-debug, mac-release\n"))
+                                              "mac-debug, mac-release, jsc-release-pgo, mac-release-pgo\n"))
 
     def test_an_unknown_preset_and_one_this_server_cannot_build_are_refused_before_anything_is_measured(self):
         w = held()
