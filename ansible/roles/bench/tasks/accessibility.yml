@@ -1,0 +1,40 @@
+---
+# A Mac's pueued may use the Accessibility API: the `panels` guard's fix (lib/wk/bench/guards.py, dismiss.py here)
+# closes Notification Center's notifications through it at a benchmark's start, and macOS's TCC asks the consent of
+# the process responsible, which for a task is pueued (as for the screen capture, screen.yml). Where pueued has none,
+# a one-shot task of its asks for it once (accessibility.py), which raises macOS's panel at the Mac's screen;
+# answering it is a person's (`wk doctor`'s `accessibility` row). Where it has it, the task asks nothing. The task is
+# removed whatever happens, as `wk doctor`'s own read of it is.
+- name: Ask for pueued's Accessibility where it has none
+  when: not ansible_check_mode
+  block:
+    - name: Start a one-shot task of pueued's that asks
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['add', '--immediate', '--print-task-id', '--group', 'default', '--label', 'wk:setup', '--',
+                  wk_mac_python ~ ' -I -c ' ~ (lookup('ansible.builtin.file', 'accessibility.py') | quote)] }}"
+      register: wk_access_task
+      changed_when: false
+
+    - name: Wait for it to end
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['wait', '--quiet', wk_access_task.stdout | trim] }}"
+      timeout: 60
+      changed_when: false
+
+    # Changed when it asked: the panel is then on the Mac's screen, for a person to answer.
+    - name: Read what it said
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['log', wk_access_task.stdout | trim, '--json', '--full'] }}"
+      register: wk_access_log
+      changed_when: wk_access_said == ['asked']
+      failed_when: wk_access_log.rc != 0 or wk_access_said not in [['asked'], ['granted']]
+      vars:
+        wk_access_said: "{{ ((wk_access_log.stdout | from_json)[wk_access_task.stdout | trim].output | default('')).splitlines()[-1:]
+                            if wk_access_log.rc == 0 else [] }}"
+
+  always:
+    - name: Remove the task
+      ansible.builtin.command:
+        argv: "{{ wk_pueue + ['remove', wk_access_task.stdout | trim] }}"
+      when: (wk_access_task.stdout | default('') | trim).isdigit()
+      changed_when: false

@@ -11,7 +11,8 @@ reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `
 The cpu reads WAITS itself, before queuing, while a task of wk's runs (busiest).
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
 once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. `browser`: not
-read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch. `fix`: wk puts it right
+read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch (the panels are read for every
+suite: a banner's animation is WindowServer's and the cpu's, whatever runs). `fix`: wk puts it right
 itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
 task runs it at its start and then reads the guard, and `wk bench` does not refuse it bad before queuing; `wk doctor`
 reports it as it is. It returns the Result of the command it ran."""
@@ -61,8 +62,18 @@ SCREEN = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool",
     "print(int(cg.CGPreflightScreenCaptureAccess()))"))]
 SCREEN_TIMEOUT = 60
-# The setup's own program that sets the display's brightness (the xcode role's), in wk's checkout.
-BRIGHTNESS = os.path.normpath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 3, "ansible", "roles", "xcode", "files", "brightness.py"))
+# Whether this process may use the Accessibility API, as TCC answers for the process responsible for it; a read that
+# raises no panel (the setup's accessibility.py asks).
+ACCESSIBILITY = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import ctypes",
+    "ax = ctypes.CDLL('/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices')",
+    "ax.AXIsProcessTrusted.restype = ctypes.c_bool",
+    "print(int(ax.AXIsProcessTrusted()))"))]
+# The setup's own programs, in wk's checkout: the one that sets the display's brightness (the xcode role's), and the one
+# that dismisses Notification Center's notifications (the bench role's), run as a task for pueued's Accessibility.
+ROLES = os.path.normpath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 3, "ansible", "roles"))
+BRIGHTNESS = os.path.join(ROLES, "xcode", "files", "brightness.py")
+DISMISS = ["/usr/bin/python3", "-I", os.path.join(ROLES, "bench", "files", "dismiss.py")]
 # What is drawn over the desktop that a benchmark's browser did not draw: each window on screen, through CoreGraphics'
 # window list (pyobjc's Quartz and AppKit, the user's, which -I leaves out of the path), that is above the desktop and
 # either of a program that is no regular application (an agent: Notification Center, UserNotificationCenter, IOUIAgent's
@@ -187,14 +198,35 @@ def screen_capture(c):
     return DoctorRow("screen capture", OK, "pueued may record the screen")
 
 
+def accessibility(c):
+    """The logged-in session's pueued may use the Accessibility API: the panels guard's fix closes Notification Center's
+    notifications through it (dismiss.py), and macOS's TCC asks the consent of the process responsible, pueued for a
+    task, as for the screen capture. Read as a task; AXIsProcessTrusted raises no panel. The setup's task asks for it
+    where it is missing (the bench role's accessibility.yml), which raises macOS's panel; answering it is a person's, at
+    the Mac's screen, once for each pueue pin."""
+    pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
+    r = c.inv.tasks(c.m).read(ACCESSIBILITY, SCREEN_TIMEOUT)
+    last = (r.out.splitlines() or [""])[-1].strip()
+    if not r.ok or last not in ("0", "1"):
+        return DoctorRow("accessibility", UNKNOWN, said(r, "a task's read") if not r.ok else "a task's read printed %r" % last)
+    if last == "0":
+        return DoctorRow("accessibility", BAD, "pueued may not use the Accessibility API, and wk dismisses notifications through it",
+                         "at the screen of %s, answer the panel pueued raises during `wk machine setup %s` (typed on %s): Open System "
+                         "Settings, and pueued switched on in Privacy & Security, Accessibility; with no panel, there: +, shift-command-G %s, "
+                         "Open" % (c.conf.name, c.conf.name, c.inv.fleet.controller.name, pueued))
+    return DoctorRow("accessibility", OK, "pueued may use the Accessibility API")
+
+
 def panels(c):
     """Nothing but the browser is drawn over the desktop: a notification, an alert or a system panel (an accessory's
     prompt, a consent) covers the page, and a banner animates beside it (the person, 2026-12-03: "notifications that need
     to be dismissed to prevent benchmarking noise"). Which windows count is PANELS', by what draws them, not a list of
     cases. Read by a task, whose Screen Recording (the `screen capture` row) its images need, never over ssh: there the
     image asks the ssh server's consent (tailscaled's on tolken, 2026-12-03, which the person granted; since 2026-12-04 a
-    Mac's ssh server is sshd, which nothing of wk's asks, and tailscaled's grant may be switched off). Dismissing one is
-    a person's, at the Mac's screen."""
+    Mac's ssh server is sshd, which nothing of wk's asks, and tailscaled's grant may be switched off). Its fix dismisses
+    Notification Center's notifications (the person, 2026-12-04: "Notifications must be dismissed automatically, and we
+    must stop runs when we detect them"; the stop is the task's rule, a leg under a bad reading is void); what is not
+    Notification Center's, a consent panel or an alert, stays a person's, at the Mac's screen."""
     r = c.inv.tasks(c.m).read(PANELS, SCREEN_TIMEOUT)
     lines = [line.split("\t") for line in r.out.splitlines()]
     if r.ok and ["unseen"] in lines:
@@ -204,10 +236,18 @@ def panels(c):
     named = lambda found: ", ".join("%s's %r" % (owner, title) if title else owner for _, owner, title in found)
     unseen, shown = [w for w in lines if w[0] == "unseen" and len(w) == 3], [w for w in lines if w[0] == "panel" and len(w) == 3]
     if shown:
-        return DoctorRow("panels", BAD, "on screen: " + named(shown), "dismiss each at the screen of %s" % c.conf.name)
+        return DoctorRow("panels", BAD, "on screen: " + named(shown),
+                         "wk dismisses Notification Center's at a benchmark's start (the accessibility row); any other is yours, at the "
+                         "screen of %s" % c.conf.name)
     if unseen:
         return DoctorRow("panels", UNKNOWN, "no image of the window of " + named(unseen))
     return DoctorRow("panels", OK, "no notification or panel on screen")
+
+
+def panels_fix(c):
+    """Notification Center's notifications dismissed by a task (pueued's Accessibility grant) through dismiss.py, which
+    prints `dismissed <n>: <what>` last, or `untrusted` and fails where the grant is missing."""
+    return c.inv.tasks(c.m).read(DISMISS, SCREEN_TIMEOUT)
 
 
 def charger(c):
@@ -439,7 +479,8 @@ GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
     Guard("screen capture", MAC, screen_capture, browser=True),
-    Guard("panels", MAC, panels, browser=True),
+    Guard("accessibility", MAC, accessibility),
+    Guard("panels", MAC, panels, fix=panels_fix),
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),

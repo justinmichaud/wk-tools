@@ -4,8 +4,9 @@
 # and Xcode's python3 holds no pyobjc, so on a fresh Mac every leg ended at once in "No module named 'objc'" (tolken,
 # 2026-12-02). webkitpy installs Cocoa and Quartz itself at the version pyobjc-core says; all three are pinned here
 # instead, by version and sha256, wheels for Xcode's python 3.9 alone, into the user's own site-packages
-# (~/Library/Python/3.9), where that python3 looks and nothing of the system's is touched. 11.1 is the previous tree's
-# pin and among the last releases for python 3.9. compare-results, which `wk bench` runs for an A/B, imports scipy and
+# (~/Library/Python/3.9), where that python3 looks and nothing of the system's is touched, with ApplicationServices
+# (and CoreText, which it imports), the Accessibility API the bench role's dismiss.py closes notifications through.
+# 11.1 is the previous tree's pin and among the last releases for python 3.9. compare-results, which `wk bench` runs for an A/B, imports scipy and
 # numpy (Welch's t): 1.13.1 and 2.0.2 are their last releases for python 3.9; numpy has two arm64 wheels (macOS 11 and
 # 14), and either digest is taken.
 
@@ -49,9 +50,9 @@
 
 # The proof: what run-benchmark and compare-results import, imported (in a dry run, only where nothing was to be
 # installed).
-- name: Import objc, AppKit, Quartz, numpy and scipy.stats
+- name: Import objc, AppKit, Quartz, ApplicationServices, numpy and scipy.stats
   ansible.builtin.command:
-    argv: ["{{ wk_mac_python }}", -c, "import objc, AppKit, Quartz, numpy, scipy.stats; print(objc.__version__)"]
+    argv: ["{{ wk_mac_python }}", -c, "import objc, AppKit, Quartz, ApplicationServices, numpy, scipy.stats; print(objc.__version__)"]
   register: wk_mac_says
   changed_when: false
   check_mode: false

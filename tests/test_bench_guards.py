@@ -160,7 +160,7 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\npanel\tuniversalAccessAuthWarn\tScreen Recording\nread 13\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], panels=(
             "missing", "on screen: Notification Center's 'Notification Center', universalAccessAuthWarn's 'Screen Recording'",
-            "dismiss each at the screen of mac"))))
+            "wk dismisses Notification Center's at a benchmark's start (the accessibility row); any other is yours, at the screen of mac"))))
         self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\nread 7\n")
         self.assertEqual(self.row("panels")[1], "on screen: IOUIAgent")
         self.m.on(tuple(guards.PANELS), "unseen\tSecurityAgent\t\nread 7\n")
@@ -174,7 +174,7 @@ class TestTheMacsGuards(Guards):
 
     def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_pueued_where_system_settings_grants_it(self):
         self.assertEqual(self.row("screen capture")[:2], ("ok", "pueued may record the screen"))
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.PANELS)])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
         self.assertNotIn(tuple(guards.SCREEN), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (
@@ -186,6 +186,31 @@ class TestTheMacsGuards(Guards):
         self.assertEqual(self.row("screen capture")[:2], ("unknown", "the task did not end in 60 s"))
         self.m.on(tuple(guards.SCREEN), "Traceback\n")
         self.assertEqual(self.row("screen capture")[:2], ("unknown", "a task's preflight printed 'Traceback'"))
+
+    def test_accessibility_is_read_by_a_task_and_missing_names_pueued_where_system_settings_grants_it(self):
+        self.assertEqual(self.row("accessibility")[:2], ("ok", "pueued may use the Accessibility API"))
+        self.assertIn(tuple(guards.ACCESSIBILITY), self.w.tasks("mac").reads)
+        self.assertNotIn(tuple(guards.ACCESSIBILITY), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
+        self.m.on(tuple(guards.ACCESSIBILITY), "0\n")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], accessibility=(
+            "missing", "pueued may not use the Accessibility API, and wk dismisses notifications through it",
+            "at the screen of mac, answer the panel pueued raises during `wk machine setup mac` (typed on vault): Open System Settings, "
+            "and pueued switched on in Privacy & Security, Accessibility; with no panel, there: +, shift-command-G "
+            "/home/u/wk/cache/pueue-%s/pueued, Open" % VARS["wk_pueue_version"]))))
+        self.m.on(tuple(guards.ACCESSIBILITY), Result(124, "", "the task did not end in 60 s"))
+        self.assertEqual(self.row("accessibility")[:2], ("unknown", "the task did not end in 60 s"))
+        self.m.on(tuple(guards.ACCESSIBILITY), "Traceback\n")
+        self.assertEqual(self.row("accessibility")[:2], ("unknown", "a task's read printed 'Traceback'"))
+
+    def test_the_panels_fix_dismisses_notification_centers_notifications_by_a_task_and_fails_without_the_grant(self):
+        self.assertTrue(os.path.isfile(guards.DISMISS[-1]), guards.DISMISS[-1])
+        self.m.on(tuple(guards.DISMISS), "closed\tTips, See what's new in macOS 27 (Close)\ndismissed 1: Tips, See what's new in macOS 27 (Close)\n")
+        done = dict(guards.fix(self.w.inv("mac"), self.w.confs["mac"]))
+        self.assertEqual(done["panels"], "dismissed 1: Tips, See what's new in macOS 27 (Close)")
+        self.assertIn(tuple(guards.DISMISS), self.w.tasks("mac").reads)
+        self.assertNotIn(tuple(guards.DISMISS), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
+        self.m.on(tuple(guards.DISMISS), Result(1, "untrusted\n"))
+        self.assertEqual(dict(guards.fix(self.w.inv("mac"), self.w.confs["mac"]))["panels"], "failed: untrusted")
 
     def test_on_its_battery_or_in_low_power_mode_is_missing_and_a_mac_with_neither_has_no_row(self):
         self.m.on(("pmset", "-g", "batt"), "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; present: true\n")
