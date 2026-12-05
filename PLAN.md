@@ -266,13 +266,14 @@ These block the tracks named. Nothing in this file works around them.
       on one core). Until you decide, the Linux measured build is the profile without LTO (lib/wk/bench/pgo.py,
       LINUX_LTO), the Mac's full LTO as answered. Options: keep Linux without LTO; try ThinLTO there
       (`-DLTO_MODE=thin`, parallel too); dig into the full-LTO miscompile (upstream's, if it is one).
-- [ ] **N18. Send upstream the one-line CMake PGO fix** (2026-12-05, found by the first live `jsc-release-pgo` on
-      moose): `WebKitMacros.cmake` gives `PGO_COMPILE_OPTIONS` to every language of a library target
-      (`target_compile_options(${_target} PRIVATE ${PGO_COMPILE_OPTIONS})`, twice), and swiftc refuses
-      `-fprofile-generate`, so `-DENABLE_LLVM_PROFILE_GENERATION=ON` cannot build WTF's Swift module; the file's own
-      `WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT` is the fix. Until it lands, wk's CMake PGO builds pass
-      `-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF), in
-      both builds alike; remove it then.
+- [x] **N18. The one-line CMake PGO fix stays here: no upstream fix** (the person, 2026-12-05: "No upstream fix,
+      upstream reported no issues, confirm"). Confirmed in the tree (e21d46645393): upstream's CMake PGO (94556bd2d2ae,
+      2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target (`WebKitMacros.cmake`,
+      `target_compile_options`, twice), and nothing broke then because no Linux target had Swift sources: the Swift
+      feature option came 2026-05-07 (644b00dcfcd5) and WTF's own Swift sources 2026-11-24 (4071afa32da3), on by
+      default where a Swift 6.3 toolchain is found, as the SDK container's is. So upstream reported none, and the
+      combination is eleven days old. wk's CMake PGO builds keep passing `-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF
+      -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF) in both builds alike; nothing is sent.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps.

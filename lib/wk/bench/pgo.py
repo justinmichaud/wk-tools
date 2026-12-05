@@ -50,10 +50,11 @@ ARCH = "arm64"
 # writes nothing: "Neither __llvm_profile_counter_bias nor __llvm_profile_bitmap_bias is defined", moose 2026-12-05).
 RAW_NAME = "JavaScriptCore_%m_pid%p.profraw"
 # Upstream's CMake hands its PGO compile option to every language of a library target, and swiftc refuses
-# `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build); WebKitMacros.cmake has
-# WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT for exactly this, unused there (N18, upstream's fix). Until it lands, a CMake PGO
-# build leaves out the two prototype features that pull Swift in, in both of its builds alike, so the measured code is
-# the instrumented code; neither is JavaScriptCore's.
+# `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build). Upstream met none of it:
+# its CMake PGO (2026-04-10) predates WTF's Swift sources on Linux (2026-11-24, on by default where a Swift 6.3
+# toolchain is found). The person's call (N18, 2026-12-05): no upstream fix; a CMake PGO build leaves out the two
+# prototype features that pull Swift in, in both of its builds alike, so the measured code is the instrumented code;
+# neither is JavaScriptCore's.
 SWIFT_OFF = "-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF"
 # A jsc build's one profile, merged by the toolchain's own llvm-profdata (on PATH in the SDK container, Xcode's through
 # xcrun), as upstream's pgo-profile merge calls it: that script insists on WebCore's and WebKit's profiles too (moose,

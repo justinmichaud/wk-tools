@@ -4227,3 +4227,7 @@ unattended." Done in code, nothing run live (below, why):
   a mean 137.68623, b mean 138.22866, pValue 0.2936542796, 1.004 times better, **Results ARE NOT significant**.
   K12's check 1 holds at 5 rounds (0.4% apart, p 0.29) where 3 rounds called 0.6% significant (p 0.048): the
   default for jsc on moose should be 5 rounds, not 3.
+- **N18 confirmed, no fix sent (the person, 14:00):** in the tree at e21d46645393, upstream's CMake PGO (94556bd2d2ae,
+  2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target; the Swift feature option came
+  2026-05-07 and WTF's Swift sources 2026-11-24 (4071afa32da3), so no PGO build upstream ever compiled Swift with it,
+  and upstream's "no issues" is right for upstream's time. SWIFT_OFF stays in wk (PLAN.md, N18 done).
