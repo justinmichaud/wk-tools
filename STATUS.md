@@ -4212,3 +4212,14 @@ unattended." Done in code, nothing run live (below, why):
   full LTO gives a jsc that crashes in its argument parsing. Until the person decides N19, the Linux measured build
   takes the profile without LTO (what works, and what the previous tree did off the Mac); the Mac's keeps
   `--lto-mode=full` (Q10; Xcode's ld64, untested there).
+- **The Mac A/B's parts, end to end on moose, 08:10 (38c9f73f):** `wk build k20 jsc-release-pgo` (task 16) built
+  with the profile and no LTO and passed its smoke run; `wk bench k20 js3 --against k20 --rounds 3` (task 17, K12's
+  first live check, an A/A of one build through the stitching) ran its six legs in the order 1-A 1-B 2-B 2-A 3-A
+  3-B after the 8-minute rest, every guard reading ok after each leg, and compare-results over A's three JSONs and
+  B's three said: a mean 137.56455, b mean 138.37626, pValue 0.0483735950, 1.006 times better, **Results ARE
+  significant**. One build against itself, 0.6% apart at p 0.048: that is the noise floor's size on moose for js3
+  in jsc at 3 rounds, and upstream's 0.05 threshold with no correction calls it a difference. K12's check 1 ("no
+  significant difference") is not met at 3 rounds; a 5-round A/A (task 18) is queued to see whether more rounds
+  settle it (`wk bench k20 js3 --last --on moose` in the morning). While it runs, `wk enter k20 --on moose` was
+  refused: "a benchmark owns moose: k20:bench:js3 runs (task 18)", K22's lockout live. The PGO jsc's JetStream 3 on
+  moose: about 138 pts (the instrumented one 106). Everything of the Mac's own waits on N17.

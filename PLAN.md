@@ -986,7 +986,10 @@ results directory and the log. What follows is the design after that decision.
       one upstream run per arm at the plan's own count, the order flipped each round (A B, B A, ...), and
       compare-results over every leg's JSON (verified 2026-12-04: it pools the files' iterations itself,
       `benchmark_json_merge`); the guards are read after every leg, a bad one voids that leg alone and it is run once
-      more. The design is final in AB-STATUS.md. (2026-12-04 night, in code: a run is legs, `suites.Leg`, built by
+      more. The design is final in AB-STATUS.md. **Live on moose 2026-12-05 08:10: the js3 A/A of one PGO build, 3
+      rounds, ran as designed (1-A 1-B 2-B 2-A 3-A 3-B, every guard ok after each leg) and compare-results called
+      it significant: means 137.56 and 138.38, p 0.048, 0.6% apart. The floor at 3 rounds; a 5-round A/A queued
+      (task 18).** (2026-12-04 night, in code: a run is legs, `suites.Leg`, built by
       `suites.alternating`; `run.Run.main` reads the guards after each, moves a void leg's outputs to `void-<leg>/`,
       waits the waits out again, runs the fixes and the leg once more, and a second void leg ends the run NOT
       MEASURED; `--rounds` is outer rounds for every suite, run-benchmark at its plan's own count; Speedometer 3's
