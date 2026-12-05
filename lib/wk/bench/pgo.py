@@ -28,6 +28,7 @@ lands under `<ws>/build/<the plain output>.pgo/`: `log`, `<plan>/` (the leg's ou
 
 import dataclasses
 import json
+import re
 import sys
 
 from wk import webkit
@@ -59,6 +60,10 @@ SWIFT_OFF = "-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF
 # 2026-12-05: "Processing JavaScriptCore, WebCore, WebKit as required", JavaScriptCore merged, WebCore "no input files"),
 # which a jsc build has not. A port's profiles go through pgo-profile as before.
 MERGE = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" merge --sparse --output "$0" "$1"/*.profraw'
+# The gate reads the toolchain's own `llvm-profdata show` of a merged profile ("Total functions", "Maximum function
+# count"), as the previous tree did: upstream's `pgo-profile summarize` printed nothing for a good profile (moose,
+# 2026-12-05: 23703 functions, a top count of 361830369, and its output empty).
+SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$0"'
 
 
 def root(preset, out):
@@ -160,19 +165,20 @@ class Build:
         return [(name, "%s/combined/%s.profdata" % (self.base, name)) for name in VARS["wk_pgo_frameworks"]]
 
     def gate(self):
-        """upstream's summary of each profile read back: None, or why the profile is not one to build with."""
+        """Each merged profile read back with llvm-profdata show: None, or why the profile is not one to build with
+        (fewer functions than wk_pgo_functions, or a top count of zero: a throttled or covered browser's)."""
         bad = []
         for name, path in self.profiles():
-            out = "%s/summary-%s.out" % (self.base, name)
-            failed = self.step(suites.Step([PROFILE, "summarize", path], out, self.src))
+            out = "%s/show-%s.out" % (self.base, name)
+            failed = self.step(suites.Step(["sh", "-c", SHOW, path], out, self.src))
             if failed:
                 return failed
-            counts = [int(line.split()[0]) for line in (self.m.read(out) or "").splitlines() if line.split()[:1] and line.split()[0].isdigit()]
-            if len(counts) <= VARS["wk_pgo_functions"] or not counts or max(counts) <= 0:
-                bad.append("%s: %d functions counted (more than %d wanted)%s" % (name, len(counts), VARS["wk_pgo_functions"],
-                                                                               ", the top count 0" if counts and max(counts) <= 0 else ""))
+            found = dict(re.findall(r"^(Total functions|Maximum function count): (\d+)", self.m.read(out) or "", re.M))
+            functions, top = int(found.get("Total functions", 0)), int(found.get("Maximum function count", 0))
+            if functions <= VARS["wk_pgo_functions"] or top <= 0:
+                bad.append("%s: %d functions counted (more than %d wanted), the top count %d" % (name, functions, VARS["wk_pgo_functions"], top))
             else:
-                self.say("profile %s: %d functions counted, the top count %d" % (name, len(counts), max(counts)))
+                self.say("profile %s: %d functions counted, the top count %d" % (name, functions, top))
         return "; ".join(bad) or None
 
     def main(self):

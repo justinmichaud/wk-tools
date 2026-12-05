@@ -4169,3 +4169,9 @@ unattended." Done in code, nothing run live (below, why):
   required" and found no WebCore input. So a jsc build merges with the toolchain's own `llvm-profdata merge --sparse`
   (LLVM 21.1.6 at `/jhbuild/install/bin` in the container, on PATH; Xcode's through xcrun), the one call upstream's
   script makes per framework; the gate stays upstream's `summarize`. Queued again after the fix.
+- **K20 live on moose, fifth try (03:55, task 12 at 5da7195d):** the merge by llvm-profdata held
+  (`JavaScriptCore.profdata`: `llvm-profdata show` says 23703 functions, maximum function count 361830369, total
+  count 7.98e10; JetStream 3 under the instrumented jsc 105.53 pts), and the gate read 0 functions: upstream's
+  `pgo-profile summarize` printed nothing for it (exit 0, empty; its parse of `show --all-functions
+  --value-cutoff=10` through c++filt finds no "Function count" line on LLVM 21.1.6). The gate reads `llvm-profdata
+  show`'s totals itself now, as the previous tree did. Queued again after the fix.

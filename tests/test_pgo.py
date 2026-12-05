@@ -20,7 +20,7 @@ PROFILE = "Tools/Scripts/pgo-profile"
 
 
 def summary(functions, top=90):
-    return "".join("%-15s f%d\n" % (top - i % 3, i) for i in range(functions))
+    return "Instrumentation level: IR  entry_first = 0\nTotal functions: %d\nMaximum function count: %d\nTotal count: 7983\n" % (functions, top)
 
 
 class Pgo(unittest.TestCase):
@@ -59,7 +59,7 @@ class Pgo(unittest.TestCase):
             for path in (where + "/jsc", where + "/bin/jsc", where + "/Release/MiniBrowser.app"):
                 self.m.files[path] = ""
             self.m.files[built] = "%s %s\n" % (HEAD, preset)
-        if cmd[:2] == [PROFILE, "summarize"]:
+        if cmd[:3] == ["sh", "-c", pgo.SHOW]:
             return summary(self.functions)
         if "run-benchmark" in cmd[0]:
             self.m.files[cmd[-1]] = "{}\n"
@@ -104,7 +104,7 @@ class TestAJscBuild(Pgo):
         self.assertIn("%s/JavaScriptCore_%%m_pid%%p.profraw env DYLD_FRAMEWORK_PATH=%s %s/jsc" % (raw, gen, gen), ran[2][1])
         self.assertTrue(ran[2][1].endswith(" cli.js"))
         self.assertEqual(ran[3][1], "sh -c %s %s/JavaScriptCore.profdata %s" % (pgo.MERGE, raw, raw))
-        self.assertEqual(ran[4][1], "%s summarize %s/JavaScriptCore.profdata" % (PROFILE, raw))
+        self.assertEqual(ran[4][1], "sh -c %s %s/JavaScriptCore.profdata" % (pgo.SHOW, raw))
         self.assertIn("-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JavaScriptCore.profdata" % raw, ran[5][1])
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
@@ -115,7 +115,7 @@ class TestAJscBuild(Pgo):
         r = self.build("jsc-release-pgo")
         self.assertEqual(r.code, 1)
         self.assertEqual(len(self.ran), 5)
-        self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: JavaScriptCore: 300 functions counted (more than 1000 wanted)")
+        self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: JavaScriptCore: 300 functions counted (more than 1000 wanted), the top count 90")
 
     def test_a_bad_guard_stops_the_collection_not_built_after_the_instrumented_build(self):
         self.m.on(LID, CLAMSHELL % "Yes")
@@ -150,7 +150,7 @@ class TestAMacBuild(Pgo):
         self.assertIn((SRC, "%s combine --speedometer3 %s/speedometer3/raw --jetstream3 %s/jetstream3/raw --motionmark %s/motionmark/raw --output %s/combined"
                        % (PROFILE, base, base, base, base)), ran)
         self.assertIn((SRC, "%s compress --input %s/combined --output %s/compressed/arm64" % (PROFILE, base, base)), ran)
-        self.assertEqual([c[1] for c in ran if "summarize" in c[1]], ["%s summarize %s/combined/%s.profdata" % (PROFILE, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
+        self.assertEqual([c[1] for c in ran if c[1].startswith("sh -c " + pgo.SHOW)], ["sh -c %s %s/combined/%s.profdata" % (pgo.SHOW, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
         self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed -jobs" % base, ran[-1][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-pgo " % OUT, ran[-1][1])
         self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release" % OUT)
