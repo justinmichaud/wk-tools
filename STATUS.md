@@ -4175,3 +4175,10 @@ unattended." Done in code, nothing run live (below, why):
   `pgo-profile summarize` printed nothing for it (exit 0, empty; its parse of `show --all-functions
   --value-cutoff=10` through c++filt finds no "Function count" line on LLVM 21.1.6). The gate reads `llvm-profdata
   show`'s totals itself now, as the previous tree did. Queued again after the fix.
+- **K20 live on moose, sixth try (04:25, task 13 at eb719c85):** the gate passed (`profile JavaScriptCore: 23713
+  functions counted, the top count 543828804`) and the measured build failed at CMake's configure: "Could NOT find
+  Threads", its first link check failing under `-flto=full` because the container's default linker is `ld.bfd`,
+  which wants `LLVMgold.so` (absent); upstream picks lld for the build itself (OptionsCommon.cmake, LTO or
+  DEVELOPER_MODE) but after that check. Probed in the container: `clang -flto=full -fuse-ld=lld` links, `clang
+  -flto=full` alone does not. The Linux measured build names lld in CMake's linker flags from the start (LLD); a
+  Mac's CMake build does not (ld64 links LTO). Queued again after the fix.

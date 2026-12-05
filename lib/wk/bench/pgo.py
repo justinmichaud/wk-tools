@@ -64,6 +64,10 @@ MERGE = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" merge 
 # count"), as the previous tree did: upstream's `pgo-profile summarize` printed nothing for a good profile (moose,
 # 2026-12-05: 23703 functions, a top count of 361830369, and its output empty).
 SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$0"'
+# A full-LTO build on Linux links with lld, which upstream picks for the build itself (OptionsCommon.cmake) but not
+# for CMake's first checks, which the container's ld.bfd fails on for want of an LLVM gold plugin (moose, 2026-12-05:
+# "Could NOT find Threads"); the linker flags name lld from the start. A Mac's ld64 links LTO itself.
+LLD = "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld"
 
 
 def root(preset, out):
@@ -91,7 +95,8 @@ def measured(preset, kind, pgo):
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed" % pgo))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
-                               cmake="%s -DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata %s" % (p.cmake, pgo, SWIFT_OFF))
+                               cmake=" ".join(filter(None, [p.cmake, "-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
+                                                            SWIFT_OFF, LLD if p.kinds == webkit.LINUX else ""])))
 
 
 class Build:
