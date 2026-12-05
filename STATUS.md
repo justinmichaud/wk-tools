@@ -4270,3 +4270,57 @@ unattended." Done in code, nothing run live (below, why):
   0.7394090343, 1.001 times better, Results ARE NOT significant. So the full-LTO PGO jsc runs, and scores what the
   no-LTO PGO jsc scored this morning (137.7 and 138.2 at 5 rounds): on js3 in the shell on moose, full LTO's gain
   over the profile alone is within the noise, for 26 more minutes of link.
+
+## The Mac PGO collection is upstream's collect-pgo-profiles (the person, 2026-12-05 evening; K20, N21)
+
+The person, on the recap of N18, N19 and the Mac PGO build: "PGO when using the upstream collection script is very
+significant, and works already. You shouldn't need to do anything special, it's already shipping." Read against the
+tree (e21d46645393 on moose, 4109168d6af9 on tolken; `Tools/Scripts/collect-pgo-profiles` and `pgo-profile` identical
+on both): upstream's collection is `collect-pgo-profiles --benchmarks speedometer3 jetstream3 motionmark
+--output-directory <dir> --compressed-profile-sub-path <sub>` plus run-benchmark's own options passed through, which
+runs each plan once with `--generate-pgo-profiles` (the osx driver clears `/private/tmp/WebKitPGO` before and copies
+it into the plan's diagnose directory after), `pgo-profile merge` per plan, `combine` (0.6, 0.2, 0.2) and `compress`
+into `<dir>/<sub>/`; Apple's `build-and-collect-pgo-profiles` wraps it for Safari and checks the result into
+WebKitAdditions/Profiling/<triple>, which is what ships. The previous tree's build/mac-pgo.sh ran the same script, with
+`--benchmark-custom-options <plan> local-copy:<pinned> timeout:7200` and a harness of its own. wk's pgo.py had rebuilt
+all of it by hand (a run-benchmark leg per plan, the directory cleared and moved, merge, combine, compress as five
+steps): it now runs the one upstream command (lib/wk/bench/pgo.py, `legs()`: `rm -rf profiles/` first, which the
+script insists on finding absent or empty, then collect-pgo-profiles into `profiles/`; the gate reads
+`profiles/output/<Framework>.profdata`; the measured build reads `profiles/compressed`). Three things it is handed, each
+with its reason in the code: the pinned payloads and `timeout` as before, `http-server-type:builtin` (the script asks
+for twisted, which tolken's python has not: "No module named 'twisted'"; a `wk bench` leg uses the built-in server),
+and `--run-benchmark-harness lib/wk/bench/pgo_run_benchmark.py`: upstream's `--generate-pgo-profiles` reads the
+driver's `pgo_profile_output_directories`, which only OSXSafariDriver names, so in MiniBrowser run-benchmark raises
+NotImplementedError at its first leg (both checkouts; the factory lists both drivers on tolken and moose). The harness
+is upstream's run-benchmark with that one property set on OSXMiniDriver from the safari driver, as the previous tree's
+pgo-run-benchmark.py was ("TODO: upstream the property"), and it says so and stands aside once the tree has it (N21,
+the person's). The measured Xcode build also gets `ENABLE_USER_SCRIPT_SANDBOXING=NO`: the Copy Profiling Data phases
+of bmalloc, WTF and JavaScriptCore (bmalloc/Scripts/copy-profiling-data.py) read
+`<folder>/<arch>/<Framework>.profdata.compressed` for `$(ARCHS)`, and their sandbox declares arm64e's and x86_64's as
+inputs, not arm64's (the previous tree hit the denial; libJavaScriptCore's xcconfig turns the sandbox off for itself
+already). The jsc path (no upstream collection for the shell) is as before. The Mac build on tolken still waits on the
+lid (N17): the instrumented products are built (task 26), the collection is the first thing a re-queued task runs after
+the guards. Said plainly for the record: the two A/As of the morning compared a PGO build with itself (A/A), not PGO
+against no PGO; nothing here measured PGO's gain, and the person says it is large.
+
+**The person, later the same evening: "It feels like you are redoing too much that already works upstream", "Nothing should
+ever be by hand", "Wpe is shipping with pgo, so this can't be too hard".** How WPE does it, from Lauro Moura's Web
+Engines Hackfest talk of June 2026 (webengineshackfest.org/slides/speeding_up_wpewebkit_and_webkitgtk_with_profile_
+guided_optimization_by_lauro_moura.pdf; the tree has the CMake options and nothing else, CI support is listed as future
+work): the instrumented build is `-DENABLE_LLVM_PROFILE_GENERATION=1`; the benchmarks (JetStream, Speedometer,
+MotionMark) run in WPE's MiniBrowser with `LLVM_PROFILE_FILE` naming the files (`/tmp/profile-%p.profraw`), the
+browser ended by SIGTERM (315631@main made MiniBrowser exit cleanly for it; the child processes dump in their SIGTERM
+handlers; bwrap sandboxing off, it interfered); `llvm-profdata merge -output <plan>.profdata *.profraw` per plan,
+the plans merged weighted (MotionMark 0.6, Speedometer 0.2, JetStream 0.2: the embedded weighting, where Apple's
+pgo-profile puts 0.6 on Speedometer); `llvm-profdata show --topn=20` to look at it; the optimized build
+`-DUSE_PGO_PROFILE=1 -DPGO_PROFILE_PATH=<profdata>` (backend-plugin warnings demoted by CMake). Results on an x86-64
+laptop at N=2: LTO alone at most 10% over vanilla, PGO on top of LTO another 5 to 15% depending on the benchmark,
+the merged profile keeping most of the matched-profile gains. So wk's Linux path is WPE's own, step for step:
+the jsc build already runs it (LLVM_PROFILE_FILE, llvm-profdata merge and show, USE_PGO_PROFILE), and a
+`wpe-release-pgo` (K21b) is the same commands with run-benchmark's `minibrowser-wpe` driver in place of the shell,
+nothing new to write. Nothing in wk's PGO build is done by hand: every step is one upstream command the task runs.
+
+Loose end seen on the way (ante, 2026-12-05 21:15): `./wk selftest` run with an open stdin that never closes (a
+background shell's) hangs at test 549, in the fake ssh stub of a `sleep 60` test (`tests/...`: the stub does
+`cat >"$STUB/stdin"` and waits for EOF); 1.5 h at 0% CPU. Run with `< /dev/null` it passes as before. The stub, or
+the machine layer's ssh call, should not inherit the caller's stdin; not fixed here.

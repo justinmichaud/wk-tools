@@ -276,6 +276,12 @@ These block the tracks named. Nothing in this file works around them.
       call, so an LTO build of WebKit there (WebKitCompilerFlags.cmake defines HAVE_PRESERVE_MOST for every
       LTO_MODE) needs `-z now` (or `-fno-plt`) in its linker flags, or HAVE_PRESERVE_MOST off; Darwin binds eagerly
       and never sees it. Yours to report or not; wk carries the flag itself either way.
+- [ ] **N21. Upstream: OSXMiniDriver should name its PGO profile directories** (2026-12-05, from K20): run-benchmark's
+      `--generate-pgo-profiles` clears and copies `pgo_profile_output_directories`, which only OSXSafariDriver names
+      (`/private/tmp/WebKitPGO`), so `collect-pgo-profiles --browser minibrowser` raises NotImplementedError at its
+      first leg; wk runs it through lib/wk/bench/pgo_run_benchmark.py, which sets the property (the previous tree's
+      build/pgo-run-benchmark.py, "TODO: upstream the property onto OSXMiniDriver"). Yours to send or not; the
+      harness says so and stands aside once the tree has it.
 - [x] **N18. The one-line CMake PGO fix stays here: no upstream fix** (the person, 2026-12-05: "No upstream fix,
       upstream reported no issues, confirm"). Confirmed in the tree (e21d46645393): upstream's CMake PGO (94556bd2d2ae,
       2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target (`WebKitMacros.cmake`,
@@ -1052,20 +1058,29 @@ results directory and the log. What follows is the design after that decision.
 - [ ] **K20. Every performance build is a PGO build** (2026-12-05 night, in code: `lib/wk/bench/pgo.py` and the
       presets `jsc-release-pgo` (Linux, the Mac) and `mac-release-pgo`, rows of PRESETS whose `pgo` names the plain
       preset; `wk build` of one queues a task that re-enters wk and runs the three phases: the instrumented build into
-      `<products>-gen`, the collection (the guards read first as a benchmark's task reads them, the fixes run; a port's
-      three plans in MiniBrowser at `--timeout 7200` of the pinned payloads, the profile directory the frameworks compile
-      in, `/private/tmp/WebKitPGO`, cleared before and moved under the build's own after each; a jsc build's one
-      JetStream 3 run with `LLVM_PROFILE_FILE`; upstream's `pgo-profile merge`, `combine`, `compress`, and `summarize`
-      read back as the gate: more than wk_pgo_functions functions counted, the top count above zero), the measured build
-      with `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=` (Xcode) or
-      `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=` (CMake); `wk bench` measures the PGO preset by default.
+      `<products>-gen`, the collection (the guards read first as a benchmark's task reads them, the fixes run; for a
+      port, upstream's own `Tools/Scripts/collect-pgo-profiles` of the three plans in MiniBrowser (the person,
+      2026-12-05 evening: "PGO when using the upstream collection script is very significant, and works already. You
+      shouldn't need to do anything special, it's already shipping"; until then wk ran the plans, moves, merges, combine
+      and compress itself): run-benchmark `--generate-pgo-profiles` once per plan, `pgo-profile merge`, `combine`,
+      `compress`, with the pinned payloads, `timeout` 7200 and the built-in http server as `--benchmark-custom-options`
+      and run-benchmark through lib/wk/bench/pgo_run_benchmark.py (N21); a jsc build's one JetStream 3 run with
+      `LLVM_PROFILE_FILE`, merged by llvm-profdata; `llvm-profdata show` of each profile read back as the gate: more
+      than wk_pgo_functions functions counted, the top count above zero), the measured build with `--lto-mode=full
+      WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/profiles/compressed
+      ENABLE_USER_SCRIPT_SANDBOXING=NO` (Xcode: the Copy Profiling Data phases' sandbox declares arm64e and x86_64
+      inputs alone) or `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=` with lld and `-z now` (CMake, N19);
+      `wk bench` measures the PGO preset by default.
       **Live on moose, 2026-12-05 04:55: jsc-release-pgo BUILT end to end** (task 14 at 8f088915, after six tries
       that each found one thing: the re-entry barrier, Swift's refusal of the PGO flag (N18), `%c` in the profile
       name, pgo-profile's three frameworks, summarize's empty output, ld.bfd under LTO; STATUS.md has each): the
       collection 177 s, the profile 23722 functions, the measured build 35 min of which the full-LTO link about 30
       on one core.
       Left: the `browser` guard (WebGL, GPU process, rAF rate) before a collection, the profile's sha in `wk-built`,
-      `wpe-release-pgo` with K21b. **Live, not run:** jsc-release-pgo on tolken waits on the lid; on moose it is the
+      `wpe-release-pgo` with K21b: WPE's own procedure (Lauro Moura, Web Engines Hackfest 2026; STATUS.md 2026-12-05
+      evening) is the jsc path's commands with run-benchmark's `minibrowser-wpe` driver: `LLVM_PROFILE_FILE`, the
+      browser ended by SIGTERM with bwrap sandboxing off, `llvm-profdata merge` per plan and weighted across them
+      (MotionMark 0.6), `-DUSE_PGO_PROFILE=1 -DPGO_PROFILE_PATH=`. **Live, not run:** jsc-release-pgo on tolken waits on the lid; on moose it is the
       next live step.) (the person, 2026-12-04: "all perf builds should be pgo builds
       (the previous version of wk did this)"). The previous tree's `mac-release-pgo` (main's `build/mac-pgo.sh` and
       README.md: an instrumented build, `Tools/Scripts/collect-pgo-profiles` driving the benchmarks, the profile merged

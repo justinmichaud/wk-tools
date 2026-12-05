@@ -2,6 +2,10 @@
 and in the task the three phases' upstream commands against the fake world, the collection gated by the guards and by
 the profile read back."""
 
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from tests.provision import CLAMSHELL, LID, mac, provisioned, server
@@ -16,7 +20,6 @@ SRC, OUT = "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 JS3 = "/home/u/wk/cache/jetstream3-" + VARS["wk_jetstream3"]["commit"]
 SP3 = "/home/u/wk/cache/speedometer3-" + VARS["wk_speedometer3"]["commit"]
 PROBE = "cores 10\ntotal_bytes 34359738368\n"
-PROFILE = "Tools/Scripts/pgo-profile"
 
 
 def summary(functions, top=90):
@@ -141,31 +144,32 @@ class TestAJscBuild(Pgo):
 class TestAMacBuild(Pgo):
     preset, kind = "mac-release-pgo", "mac"
 
-    def test_the_collection_is_the_three_plans_in_minibrowser_of_the_pinned_payloads_combined_and_compressed(self):
+    def test_the_collection_is_upstreams_collect_pgo_profiles_of_the_three_plans_in_minibrowser_of_the_pinned_payloads(self):
         r = self.build("mac-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)
         gen, base = OUT + "/Release-gen/Release", OUT + "/Release.pgo"
         ran = self.commands()
+        self.assertEqual(len(ran), 7, ran)     # the instrumented build, the clear, the collection, three profiles read back, the measured build
         self.assertIn("ENABLE_LLVM_PROFILE_GENERATION=YES", ran[0][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-gen" % OUT, ran[0][1])
-        legs = [c for c in ran if "run-benchmark" in c[1]]
-        self.assertEqual([c[0] for c in legs], [SRC] * 3)
-        self.assertEqual(legs[0][1], "Tools/Scripts/run-benchmark --plan speedometer3 --browser minibrowser --platform osx --build-directory %s --timeout 7200 "
-                                     "--local-copy %s --diagnose-directory %s/speedometer3/diagnose --output-file %s/speedometer3/result.json" % (gen, SP3, base, base))
-        self.assertIn("--plan jetstream3 ", legs[1][1])
-        self.assertIn("--local-copy " + JS3, legs[1][1])
-        self.assertIn("--plan motionmark ", legs[2][1])
-        self.assertNotIn("--local-copy", legs[2][1])
-        self.assertEqual(ran[1][1], 'sh -c rm -rf "$0" && mkdir -p "$0" ' + pgo.MAC_PROFILES)
-        self.assertEqual(ran[3][1], 'sh -c rm -rf "$1" && mv "$0" "$1" %s %s/speedometer3/raw' % (pgo.MAC_PROFILES, base))
-        self.assertEqual(ran[4][1], "%s merge %s/speedometer3/raw" % (PROFILE, base))
-        self.assertIn((SRC, "%s combine --speedometer3 %s/speedometer3/raw --jetstream3 %s/jetstream3/raw --motionmark %s/motionmark/raw --output %s/combined"
-                       % (PROFILE, base, base, base, base)), ran)
-        self.assertIn((SRC, "%s compress --input %s/combined --output %s/compressed/arm64" % (PROFILE, base, base)), ran)
-        self.assertEqual([c[1] for c in ran if c[1].startswith("sh -c " + pgo.SHOW)], ["sh -c %s %s/combined/%s.profdata" % (pgo.SHOW, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
-        self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed -jobs" % base, ran[-1][1])
-        self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-pgo " % OUT, ran[-1][1])
+        self.assertEqual(ran[1], (None, 'sh -c rm -rf "$0" %s/profiles' % base))
+        self.assertEqual(ran[2], (SRC, "Tools/Scripts/collect-pgo-profiles --run-benchmark-harness %s --benchmarks speedometer3 jetstream3 motionmark "
+                                       "--output-directory %s/profiles --compressed-profile-sub-path compressed/arm64 "
+                                       "--benchmark-custom-options speedometer3 timeout:7200 http-server-type:builtin local-copy:%s "
+                                       "--benchmark-custom-options jetstream3 timeout:7200 http-server-type:builtin local-copy:%s "
+                                       "--benchmark-custom-options motionmark timeout:7200 http-server-type:builtin "
+                                       "--build-directory %s --browser minibrowser --platform osx" % (pgo.HARNESS, base, SP3, JS3, gen)))
+        self.assertEqual([c[1] for c in ran[3:6]], ["sh -c %s %s/profiles/output/%s.profdata" % (pgo.SHOW, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
+        self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed "
+                      "ENABLE_USER_SCRIPT_SANDBOXING=NO -jobs" % base, ran[6][1])
+        self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-pgo " % OUT, ran[6][1])
         self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release" % OUT)
+
+    def test_the_harness_is_run_benchmark_from_the_checkout_and_says_so_elsewhere(self):
+        self.assertTrue(os.path.isfile(pgo.HARNESS) and pgo.HARNESS.endswith("/lib/wk/bench/pgo_run_benchmark.py"), pgo.HARNESS)
+        with tempfile.TemporaryDirectory() as empty:
+            r = subprocess.run([sys.executable, "-I", pgo.HARNESS, "--plan", "speedometer3"], cwd=empty, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (1, "pgo_run_benchmark: not run from a WebKit checkout, there is no Tools/Scripts/run-benchmark under %s\n" % empty))
 
 
 class TestAJscBuildOnLinux(Pgo):

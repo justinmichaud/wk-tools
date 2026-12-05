@@ -5,17 +5,21 @@ task `wk build` queued, is three phases of upstream commands, one task in the bu
   1. instrumented: the plain preset built with profile generation (`ENABLE_LLVM_PROFILE_GENERATION=YES` for Xcode,
      `-DENABLE_LLVM_PROFILE_GENERATION=ON` for CMake) into products of its own, `<products>-gen`, so a killed build
      re-runs where it stopped;
-  2. collection: the suites' own legs (lib/wk/bench/suites.py: one code path with `wk bench`), each once, under the
-     instrumented products: for a port, run-benchmark's speedometer3, jetstream3 and motionmark plans in MiniBrowser
-     (upstream's pgo-profile weights them 0.6, 0.2, 0.2) at `--timeout 7200` (an instrumented run is several times
-     slower, and is not timed) of the pinned payloads; for jsc, JetStream 3's cli.js once. The instrumented frameworks
-     name their own profiles (`/private/tmp/WebKitPGO/<Framework>_%m_pid%p%c.profraw`, compiled in: WebKit's
-     InitializeThreading.cpp), so the directory is cleared before a leg and moved under the build's own after it; a
-     jsc leg is given `LLVM_PROFILE_FILE` so its file is named the same way where it is wanted. Then upstream's
-     `pgo-profile merge` per plan, `pgo-profile combine` of the plans (a jsc profile is one merge) and, for Xcode,
-     `pgo-profile compress` into the folder the build reads; `pgo-profile summarize` of each framework's profile is
-     read back as the gate the previous tree kept: more than wk_pgo_functions functions counted, the top count above
-     zero (a throttled or covered browser profiles the wrong code and writes every file the build expects);
+  2. collection: for a port, upstream's own `Tools/Scripts/collect-pgo-profiles` (the person, 2026-12-05: "PGO when
+     using the upstream collection script is very significant, and works already. You shouldn't need to do anything
+     special, it's already shipping"; the previous tree's build/mac-pgo.sh ran it too), one command under the
+     instrumented products: run-benchmark's speedometer3, jetstream3 and motionmark plans once each with
+     `--generate-pgo-profiles` (the driver clears `/private/tmp/WebKitPGO`, the path the instrumented frameworks
+     compile in, before a plan and copies the profiles into the plan's directory after it), `pgo-profile merge` per
+     plan, `pgo-profile combine` of the plans (weights 0.6, 0.2, 0.2) and `pgo-profile compress` into the folder the
+     build reads. wk hands it what a `wk bench` leg runs with, as `--benchmark-custom-options`: the pinned payloads
+     (`local-copy`), `timeout` 7200 (an instrumented run is several times slower, and is not timed), the built-in
+     http server; and run-benchmark through lib/wk/bench/pgo_run_benchmark.py (upstream's harness hook: the
+     minibrowser driver does not name the profile directories, N21). For jsc, which upstream collects nothing for,
+     JetStream 3's cli.js once in the shell with `LLVM_PROFILE_FILE`, merged by llvm-profdata. Then `llvm-profdata
+     show` of each framework's profile is read back as the gate the previous tree kept: more than wk_pgo_functions
+     functions counted, the top count above zero (a throttled or covered browser profiles the wrong code and writes
+     every file the build expects);
   3. measured: the plain preset built with the profile and full LTO (the person, Q10: full LTO, otherwise upstream's
      defaults: `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/compressed`
      for Xcode, `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged>` for CMake), into the PGO preset's
@@ -23,11 +27,14 @@ task `wk build` queued, is three phases of upstream commands, one task in the bu
 
 The collection reads the benchmark guards first, as a benchmark's task does at its start (a profile counts, it does
 not time, so the waits are not waited for, and the fixes run): one bad ends the build NOT BUILT, naming it. Everything
-lands under `<ws>/build/<the plain output>.pgo/`: `log`, `<plan>/` (the leg's outputs and `raw/`, its profiles and the merged
-`<Framework>.profdata`), `combined/`, `compressed/<arch>/`, `summary.txt`."""
+lands under `<ws>/build/<the plain output>.pgo/`: `log`, `summary.txt`, the builds' outputs; for a port `profiles/`,
+collect-pgo-profiles' output directory (`<plan>/`: the run's outputs, its profiles and merged `<Framework>.profdata`;
+`output/`: the combined profiles; `compressed/<arch>/`); for jsc `jetstream3/` (the run's output and `raw/`, its
+profile and the merged `JavaScriptCore.profdata`)."""
 
 import dataclasses
 import json
+import os
 import re
 import sys
 
@@ -38,9 +45,19 @@ from wk.core.hooks import OK
 from wk.core.vars import VARS
 from wk.tasks import sizing
 
-MAC_PROFILES = "/private/tmp/WebKitPGO"
-PROFILE = "Tools/Scripts/pgo-profile"
+COLLECT = "Tools/Scripts/collect-pgo-profiles"
+# run-benchmark as collect-pgo-profiles runs it, through wk's own harness (its docstring: the minibrowser driver names
+# no profile directories, N21); the checkout is the step's working directory, which the harness reads.
+HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pgo_run_benchmark.py")
 TIMEOUT = "7200"
+# collect-pgo-profiles asks run-benchmark for the twisted http server, which the Mac's python has not (tolken,
+# 2026-12-05: "No module named 'twisted'"); a `wk bench` leg runs run-benchmark's built-in one, so a collection does too.
+SERVER = "http-server-type:builtin"
+# The measured Xcode build's "Copy Profiling Data" phases (bmalloc's, WTF's, JavaScriptCore's; bmalloc's
+# Scripts/copy-profiling-data.py) read `<folder>/<arch>/<Framework>.profdata.compressed` under Xcode's script sandbox,
+# whose declared inputs name arm64e and x86_64 alone, so an arm64 build's read is denied (the previous tree's
+# build/mac-pgo.sh found it); that build runs its scripts unsandboxed, as libJavaScriptCore's own xcconfig has them.
+SANDBOX_OFF = "ENABLE_USER_SCRIPT_SANDBOXING=NO"
 # A port's plans, as upstream's pgo-profile weights them, with the pinned payload each is given (None: the plan pins its
 # own); a jsc build profiles JetStream 3 in the shell.
 PLANS = (("speedometer3", "speedometer3"), ("jetstream3", "jetstream3"), ("motionmark", None))
@@ -103,7 +120,7 @@ def measured(preset, kind, pgo):
     p = plain(preset, kind)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
-            "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed" % pgo))
+            "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
                                                             SWIFT_OFF, LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
@@ -147,8 +164,8 @@ class Build:
         return suites.Step(argv, "%s/%s.out" % (self.base, preset.name), self.src)
 
     def legs(self):
-        """The collection's steps: a leg per plan under the instrumented products, its profiles moved under the plan's
-        directory and merged, then combined and compressed for a port."""
+        """The collection's steps: for a port, upstream's collect-pgo-profiles of the plans under the instrumented
+        products, into `profiles/` (which it insists on finding absent or empty); for jsc, one JetStream 3 run, merged."""
         gen = webkit.products(self.gen, self.out)
         out = []
         if self.gen.jsc_only:
@@ -158,26 +175,19 @@ class Build:
             out.append(suites.Step(argv, self.base + "/jetstream3/out", "%s/cache/%s" % (self.home, suites.pinned("jetstream3"))))
             out.append(suites.Step(["sh", "-c", MERGE, raw + "/JavaScriptCore.profdata", raw], self.base + "/jetstream3/merge.out", self.src))
             return out
-        for plan, copy in PLANS:
-            leg = "%s/%s" % (self.base, plan)
-            out.append(suites.Step(["sh", "-c", 'rm -rf "$0" && mkdir -p "$0"', MAC_PROFILES], leg + "/clear.out"))
-            out.append(suites.Step(["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", gen,
-                                    "--timeout", TIMEOUT] + (["--local-copy", suites.payload(self, copy)] if copy else [])
-                                   + ["--diagnose-directory", leg + "/diagnose", "--output-file", leg + "/result.json"], leg + "/out", self.src))
-            out.append(suites.Step(["sh", "-c", 'rm -rf "$1" && mv "$0" "$1"', MAC_PROFILES, leg + "/raw"], leg + "/move.out"))
-            out.append(suites.Step([PROFILE, "merge", leg + "/raw"], leg + "/merge.out", self.src))
-        combined, compressed = self.base + "/combined", "%s/compressed/%s" % (self.base, ARCH)
-        out.append(suites.Step(["sh", "-c", 'mkdir -p "$0" "$1"', combined, compressed], self.base + "/dirs.out"))
-        out.append(suites.Step([PROFILE, "combine"] + [w for plan, _ in PLANS for w in ("--%s" % plan, "%s/%s/raw" % (self.base, plan))]
-                               + ["--output", combined], self.base + "/combine.out", self.src))
-        out.append(suites.Step([PROFILE, "compress", "--input", combined, "--output", compressed], self.base + "/compress.out", self.src))
-        return out
+        profiles = self.base + "/profiles"
+        custom = [w for plan, copy in PLANS
+                  for w in ["--benchmark-custom-options", plan, "timeout:" + TIMEOUT, SERVER] + (["local-copy:" + suites.payload(self, copy)] if copy else [])]
+        return [suites.Step(["sh", "-c", 'rm -rf "$0"', profiles], self.base + "/clear.out"),
+                suites.Step([COLLECT, "--run-benchmark-harness", HARNESS, "--benchmarks"] + [plan for plan, _ in PLANS]
+                            + ["--output-directory", profiles, "--compressed-profile-sub-path", "compressed/" + ARCH] + custom
+                            + ["--build-directory", gen, "--browser", "minibrowser", "--platform", "osx"], self.base + "/collect.out", self.src)]
 
     def profiles(self):
         """The merged profiles the gate reads: [(framework, its .profdata)]."""
         if self.gen.jsc_only:
             return [("JavaScriptCore", "%s/jetstream3/raw/JavaScriptCore.profdata" % self.base)]
-        return [(name, "%s/combined/%s.profdata" % (self.base, name)) for name in VARS["wk_pgo_frameworks"]]
+        return [(name, "%s/profiles/output/%s.profdata" % (self.base, name)) for name in VARS["wk_pgo_frameworks"]]
 
     def gate(self):
         """Each merged profile read back with llvm-profdata show: None, or why the profile is not one to build with
