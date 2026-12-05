@@ -4262,4 +4262,8 @@ unattended." Done in code, nothing run live (below, why):
   other guard ok (charger, thermal Nominal, display, time machine). The collection and the measured build
   (`--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES`) wait on the lid; phase 1 is incremental when it is queued again.
   **The full-LTO jsc-release-pgo on moose, with -z now:** moose set up at 6fef2ecf (ok=70 changed=1), `wk build
-  k20 jsc-release-pgo` queued as task 19 at 15:50 and the 5-round js3 A/A of it as task 20 behind it.
+  k20 jsc-release-pgo` queued as task 19 at 15:50 and the 5-round js3 A/A of it as task 20 behind it. **Task 19
+  BUILT (16:55):** the instrumented build incremental (18 s), the collection's profile 23793 functions (top count
+  1088564366), the measured build with the profile, `-DLTO_MODE=full`, lld and `-z now` in 35 min 03 s, its jsc's
+  ELF flagged BIND_NOW, the smoke run `-e 1` passed. N19 closed live: full PGO on Linux as the person asked. Task
+  20, the 5-round A/A of it, runs.
