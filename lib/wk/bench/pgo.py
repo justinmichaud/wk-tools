@@ -208,10 +208,19 @@ class Build:
         if failed:
             return self.end(head, ["NOT BUILT: " + failed], 1)
         self.say("phase 3, the measured build: " + self.preset.name)
-        failed = self.step(self.build(measured(self.preset, self.kind, self.base), jobs))
+        done = measured(self.preset, self.kind, self.base)
+        failed = self.step(self.build(done, jobs)) or self.smoke(done)
         if failed:
             return self.end(head, ["NOT BUILT: " + failed], 1)
         return self.end(head, ["built: " + webkit.products(self.preset, self.out)], 0)
+
+    def smoke(self, done):
+        """The measured jsc run once (`-e 1`): a build that crashes is NOT BUILT here, not a leg's failure (moose,
+        2026-12-05: the first full-LTO jsc-release-pgo crashed in its argument parsing). A port's browser is not run."""
+        if not done.jsc_only:
+            return None
+        failed = self.step(suites.Step(webkit.run_argv(done, self.out, ["-e", "1"]), self.base + "/smoke.out", self.src))
+        return "the measured jsc crashes: " + failed if failed else None
 
     def end(self, head, lines, code):
         summary = "\n".join([head] + lines + ["directory: " + self.base]) + "\n"

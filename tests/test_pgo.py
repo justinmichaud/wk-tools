@@ -35,7 +35,7 @@ class Pgo(unittest.TestCase):
             mac(self.m)
         self.w.workspace("x", on=self.here)
         self.m.on(("git", "-C", SRC, "rev-parse", "HEAD"), HEAD + "\n")
-        self.ran, self.functions = [], 1500
+        self.ran, self.functions, self.smoke = [], 1500, "1\n"
 
         def step(call):
             argv = list(call.argv)
@@ -46,12 +46,16 @@ class Pgo(unittest.TestCase):
             else:
                 return PROBE
             self.ran.append((cwd, cmd))
-            self.m.files[out] = self.answer(cwd, cmd)
-            return Result(0)
+            said = self.answer(cwd, cmd)
+            rc, text = said if isinstance(said, tuple) else (0, said)
+            self.m.files[out] = text
+            return Result(rc)
         self.m.on(("fake-exec",), step)
         self.m.on(("sh", "-c"), step)
 
     def answer(self, cwd, cmd):
+        if cmd[-2:] == ["-e", "1"]:
+            return self.smoke
         if cmd[:3] == ["sh", "-c", webkit.RECORD]:
             # A build: its products and its record, as the real one leaves them.
             built, preset = cmd[3], cmd[4]
@@ -96,7 +100,8 @@ class TestAJscBuild(Pgo):
         self.assertEqual(r.code, 0, r.out + r.err)
         gen, raw = OUT + "/cmake-mac/Release-gen", OUT + "/cmake-mac/Release.pgo/jetstream3/raw"
         ran = self.commands()
-        self.assertEqual([c[0] for c in ran], [SRC, None, JS3, SRC, SRC, SRC])
+        self.assertEqual([c[0] for c in ran], [SRC, None, JS3, SRC, SRC, SRC, SRC])
+        self.assertTrue(ran[6][1].endswith("%s/cmake-mac/Release-pgo/jsc --validateOptions=1 -e 1" % OUT), ran[6][1])
         self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON", ran[0][1])
         self.assertIn("%s/wk-built jsc-release-pgo-gen" % gen, ran[0][1])
         self.assertEqual(ran[1][1], 'sh -c mkdir -p "$0" ' + raw)
@@ -110,6 +115,12 @@ class TestAJscBuild(Pgo):
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
         self.assertEqual(self.outputs().splitlines()[1:], ["built: %s/cmake-mac/Release-pgo" % OUT, "directory: %s/cmake-mac/Release.pgo" % OUT])
+
+    def test_a_measured_jsc_that_crashes_is_not_built(self):
+        self.smoke = (139, "Segmentation fault\n")
+        r = self.build("jsc-release-pgo")
+        self.assertEqual(r.code, 1)
+        self.assertEqual(self.outputs().splitlines()[1].split(";")[0], "NOT BUILT: the measured jsc crashes: env exited 139")
 
     def test_a_thin_profile_stops_it_not_built_before_the_measured_build(self):
         self.functions = 300

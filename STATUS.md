@@ -4192,3 +4192,14 @@ unattended." Done in code, nothing run live (below, why):
   reaches the task log only at its end; the link itself prints nothing), so the chain waited on pueue directly.
   Next, queued at once: `wk bench k20 js3 --against k20 --rounds 3 --on moose`, K12's first live check, an A/A of
   one build through the stitching.
+- **The built jsc-release-pgo crashes (05:50):** `wk bench k20 js3 --against k20 --rounds 3` (task 15) FAILED on its
+  first leg, `sh exited 134`, its output empty; `wk run k20 --preset jsc-release-pgo -- -e 'print(42)'` exits 139,
+  and gdb in the container: `WTFCrashWithInfo` from `WTF::Vector<Script>::reserveCapacity` (CrashOnOverflow) in
+  `CommandLine::parseArguments`, jsc.cpp:470, the shell's first Vector append. The instrumented jsc (no LTO) ran
+  JetStream 3 three times, so the measured build's full LTO or its profile use is the difference. Isolating: a
+  jsc-release with `-DLTO_MODE=full` alone (no profile) is building in `k20/build/JSCOnly/lto-only` by the same
+  flags (a diagnostic build in the agent's own workspace, through `wk enter`); its `jsc -e 'print(42)'` says which.
+  In code since: the PGO build runs its measured jsc once (`-e 1`) and ends NOT BUILT "the measured jsc crashes" on
+  a crash, so a bench never meets it. **For the person (N19):** on Linux, full LTO (Q10) and the profile give a jsc
+  that crashes at startup; ThinLTO (`-DLTO_MODE=thin`, which also parallelises the 30-minute link) or no LTO are
+  the alternatives, pending the isolation.
