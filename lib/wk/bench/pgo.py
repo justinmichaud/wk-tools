@@ -54,6 +54,11 @@ RAW_NAME = "JavaScriptCore_%m_pid%p.profraw"
 # build leaves out the two prototype features that pull Swift in, in both of its builds alike, so the measured code is
 # the instrumented code; neither is JavaScriptCore's.
 SWIFT_OFF = "-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF"
+# A jsc build's one profile, merged by the toolchain's own llvm-profdata (on PATH in the SDK container, Xcode's through
+# xcrun), as upstream's pgo-profile merge calls it: that script insists on WebCore's and WebKit's profiles too (moose,
+# 2026-12-05: "Processing JavaScriptCore, WebCore, WebKit as required", JavaScriptCore merged, WebCore "no input files"),
+# which a jsc build has not. A port's profiles go through pgo-profile as before.
+MERGE = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" merge --sparse --output "$0" "$1"/*.profraw'
 
 
 def root(preset, out):
@@ -131,7 +136,7 @@ class Build:
             argv = ["env", "LLVM_PROFILE_FILE=%s/%s" % (raw, RAW_NAME)] + webkit.run_argv(self.gen, self.out, ["cli.js"])
             out.append(suites.Step(["sh", "-c", 'mkdir -p "$0"', raw], self.base + "/jetstream3/clear.out"))
             out.append(suites.Step(argv, self.base + "/jetstream3/out", "%s/cache/%s" % (self.home, suites.pinned("jetstream3"))))
-            out.append(suites.Step([PROFILE, "merge", raw], self.base + "/jetstream3/merge.out", self.src))
+            out.append(suites.Step(["sh", "-c", MERGE, raw + "/JavaScriptCore.profdata", raw], self.base + "/jetstream3/merge.out", self.src))
             return out
         for plan, copy in PLANS:
             leg = "%s/%s" % (self.base, plan)

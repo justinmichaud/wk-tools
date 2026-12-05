@@ -1002,7 +1002,9 @@ results directory and the log. What follows is the design after that decision.
       lid reads closed, which refuses every suite until the person opens it.)
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
       unmeasured). AB-STATUS.md has the detail.
-
+      (2026-12-05: a bench's or a PGO build's step writes its output to its file and into the task's log only when
+      it ends, so `wk status` calls a long phase silent after 300 s and stalled after 1800 s (moose's instrumented
+      build, 11 min silent); the step should stream to both, `tee` with the exit code kept.)
 - [x] **K15. No benchmark on a shared machine** (the person, 2026-12-04: "Ab tasks won't happen on shared boxes").
       `wk bench` is refused on a machine whose conf names a gateway, before any guard is read, naming why; `--force`
       does not cross it. `wk doctor` has no benchmark row there, and the setup gives it no bench role (no JetStream 3,

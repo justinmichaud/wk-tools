@@ -4163,3 +4163,9 @@ unattended." Done in code, nothing run live (below, why):
   __llvm_profile_bitmap_bias is defined", the runtime refusing a file name with `%c` (continuous mode) on a build
   without runtime counter relocation, and writing nothing. The jsc leg's name is `JavaScriptCore_%m_pid%p.profraw`
   now; the Mac's frameworks keep their compiled-in `%c`, which Darwin supports. Queued again after the fix.
+- **K20 live on moose, fourth try (03:25, task 11 at d708a4ef):** the profile was written this time: `JavaScriptCore_
+  1443024864902778376_0_pid4139174.profraw`, 11.5 MB (and a 128-byte one of the shell's), and `pgo-profile merge` made
+  `JavaScriptCore.profdata` (8.7 MB) "successfully", then failed: it processes "JavaScriptCore, WebCore, WebKit as
+  required" and found no WebCore input. So a jsc build merges with the toolchain's own `llvm-profdata merge --sparse`
+  (LLVM 21.1.6 at `/jhbuild/install/bin` in the container, on PATH; Xcode's through xcrun), the one call upstream's
+  script makes per framework; the gate stays upstream's `summarize`. Queued again after the fix.
