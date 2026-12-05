@@ -68,6 +68,11 @@ SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$
 # for CMake's first checks, which the container's ld.bfd fails on for want of an LLVM gold plugin (moose, 2026-12-05:
 # "Could NOT find Threads"); the linker flags name lld from the start. A Mac's ld64 links LTO itself.
 LLD = "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld"
+# The Linux measured build's LTO (the person, Q10: full; N19): on moose the profile under -DLTO_MODE=full gave a jsc
+# that crashes in its argument parsing, while the profile alone and full LTO alone each run (2026-12-05, STATUS.md),
+# so until N19 is decided it is the profile without LTO, the previous tree's way off the Mac; "-DLTO_MODE=full" with
+# LLD puts it back. The Mac's measured build keeps --lto-mode=full.
+LINUX_LTO = ""
 
 
 def root(preset, out):
@@ -95,8 +100,8 @@ def measured(preset, kind, pgo):
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed" % pgo))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
-                               cmake=" ".join(filter(None, [p.cmake, "-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
-                                                            SWIFT_OFF, LLD if p.kinds == webkit.LINUX else ""])))
+                               cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
+                                                            SWIFT_OFF, (LINUX_LTO + " " + LLD if LINUX_LTO else "") if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
 class Build:

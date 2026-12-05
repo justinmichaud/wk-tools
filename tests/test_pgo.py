@@ -110,7 +110,7 @@ class TestAJscBuild(Pgo):
         self.assertTrue(ran[2][1].endswith(" cli.js"))
         self.assertEqual(ran[3][1], "sh -c %s %s/JavaScriptCore.profdata %s" % (pgo.MERGE, raw, raw))
         self.assertEqual(ran[4][1], "sh -c %s %s/JavaScriptCore.profdata" % (pgo.SHOW, raw))
-        self.assertIn("-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JavaScriptCore.profdata %s" % (raw, pgo.SWIFT_OFF), ran[5][1])
+        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JavaScriptCore.profdata %s -DLTO_MODE=full" % (raw, pgo.SWIFT_OFF), ran[5][1])
         self.assertNotIn("-fuse-ld=lld", ran[5][1])
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
@@ -177,7 +177,7 @@ class TestAJscBuildOnLinux(Pgo):
         ran = self.commands()
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-gen" % OUT, ran[0][1])
         self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON " + pgo.SWIFT_OFF, ran[0][1])
-        self.assertIn("JavaScriptCore.profdata %s %s" % (pgo.SWIFT_OFF, pgo.LLD), ran[5][1])
+        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JSCOnly/Release.pgo/jetstream3/raw/JavaScriptCore.profdata %s" % (OUT, pgo.SWIFT_OFF), ran[5][1])
+        self.assertNotIn("LTO_MODE", ran[5][1])     # N19: the profile without LTO on Linux, until the person decides
         self.assertIn('exec "$0/bin/jsc" "$@" %s/JSCOnly/Release-gen --validateOptions=1 cli.js' % OUT, ran[2][1])
-        self.assertIn("-DLTO_MODE=full -DUSE_PGO_PROFILE=ON", ran[5][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-pgo" % OUT, ran[5][1])

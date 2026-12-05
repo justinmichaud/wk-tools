@@ -260,11 +260,12 @@ These block the tracks named. Nothing in this file works around them.
       (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
       Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
       K12's checks, K20's builds.
-- [ ] **N19. Full LTO on Linux (Q10): the first jsc-release-pgo on moose crashes at startup** (2026-12-05 05:50,
-      `WTF::Vector::reserveCapacity` CrashOnOverflow in jsc's argument parsing; the instrumented, non-LTO jsc ran
-      fine). An LTO-only build is isolating whether full LTO alone does it (STATUS.md). Decide: ThinLTO on Linux
-      (`-DLTO_MODE=thin`, which also parallelises the 30-minute serial link), no LTO there, or dig into the full-LTO
-      build. Blocks K20's measured build on Linux, so K21a's moose chain.
+- [ ] **N19. Full LTO on Linux (Q10): the profile under full LTO gives a jsc that crashes at startup** (2026-12-05;
+      `WTF::Vector::reserveCapacity` CrashOnOverflow in jsc's argument parsing). Isolated on moose (STATUS.md): full
+      LTO alone runs (23 min), the profile alone runs (9 min), the two together crash (35 min, the link 30 of them
+      on one core). Until you decide, the Linux measured build is the profile without LTO (lib/wk/bench/pgo.py,
+      LINUX_LTO), the Mac's full LTO as answered. Options: keep Linux without LTO; try ThinLTO there
+      (`-DLTO_MODE=thin`, parallel too); dig into the full-LTO miscompile (upstream's, if it is one).
 - [ ] **N18. Send upstream the one-line CMake PGO fix** (2026-12-05, found by the first live `jsc-release-pgo` on
       moose): `WebKitMacros.cmake` gives `PGO_COMPILE_OPTIONS` to every language of a library target
       (`target_compile_options(${_target} PRIVATE ${PGO_COMPILE_OPTIONS})`, twice), and swiftc refuses

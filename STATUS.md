@@ -4203,3 +4203,12 @@ unattended." Done in code, nothing run live (below, why):
   a crash, so a bench never meets it. **For the person (N19):** on Linux, full LTO (Q10) and the profile give a jsc
   that crashes at startup; ThinLTO (`-DLTO_MODE=thin`, which also parallelises the 30-minute link) or no LTO are
   the alternatives, pending the isolation.
+- **Isolation, 06:45:** a jsc-release built with `-DLTO_MODE=full` and lld alone, no profile, by the same flags
+  (`k20/build/JSCOnly/lto-only`, 23 min, the link most of it): its `jsc -e 'print(42)'` prints 42. So full LTO alone
+  is fine on moose, and the crash is the profile's use under full LTO. The third cell, the profile alone with no
+  LTO (`k20/build/JSCOnly/pgo-only`, the merged JavaScriptCore.profdata of task 14), is building.
+- **Isolation complete, 07:05:** the profile alone, no LTO (`k20/build/JSCOnly/pgo-only`, built in 9 min 05 s): its
+  `jsc -e 'print(42)'` prints 42. So on moose: full LTO alone works, the profile alone works, and the profile under
+  full LTO gives a jsc that crashes in its argument parsing. Until the person decides N19, the Linux measured build
+  takes the profile without LTO (what works, and what the previous tree did off the Mac); the Mac's keeps
+  `--lto-mode=full` (Q10; Xcode's ld64, untested there).
