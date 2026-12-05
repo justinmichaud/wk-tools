@@ -4223,3 +4223,7 @@ unattended." Done in code, nothing run live (below, why):
   settle it (`wk bench k20 js3 --last --on moose` in the morning). While it runs, `wk enter k20 --on moose` was
   refused: "a benchmark owns moose: k20:bench:js3 runs (task 18)", K22's lockout live. The PGO jsc's JetStream 3 on
   moose: about 138 pts (the instrumented one 106). Everything of the Mac's own waits on N17.
+- **The 5-round A/A (task 18, 2026-12-05, read 14:14):** one build against itself, js3 in jsc on moose, 5 rounds:
+  a mean 137.68623, b mean 138.22866, pValue 0.2936542796, 1.004 times better, **Results ARE NOT significant**.
+  K12's check 1 holds at 5 rounds (0.4% apart, p 0.29) where 3 rounds called 0.6% significant (p 0.048): the
+  default for jsc on moose should be 5 rounds, not 3.
