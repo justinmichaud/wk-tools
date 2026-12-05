@@ -4148,3 +4148,12 @@ unattended." Done in code, nothing run live (below, why):
   which **failed at once, exit 2**: the task re-enters `wk build`, whose "k20 is already building" barrier read the
   task's own label before the PGO re-entry was reached. The fake world had no such task while re-entering; it has
   now, and the re-entry is read first. Queued again after the fix is published.
+- **K20 live on moose, second try (02:20, task 9 at 7076be70):** the re-entry fix held (the task ran its phases); the
+  instrumented build ended at 2465 of 2664 steps, NOT BUILT: `Building Swift Module 'wtf'`, `error: unknown argument:
+  '-fprofile-generate'`. Upstream's WebKitMacros.cmake hands `PGO_COMPILE_OPTIONS` to every language of a library
+  target, and WTF has three Swift sources on Linux when `ENABLE_BACK_FORWARD_LIST_SWIFT` or `ENABLE_IPC_TESTING_SWIFT`
+  is on (the default where the toolchain allows); its own `WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT` would scope them (N18).
+  wk's CMake PGO builds turn those two prototype features off in both builds (SWIFT_OFF); the plain jsc-release keeps
+  them, so a PGO build differs from it there and nowhere in JavaScriptCore. Also seen: CMake accepted
+  `-DENABLE_LLVM_PROFILE_GENERATION=ON` in the SDK container (the clang profile runtime is there), 76 jobs. Queued
+  again after the fix is published.

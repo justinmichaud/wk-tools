@@ -45,6 +45,12 @@ TIMEOUT = "7200"
 PLANS = (("speedometer3", "speedometer3"), ("jetstream3", "jetstream3"), ("motionmark", None))
 ARCH = "arm64"
 RAW_NAME = "JavaScriptCore_%m_pid%p%c.profraw"
+# Upstream's CMake hands its PGO compile option to every language of a library target, and swiftc refuses
+# `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build); WebKitMacros.cmake has
+# WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT for exactly this, unused there (N18, upstream's fix). Until it lands, a CMake PGO
+# build leaves out the two prototype features that pull Swift in, in both of its builds alike, so the measured code is
+# the instrumented code; neither is JavaScriptCore's.
+SWIFT_OFF = "-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF"
 
 
 def root(preset, out):
@@ -62,7 +68,7 @@ def instrumented(preset, kind):
     p = plain(preset, kind)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", flags=p.flags + ("ENABLE_LLVM_PROFILE_GENERATION=YES",))
-    return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake=p.cmake + " -DENABLE_LLVM_PROFILE_GENERATION=ON")
+    return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON %s" % (p.cmake, SWIFT_OFF))
 
 
 def measured(preset, kind, pgo):
@@ -71,7 +77,8 @@ def measured(preset, kind, pgo):
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed" % pgo))
-    return dataclasses.replace(p, name=preset.name, products=preset.products, cmake=p.cmake + " -DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo)
+    return dataclasses.replace(p, name=preset.name, products=preset.products,
+                               cmake="%s -DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata %s" % (p.cmake, pgo, SWIFT_OFF))
 
 
 class Build:

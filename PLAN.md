@@ -260,6 +260,13 @@ These block the tracks named. Nothing in this file works around them.
       (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
       Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
       K12's checks, K20's builds.
+- [ ] **N18. Send upstream the one-line CMake PGO fix** (2026-12-05, found by the first live `jsc-release-pgo` on
+      moose): `WebKitMacros.cmake` gives `PGO_COMPILE_OPTIONS` to every language of a library target
+      (`target_compile_options(${_target} PRIVATE ${PGO_COMPILE_OPTIONS})`, twice), and swiftc refuses
+      `-fprofile-generate`, so `-DENABLE_LLVM_PROFILE_GENERATION=ON` cannot build WTF's Swift module; the file's own
+      `WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT` is the fix. Until it lands, wk's CMake PGO builds pass
+      `-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF), in
+      both builds alike; remove it then.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps.
