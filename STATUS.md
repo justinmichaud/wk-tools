@@ -4157,3 +4157,9 @@ unattended." Done in code, nothing run live (below, why):
   them, so a PGO build differs from it there and nowhere in JavaScriptCore. Also seen: CMake accepted
   `-DENABLE_LLVM_PROFILE_GENERATION=ON` in the SDK container (the clang profile runtime is there), 76 jobs. Queued
   again after the fix is published.
+- **K20 live on moose, third try (02:55, task 10 at 8651c063):** phase 1 built (the Swift switch held; 76 jobs), the
+  JetStream 3 leg ran under the instrumented jsc (Overall Score 106.21 pts, wall time 177 s), and `pgo-profile merge`
+  found no `.profraw`: the leg's output begins "LLVM Profile Error: Neither __llvm_profile_counter_bias nor
+  __llvm_profile_bitmap_bias is defined", the runtime refusing a file name with `%c` (continuous mode) on a build
+  without runtime counter relocation, and writing nothing. The jsc leg's name is `JavaScriptCore_%m_pid%p.profraw`
+  now; the Mac's frameworks keep their compiled-in `%c`, which Darwin supports. Queued again after the fix.

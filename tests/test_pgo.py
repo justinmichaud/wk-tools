@@ -101,7 +101,7 @@ class TestAJscBuild(Pgo):
         self.assertIn("%s/wk-built jsc-release-pgo-gen" % gen, ran[0][1])
         self.assertEqual(ran[1][1], 'sh -c mkdir -p "$0" ' + raw)
         self.assertEqual(ran[2][1][:len("env LLVM_PROFILE_FILE=")], "env LLVM_PROFILE_FILE=")
-        self.assertIn("%s/JavaScriptCore_%%m_pid%%p%%c.profraw env DYLD_FRAMEWORK_PATH=%s %s/jsc" % (raw, gen, gen), ran[2][1])
+        self.assertIn("%s/JavaScriptCore_%%m_pid%%p.profraw env DYLD_FRAMEWORK_PATH=%s %s/jsc" % (raw, gen, gen), ran[2][1])
         self.assertTrue(ran[2][1].endswith(" cli.js"))
         self.assertEqual(ran[3][1], "%s merge %s" % (PROFILE, raw))
         self.assertEqual(ran[4][1], "%s summarize %s/JavaScriptCore.profdata" % (PROFILE, raw))

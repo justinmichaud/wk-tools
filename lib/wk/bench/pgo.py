@@ -44,7 +44,10 @@ TIMEOUT = "7200"
 # own); a jsc build profiles JetStream 3 in the shell.
 PLANS = (("speedometer3", "speedometer3"), ("jetstream3", "jetstream3"), ("motionmark", None))
 ARCH = "arm64"
-RAW_NAME = "JavaScriptCore_%m_pid%p%c.profraw"
+# The jsc leg's profile name: the framework first, as upstream's merge resolves it; no `%c` (Darwin's compiled-in names
+# have it: continuous mode, which on Linux needs runtime counter relocation the build lacks, and the runtime then
+# writes nothing: "Neither __llvm_profile_counter_bias nor __llvm_profile_bitmap_bias is defined", moose 2026-12-05).
+RAW_NAME = "JavaScriptCore_%m_pid%p.profraw"
 # Upstream's CMake hands its PGO compile option to every language of a library target, and swiftc refuses
 # `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build); WebKitMacros.cmake has
 # WEBKIT_SCOPE_OPTIONS_TO_NON_SWIFT for exactly this, unused there (N18, upstream's fix). Until it lands, a CMake PGO
