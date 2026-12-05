@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import unittest
 import zipfile
 from unittest import mock
@@ -1291,7 +1292,8 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
             f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
                     "    - ansible.builtin.include_role:\n        name: bench\n        tasks_from: screen\n")
         with open(t + "/vars.json", "w") as f:
-            json.dump({"wk_pueue": [t + "/pueue", "--config", t + "/pueue.yml"], "wk_mac_python": t + "/python3-mac"}, f)
+            json.dump({"wk_pueue": [t + "/pueue", "--config", t + "/pueue.yml"], "wk_mac_python": t + "/python3-mac",
+                       "wk_consent_wait": 4, "wk_pueue_bin": "/Users/u/wk/cache/pueue-x"}, f)
 
     def play(self, *extra):
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
@@ -1306,14 +1308,24 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
             os.remove(self.tmp + "/calls")
         return r.returncode, r.stdout.decode(), calls
 
-    def test_live_a_task_of_pueueds_asks_where_it_may_not_record_the_screen_and_nothing_where_it_may(self):
+    def test_live_a_task_of_pueueds_asks_where_it_may_not_record_the_screen_waits_for_the_answer_and_nothing_where_it_may(self):
         pueue = "pueue --config T/pueue.yml "
+        asked = [pueue + "add --immediate --print-task-id --group default --label wk:setup -- T/python3-mac -I -c <script>",
+                 "CGRequestScreenCaptureAccess", pueue + "wait --quiet 0", pueue + "log 0 --json --full", pueue + "remove 0"]
+        # Nobody answers within wk_consent_wait: the setup fails, saying what to do at the screen, the task removed.
         code, out, calls = self.play()
-        self.assertEqual((code, "changed=1" in out), (0, True), out)
-        self.assertEqual(calls, [pueue + "add --immediate --print-task-id --group default --label wk:setup -- T/python3-mac -I -c <script>",
-                                 "CGRequestScreenCaptureAccess", pueue + "wait --quiet 0", pueue + "log 0 --json --full", pueue + "remove 0"])
+        self.assertEqual((code, "failed=1" in out, calls), (2, True, asked), out)
+        self.assertIn("answer the panel pueued raised (it stays up): Open System Settings, and pueued switched on in Privacy & Security, "
+                      "Screen & System Audio Recording; with no panel, there: +, shift-command-G /Users/u/wk/cache/pueue-x/pueued, Open. "
+                      "Nobody did within 4 s; then type the setup again.", out)
         self.assertEqual([n for n in os.listdir(self.tmp + "/state") if n.startswith("task-")], [])
-        open(self.tmp + "/state/granted", "w").close()
+        # Answered during the wait: changed, and nothing fails.
+        timer = threading.Timer(1.5, lambda: open(self.tmp + "/state/granted", "w").close())
+        timer.start()
+        self.addCleanup(timer.cancel)
+        code, out, calls = self.play()
+        self.assertEqual((code, "changed=1" in out, "failed=1" in out, calls), (0, True, False, asked), out)
+        # Granted already: nothing asked.
         code, out, calls = self.play()
         self.assertEqual((code, "changed=0" in out, "CGRequestScreenCaptureAccess" in calls, calls[-1]), (0, True, False, pueue + "remove 0"), out)
         code, out, calls = self.play("--check")
