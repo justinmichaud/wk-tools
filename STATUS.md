@@ -4182,3 +4182,13 @@ unattended." Done in code, nothing run live (below, why):
   DEVELOPER_MODE) but after that check. Probed in the container: `clang -flto=full -fuse-ld=lld` links, `clang
   -flto=full` alone does not. The Linux measured build names lld in CMake's linker flags from the start (LLD); a
   Mac's CMake build does not (ld64 links LTO). Queued again after the fix.
+- **K20 live on moose, seventh try (04:55, task 14 at 8f088915): BUILT.** `jsc-release-pgo` end to end in one task:
+  the instrumented build (incremental this time), the JetStream 3 collection under it (106.79 pts, 177 s), the
+  profile gate (`23722 functions counted, the top count 724971576`), the measured build with the profile and full
+  LTO, "WebKit is now built (35m:10s)", of which the final full-LTO link of libJavaScriptCore was about 30 min on
+  one core at 26 GB resident (full LTO serialises the link; Q10's cost on Linux; ThinLTO would parallelise it).
+  Products in `k20/build/JSCOnly/Release-pgo`, `wk-built` recorded. Seen on the way: `wk status --wait` calls the
+  task stalled after 1800 s of silence and returns 3 while the link runs on (K14's loose end: a phase's output
+  reaches the task log only at its end; the link itself prints nothing), so the chain waited on pueue directly.
+  Next, queued at once: `wk bench k20 js3 --against k20 --rounds 3 --on moose`, K12's first live check, an A/A of
+  one build through the stitching.

@@ -1039,6 +1039,11 @@ results directory and the log. What follows is the design after that decision.
       read back as the gate: more than wk_pgo_functions functions counted, the top count above zero), the measured build
       with `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=` (Xcode) or
       `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=` (CMake); `wk bench` measures the PGO preset by default.
+      **Live on moose, 2026-12-05 04:55: jsc-release-pgo BUILT end to end** (task 14 at 8f088915, after six tries
+      that each found one thing: the re-entry barrier, Swift's refusal of the PGO flag (N18), `%c` in the profile
+      name, pgo-profile's three frameworks, summarize's empty output, ld.bfd under LTO; STATUS.md has each): the
+      collection 177 s, the profile 23722 functions, the measured build 35 min of which the full-LTO link about 30
+      on one core.
       Left: the `browser` guard (WebGL, GPU process, rAF rate) before a collection, the profile's sha in `wk-built`,
       `wpe-release-pgo` with K21b. **Live, not run:** jsc-release-pgo on tolken waits on the lid; on moose it is the
       next live step.) (the person, 2026-12-04: "all perf builds should be pgo builds
