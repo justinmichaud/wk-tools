@@ -4254,3 +4254,12 @@ unattended." Done in code, nothing run live (below, why):
   15:15 (44 min each, three links at once): `pgo-lto` aborted lazily bound and printed 42 under `LD_BIND_NOW=1`;
   `pgo-lto-nopm` (no preserve_most) printed 42 lazily bound. Three cells, one cause. The workspace's cmake change
   is reverted.
+- **The Mac PGO build, as far as the lid allows (the person, 14:14: "confirm Mac pgo build"):** tolken set up at
+  d9a58644 (ok=85 changed=2; the Accessibility panel asked again), a `k20mac` workspace of the agent's own (`k20` is
+  moose's: names are the controller's), `wk build k20mac mac-release-pgo` queued as task 26 at 14:38. Phase 1, the
+  instrumented Xcode build (`ENABLE_LLVM_PROFILE_GENERATION=YES`, 10 jobs), **BUILT in 41 min 15 s**; phase 2 read
+  the guards and ended NOT BUILT: lid closed, accessibility not granted, the consent panel on screen (N17), every
+  other guard ok (charger, thermal Nominal, display, time machine). The collection and the measured build
+  (`--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES`) wait on the lid; phase 1 is incremental when it is queued again.
+  **The full-LTO jsc-release-pgo on moose, with -z now:** moose set up at 6fef2ecf (ok=70 changed=1), `wk build
+  k20 jsc-release-pgo` queued as task 19 at 15:50 and the 5-round js3 A/A of it as task 20 behind it.

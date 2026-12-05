@@ -259,7 +259,9 @@ These block the tracks named. Nothing in this file works around them.
 - [ ] **N17. At tolken's screen (2026-12-05):** answer the Accessibility consent panel the setup raised for pueued
       (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
       Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
-      K12's checks, K20's builds.
+      K12's checks, K20's builds. Asked again by the setup of 2026-12-05 14:20; `wk build k20mac mac-release-pgo`
+      (task 26, the agent's workspace) built its instrumented phase in 41 min and ended NOT BUILT on exactly these
+      three guards (lid, accessibility, panels). Queue it again once answered: phase 1 is incremental.
 - [x] **N19. Full LTO on Linux kept; the crash found and handled** (the person, 2026-12-05: "Keep full pgo,
       investigate"). The measured jsc crashed in `Vector<Script>::reserveCapacity`'s `crashIfBorrowed` on garbage
       in `mainCommandLine.m_scripts`: the caller kept `newCapacity` in x10 across `fastMalloc@plt`, which it may
