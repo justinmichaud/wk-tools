@@ -65,15 +65,19 @@ MERGE = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" merge 
 # count"), as the previous tree did: upstream's `pgo-profile summarize` printed nothing for a good profile (moose,
 # 2026-12-05: 23703 functions, a top count of 361830369, and its output empty).
 SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$0"'
-# A full-LTO build on Linux links with lld, which upstream picks for the build itself (OptionsCommon.cmake) but not
-# for CMake's first checks, which the container's ld.bfd fails on for want of an LLVM gold plugin (moose, 2026-12-05:
-# "Could NOT find Threads"); the linker flags name lld from the start. A Mac's ld64 links LTO itself.
-LLD = "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld"
-# The Linux measured build's LTO (the person, Q10: full; N19): on moose the profile under -DLTO_MODE=full gave a jsc
-# that crashes in its argument parsing, while the profile alone and full LTO alone each run (2026-12-05, STATUS.md),
-# so until N19 is decided it is the profile without LTO, the previous tree's way off the Mac; "-DLTO_MODE=full" with
-# LLD puts it back. The Mac's measured build keeps --lto-mode=full.
-LINUX_LTO = ""
+# A Linux LTO build's linker flags, from CMake's first check on: lld, which upstream picks for the build itself
+# (OptionsCommon.cmake) but not for CMake's first checks, which the container's ld.bfd fails on for want of an LLVM
+# gold plugin (moose, 2026-12-05: "Could NOT find Threads"); and eager binding (`-z now`), without which an LTO build
+# of WebKit on Linux is unsound: under LTO upstream defines HAVE_PRESERVE_MOST (WebKitCompilerFlags.cmake), fastMalloc
+# and the rest of FastMalloc.h take the preserve_most calling convention on arm64, a caller keeps live values in
+# x9-x15 across the call, and the first call of each through a lazily bound PLT runs glibc's resolver, which keeps
+# only the argument registers (moose, 2026-12-05, N19: the measured jsc's Vector<Script>::reserveCapacity held
+# newCapacity in x10 across fastMalloc@plt and crashed on the garbage; LD_BIND_NOW=1 ran the same binary). A plain
+# jsc-release has no LTO and so no preserve_most. A Mac's ld64 links LTO itself and dyld binds eagerly.
+LINK = " ".join('-DCMAKE_%s_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"' % w for w in ("EXE", "SHARED", "MODULE"))
+# The Linux measured build's LTO: full (the person, Q10; N19 investigated and kept, 2026-12-05). The Mac's measured
+# build keeps --lto-mode=full.
+LINUX_LTO = "-DLTO_MODE=full"
 
 
 def root(preset, out):
@@ -102,7 +106,7 @@ def measured(preset, kind, pgo):
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/compressed" % pgo))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
-                                                            SWIFT_OFF, (LINUX_LTO + " " + LLD if LINUX_LTO else "") if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
+                                                            SWIFT_OFF, LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
 class Build:

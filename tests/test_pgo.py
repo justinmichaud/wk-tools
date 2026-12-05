@@ -178,6 +178,7 @@ class TestAJscBuildOnLinux(Pgo):
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-gen" % OUT, ran[0][1])
         self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON " + pgo.SWIFT_OFF, ran[0][1])
         self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JSCOnly/Release.pgo/jetstream3/raw/JavaScriptCore.profdata %s" % (OUT, pgo.SWIFT_OFF), ran[5][1])
-        self.assertNotIn("LTO_MODE", ran[5][1])     # N19: the profile without LTO on Linux, until the person decides
+        self.assertIn("-DLTO_MODE=full " + pgo.LINK, ran[5][1])     # N19: full LTO, lld and eager binding (preserve_most under LTO)
+        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"', ran[5][1])
         self.assertIn('exec "$0/bin/jsc" "$@" %s/JSCOnly/Release-gen --validateOptions=1 cli.js' % OUT, ran[2][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-pgo" % OUT, ran[5][1])

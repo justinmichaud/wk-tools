@@ -260,12 +260,20 @@ These block the tracks named. Nothing in this file works around them.
       (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
       Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
       K12's checks, K20's builds.
-- [ ] **N19. Full LTO on Linux (Q10): the profile under full LTO gives a jsc that crashes at startup** (2026-12-05;
-      `WTF::Vector::reserveCapacity` CrashOnOverflow in jsc's argument parsing). Isolated on moose (STATUS.md): full
-      LTO alone runs (23 min), the profile alone runs (9 min), the two together crash (35 min, the link 30 of them
-      on one core). Until you decide, the Linux measured build is the profile without LTO (lib/wk/bench/pgo.py,
-      LINUX_LTO), the Mac's full LTO as answered. Options: keep Linux without LTO; try ThinLTO there
-      (`-DLTO_MODE=thin`, parallel too); dig into the full-LTO miscompile (upstream's, if it is one).
+- [x] **N19. Full LTO on Linux kept; the crash found and handled** (the person, 2026-12-05: "Keep full pgo,
+      investigate"). The measured jsc crashed in `Vector<Script>::reserveCapacity`'s `crashIfBorrowed` on garbage
+      in `mainCommandLine.m_scripts`: the caller kept `newCapacity` in x10 across `fastMalloc@plt`, which it may
+      under preserve_most (upstream defines HAVE_PRESERVE_MOST under any LTO_MODE, and FastMalloc.h's entry points
+      take it on arm64), and the first call through a lazily bound PLT runs glibc's resolver, which keeps the
+      argument registers only. ThinLTO with the profile crashed the same way; `LD_BIND_NOW=1` ran the same binary.
+      The profile is not the cause, it only moved a live value into x10; any LTO build of WebKit on Linux carries
+      the hazard. wk's Linux measured build links with `-fuse-ld=lld -Wl,-z,now` (lib/wk/bench/pgo.py, LINK) and
+      `-DLTO_MODE=full` again (LINUX_LTO); STATUS.md has the gdb record.
+- [ ] **N20. Upstream: HAVE_PRESERVE_MOST under LTO on Linux needs eager binding** (2026-12-05, from N19): on arm64
+      Linux a preserve_most callee reached through a lazily bound PLT loses x9-x15 to glibc's resolver on its first
+      call, so an LTO build of WebKit there (WebKitCompilerFlags.cmake defines HAVE_PRESERVE_MOST for every
+      LTO_MODE) needs `-z now` (or `-fno-plt`) in its linker flags, or HAVE_PRESERVE_MOST off; Darwin binds eagerly
+      and never sees it. Yours to report or not; wk carries the flag itself either way.
 - [x] **N18. The one-line CMake PGO fix stays here: no upstream fix** (the person, 2026-12-05: "No upstream fix,
       upstream reported no issues, confirm"). Confirmed in the tree (e21d46645393): upstream's CMake PGO (94556bd2d2ae,
       2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target (`WebKitMacros.cmake`,

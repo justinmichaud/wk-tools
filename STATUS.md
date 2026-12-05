@@ -4231,3 +4231,26 @@ unattended." Done in code, nothing run live (below, why):
   2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target; the Swift feature option came
   2026-05-07 and WTF's Swift sources 2026-11-24 (4071afa32da3), so no PGO build upstream ever compiled Swift with it,
   and upstream's "no issues" is right for upstream's time. SWIFT_OFF stays in wk (PLAN.md, N18 done).
+- **N19 investigated (the person, 14:00: "Keep full pgo, investigate"), 14:20 to 15:10:** three diagnostic builds
+  at once in the agent's k20 workspace on moose, by the measured build's own flags: `pgo-lto` (the repro),
+  `pgo-lto-nopm` (HAVE_PRESERVE_MOST left undefined by a one-line change in the workspace's cmake, reverted) and
+  `pgo-thinlto`. ThinLTO with the profile crashed first (its link is parallel; exit 139), and gdb on it: SIGABRT
+  from `WTFCrashWithInfo` in `Vector<Script, ...>::reserveCapacity`, Vector.h:347, `crashIfBorrowed`'s
+  RELEASE_ASSERT, with `mainCommandLine.m_scripts` = {m_buffer 0xffffe8010100, m_capacity 1970164568, m_isBorrowed
+  1, m_size 0}. Hardware watchpoints on the global: the buffer pointer was `allocateBuffer`'s own fastMalloc
+  result; the capacity word was written garbage at Vector.h:1469 right after. The disassembly of reserveCapacity
+  (the jsc executable): `mov x10, x0` (newCapacity) before `bl fastMalloc@plt`, `orr w8, w8, w10` after, so the
+  caller kept the value in x10 across the call, which the preserve_most calling convention allows (upstream's
+  WebKitCompilerFlags.cmake defines HAVE_PRESERVE_MOST=1 under any LTO_MODE, Compiler.h gives it to arm64,
+  FastMalloc.h's fastMalloc and the rest take it) and which glibc's lazy PLT resolver, run on the first call of each
+  imported function, does not honour (it keeps the argument registers). LTO changed `this` into the global's
+  address (IPSCCP; right: `&mainCommandLine` is where `m_scripts` is) and the profile changed register
+  allocation; neither is the cause. `LD_BIND_NOW=1 ./bin/jsc -e 'print(42)'` on the same binary printed 42 where
+  the lazy run aborted. Also read on the way: the container's clang 21.1.6 runs hot/cold splitting at -O3 without
+  LTO and not under LTO, so the Compiler.h rationale holds and splitting is not involved; `pgo-icall-prom` and
+  `cg-profile` are in the LTO link pipeline with or without a profile. **In code:** the Linux measured build links
+  with `-fuse-ld=lld -Wl,-z,now` (pgo.py LINK) and `-DLTO_MODE=full` is back (LINUX_LTO). Upstream's own LTO
+  builds on Linux have the same hazard (PLAN.md, N20, the person's to report). The two full-LTO cells ended at
+  15:15 (44 min each, three links at once): `pgo-lto` aborted lazily bound and printed 42 under `LD_BIND_NOW=1`;
+  `pgo-lto-nopm` (no preserve_most) printed 42 lazily bound. Three cells, one cause. The workspace's cmake change
+  is reverted.
