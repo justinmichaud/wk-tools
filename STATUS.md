@@ -4324,3 +4324,37 @@ Loose end seen on the way (ante, 2026-12-05 21:15): `./wk selftest` run with an 
 background shell's) hangs at test 549, in the fake ssh stub of a `sleep 60` test (`tests/...`: the stub does
 `cat >"$STUB/stdin"` and waits for EOF); 1.5 h at 0% CPU. Run with `< /dev/null` it passes as before. The stub, or
 the machine layer's ssh call, should not inherit the caller's stdin; not fixed here.
+
+## The Mac's consents are the setup's to wait for; the Linux crash story completed; the MiniBrowser fix stays (the person, 2026-12-05 late evening; N17, K22, N19, N21)
+
+The person: "Setup should get these dialogs out of the way, benchmarking should be completely automated. The bug you
+are describing doesn't sound complete, since upstream builds with pgo just fine. You can keep a patch for minibrowser
+for now to fix profiling."
+
+**The dialogs.** The setup already asks macOS's two consents for pueued (screen.yml, accessibility.yml: a one-shot
+task of pueued's calls CGRequestScreenCaptureAccess and AXIsProcessTrustedWithOptions, which raise the panels), but it
+ended ok with the panels still up, and the next benchmark stopped on them. Now the asking task waits for the answer
+(the scripts poll the preflight, which raises nothing, every 2 s up to wk_consent_wait, 600 s), the setup is changed
+where it asked and got the answer, and fails where nobody answered, printing what to do at the screen and that the
+panel stays up; a setup typed again asks and waits again. Tested with a real Ansible against the fake pueue and
+CoreGraphics (test_provision_setup.py: unanswered fails with the instruction and removes the task; answered during
+the wait is changed; granted asks nothing). What cannot be automated, checked on tolken (macOS 27.2.1): SIP is on,
+there is no MDM (`profiles status`), the user's and the system's TCC databases are unreadable over ssh, the system's
+even as root (sudo -n works there: "authorization denied"), tccutil only resets. So the one answer per machine is a
+person's, at the setup. Two things would shrink it further, designed as K22 and not built: pueued is ad-hoc,
+linker-signed (its requirement a cdhash, so every pueue pin is a new consent), and a code-signing identity of wk's
+own, made by openssl without anyone, signs a copy of pueued at once in a keychain of its own (tried on tolken in a
+temporary keychain, deleted after: `designated => identifier pueued and certificate leaf = H"..."`), so the grant
+would hold across pins, with the trust step done by sudo; and the screen consent exists only for run-benchmark's
+screenshots, which the harness can skip. The person's call.
+
+**The crash story, completed.** LLVM issue 105588 ("Reduce silent footgun likelihood with [[clang::preserve_most]]
+and _dl_runtime_resolve()") is this exact interaction, with eager binding as the way out. Why upstream's PGO builds
+are fine: PRESERVE_MOST is defined to the attribute only on aarch64 (Compiler.h 359), so x86-64 never has it (Lauro's
+measurements were on an x86-64 laptop); HAVE_PRESERVE_MOST needs clang and an LTO_MODE (WebKitCompilerFlags.cmake
+376), and build-webkit passes none by default, so PGO without LTO has none; and in the SDK container Ubuntu's GCC
+links a hello world with BIND_NOW while clang links it lazily (`readelf -d`: FLAGS BIND_NOW, FLAGS_1 NOW PIE from gcc;
+FLAGS_1 PIE alone from clang), and Yocto's default LDFLAGS carry `-z relro -z now`. The exposed configuration is
+clang, LTO and arm64 Linux together: wk's measured build, and no release. The comment in pgo.py says so.
+
+**The MiniBrowser fix.** Kept as wk's harness (pgo_run_benchmark.py); nothing sent; N21 records the decision.

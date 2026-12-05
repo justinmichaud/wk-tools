@@ -256,21 +256,46 @@ These block the tracks named. Nothing in this file works around them.
       (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
       has it, so `collect-pgo-profiles --browser minibrowser` works for everyone. wk's collection reads the profile
       directory itself (K20), so nothing of wk's waits on it.
-- [ ] **N17. At tolken's screen (2026-12-05):** answer the Accessibility consent panel the setup raised for pueued
-      (universalAccessAuthWarn's "Device Control and Data Access": Open System Settings, pueued switched on under
-      Privacy & Security, Accessibility), and open the lid. Blocks every live step on tolken: K13's 5.2 to 5.5, K5,
-      K12's checks, K20's builds. Asked again by the setup of 2026-12-05 14:20; `wk build k20mac mac-release-pgo`
-      (task 26, the agent's workspace) built its instrumented phase in 41 min and ended NOT BUILT on exactly these
-      three guards (lid, accessibility, panels). Queue it again once answered: phase 1 is incremental.
+- [ ] **N17. At tolken's screen: open the lid and type `wk machine setup tolken` once, answering its two panels**
+      (the person, 2026-12-05 evening: "Setup should get these dialogs out of the way, benchmarking should be
+      completely automated"). The setup is where macOS's two consents for pueued are asked (Screen & System Audio
+      Recording for run-benchmark's screenshots, Accessibility for dismissing notifications: the bench role's
+      screen.yml and accessibility.yml), and since 2026-12-05 it waits for each answer (wk_consent_wait, 600 s) and
+      fails naming what to do where nobody answered, instead of leaving the panels up and ending ok (the setups of
+      2026-12-05 did, and every benchmark after them stopped on the `panels` guard). The two panels from the 14:20
+      setup are still up. No non-interactive grant exists on this Mac (SIP on, no MDM, the TCC databases unreadable
+      over ssh even as root; tccutil only resets), so the one answer per machine is a person's; after it nothing on
+      tolken asks again until the pueue pin changes (K22 for keeping it across pins). Then the Mac chain: K13's 5.2
+      to 5.5, K5, K12's checks, K20's `wk build k20mac mac-release-pgo` (phase 1 built, incremental).
+- [ ] **K22. The Mac's consents survive a pueue pin, and the screen consent goes** (2026-12-05 evening, designed, not
+      built). TCC keys a grant on the binary's designated requirement, and the pinned pueued is ad-hoc, linker-signed
+      (tolken: `cdhash H"..."`), so each new pin is a new consent. The setup can sign pueued with a code-signing
+      identity of wk's own, made without anyone (tolken, 2026-12-05: an openssl self-signed certificate with the
+      codeSigning EKU, imported into a keychain of its own, signs a copy of pueued at once, untrusted as it is;
+      the requirement becomes `identifier pueued and certificate leaf = H"..."`, the same for every pin), trusted
+      for code signing in the System keychain with the passwordless sudo tolken has, and reboot the agent; then one
+      answer per machine, ever. Unverified until a person answers once for the signed binary: whether TCC honours the
+      requirement (the trust step is there to make it sure). And the screen consent can go altogether: run-benchmark
+      screenshots a run into its diagnose directory, which is the one thing that wants it, and wk's harness
+      (pgo_run_benchmark.py, the person's "patch for minibrowser") can skip the screenshot as the previous tree's did,
+      for `wk bench`'s legs too (one code path); wk's own capture is already taken only where allowed. Your call on
+      both; the Accessibility consent stays either way (nothing dismisses a notification without it).
 - [x] **N19. Full LTO on Linux kept; the crash found and handled** (the person, 2026-12-05: "Keep full pgo,
       investigate"). The measured jsc crashed in `Vector<Script>::reserveCapacity`'s `crashIfBorrowed` on garbage
       in `mainCommandLine.m_scripts`: the caller kept `newCapacity` in x10 across `fastMalloc@plt`, which it may
       under preserve_most (upstream defines HAVE_PRESERVE_MOST under any LTO_MODE, and FastMalloc.h's entry points
       take it on arm64), and the first call through a lazily bound PLT runs glibc's resolver, which keeps the
       argument registers only. ThinLTO with the profile crashed the same way; `LD_BIND_NOW=1` ran the same binary.
-      The profile is not the cause, it only moved a live value into x10; any LTO build of WebKit on Linux carries
-      the hazard. wk's Linux measured build links with `-fuse-ld=lld -Wl,-z,now` (lib/wk/bench/pgo.py, LINK) and
-      `-DLTO_MODE=full` again (LINUX_LTO); STATUS.md has the gdb record.
+      The profile is not the cause, it only moved a live value into x10; any clang LTO build of WebKit on arm64
+      Linux with lazy binding carries the hazard (LLVM issue 105588 describes it, with `-Wl,-z,now` as the way out).
+      Why upstream's PGO builds are fine (the person, 2026-12-05 evening: "The bug you are describing doesn't sound
+      complete, since upstream builds with pgo just fine"): PRESERVE_MOST is empty but on aarch64 (Compiler.h), so
+      Lauro's x86-64 builds never had it; HAVE_PRESERVE_MOST needs clang and an LTO_MODE, and build-webkit passes no
+      LTO_MODE by default, so a PGO build without LTO has none either; and on Ubuntu GCC links with `-z now` by
+      default where clang does not (the SDK container, 2026-12-05: a hello world's dynamic section, BIND_NOW from
+      gcc, nothing from clang), as Yocto's default LDFLAGS do. It takes clang, LTO and arm64 Linux together, which
+      is wk's measured build and nobody's release. wk's Linux measured build links with `-fuse-ld=lld -Wl,-z,now`
+      (lib/wk/bench/pgo.py, LINK) and `-DLTO_MODE=full` again (LINUX_LTO); STATUS.md has the gdb record.
 - [ ] **N20. Upstream: HAVE_PRESERVE_MOST under LTO on Linux needs eager binding** (2026-12-05, from N19): on arm64
       Linux a preserve_most callee reached through a lazily bound PLT loses x9-x15 to glibc's resolver on its first
       call, so an LTO build of WebKit there (WebKitCompilerFlags.cmake defines HAVE_PRESERVE_MOST for every
@@ -280,8 +305,9 @@ These block the tracks named. Nothing in this file works around them.
       `--generate-pgo-profiles` clears and copies `pgo_profile_output_directories`, which only OSXSafariDriver names
       (`/private/tmp/WebKitPGO`), so `collect-pgo-profiles --browser minibrowser` raises NotImplementedError at its
       first leg; wk runs it through lib/wk/bench/pgo_run_benchmark.py, which sets the property (the previous tree's
-      build/pgo-run-benchmark.py, "TODO: upstream the property onto OSXMiniDriver"). Yours to send or not; the
-      harness says so and stands aside once the tree has it.
+      build/pgo-run-benchmark.py, "TODO: upstream the property onto OSXMiniDriver"). The person, 2026-12-05 evening:
+      "You can keep a patch for minibrowser for now to fix profiling": the harness stays, nothing is sent; it says so
+      and stands aside once the tree has it.
 - [x] **N18. The one-line CMake PGO fix stays here: no upstream fix** (the person, 2026-12-05: "No upstream fix,
       upstream reported no issues, confirm"). Confirmed in the tree (e21d46645393): upstream's CMake PGO (94556bd2d2ae,
       2026-04-10) gives `PGO_COMPILE_OPTIONS` to every language of a library target (`WebKitMacros.cmake`,

@@ -89,8 +89,12 @@ SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$
 # and the rest of FastMalloc.h take the preserve_most calling convention on arm64, a caller keeps live values in
 # x9-x15 across the call, and the first call of each through a lazily bound PLT runs glibc's resolver, which keeps
 # only the argument registers (moose, 2026-12-05, N19: the measured jsc's Vector<Script>::reserveCapacity held
-# newCapacity in x10 across fastMalloc@plt and crashed on the garbage; LD_BIND_NOW=1 ran the same binary). A plain
-# jsc-release has no LTO and so no preserve_most. A Mac's ld64 links LTO itself and dyld binds eagerly.
+# newCapacity in x10 across fastMalloc@plt and crashed on the garbage; LD_BIND_NOW=1 ran the same binary; LLVM issue
+# 105588 describes exactly this). Why no one else sees it: PRESERVE_MOST is empty but on aarch64 (Compiler.h), the
+# definition needs clang and an LTO_MODE, which build-webkit passes none of by default, and on Ubuntu GCC links with
+# `-z now` by default where clang does not (the SDK container, 2026-12-05: a hello world's dynamic section); Yocto's
+# default LDFLAGS carry `-z relro -z now` too. So it takes clang, LTO and arm64 Linux at once. A plain jsc-release has
+# no LTO and so no preserve_most. A Mac's ld64 links LTO itself and dyld binds eagerly.
 LINK = " ".join('-DCMAKE_%s_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"' % w for w in ("EXE", "SHARED", "MODULE"))
 # The Linux measured build's LTO: full (the person, Q10; N19 investigated and kept, 2026-12-05). The Mac's measured
 # build keeps --lto-mode=full.
