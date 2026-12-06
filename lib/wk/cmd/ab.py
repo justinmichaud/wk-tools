@@ -5,6 +5,12 @@ runs them in order; a benchmark queued behind a build of its preset waits for it
 
     wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3] [--rounds N]
 
+Each ref is resolved once, before anything is queued, to the commit it names then (the person, 2026-12-06: "we should
+make sure that wk takes a specific commit to test, so that pushing to a branch can't invalidate a result"): `git
+rev-parse --verify <ref>^{commit}` in the first machine's A workspace, which `wk new` has just fetched (or holds from
+an earlier `wk ab`), printed as `a: <ref> = <sha>`; every machine's workspaces are checked out at those commits. A ref
+that does not resolve ends `wk ab` naming it.
+
 Every step is the existing command typed on that machine (`wk new`, `wk enter -- git checkout --force --detach`, `wk build
 --detach`, `wk bench --against --detach`), printed as it is typed. The checkout is forced: an A/B's workspace holds its
 ref and nothing else of its own, but `wk build` applies wk's patches to it (webkit.PATCHES), and git refuses to move
@@ -23,14 +29,16 @@ its profile collected anew and each of its builds incremental in its own product
 they ended.
 
 `wk ab <name> --wait` waits for each machine's chain (`wk status <ws> --wait` there), then prints the report: per
-machine and suite, the latest benchmark's summary (`wk bench <ws> <suite> --last` there: compare-results' lines under
-wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
+machine the commit each workspace is at (its HEAD, read there, never a ref), then per suite the latest benchmark's
+summary (`wk bench <ws> <suite> --last` there: compare-results' lines under wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
 would be, and the others' results stand. `wk ab <name> --last` prints the report again without waiting. The report is
 composed from the machines' run directories each time: no file of wk's own. The workspaces stay (the results are in
 them): `wk rm` them when read.
 
 Exit code: 0 queued, or every machine measured; 1 a step failed, a machine failed, or a suite ended NOT MEASURED, NOT
 RUN or FAILED."""
+
+import re
 
 from wk.bench import suites
 from wk.core.act import die, info
@@ -77,8 +85,40 @@ def typed(inv, conf, argv):
     return inv.machine(conf.name).run(["wk"] + argv, stream=True).rc
 
 
+def resolve(inv, conf, ws, ref):
+    """The commit `ref` names in the workspace `ws` on `conf`, or None where it names none."""
+    r = inv.machine(conf.name).run(["wk", "enter", ws, "--", "git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
+    sha = r.out.strip()
+    return sha if r.ok and re.fullmatch(r"[0-9a-f]{40,64}", sha) else None
+
+
+def head(inv, conf, ws):
+    """The commit the workspace `ws` on `conf` is at, read from its HEAD, or why it could not be read."""
+    r = inv.machine(conf.name).run(["wk", "enter", ws, "--", "git", "rev-parse", "HEAD"])
+    return r.out.strip() if r.ok and r.out.strip() else "unknown (%s)" % (r.err.strip() or "`git rev-parse HEAD` exited %d" % r.rc)
+
+
 def arms(name, conf):
     return [("a", "%s-%s-a" % (name, conf.name)), ("b", "%s-%s-b" % (name, conf.name))]
+
+
+def step(inv, conf, argv):
+    """`wk <argv>` typed on `conf`; one that fails ends `wk ab` with its code."""
+    rc = typed(inv, conf, argv)
+    if rc:
+        die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)
+
+
+def pinned(inv, conf, ws, named):
+    """{arm: the commit its ref names}, resolved once in `ws` on `conf` and printed; a ref that names none ends `wk ab`."""
+    refs = {}
+    for arm, ref in named.items():
+        refs[arm] = resolve(inv, conf, ws, ref)
+        if refs[arm] is None:
+            die("%s: %s names no commit in %s on %s (`git rev-parse --verify %s^{commit}`): nothing is queued"
+                % (arm, ref, ws, conf.name, ref))
+        info("%s: %s = %s" % (arm, ref, refs[arm]))
+    return refs
 
 
 def queue(inv, args):
@@ -87,7 +127,7 @@ def queue(inv, args):
     rounds = args.rounds or str(VARS["wk_bench_rounds"])
     if not rounds.isdigit() or int(rounds) < 1:
         die("--rounds takes a number of runs, at least 1: %s is not one" % rounds)
-    refs = {"a": args.ref_a, "b": args.ref_b}
+    named, refs = {"a": args.ref_a, "b": args.ref_b}, None
     for conf in machines(inv, args.machines):
         have, lacks = chosen(conf, args.suites)
         if lacks:
@@ -96,10 +136,11 @@ def queue(inv, args):
             continue
         ready = made(inv, conf)
         for arm, ws in arms(args.name, conf):
-            for argv in ([] if ws in ready else [["new", ws]]) + [["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]]]:
-                rc = typed(inv, conf, argv)
-                if rc:
-                    die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)
+            if ws not in ready:
+                step(inv, conf, ["new", ws])
+            if refs is None:
+                refs = pinned(inv, conf, ws, named)
+            step(inv, conf, ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]])
         for preset in dict.fromkeys(s.preset for s in have):
             for arm, ws in arms(args.name, conf):
                 rc = typed(inv, conf, ["build", ws, preset, "--detach"])
@@ -128,6 +169,8 @@ def report(inv, args, wait):
             if failed:
                 print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], conf.name))
                 bad = 1
+        for arm, ws in arms(args.name, conf):
+            print("%s: %s at %s" % (arm, ws, head(inv, conf, ws)))
         for suite in have:
             print("-- %s" % suite.name)
             r = inv.machine(conf.name).run(["wk", "bench", a, suite.name, "--last"])

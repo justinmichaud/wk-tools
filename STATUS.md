@@ -4922,3 +4922,18 @@ image (the `pgo` fragment's compiler-rt `profile`); that MiniBrowser's processes
 SIGTERM (315631@main) and how many files a plan gives; that CMAKE_*_LINKER_FLAGS on the command line does not drop
 something the SDK's toolchain file needs; the collection's time on the Pi 5. Not run on any machine.
 `./wk selftest`: 1175 tests OK (2 skipped).
+
+## `wk ab` pins each arm to a commit at submission: in code, 2026-12-06 (not run)
+
+The person: "we should make sure that wk takes a specific commit to test, so that pushing to a branch can't invalidate
+a result". `wk ab <name> <ref-a> <ref-b>` now resolves each ref once, before anything is built or queued, with `wk
+enter <first machine's A workspace> -- git rev-parse --verify --quiet <ref>^{commit}` there (after `wk new` has cloned
+it, or as an earlier `wk ab` left it: the place where `wk new` already fetched the refs; the controller's mirror would
+need a read of its own), prints `a: <ref> = <sha>` and `b: <ref> = <sha>`, and types `git checkout --force --detach
+<sha>` on every machine. A ref that names no commit ends `wk ab` naming it, nothing queued (only that first `wk new`
+was typed). The report (`--wait`, `--last`) prints `a: <ws> at <sha>` for both workspaces of each machine, read from
+each workspace's HEAD (`git rev-parse HEAD` there), never from a ref. Limit: a workspace ready from an earlier `wk ab`
+is not fetched again, so a branch resolves to what it named when that workspace was made; a sha is the way to name a
+newer commit. **Proven by the tests** (tests/test_ab.py): a branch and a remote ref resolve to the fake git's shas in
+the first A workspace only, both machines check out the shas, the report names the HEADs; an unknown ref queues
+nothing. **Live:** the next `wk ab`.

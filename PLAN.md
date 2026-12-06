@@ -1202,6 +1202,11 @@ results directory and the log. What follows is the design after that decision.
       Typed again (the person, 2026-12-06: "You shouldn't do anything manually!"), `wk ab` is the same A/B: a
       workspace its machine's `wk ls` lists as ready is not made again, only checked out at its ref again (forced, for
       wk's patches), and the builds and benches are queued as before (in code 2026-12-06, tests/test_ab.py).
+      Each ref is pinned at submission (the person, 2026-12-06: "we should make sure that wk takes a specific commit to
+      test, so that pushing to a branch can't invalidate a result"): resolved once by `git rev-parse --verify
+      <ref>^{commit}` in the first machine's A workspace after `wk new`, printed `a: <ref> = <sha>`, every machine
+      checked out at the sha; a ref that resolves to nothing ends `wk ab`; the report names each workspace's HEAD
+      (in code 2026-12-06, tests/test_ab.py).
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the

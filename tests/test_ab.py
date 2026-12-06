@@ -12,12 +12,20 @@ A, B = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 class Ab(unittest.TestCase):
     def setUp(self):
         self.w = World()       # typed on the workstation; lin, mac and box are the servers
-        self.typed = {}
+        self.typed, self.read, self.refs, self.heads = {}, [], {}, {}
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
 
     def answer(self, name):
         def answer(call):
+            if "rev-parse" in call.argv:
+                # git in the workspace: a ref the test names resolves to its commit, a full sha to itself; HEAD is the arm's.
+                self.read.append((name, " ".join(call.argv[1:])))
+                if call.argv[-1] == "HEAD":
+                    return Result(0, self.heads.get(call.argv[2], "?") + "\n")
+                ref = call.argv[-1][:-len("^{commit}")]
+                sha = self.refs.get(ref, ref if len(ref) == 40 else None)
+                return Result(0, sha + "\n") if sha else Result(1, "")
             self.typed.setdefault(name, []).append(" ".join(call.argv[1:]))
             said = self.said.get((name, call.argv[1], call.argv[2] if len(call.argv) > 2 else ""), None) if hasattr(self, "said") else None
             return said if said is not None else Result(0, "")
@@ -39,6 +47,32 @@ class Ab(unittest.TestCase):
         self.assertIn("==> lin: linux has no sp3, left out\n", r.err)
         self.assertIn("==> mac: wk bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach\n", r.err)
         self.assertIn("==> aa is queued: `wk ab aa --wait` waits for it and prints the report\n", r.err)
+
+    def test_each_ref_is_pinned_to_its_commit_once_and_every_machine_checks_out_the_commit(self):
+        # The person, 2026-12-06: "we should make sure that wk takes a specific commit to test, so that pushing to a
+        # branch can't invalidate a result".
+        self.refs = {"main": A, "origin/fix": B}
+        r = self.w.wk("ab", "aa", "main", "origin/fix", "--suites", "js3", "--machines", "mac,lin")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(self.read, [("mac", "enter aa-mac-a -- git rev-parse --verify --quiet main^{commit}"),
+                                     ("mac", "enter aa-mac-a -- git rev-parse --verify --quiet origin/fix^{commit}")])
+        self.assertIn("==> a: main = %s\n==> b: origin/fix = %s\n" % (A, B), r.err)
+        for name in ("mac", "lin"):
+            self.assertEqual([t for t in self.typed[name] if "checkout" in t],
+                             ["enter aa-%s-a -- git checkout --force --detach %s" % (name, A), "enter aa-%s-b -- git checkout --force --detach %s" % (name, B)])
+        self.assertLess(self.typed["mac"].index("new aa-mac-a"), self.typed["mac"].index("new aa-mac-b"))
+        # The report names the commits each workspace is at, read from its HEAD.
+        self.heads = {"aa-lin-a": A, "aa-lin-b": B}
+        r = self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin")
+        self.assertEqual(r.out.splitlines()[:3], ["== lin", "a: aa-lin-a at " + A, "b: aa-lin-b at " + B])
+        self.assertEqual(self.read[-2:], [("lin", "enter aa-lin-a -- git rev-parse HEAD"), ("lin", "enter aa-lin-b -- git rev-parse HEAD")])
+
+    def test_a_ref_that_names_no_commit_queues_nothing(self):
+        r = self.w.wk("ab", "aa", A, "no-such-branch", "--suites", "js3", "--machines", "lin,mac")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: b: no-such-branch names no commit in aa-lin-a on lin "
+                                                               "(`git rev-parse --verify no-such-branch^{commit}`): nothing is queued"))
+        self.assertEqual(self.typed["lin"], ["ls", "new aa-lin-a"])
+        self.assertNotIn("mac", self.typed)
 
     def test_typed_again_it_makes_no_workspace_that_is_ready_checks_both_out_again_and_queues_the_builds_and_benches(self):
         # The person, 2026-12-06: "You shouldn't do anything manually!": a second `wk ab` is the same command.
@@ -80,16 +114,18 @@ class Ab(unittest.TestCase):
         self.said = {("mac", "bench", "aa-mac-a"): Result(0, "aa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n"),
                      ("lin", "status", "aa-lin-b"): Result(1, "aa-lin-b:build:jsc-release-pgo failed 1m ago\n"),
                      ("lin", "bench", "aa-lin-a"): Result(1, "", "error: aa-lin-a has no benchmark run of js3: `wk bench aa-lin-a js3` makes one\n")}
+        self.heads = {"aa-lin-a": A, "aa-lin-b": B, "aa-mac-a": A, "aa-mac-b": B}
         r = self.w.wk("ab", "aa", "--wait", "--suites", "js3", "--machines", "lin,mac")
         self.assertEqual(r.code, 1, r.out)
         self.assertEqual(self.typed["mac"], ["status aa-mac-a --wait", "status aa-mac-b --wait", "bench aa-mac-a js3 --last"])
-        self.assertEqual(r.out, "== lin\nlin: the chain of aa-lin-b did not end measured (`wk status aa-lin-b --on lin` says how)\n-- js3\n"
+        self.assertEqual(r.out, "== lin\nlin: the chain of aa-lin-b did not end measured (`wk status aa-lin-b --on lin` says how)\n"
+                                "a: aa-lin-a at %s\nb: aa-lin-b at %s\n-- js3\n" % (A, B) +
                                 "no result: error: aa-lin-a has no benchmark run of js3: `wk bench aa-lin-a js3` makes one\n"
-                                "== mac\n-- js3\naa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n")
+                                "== mac\na: aa-mac-a at %s\nb: aa-mac-b at %s\n-- js3\n" % (A, B) + "aa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n")
         self.said.pop(("lin", "status", "aa-lin-b"))
         self.said[("lin", "bench", "aa-lin-a")] = Result(0, "aa-lin-a:bench:js3\nNOT MEASURED: two legs were void, and a run with a void leg is no result\ndirectory: /y\n")
         r = self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin")
-        self.assertEqual((r.code, r.out), (1, "== lin\n-- js3\naa-lin-a:bench:js3\nNOT MEASURED: two legs were void, and a run with a void leg is no result\ndirectory: /y\n"))
+        self.assertEqual((r.code, r.out), (1, "== lin\na: aa-lin-a at %s\nb: aa-lin-b at %s\n-- js3\naa-lin-a:bench:js3\nNOT MEASURED: two legs were void, and a run with a void leg is no result\ndirectory: /y\n" % (A, B)))
         self.assertEqual(self.typed["lin"][-1], "bench aa-lin-a js3 --last")
         self.said[("lin", "bench", "aa-lin-a")] = Result(0, "aa-lin-a:bench:js3\nResults ARE significant\ndirectory: /y\n")
         self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin").code, 0)
