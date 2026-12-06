@@ -79,6 +79,8 @@ def there(inv, cmd, args, on):
     conf = fleet.get(on)
     if conf.kind == "remote":
         raise Refused("%s is %s, which wk only names: no wk is typed there" % (on, THE[conf.kind]))
+    if conf.kind == "board":
+        raise Refused("%s is %s, which runs its image and no wk: its builder, %s, reaches it" % (on, THE[conf.kind], conf.get("builder")))
     return None if conf.name == fleet.hostname else conf.name
 
 

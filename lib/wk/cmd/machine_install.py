@@ -27,6 +27,7 @@ erases nothing and leaves them."""
 from wk.api import names
 from wk.core import act
 from wk.core.act import barrier, confirm, die, info
+from wk.core.conf import imaged
 from wk.core.decl import CONTROLLER, Command, Opt
 from wk.core.vars import VARS
 from wk.provision import ansible, join
@@ -98,6 +99,8 @@ def mac(inv, conf):
 def main(args, inv):
     conf = inv.fleet.get(args.server)
     name = conf.name
+    if conf.kind == "board":
+        die(imaged(conf))
     if conf.kind in NOT_INSTALLED:
         die("%s is %s, and install puts an operating system on a server of yours" % (name, NOT_INSTALLED[conf.kind]))
     if conf.kind == "mac":

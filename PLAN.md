@@ -1194,7 +1194,7 @@ Rules of this track: the board runs upstream's scripts and nothing of wk's; ever
 task runs; the fake world (`tests/world.py`) gets a board and the helper as stubs, as it has pueue and ssh; no live
 claim without a board (N16).
 
-- [ ] **K21b-1. Boards in the fleet.** Where: `lib/wk/core/conf.py`, `lib/wk/core/fleet.py`, `machines/rpi5.conf`,
+- [x] **K21b-1. Boards in the fleet.** (2026-12-06: `kind=board` in conf.py, the three confs, setup, install and `--on` refused, `machine ls` rows; not run on a board.) Where: `lib/wk/core/conf.py`, `lib/wk/core/fleet.py`, `machines/rpi5.conf`,
       `rpi4.conf`, `rpi3.conf`, `lib/wk/cmd/machine_ls.py` and whatever lists kinds. Do: `kind=board` with `builder=`
       (a Linux server's name, required), `image=` (an image preset's name, required), `arch=` (`arm64` or `armhf`),
       `user` root by default; a board holds no workspace, has no driver, is set up by its image alone (`wk machine

@@ -4408,3 +4408,18 @@ Buildroot, WebPlatformForEmbedded/buildroot branch `wpe`, the old tree's; "eithe
 be set, so you should decide": the Pi 4 on its SSD alone, the rescue and the bench as partitions, tryboot, nothing
 written to the EEPROM), and "Go": K21b's nine items are in PLAN.md's Track K, K21b-1 first.
 
+
+## K21b-1, boards in the fleet: in code, 2026-12-06 (not run on a board)
+
+`kind=board` (lib/wk/core/conf.py): `builder=` and `image=` required and each refused naming the key when absent,
+`arch=` arm64 or armhf when given, `user` root unless the conf says otherwise; `conf.load` refuses a `builder=` that is
+not a Linux server of the fleet. `machines/rpi5.conf`, `rpi4.conf`, `rpi3.conf`, builder moose each (image-rpi5-64,
+image-rpi4-64, image-rpi3-32), each with a line on the board and its medium. A board holds no workspace, has no driver,
+is no Ansible host (left out of the inventory as a remote machine is) and asks the controller's API nothing.
+`wk machine setup` and `wk machine install` of a board are refused naming `wk build <ws> <image>` on its builder and
+the flash; `--on <board>` (so `wk doctor --on rpi5`) is refused, "runs its image and no wk: its builder reaches it",
+until K21b-6 gives the board its rows; `wk machine check` refuses it as holding no workspace; `wk machine ls` lists
+it with its builder and image. DESIGN.md's Vocabulary has the term. tests/test_board.py: the conf parses, the two
+missing keys, a bad arch, the builder's kind across `load`, the tree's three boards, the `machine ls` rows, setup,
+install, check, `--on` and the API refused with nothing run, and the inventory without the board. `./wk selftest`:
+1097 tests OK (2 skipped). Not run against moose or a board.

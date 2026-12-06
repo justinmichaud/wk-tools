@@ -201,6 +201,7 @@ two is a bug.
 | agent session | Claude Code or pi running in a workspace. |
 | shared machine | Somebody else's Linux box off the tailnet, reached through an ssh gateway (`buildbox4`). |
 | remote machine | A machine somebody else runs that the person reaches by ssh (`devbox-arm64-2`). wk only names it, as a `Host` in a workstation's ssh config: it holds no workspace, is no Ansible host, and wk never provisions, installs, checks or runs a command on it. |
+| bench board | A Raspberry Pi a benchmark runs on (`kind=board`, PLAN.md K21b): it holds no workspace, has no driver, runs no wk and is no Ansible host. Its image is its whole setup, built on its `builder=` by `wk build <ws> <image>` and flashed by a person; its builder's tasks reach it as root. |
 
 ## Shape
 

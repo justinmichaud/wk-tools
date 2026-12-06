@@ -41,6 +41,8 @@ def caller(inv, address):
         return None, "%s has no conf on the controller" % node
     if confs[node].kind == "remote":
         return None, "%s is %s, which wk only names: it asks the controller nothing" % (node, THE[confs[node].kind])
+    if confs[node].kind == "board":
+        return None, "%s is %s, which runs its image and no wk: it asks the controller nothing" % (node, THE[confs[node].kind])
     return confs[node], None
 
 

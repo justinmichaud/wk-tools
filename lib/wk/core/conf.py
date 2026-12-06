@@ -1,6 +1,6 @@
 """machines/<name>.conf: one machine, as `key=value` lines of one literal word each.
 
-    kind=linux            workstation | controller | linux | mac | remote      (required)
+    kind=linux            workstation | controller | linux | mac | remote | board      (required)
     user=me               the login ssh uses there, when it is not this one's      (optional)
     gateway=host:port     a shared machine off the tailnet, reached by ssh through this gateway  (optional)
 
@@ -14,7 +14,16 @@ installs, checks or runs a command on it. Its file is named for the `Host` a per
     kind=remote
     user=me               ssh's User      (required)
     host=name             ssh's HostName, when it is not the file's name      (optional)
-    gateway=host          ssh's ProxyJump      (optional)"""
+    gateway=host          ssh's ProxyJump      (optional)
+
+A board is a bench board (a Raspberry Pi, PLAN.md K21b): it holds no workspace, has no driver and runs no wk; its image
+is its whole setup, built on its builder by `wk build <ws> <image>` and flashed by a person. Its keys:
+
+    kind=board
+    builder=moose         the Linux server its images and builds are made on, and whose tasks reach it      (required)
+    image=image-rpi5-64   the image preset it runs      (required)
+    arch=arm64            arm64 | armhf: its userland's      (optional)
+    user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)"""
 
 import dataclasses
 import os
@@ -22,9 +31,11 @@ import re
 
 from wk.core.errors import Refused
 
-KINDS = ("workstation", "controller", "linux", "mac", "remote")
+KINDS = ("workstation", "controller", "linux", "mac", "remote", "board")
 THE = {"workstation": "a workstation", "controller": "the controller", "linux": "a Linux server", "mac": "a Mac server",
-       "remote": "a remote machine"}
+       "remote": "a remote machine", "board": "a bench board"}
+BOARD = (("builder", "the Linux server its images and builds are made on"), ("image", "the image preset it runs"))
+ARCHS = ("arm64", "armhf")
 DRIVERS = {"linux": "container", "mac": "plain"}
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 LINE = re.compile(r"([a-z][a-z0-9_]*)=(.*)")
@@ -80,7 +91,20 @@ def parse(name, text, path="<conf>"):
         raise ConfError("%s: kind=%s is not a kind: set kind= to one of %s" % (path, kind, ", ".join(KINDS)))
     if kind == "remote" and "user" not in values:
         raise ConfError("%s: kind=remote needs user=, the login ssh uses there" % path)
+    if kind == "board":
+        for key, what in BOARD:
+            if key not in values:
+                raise ConfError("%s: kind=board needs %s=, %s" % (path, key, what))
+        if values.get("arch", ARCHS[0]) not in ARCHS:
+            raise ConfError("%s: arch=%s is not a board's: set arch= to one of %s" % (path, values["arch"], ", ".join(ARCHS)))
+        values.setdefault("user", "root")
     return Conf(name, kind, values)
+
+
+def imaged(conf):
+    """Why a board is neither set up nor installed by wk: its image is its whole setup."""
+    return ("%s is a bench board, set up by its image alone: `wk build <ws> %s` on %s builds the image, and a person flashes it "
+            "onto the board's medium (`wk build --help` says how)" % (conf.name, conf.get("image"), conf.get("builder")))
 
 
 def load(directory):
@@ -100,4 +124,9 @@ def load(directory):
     some = [c.name for c in confs.values() if c.kind == "controller"]
     if len(some) > 1:
         raise ConfError("%s: %s say kind=controller and only one machine may" % (directory, " and ".join(some)))
+    for board in [c for c in confs.values() if c.kind == "board"]:
+        builder = confs.get(board.get("builder"))
+        if builder is None or builder.kind != "linux":
+            raise ConfError("%s/%s.conf: builder=%s is not a Linux server: set builder= to one of %s"
+                            % (directory, board.name, board.get("builder"), ", ".join(c.name for c in confs.values() if c.kind == "linux") or "none"))
     return confs
