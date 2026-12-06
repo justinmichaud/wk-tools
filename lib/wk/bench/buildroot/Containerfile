@@ -1,0 +1,26 @@
+# The Buildroot images' build host (PLAN.md K21b-9): the WPE project's Buildroot fork, WebPlatformForEmbedded/buildroot,
+# branch `wpe` (the person, Q24), at the commit pinned below, on the Ubuntu its era builds on. wk's image task builds this
+# with the host's podman the first time it is not there, tagged by this file's sha256, and runs `make` in it.
+#
+# Ubuntu 22.04: the fork is Buildroot 2020.02, which builds 2009-era tarballs with the host's compiler, and 22.04 is the
+# host a booting image of this fork was built on (the WPE wiki's "Building WPEWebKit for 32-bit Raspberry Pi 3 (Buildroot
+# DRM config)", the old tree's container/buildroot/Containerfile).
+FROM docker.io/library/ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Buildroot's mandatory host packages (its manual, System requirements; `which` is debianutils'), and git for the clone.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        bc binutils build-essential bzip2 ca-certificates cpio debianutils file git gzip libncurses-dev locales \
+        make patch perl python3 rsync sed tar unzip wget xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen && locale-gen
+ENV LANG=en_US.UTF-8
+
+# The fork's `wpe` branch tip read on 2026-12-06 (committed 2026-07-03, "gst1-plugins-good: qtdemux: ..."), the commit the
+# old tree pinned too: the 2020.02 tag predates the release-pinned cog defconfigs. One commit, fetched alone.
+ARG FORK=https://github.com/WebPlatformForEmbedded/buildroot.git
+ARG PIN=d8ce43b0e3c4a4739e96a84b4e6b7da8185e133a
+RUN git init -q /buildroot && git -C /buildroot fetch -q --depth 1 "$FORK" "$PIN" && git -C /buildroot checkout -q FETCH_HEAD \
+    && git config --system safe.directory /buildroot \
+    && chmod -R a+rX /buildroot

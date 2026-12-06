@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_WK_PATH/package/wk-tailscale/Config.in"

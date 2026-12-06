@@ -13,7 +13,8 @@ from wk.core.vars import VARS
 with open(os.path.join(os.path.dirname(__file__), "project.json")) as _f:
     PROJECT = json.load(_f)
 
-CMAKE, XCODE, YOCTO = "cmake", "xcode", "yocto"
+CMAKE, XCODE, YOCTO, BUILDROOT = "cmake", "xcode", "yocto", "buildroot"
+IMAGES = (YOCTO, BUILDROOT)       # a board's image, which `wk build` alone makes
 LINUX, MAC = ("linux",), ("mac",)
 
 # Without CMAKE_Swift_NUM_THREADS=1 one ninja job runs a swift-frontend per core (measured: nine at 1.7 GB in gtk-debug).
@@ -87,6 +88,11 @@ PRESETS = (
     # The Pi 5's 32-bit userland (PLAN.md K21b-9): upstream has no such target, so wk's patch 0002 (patches/) adds
     # rpi5-32bits-mesa to the checkout's Tools/yocto, applied by the image's task as by every build.
     Preset("image-rpi5-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi5-32bits-mesa",), "image-rpi5-32"),
+    # The Pi 3's and the Pi 4's Buildroot images (PLAN.md K21b-9; the person, Q24: the WPE project's fork,
+    # WebPlatformForEmbedded/buildroot, branch `wpe`): a defconfig of wk's external tree (lib/wk/bench/buildroot/), built
+    # in a container of its own, the WebKit the workspace's checkout. The flag is the defconfig.
+    Preset("image-rpi3-32-buildroot", LINUX, BUILDROOT, "make", ("raspberrypi3_wpe_2_46_cog_defconfig",), "image-rpi3-32-buildroot"),
+    Preset("image-rpi4-32-buildroot", LINUX, BUILDROOT, "make", ("raspberrypi4_wpe_2_46_cog_defconfig",), "image-rpi4-32-buildroot"),
 )
 
 
@@ -123,7 +129,7 @@ def resolve(name, kind):
 
 def image(preset, command):
     """Refuse a board's image preset to any command but `wk build`: it is no WebKit to run, test or measure."""
-    if preset.system == YOCTO and command != "build":
+    if preset.system in IMAGES and command != "build":
         die("%s is a board's image, which `wk build` alone makes: `wk %s` takes a preset of WebKit's" % (preset.name, command))
     return preset
 
@@ -275,6 +281,38 @@ shift 5
 v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
 printf '%s %s%s\n%s\n' "$c" "$p" "${l:+ $l}" "$v" > "$built"
 """
+# A Buildroot image's build (PLAN.md K21b-9), in the checkout, wk's patches applied first. The build host is a container
+# of its own (lib/wk/bench/buildroot/Containerfile: Ubuntu 22.04 and the fork at its pin), made by the host's podman,
+# which the workspace's container reaches as upstream's `podman-host`, the first time it is missing, tagged by the
+# Containerfile's sha256: no setup step, and a changed pin is a new image. Not the setup's sdk role: that role pulls a
+# published image and removes every other one no container uses, which this one is between builds, so it is made where
+# it is used. In it, as Buildroot documents: `make <defconfig>` with wk's external tree, then `make wpewebkit-rebuild
+# all` ("will rsync the source code from <pkg>_OVERRIDE_SRCDIR", its manual), the WebKit being the checkout through the
+# package's WPEWEBKIT_OVERRIDE_SRCDIR in local.mk, jobs as BR2_JLEVEL (a kconfig symbol: make's command line, not the
+# environment), the downloads and ccache in the wk home's cache by their environment variables, as the user (keep-id),
+# the output directory $o under the workspace's build/. Then sdcard.img copied to the preset's output and `wk-built`:
+# `<sha> <preset> [<patch>:<sha256> ...]`, the fork's commit and the defconfig, then the files.
+BR_EXTERNAL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "buildroot")
+BR_MAKE = ('make -C /buildroot O="$0" BR2_EXTERNAL="$1" "$2" && make -C /buildroot O="$0" BR2_JLEVEL="$3" wpewebkit-rebuild all '
+           '&& git -C /buildroot rev-parse HEAD > "$0/wk-fork"')
+# The checkout's trees the WebKit build reads not, kept out of the package's copy; WebKitBuild holds the Yocto workdirs.
+BR_EXCLUDE = " ".join("--exclude " + d for d in ("WebKitBuild", "LayoutTests", "JSTests", "PerformanceTests", "ManualTests", "Websites"))
+BUILDROOT_IMAGE = r"""c=$(git rev-parse HEAD) || exit
+out=$0 p=$1 cfg=$2 ext=$3 o=$4 cache=$5 j=$6 d=$7 l=$8
+""" + APPLY + r"""tag=localhost/wk-buildroot:$(sha256sum < "$ext/Containerfile" | cut -c1-12) || exit
+podman-host image exists "$tag" || podman-host build -t "$tag" -f "$ext/Containerfile" "$ext" || exit
+mkdir -p "$o" "$cache/downloads" "$cache/ccache" || exit
+printf 'WPEWEBKIT_OVERRIDE_SRCDIR = %s
+WPEWEBKIT_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = """ + BR_EXCLUDE + r"""
+' "$PWD" > "$o/local.mk" || exit
+podman-host run --rm --userns=keep-id -v "$PWD:$PWD:ro" -v "$ext:$ext:ro" -v "$o:$o" -v "$cache:$cache"     -e BR2_DL_DIR="$cache/downloads" -e BR2_CCACHE_DIR="$cache/ccache" "$tag" sh -c '""" + BR_MAKE + r"""' "$o" "$ext" "$cfg" "$j" || exit
+rm -rf "$out" && mkdir -p "$out" && cp "$o/images/sdcard.img" "$out"/ || exit
+files=$(ls "$out") || exit
+printf '%s %s%s
+%s %s
+%s
+' "$c" "$p" "${l:+ $l}" "$(cat "$o/wk-fork")" "$cfg" "$files" > "$out/wk-built"
+"""
 EXTRAS = "pgo+tailscale+bench"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
 CROSS_TARGET = "--cross-target="
@@ -300,6 +338,9 @@ def yocto_env(home, jobs):
 
 def image_argv(preset, home, out, jobs):
     """An image's build, in the checkout."""
+    if preset.system == BUILDROOT:
+        return (["sh", "-c", BUILDROOT_IMAGE, output(preset, out), preset.name, preset.flags[0], BR_EXTERNAL,
+                 "%s/buildroot/%s" % (out, preset.name), "%s/cache/buildroot" % home, str(jobs), PATCHES, patches()])
     return (["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS,
                                                PATCHES, patches()])
 

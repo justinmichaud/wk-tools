@@ -1,0 +1,28 @@
+#!/bin/sh
+# BusyBox init: tailscaled, its state on the root file system (the join's key is spent, so a state lost at reboot is a
+# board that cannot rejoin), and the first boot's join: wk-tailnet on the boot partition is one line, `<the board's name>
+# <a one-off auth key tagged as the servers are>`; the name becomes the hostname and the node's, with Tailscale SSH as on
+# every Linux machine of the fleet, the key passed by a file (argv is readable by all), and the line removed once spent.
+case "$1" in
+start)
+    mkdir -p /var/lib/tailscale /run/tailscale /run/wk/boot
+    [ -e /etc/hostname ] && hostname -F /etc/hostname
+    start-stop-daemon -S -q -b -m -p /run/tailscaled.pid -x /usr/sbin/tailscaled -- \
+        --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock
+    root=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
+    if mount -t vfat "${root%2}1" /run/wk/boot && [ -e /run/wk/boot/wk-tailnet ]; then
+        read -r name key < /run/wk/boot/wk-tailnet
+        (umask 077 && printf '%s\n' "$key" > /run/wk-tailnet-key)
+        echo "$name" > /etc/hostname && hostname "$name"
+        i=0
+        while [ ! -S /run/tailscale/tailscaled.sock ] && [ $i -lt 30 ]; do i=$((i + 1)); sleep 1; done
+        tailscale up --ssh --auth-key=file:/run/wk-tailnet-key --hostname="$name" && rm /run/wk/boot/wk-tailnet
+        rm -f /run/wk-tailnet-key
+    fi
+    umount /run/wk/boot 2>/dev/null
+    ;;
+stop)
+    start-stop-daemon -K -q -p /run/tailscaled.pid
+    ;;
+*) echo "Usage: $0 {start|stop}"; exit 1 ;;
+esac

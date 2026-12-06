@@ -1,0 +1,9 @@
+
+# wk (lib/wk/bench/buildroot/board/rpi4/config.txt; AB-STATUS.md K21b, Images): the core clock fixed at its higher
+# frequency, Bluetooth off, and the Pi 4 at its rated 1500 MHz with boost off (boost throttles without a heatsink). No
+# overclock, no force_turbo.
+core_freq_fixed=1
+dtoverlay=disable-bt
+arm_freq=1500
+arm_freq_min=1500
+arm_boost=0

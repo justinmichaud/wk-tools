@@ -34,6 +34,6 @@ def doctor(inv, conf, ws):
 
 
 def pins(inv, conf):
-    """The Yocto downloads and shared state a board's image keeps in the cache (webkit.image_argv), on a Linux server,
-    where images are built."""
-    return ["yocto"] if conf.kind == "linux" else []
+    """The Yocto downloads and shared state, and Buildroot's downloads and ccache, a board's image keeps in the cache
+    (webkit.image_argv), on a Linux server, where images are built."""
+    return ["yocto", "buildroot"] if conf.kind == "linux" else []

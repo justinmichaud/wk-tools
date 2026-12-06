@@ -1,0 +1,2 @@
+# The checksum wk's Yocto recipe pins (lib/wk/bench/yocto/wk-tailscale.bb), the old tree's.
+sha256  4d514c8659f21aa21b11c10200e25c38e1f5400d3b0c5bc17560b2f7d9c5c676  tailscale_1.102.2_arm.tgz

@@ -5108,3 +5108,71 @@ that without it the lib32 image was a 64-bit rootfs under the lib32 name: if the
 that is the fix); that wk's `bench` and `tailscale` fragments' recipes
 build as lib32 variants. Live: `wk build <ws> image-rpi5-32` on moose, then a boot of the Pi 5 from it.
 `./wk selftest`: 1190 tests OK (2 skipped).
+
+## K21b-9 (2 of 3), the Buildroot images for the Pi 3 and the Pi 4: in code, 2026-12-06 (not run)
+
+**What was built.** `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot`, PRESETS rows of a new system `buildroot`
+(Linux only; `run`, `test` and the rest refuse them as images), the flag the defconfig. One task in the build group,
+sized as an image (4608 MB a job), `webkit.BUILDROOT_IMAGE` in the workspace's container: wk's patches applied; the build
+host, `lib/wk/bench/buildroot/Containerfile` (Ubuntu 22.04, Buildroot's mandatory host packages, **the fork
+WebPlatformForEmbedded/buildroot at d8ce43b0, the `wpe` branch's tip read today, committed 2026-07-03**, the old tree's
+pin too), made by `podman-host build` when `localhost/wk-buildroot:<the Containerfile's sha256, 12>` is missing; in it,
+as the user (`--userns=keep-id`), `make -C /buildroot O=<ws>/build/buildroot/<preset> BR2_EXTERNAL=<wk's tree>
+<defconfig>` then `make ... BR2_JLEVEL=<jobs> wpewebkit-rebuild all` (Buildroot's manual: that sequence rsyncs the
+override's source), the WebKit the checkout by `WPEWEBKIT_OVERRIDE_SRCDIR` in the output's `local.mk` (the fork's
+package is `wpewebkit`, package/wpe/wpewebkit/; WebKitBuild, LayoutTests, JSTests, PerformanceTests, ManualTests and
+Websites excluded from the copy), `BR2_DL_DIR` and `BR2_CCACHE_DIR` in the wk home's `cache/buildroot/` (a new `wk gc`
+pin on a Linux server beside `yocto`). Then `sdcard.img` is copied to `<ws>/build/<preset>/` and `wk-built` written:
+`<sha> <preset> [patches]`, `<the fork's commit> <defconfig>`, the files. The flash line is `bmaptool copy --nobmap
+<ws>/build/<preset>/sdcard.img /dev/<medium>` (no block map), the same two boot-partition files after it.
+
+**wk's external tree** (`lib/wk/bench/buildroot/`): `configs/README` says every change; `raspberrypi3_wpe_2_46_cog_defconfig`
+is the fork's with the old external's four additions (wpa_supplicant, OpenSSH not dropbear, `board/linux.fragment` with
+TUN and netfilter, iptables), the 3B+ firmware override, an ext4 root (the cog defconfig makes a tarball alone), python3
+and rsync (run-benchmark on the board, K21b-6), iw, and `package/wk-tailscale` (Tailscale 1.102.2 for arm at the Yocto
+recipe's checksum, and BusyBox init scripts that spend `wk-wifi.conf` and `wk-tailnet` from the boot partition as the Yocto
+images' units do); and less than the fork's: **no `--overclock-pi3`** (it writes `force_turbo=1` with `over_voltage=5`: an
+overclock and the warranty bit, against AB-STATUS's rules), no `--tvmode-720` (the display guard wants the plug's 1080p60),
+no autostarted cog. `board/post-image.sh` runs before the fork's genimage step and puts each board's `cmdline.txt` (the
+governor at performance, perf_event_paranoid -1, the Pi 4's root on sda2: its USB SSD alone) and `config.txt` pins (those of
+bench.conf) in place. `raspberrypi4_wpe_2_46_cog_defconfig` is the Pi 3's with the Pi 4's changes, as the old README
+derived its 2.38 one: cortex-a72, bcm2711-rpi-4-b, board/raspberrypi4's scripts, `RPI_FIRMWARE_VARIANT_PI4`, the tree's
+`bcm2711` defconfig on rpi-5.15.y gzip-compressed (the old tree's two measured boot fixes), no gst-omx or vcdbg, and the
+graphics mesa v3d/vc4 on KMS, weston on DRM, wpebackend-fdo and cog's Wayland platform: **not the fork's cog DRM platform**,
+which its raspberrypi4_wpe_defconfig names but which needs `BR2_PACKAGE_HAS_LIBGBM`, a symbol this tree does not define
+(package/mesa3d at the pin, read today), so kconfig drops it. `external.mk` keeps the old tree's host-python fix (its
+libffi does not assemble on an arm64 host: moose).
+
+**Decisions the plan left open.** The container is made by the task on first use, not by the setup's sdk role: that role
+pulls a published image and removes every image no container uses, which this one is between builds, so it would be
+removed at each setup; made where it is used, tagged by its file, there is no setup step and a new pin is a new image (the
+cost: the first build after a setup rebuilds it, minutes). The firmware for the Pi 4 is the package's own pin with libdrm,
+raspberrypi/firmware d016a6eb (2020-12-18), not changed: an external cannot change a package's version (it is fixed in
+rpi-firmware.mk). A board conf's `image=` still names Yocto images alone: `wk build <ws> wpe-release --on <board>` for a
+Buildroot board needs the bench side below, so a Buildroot image is built and flashed, and no board's conf names it
+yet.
+
+**The bench side, for K21b-6 (not built).** On a Buildroot image the WebKit is the image's own (/usr/lib), there is no
+SDK and no `--cross-target`: a cross build is `make wpewebkit-rebuild` in the image's output tree with the override, and
+the slot is the package's installed files (Buildroot's `packages-file-list.txt`, the old tree's slot), run by the image's
+cog with the slot's libraries first on the path. The browser: upstream removed run-benchmark's cog driver on 2026-09-28,
+but **`webkitglib/2.46` (9beb1ac7, fetched read-only today) has `browser_driver/linux_cog_driver.py`** (`--browser cog`;
+it runs `cog` from PATH with `--webprocess-failure=exit`, `COG_PLATFORM_NAME`/`_PARAMS` to choose the platform: `wl` on the
+Pi 4's weston), so a leg on a Buildroot image is `run-benchmark --browser cog` from a 2.46 workspace's Tools/Scripts synced
+to the board, never MiniBrowser; 2.52's Tools are unread (the branch was not fetched). The image has no chrony, watchdog
+or `/run/wk-keep-running` hold yet (the Yocto `bench` fragment's), which `wk board boot` and the guards assume.
+
+**Proven by the tests** (tests/test_buildroot.py): the task's argv, sizing and flash line; each preset's defconfig exists in
+the tree; refused on a Mac and by `wk run`; `BUILDROOT_IMAGE` run by a real sh and git with the host's podman, make and the
+container's git as stand-ins (the container's own command run here): the container built once and not again, the two
+makes with the external, the jobs and the cache's variables, `local.mk` naming the checkout, the image copied and
+`wk-built`, wk's patches applied first and named, a failed make leaving no image and no record.
+
+**Unverified (the first live build says):** everything Buildroot does with these files: the defconfigs through kconfig
+(a symbol dropped silently is the usual failure: `make savedefconfig` and a diff after the first `make <defconfig>`
+shows it), the 2.46 package options with a `webkitglib/2.46` checkout (the package was written for the fork's wpe-2.46)
+and with 2.52's, the init scripts, the kernel fragment, and that a Pi 4 rev 1.4 boots this kernel and firmware (no
+Buildroot image of the old tree ever reached its userspace). Also that `podman-host` takes `build`, `image exists` and a
+keep-id `run` with these mounts from inside the SDK container (DESIGN.md measured it reaching the host's podman). Live:
+`wk build <ws> image-rpi3-32-buildroot` on moose, then a flash and a boot of the Pi 3.
+`./wk selftest`: 1198 tests OK (2 skipped).

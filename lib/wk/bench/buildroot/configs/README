@@ -1,0 +1,47 @@
+wk's defconfigs for the WPE Buildroot fork (WebPlatformForEmbedded/buildroot, branch `wpe`, at the Containerfile's pin),
+an external tree's, which take precedence over the fork's of the same name. Derived as the old tree derived them
+(origin/main image/buildroot/external/configs/README, 2026-08 and 09); each change is a `wk:` comment in the file.
+
+raspberrypi3_wpe_2_46_cog_defconfig is the fork's, plus what a bench board needs and the fork's cog images lack:
+
+  BR2_PACKAGE_WPA_SUPPLICANT* and IW         the fork installs the Pi 3's Wi-Fi firmware and nothing to drive it; the
+                                             board has no cable at the bench
+  BR2_PACKAGE_OPENSSH (not DROPBEAR)         dropbear 2019.78 predates ed25519 keys and refuses the fleet's
+  BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES     ../board/linux.fragment: TUN and netfilter, without which tailscaled
+                                             cannot make tailscale0
+  BR2_PACKAGE_IPTABLES                       tailscaled's netfilter tool
+  BR2_PACKAGE_WK_TAILSCALE                   ../package/wk-tailscale: Tailscale, and the first boot's Wi-Fi and tailnet
+                                             joins from wk-wifi.conf and wk-tailnet on the boot partition, as the
+                                             Yocto images (`wk build --help`)
+  BR2_PACKAGE_PYTHON3, RSYNC                 run-benchmark on the board and the rsync of Tools/Scripts (K21b-6)
+  BR2_TARGET_ROOTFS_EXT2*                    the cog defconfig emits a tarball alone, which leaves genimage nothing to
+                                             assemble into sdcard.img
+  BR2_PACKAGE_RPI_FIRMWARE_3BPLUSNEW         a new-revision 3B+ needs firmware newer than the package's default
+  post-image: ../board/post-image.sh first   cmdline.txt (the governor at performance, perf_event_paranoid -1) and the
+                                             config.txt pins of the Yocto images (bench.conf), from ../board/rpi3/
+  and less: no --overclock-pi3 (force_turbo with over_voltage), no --tvmode-720 (the display is the plug's 1080p60), no
+  autostarted cog (the bench starts its own).
+
+raspberrypi4_wpe_2_46_cog_defconfig: the fork release-pins its cog defconfigs for the Pi 3 alone, and its Pi 4 ones
+(raspberrypi4_wpe_defconfig and the _ml_, _weston_, _wst_ variants) pin no WPE release, so the Pi 4's is the Pi 3's above
+with the Pi 4's changes, each taken from raspberrypi4_wpe_defconfig or from the old tree's boots:
+
+  BR2_cortex_a53 -> BR2_cortex_a72           the SoC
+  DTS bcm2710-rpi-3-b... -> bcm2711-rpi-4-b  the board
+  post-build.sh, post-image.sh               board/raspberrypi3 -> board/raspberrypi4, and the Pi 4's script arguments
+  RPI_FIRMWARE_VARIANT_PI4                   start4.elf and fixup4.dat, which genimage-raspberrypi4.cfg names
+  the kernel's configuration                 the tree's bcm2711 defconfig (Raspberry Pi OS's kernel7l), not the fork's
+                                             rpi34-linux-5.15.config (a Pi 2/3 one that hung a Pi 4 before init), on the
+                                             release's rpi-5.15.y, gzip and not LZ4 (the LZ4 zImage hung the board before
+                                             its console; Raspberry Pi OS's gzip build of the same configuration booted)
+  the graphics                               mesa's v3d and vc4 on KMS, weston on DRM, wpebackend-fdo and cog's Wayland
+                                             platform: the Pi 4 has no firmware GL for the Pi 3's dispmanx stack, and
+                                             cog's DRM platform needs BR2_PACKAGE_HAS_LIBGBM, which this tree lacks
+  no gst-omx, no vcdbg                       each brings rpi-userland, whose libEGL and libGLESv2 collide with mesa's
+  the root on sda2 (../board/rpi4/)          the Pi 4 boots its USB SSD alone (no SD card)
+
+Unverified: neither image has been built from these files, and no Buildroot image of the Pi 4 has ever booted (the old
+tree's never reached userspace). The Pi 4's firmware is the package's (raspberrypi/firmware d016a6eb, 2020-12-18): if the
+rev 1.4 board does not start it, a newer firmware is the next change (the package pins its version in its .mk, which an
+external cannot change). The WebKit is the workspace's checkout through WPEWEBKIT_OVERRIDE_SRCDIR, with the options the
+package gives 2.46 (BR2_PACKAGE_WPEWEBKIT2_46): a 2.52 checkout built with them is the first live step's to show.

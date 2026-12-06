@@ -43,6 +43,16 @@ checked on the board with `sha256sum -c` before they replace the slot, so a buil
 board that does not answer fails the task after the build (`wk board boot <board>`, then the build again, which has
 nothing left to compile).
 
+The Buildroot images for the Pi 3 and the Pi 4 (image-rpi3-32-buildroot, image-rpi4-32-buildroot; PLAN.md K21b-9) are
+the WPE project's Buildroot fork (WebPlatformForEmbedded/buildroot, branch `wpe`, at a pinned commit) with wk's external
+tree (lib/wk/bench/buildroot/: a defconfig per board, Tailscale and the same two boot-partition files), built as one
+task: wk's patches applied, then the fork's container (Ubuntu 22.04, lib/wk/bench/buildroot/Containerfile) made by the
+host's podman when it is missing, and in it `make <defconfig>` then `make wpewebkit-rebuild all`, the WebKit being the
+workspace's checkout (WPEWEBKIT_OVERRIDE_SRCDIR), the output under <ws>/build/buildroot/<preset>/, the downloads and
+ccache in the wk home's cache/buildroot/. sdcard.img is copied to <ws>/build/<preset>/ with `wk-built` (the commit, the
+fork's commit and the defconfig, the files); it is flashed whole with `bmaptool copy --nobmap`, and takes the same two
+files on its boot partition.
+
 A build of another preset than the workspace's running one is queued behind it.
 
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building this preset. With --detach it is 0
@@ -59,7 +69,7 @@ from wk.core.errors import BUSY
 from wk.tasks import GROUP, launch
 
 FLASH = """the image is in %(out)s (wk-built names its files)
-    flash it: bmaptool copy %(out)s/<image>.wic.xz /dev/<the board's medium>
+    flash it: bmaptool copy %(image)s /dev/<the board's medium>
     then on the medium's boot partition: wk-wifi.conf (`wpa_passphrase <ssid> <password>` prints it) and wk-tailnet
     (one line: <the board's name> <a one-off auth key tagged as the servers are>); `wk build --help` says more"""
 COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"), board=True,
@@ -105,10 +115,13 @@ def main(args, inv):
     if preset.pgo:
         return chain(inv, tasks, ws, preset, args)
     out = ws.path + "/build"
-    if preset.system == webkit.YOCTO:
+    if preset.system in webkit.IMAGES:
         launch.start(inv, ws, preset, "build", args.detach, lambda jobs: webkit.image_argv(preset, inv.wk_home, out, jobs))
         if not args.detach and not act.flags.dry_run:
-            info(FLASH % {"out": webkit.output(preset, out)})
+            where = webkit.output(preset, out)
+            # A Buildroot image has no block map beside it, which bmaptool is told.
+            image = where + "/<image>.wic.xz" if preset.system == webkit.YOCTO else "--nobmap %s/sdcard.img" % where
+            info(FLASH % {"out": where, "image": image})
         return 0
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,

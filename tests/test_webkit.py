@@ -21,10 +21,10 @@ CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Releas
 class TestPresets(unittest.TestCase):
     def test_the_names_and_which_kind_of_machine_builds_each(self):
         self.assertEqual(webkit.names(), ["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "mac-debug", "mac-release",
-                                          "jsc-release-pgo", "mac-release-pgo", "wpe-release-pgo", "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32", "image-rpi5-32"])
+                                          "jsc-release-pgo", "mac-release-pgo", "wpe-release-pgo", "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32", "image-rpi5-32", "image-rpi3-32-buildroot", "image-rpi4-32-buildroot"])
         self.assertEqual((webkit.names("linux"), webkit.names("mac")),
                          (["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "jsc-release-pgo", "wpe-release-pgo",
-                           "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32", "image-rpi5-32"],
+                           "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32", "image-rpi5-32", "image-rpi3-32-buildroot", "image-rpi4-32-buildroot"],
                           ["jsc-debug", "jsc-release", "mac-debug", "mac-release", "jsc-release-pgo", "mac-release-pgo"]))
 
     def test_the_memory_of_a_job_is_by_build_system_and_port(self):
@@ -59,7 +59,7 @@ class TestBuild(unittest.TestCase):
 
     def test_the_job_count_is_in_the_environment_alone_so_that_another_count_is_the_same_arguments_to_the_script(self):
         # build-webkit configures again when its arguments differ from the last build's, and takes -j from NUMBER_OF_PROCESSORS.
-        for name in [n for n in webkit.names("linux") if webkit.resolve(n, "linux").system != webkit.YOCTO]:
+        for name in [n for n in webkit.names("linux") if webkit.resolve(n, "linux").system not in webkit.IMAGES]:
             eight, nine = self.build(name, "linux", 8), self.build(name, "linux", 9)
             self.assertEqual([(a, b) for a, b in zip(eight, nine) if a != b], [("NUMBER_OF_PROCESSORS=8", "NUMBER_OF_PROCESSORS=9")], name)
             self.assertNotIn("-j", " ".join(eight[eight.index("Tools/Scripts/build-webkit"):]).replace("--jsc-only", ""), name)

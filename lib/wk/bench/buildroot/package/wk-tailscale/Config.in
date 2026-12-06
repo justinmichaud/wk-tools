@@ -1,0 +1,7 @@
+config BR2_PACKAGE_WK_TAILSCALE
+	bool "wk-tailscale"
+	depends on BR2_arm
+	help
+	  Tailscale's static release, and a bench board's first join
+	  to the Wi-Fi and the tailnet from two files a person puts on
+	  the boot partition at flash time (wk, PLAN.md K21b-9).

@@ -1,0 +1,22 @@
+#!/bin/sh
+# BusyBox init, after S40network: the Wi-Fi network put on the boot partition at flash time (wk-wifi.conf,
+# wpa_supplicant's network block as `wpa_passphrase <ssid> <password>` prints it) becomes wpa_supplicant's, once, and
+# wlan0 is brought up with it at every boot. The boot partition is the root's disk's first (the Pi 3's SD card, the Pi 4's
+# USB SSD; cmdline.txt names the root).
+case "$1" in
+start)
+    root=$(sed -n 's/.*root=\([^ ]*\).*/\1/p' /proc/cmdline)
+    mkdir -p /run/wk/boot
+    if mount -t vfat "${root%2}1" /run/wk/boot && [ -e /run/wk/boot/wk-wifi.conf ]; then
+        install -m 0600 /run/wk/boot/wk-wifi.conf /etc/wpa_supplicant.conf && rm /run/wk/boot/wk-wifi.conf
+    fi
+    umount /run/wk/boot 2>/dev/null
+    if [ -e /etc/wpa_supplicant.conf ]; then
+        wpa_supplicant -B -i wlan0 -c /etc/wpa_supplicant.conf && udhcpc -b -i wlan0 -p /run/udhcpc.wlan0.pid
+    fi
+    # brcmfmac's power save gives second-long latencies (the Yocto images' wk-bench does the same).
+    iw dev wlan0 set power_save off
+    ;;
+stop) ;;
+*) echo "Usage: $0 {start|stop}"; exit 1 ;;
+esac

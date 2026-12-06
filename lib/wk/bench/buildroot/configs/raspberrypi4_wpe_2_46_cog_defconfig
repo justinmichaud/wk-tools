@@ -1,0 +1,133 @@
+# wk's Pi 4 image (PLAN.md K21b-9): the fork releases no WPE for the Pi 4 (its raspberrypi4_wpe_defconfig pins none), so
+# this is wk's raspberrypi3_wpe_2_46_cog_defconfig beside it with the Pi 4's changes, each a `wk (Pi 4):` comment, taken
+# from the fork's raspberrypi4_wpe_defconfig or from the old tree's boots (README).
+BR2_arm=y
+# wk (Pi 4): the SoC.
+BR2_cortex_a72=y
+BR2_ARM_FPU_NEON_VFPV4=y
+BR2_ARM_INSTRUCTIONS_THUMB2=y
+BR2_CCACHE=y
+BR2_OPTIMIZE_2=y
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+BR2_BINUTILS_VERSION_2_33_X=y
+BR2_GCC_VERSION_11_X=y
+BR2_TOOLCHAIN_BUILDROOT_CXX=y
+BR2_SYSTEM_DHCP="eth0"
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_EUDEV=y
+BR2_TARGET_GENERIC_ROOT_PASSWD="root"
+BR2_ROOTFS_POST_BUILD_SCRIPT="board/raspberrypi4/post-build.sh"
+# wk's step first (cmdline.txt and config.txt, board/rpi4/: the root on the USB SSD, sda2), then the fork's, which
+# assembles sdcard.img with board/raspberrypi/genimage-raspberrypi4.cfg (start4.elf, fixup4.dat, no bootcode.bin).
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_WK_PATH)/board/post-image.sh board/raspberrypi4/post-image.sh"
+# Not the fork's --overclock-pi3 (force_turbo with over_voltage: an overclock, and the warranty bit) nor --tvmode-720
+# (the display guard wants the 1920x1080 60 Hz mode the plug's EDID gives).
+# wk (Pi 4): the Pi 4's set: the KMS overlay (vc4-kms-v3d-pi4) and only the GPU memory a KMS system needs; the Pi 3's
+# --rpi-wifi, --1w, --i2c, --spi and the mini-UART overlay name the Pi 3's peripherals.
+BR2_ROOTFS_POST_SCRIPT_ARGS="--wk-board=rpi4 --gpu_mem_1024=76 --add-vc4-kms-v3d-overlay --silent"
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_GIT=y
+BR2_LINUX_KERNEL_CUSTOM_REPO_URL="https://github.com/raspberrypi/linux"
+BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="rpi-5.15.y"
+# wk (Pi 4): the tree's own 32-bit Pi 4 configuration (Raspberry Pi OS's kernel7l), not the fork's rpi34-linux-5.15.config,
+# which is a Pi 2/3 one: it hung a Pi 4 before init and lacks the BCM2711's SD controller, PCIe root (where the USB
+# controller is), XHCI, LPAE and HIGHMEM (the old tree, measured 2026-08-31). The tree stays the release's rpi-5.15.y.
+BR2_LINUX_KERNEL_USE_DEFCONFIG=y
+BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
+# wk: TUN and netfilter, for tailscaled.
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_WK_PATH)/board/linux.fragment"
+# wk (Pi 4): gzip, the default, not LZ4: the LZ4 zImage of this tree and configuration hung the board before its console,
+# and Raspberry Pi OS's gzip build of the same configuration (5.15.84) booted it in 90 s (the old tree, 2026-08-31).
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="bcm2711-rpi-4-b"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+BR2_PACKAGE_IFUPDOWN=y
+BR2_PACKAGE_NTP=y
+BR2_PACKAGE_GSTREAMER1_18=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_APP=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_VIDEOCONVERT=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_GIO=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_LIB_OPENGL=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_ALSA=y
+BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_OPUS=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUDIOFX=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUDIOPARSERS=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUTODETECT=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_DEINTERLACE=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ICYDEMUX=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ID3DEMUX=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_INTERLEAVE=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_MATROSKA=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_MPG123=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_DEBUGUTILS=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_MPEGTSDEMUX=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_SUBENC=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_VIDEOPARSERS=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_DASH=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_FAAD=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_FDK_AAC=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_HLS=y
+BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_OPUS=y
+BR2_PACKAGE_BITSTREAM_VERA=y
+BR2_PACKAGE_RPI_BT_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE=y
+# wk (Pi 4): the Pi 4's start4.elf and fixup4.dat. The package's version with libdrm (mesa) is raspberrypi/firmware
+# d016a6eb (2020-12-18); the 3B+ override is the Pi 3's alone. No gst-omx and no vcdbg: each brings rpi-userland, whose
+# libEGL and libGLESv2 collide with mesa's, and the Pi 4 has no firmware GL for them under KMS (the old tree).
+BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4=y
+BR2_PACKAGE_RPI_WIFI_FIRMWARE=y
+BR2_PACKAGE_RNG_TOOLS=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_ORC=y
+BR2_PACKAGE_SHARED_MIME_INFO=y
+# wk: wpa_supplicant (the fork installs the Pi 3's Wi-Fi firmware and nothing to drive it; the board has no cable) and
+# iw (Wi-Fi power save off, package/wk-tailscale/S41wk-wifi).
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_WEXT=y
+BR2_PACKAGE_IW=y
+# wk: OpenSSH, not the fork's dropbear: dropbear 2019.78 predates ed25519 keys and refuses the fleet's.
+BR2_PACKAGE_OPENSSH=y
+# wk: iptables, the netfilter tool tailscaled drives where nftables is not usable; Tailscale and the first boot's joins.
+BR2_PACKAGE_IPTABLES=y
+BR2_PACKAGE_WK_TAILSCALE=y
+# wk: python3 and rsync, for the bench's run-benchmark on the board and the rsync of the workspace's Tools/Scripts
+# (PLAN.md K21b-6), as the Yocto images carry them.
+BR2_PACKAGE_PYTHON3=y
+BR2_PACKAGE_RSYNC=y
+BR2_PACKAGE_BROTLI=y
+BR2_PACKAGE_COG=y
+BR2_PACKAGE_COG_USE_SYSTEM_DBUS=y
+# wk (Pi 4): its VideoCore VI has no firmware GL, so the Pi 3's dispmanx backend (wpebackend-rdk) cannot render (every web
+# process died registering vchiq, the old tree, 2026-08-31). The fork's Pi 4 stack: mesa's v3d on KMS. Not cog's DRM
+# platform, which the fork's raspberrypi4_wpe_defconfig names: it needs BR2_PACKAGE_HAS_LIBGBM, which this tree does
+# not define (package/mesa3d at the pin), so kconfig drops it; cog's Wayland platform on weston's DRM backend instead.
+BR2_PACKAGE_WPEBACKEND_FDO=y
+# (wpewebkit's Config.in still selects wpebackend-rdk: with rpi-userland gone its display backends cannot be chosen and
+# it builds as a stub; a browser on this image names fdo with WPE_BACKEND_LIBRARY, the old tree.)
+BR2_PACKAGE_COG_PLATFORM_FDO=y
+BR2_PACKAGE_MESA3D=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_KMSRO=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_V3D=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_VC4=y
+BR2_PACKAGE_MESA3D_OPENGL_ES=y
+BR2_PACKAGE_MESA3D_OPENGL_EGL=y
+BR2_PACKAGE_WESTON=y
+BR2_PACKAGE_WESTON_DEFAULT_DRM=y
+# wk (Pi 4): not gst's wpe source plugin, which defaults on with wpebackend-fdo and wants a `libwpe` package this tree names
+# `wpebackend` (the old tree).
+# BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_WPE is not set
+# wk: no autostarted cog: the bench starts its own browser, and one at boot would hold the display beside it.
+BR2_PACKAGE_XKEYBOARD_CONFIG=y
+BR2_PACKAGE_LIBMANETTE=y
+BR2_PACKAGE_WPEWEBKIT2_46=y
+BR2_PACKAGE_WPEWEBKIT_USE_LIBWEBRTC=n
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_MTOOLS=y
+BR2_PACKAGE_WOFF2=y
+# wk: an ext4 root, which the fork's post-image (genimage) assembles with the boot partition into sdcard.img; the cog
+# defconfig emits a tarball alone.
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="1600M"

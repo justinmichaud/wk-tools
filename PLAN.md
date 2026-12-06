@@ -1313,7 +1313,9 @@ claim without a board (N16).
       x86_64 through Yocto's sstate mirror from moose, measured). Each its own commit when reached.
       - [x] 1. `image-rpi5-32` (2026-12-06: wk's patch 0002 adds the target `rpi5-32bits-mesa` to the checkout's
         Tools/yocto, applied by the image's task as by every build; the four fixes in its local.conf; no image built, STATUS.)
-      - [ ] 2. `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot`.
+      - [x] 2. `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot` (2026-12-06: the fork at d8ce43b0 in a container
+        the task makes with the host's podman, wk's external tree, the checkout's WebKit by WPEWEBKIT_OVERRIDE_SRCDIR;
+        no image built, the bench side not built, STATUS.)
       - [ ] 3. buildbox4 as a second cross builder.
 
 

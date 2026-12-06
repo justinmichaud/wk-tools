@@ -162,8 +162,8 @@ SDK = "webkit-container-sdk-" + __import__("wk.webkit", fromlist=["PROJECT"]).PR
 # downloads and shared state a board's image build leaves there (webkit.image_argv).
 INSTALLED = {
     "desk": [CLAUDE, ANSIBLE, SAMPLY],
-    "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:] + ["yocto", SDK],
-    "box": [pin for pin in SERVER if pin not in (JETSTREAM3, SPEEDOMETER3)] + ["yocto", SDK],
+    "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:] + ["yocto", "buildroot", SDK],
+    "box": [pin for pin in SERVER if pin not in (JETSTREAM3, SPEEDOMETER3)] + ["yocto", "buildroot", SDK],
     "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"], SAMPLY] + SERVER[-1:],
     "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
               VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],
