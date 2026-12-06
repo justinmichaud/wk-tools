@@ -5344,3 +5344,16 @@ PLAN.md N25 is the person's report upstream. Tests: PACKAGED run by a real sh wi
 package: installed, then the command runs; installed: the check alone; apt failing: exit 1, the command not run); every
 command's argv in tests/test_drivers.py, test_end_to_end.py, test_enter.py, test_shared.py. **Live:** `wk build img
 image-rpi5-64` on moose again.
+
+## The first image builds on moose, 2026-12-06 evening: repo init's gpg-agent, then perf's python module
+
+`wk build img image-rpi5-64` (task 21) ended in minutes: upstream's cross-toolchain-helper runs the `repo` launcher,
+which imports its signing keys with gpg and needs gpg-agent, absent from the SDK container (dbbd4d9f: wk installs
+it before every command in a container; N25 for upstream's image). The second build, image-rpi4-64 (task 22), passed
+repo init (the keys were already in ~/.repoconfig from the first try) and ran bitbake for 1 h 45 to task 10046 of
+13266, where poky scarthgap's perf recipe (in meta-webkit's webkit-dev-ci-tools image) failed building its python
+module against the Pi's 6.6.63 kernel: `tools/perf/util/bpf_counter.h:9:10: fatal error: bpf/bpf.h: No such file or
+directory`. The bench fragment now removes perf's `python` PACKAGECONFIG (the bindings; perf itself stays). The Pi 5
+image (task 23) was at task 10149 of 13266 when this was written and fails the same way; both are re-queued after the
+deploy, and the sstate makes the first ten thousand tasks instant. Data only; the proof is the next build.
+
