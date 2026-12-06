@@ -73,8 +73,8 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
 The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive use, quiescing confirmed), K20 on
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
-2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). **Q14 to Q22 (the boards, 2026-12-06) are
-open**; K21b is written on their recommendations.
+2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). Q14 to Q22 (the boards) were answered the same
+day they were asked, 2026-12-06; **Q23 and Q24 are open**, and K21b is written on the answers.
 
 ### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
@@ -451,7 +451,7 @@ the board edges, and those are one blocking `--on` command inside a board's task
 - Tests: the chain's argv per machine with `--after`; the report with one machine failed; fleet-unique names.
 - Live: an A/A `wk ab aa <sha> <sha> --on tolken,moose` overnight; then a real A/B with K12's deliberate slowdown.
 
-**K21b. The boards (Raspberry Pi 5, 4, 3): the matrix, images, cross PGO builds, the chain (rewritten 2026-12-06; Q14 to Q22 open).**
+**K21b. The boards (Raspberry Pi 5, 4, 3): the matrix, images, cross PGO builds, the chain (rewritten 2026-12-06; the person's answers of the same day folded in; Q23 and Q24 open).**
 
 Rewritten 2026-12-06 after four readings (the research record, at the end): the old tree's board record on origin/main
 and origin/python-core, including the deleted `docs/HANDOFF-release-ab-2.46.md`, `HANDOFF-pi-deploy.md` and
@@ -489,24 +489,49 @@ from 2.46 to main pins the same Yocto scarthgap layers (poky 5.0.18, meta-raspbe
 meta-clang's scarthgap-clang20: clang 20.1.1 and lld), the image installs the dependencies and not WebKit
 (`packagegroup-wpewebkit-depends`), and `build-webkit --cross-target` builds the checkout's WebKit in the SDK; so one
 image per board and width hosts 2.46, 2.52 and ToT alike, and a cross-version A/B is one image, two WebKits, no
-reboot (the old tree's `--ab-systems` reboot goes). What each cell costs:
+reboot (the old tree's `--ab-systems` reboot goes). **The person, 2026-12-06:** PGO is only needed for 64-bit; the
+Pi 5 at 2.52 should work with Yocto on 64 and 32-bit; 32-bit ToT is not wanted, only the builds before CLoop (2.46
+and 2.52); Buildroot should work for the Pi 3 and the Pi 4, from Igalia's Buildroot repository on the right branch
+(below); 2.46 is Igalia's own branch (`webkitglib/2.46` in WebKit/WebKit), never the WPE fork's. So the matrix:
 
-| Board, width | Yocto (`Tools/yocto`): 2.52, ToT, with PGO | Yocto: 2.46, plain | Buildroot |
-|---|---|---|---|
-| Pi 5, 64 | yes: `rpi5-64bits-mesa` (since 2026-05-19; no upstream CI); the one cell PGO ran in | with work: 2.46's tooling has no Pi 5 target, so 2.46 sources build in the ToT image's SDK (unverified) | none: no Pi 5 defconfig in the WPE fork (Buildroot 2020.02, kernels 5.10/5.15, before bcm2712); upstream Buildroot has the board, no WPE or graphics config, and wpewebkit 2.50.5 |
-| Pi 5, 32 | no: no upstream target; meta-raspberrypi's `raspberrypi5` is 64-bit only; the old tree's lib32 multilib took four fixes of its own; ToT is CLoop | same | impossible: a 64-bit kernel under a 32-bit userland is no Buildroot config |
-| Pi 4, 64 | yes: `rpi4-64bits-mesa`, **upstream's perf bots' own target** (`WPE-Linux-RPi4-64bits-Mesa-Release-Perf` for main, v252 and v254; 14 Pi 4 workers run run-benchmark on the board) | with work (no PGO wiring) | fork: 2.22-era `raspberrypi4_64_wpe_ml` only |
-| Pi 4, 32 | yes: `rpi4-32bits-mesa` (a 32-bit kernel and userland, cortex-a7 tune; 2.52's JIT is Baseline and DFG); ToT is CLoop, no wasm | with work | fork: none at 2.46; upstream `raspberrypi4_defconfig` is armv7 without WPE |
-| Pi 3, 32 | yes: `rpi3-32bits-mesa` (mesa vc4 on KMS); same JIT facts as the Pi 4's; 931 MB: sp3 does not fit, js2 needs zram, an instrumented build is several times larger (unmeasured) | with work: 2.46's armv7 LLInt fix for clang 20 (e2307d2a) is in the fork's wpe-2.46 and in 2.52, not in upstream 2.46.7 (EOL 2025-03) | yes, plain only: `raspberrypi3_wpe_2_46_cog` (GCC 11, Buildroot 2020.02, kernel 5.15, wpebackend-rdk on dispmanx, cog 0.18); 2.50 and "next" too; no 2.52; GCC only, so no PGO ever; ToT impossible (the fork caps at GCC 12, ToT needs 13.1); cog's run-benchmark driver was removed upstream on 2026-09-28, so its legs need the 2.46-era Tools |
-| Pi 3, 64 | target exists (`rpi3-64bits-mesa`); the old tree called 931 MB "deliberately marginal" and never booted it | with work | fork: `raspberrypi3_64_wpe_ml`, 2.22-era |
+| Board, width | 2.52 and ToT, 64-bit: Yocto, PGO | 2.46 and 2.52, 32-bit: Yocto, plain | 2.46: Yocto, plain | Buildroot (plain; 2.46 and 2.52 where the repository has them) |
+|---|---|---|---|---|
+| Pi 5, 64 | yes: `rpi5-64bits-mesa` (since 2026-05-19; no upstream CI); the one cell PGO ran in | (64-bit) | with work: 2.46's tooling has no Pi 5 target, so 2.46 sources build in the image's SDK (unverified) | no: no Pi 5 of any Buildroot WPE tree read |
+| Pi 5, 32 | (32-bit: no PGO) | with work: no upstream target; a target of wk's own in the workspace's `Tools/yocto`, derived as the old tree's (poky lib32 multilib under the 64-bit kernel, `armv7vethf-neon-vfpv4`, a 4K-page kernel, `bcm2712d0.dtbo`, `os_check=0`, the glibc header), sent upstream when it works (N22); 2.52 (Baseline and DFG) and 2.46 | same | impossible: no Buildroot config builds a 64-bit kernel under a 32-bit userland |
+| Pi 4, 64 | yes: `rpi4-64bits-mesa`, **upstream's perf bots' own target** (`WPE-Linux-RPi4-64bits-Mesa-Release-Perf` for main, v252 and v254; 14 Pi 4 workers run run-benchmark on the board) | (64-bit) | with work (no PGO wiring; plain) | see below |
+| Pi 4, 32 | (32-bit: no PGO) | yes: `rpi4-32bits-mesa` (a 32-bit kernel and userland, cortex-a7 tune); 2.52 and 2.46 | yes | see below |
+| Pi 3, 32 | (32-bit: no PGO) | yes: `rpi3-32bits-mesa` (mesa vc4 on KMS); 2.52 and 2.46; **every suite, zram making sp3 and js2 fit** (the person; the old tree's sp3 never completed at 623 MB free and its js2 OOMed without swap: the zram's size is found live) | yes | see below |
+| Pi 3, 64 | not wanted (never booted; 931 MB) | | | |
 
-**Recommended as the supported matrix (Q14):** Yocto on the Pi 5 (64), the Pi 4 (64 and 32) and the Pi 3 (32), each
-image hosting 2.52 and ToT as PGO builds and 2.46 as a plain build (`wpe-release`, compared only with plain); the Pi 4
-64-bit first after the Pi 5, since upstream's own perf bots run it. Buildroot: the Pi 3 at 2.46, plain, cog on
-dispmanx, as the product-like stack that must keep working; never PGO, never ToT, never the Pi 4 or 5. Dropped unless
-the person wants them back: the Pi 5 32-bit (four fixes of wk's own for a CLoop at ToT; the Pi 4 32-bit is the
-32-bit JIT at 2.52 on an upstream target), the Pi 3 64-bit, and 32-bit ToT altogether if CLoop numbers are not
-wanted (Q19).
+Not built: any 32-bit ToT (CLoop since 857bd433; no WebAssembly), any 32-bit PGO, the Pi 3 64-bit. A 32-bit arm
+at 2.52 is Baseline and DFG (no OMG, no YarrJIT); 2.46's is Baseline and DFG with YarrJIT. 2.46's armv7 LLInt fix
+for clang 20 (e2307d2a) is in 2.52 and not in `webkitglib/2.46` (2.46.7, 2025-03), so a 2.46 32-bit build may need
+the SDK's GCC (`build-webkit --cross-target` takes `CC`/`CXX`; a plain build, so GCC is fine): the first 2.46 live
+step says. JetStream's wasm SIMD subtests are excluded on both arms where either is 32-bit (`--subtests`).
+
+**Buildroot for the Pi 3 and the Pi 4 (Q14, Q24).** The person: "confirm you are using the Igalia buildroot repo on
+the correct branch". Read 2026-12-06: **no Igalia Buildroot repository is alive.** `Igalia/buildroot-wpe` (a
+BR2_EXTERNAL overlay: raspberrypi2 and 3 defconfigs of the dispmanx era) last changed 2018-11, `buildroot-wpe-old`
+2018-05, and there is no `Igalia/buildroot`; wpewebkit.org's "get WPE" page names Yocto (meta-webkit, and Igalia's
+`meta-wpe-image`, a kas BSP for the Pi 3, 4 and 5, pushed 2026-12-02) and no Buildroot. What Igalia maintains for
+Buildroot is **upstream buildroot.org's packages**: `package/wpewebkit`, `cog`, `libwpe` and `wpebackend-fdo` are
+Adrian Perez de Castro's in DEVELOPERS (wpewebkit 2.50.5, cog 0.18.5, wpebackend-fdo 1.16.1 on master and the
+2026.02 LTS; no 2.52 yet), beside upstream's own `raspberrypi3`, `raspberrypi4`, `raspberrypi4_64` and `raspberrypi5`
+defconfigs, which carry no WPE or graphics. The other tree is the one the old tree used, WebPlatformForEmbedded's
+fork, branch `wpe` (Buildroot 2020.02, GCC 11 and 12, kernel 5.15; the Pi 3's release-pinned
+`raspberrypi3_wpe_2_46_cog` and `2_50_cog`, dispmanx; the Pi 4's `raspberrypi4_wpe` on Mesa and KMS with no release
+pin, whose 2020-era firmware never booted the old tree's rev 1.4 board; Igalia people push branches to it; no 2.52).
+The two shapes: (a) the fork's `wpe` branch, as before, the Pi 4 derived again and made to boot; (b) **upstream
+Buildroot's 2026.02 LTS with a BR2_EXTERNAL tree of ours** (a defconfig per board on upstream's `raspberrypi3` and
+`raspberrypi4`: Igalia's `wpewebkit` and `cog` packages, weston on DRM, mesa, wpa_supplicant, OpenSSH, tailscale's
+needs; data files, as the old tree's external was), the WebKit version the workspace's checkout through
+`WPEWEBKIT_OVERRIDE_SRCDIR` (2.46 and 2.52 both build with Buildroot's GCC 14; ToT would too but is not wanted at
+32-bit), and the external sent upstream where it is general. Recommended (b): a maintained base with a Pi 4 kernel
+and firmware of this decade, Igalia's packages, one external tree for both boards; the fork stays what it is, a
+2020 base for products. Either way a Buildroot image is 32-bit, plain (GCC: no clang in either), its cog or
+MiniBrowser on the image's compositor, and it is `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot`, built in a
+container of the base's own release as before. Whether the image is Yocto's or Buildroot's, the board runs the same
+suites the same way (run-benchmark on the board), and a Buildroot number is compared with a Buildroot number.
 
 **Images: `wk build <ws> <image preset>` (Q11), one per board and width, upstream's helper and nothing else.**
 `image-rpi5-64`, `image-rpi4-64`, `image-rpi4-32`, `image-rpi3-32` are `Tools/Scripts/cross-toolchain-helper
@@ -578,8 +603,8 @@ guard reads the running WPEWebProcess's executable and mapped library against th
 lab did. A board's 2.46 build is the WPE fork's `wpe-2.46` fetched into the WebKit workspace (any commit is a ref;
 the workspace stays WebKit's).
 
-**PGO on a board: WPE's own procedure, the collection on the board.** `wpe-release-pgo --on rpi5` is K20's three
-phases, the Linux path's commands (STATUS.md 2026-12-05 evening, Lauro Moura's hackfest procedure): (1) the
+**PGO on a 64-bit board: WPE's own procedure, the collection on the board.** `wpe-release-pgo --on rpi5` (the Pi 5
+and the Pi 4 at 64-bit; a 32-bit board measures `wpe-release`, the person's) is K20's three phases, the Linux path's commands (STATUS.md 2026-12-05 evening, Lauro Moura's hackfest procedure): (1) the
 instrumented cross build (`-DENABLE_LLVM_PROFILE_GENERATION=ON`, the `pgo` fragment's runtime, `SWIFT_OFF` as on
 moose) into `<products>-gen`, deployed as the `-gen` slot; (2) **the collection**: the board's own suites' legs at
 count 1 (K12's `Leg`s, run where a bench's legs run, below) with `LLVM_PROFILE_FILE=/var/wk/pgo/%m_pid%p.profraw` in
@@ -593,17 +618,16 @@ the Mac and is read, not trusted, on the first board collection); for jsc, JetSt
 over ssh, as moose's is in the shell; (3) the measured cross build (`-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=`, full
 LTO, lld, `-z now`), deployed as the arm's slot. The collection is gated as every browser run is (the guards, the
 `gpu` row: v3d mapped, not swrast, since a software-rendered collection profiles the wrong code and writes every file
-the build expects). A profile per arm (Q3): a board A/B costs two collections. The Pi 3's collection is the suites
-it can run (sp2, not sp3); whether an instrumented 32-bit build fits 931 MB at all is the first Pi 3 live step, and
-if it does not, the Pi 3 measures plain builds and STATUS says so. Nothing reads a driver hook: `LLVM_PROFILE_FILE`
-is the whole mechanism, so N21's harness is the Mac's alone.
+the build expects). A profile per arm (Q3): a board A/B costs two collections. Nothing reads a driver hook:
+`LLVM_PROFILE_FILE` is the whole mechanism, so N21's harness is the Mac's alone.
 
-**Driving the suites (Q15): run-benchmark on the board, as upstream's Pi 4 perf bots run it.** Upstream's
+**Driving the suites (Q15, the person 2026-12-06: "match upstream"): run-benchmark on the board, as upstream's Pi 4
+perf bots run it.** Upstream's
 `CrossTargetDownloadAndPerfTestFactory` (Tools/CISupport/build-webkit-org, read 2026-12-06) runs on a worker that
 *is* the Pi: it checks the running image with the helper, downloads the cross build, and runs
 `browserperfdash-benchmark` (run-benchmark's plans) on the board, its http server local; the open tree has no
 device, remote or iOS driver (`browser_driver/` at c192da3a: manual, the linux drivers, the osx drivers; the cog
-driver removed 2026-09-28), and `browser_driver_manual.py` only prints the URL. So the recommendation revises Q13:
+driver removed 2026-09-28), and `browser_driver_manual.py` only prints the URL. So Q13 is revised:
 a board's leg is `run-benchmark --browser minibrowser-wpe --plan <p> --local-copy <payload> --output-file ...` typed
 over ssh on the board, from the workspace's `Tools/Scripts` synced to the board's medium (a sparse tree; the image
 has python3), the plan's own count, the payloads synced once (JetStream 3 690 MB, Speedometer 3 119 MB, pinned as
@@ -613,13 +637,11 @@ nothing of wk's on the board but upstream's scripts, and **the network out of th
 tunnel and Wi-Fi page loads are gone; the rule "nothing talks to a machine while a leg runs" holds). The jsc suites:
 `run-jsc-benchmarks --remote root@<board>` for micro (upstream's own remote mode: it tars the VMs and benchmarks,
 runs `runscript` over ssh, reads the output), JetStream's `cli.js` over ssh for js2 and js3, compare-results on
-moose as everywhere. The alternative is Q13 as decided (run-benchmark on moose, a driver adapted from the manual
-driver's URL rewrite and the WPE driver's launch, the browser launched over ssh and loading pages over Wi-Fi every
-iteration, a patch on the workspace's Tools until upstream takes it): a tool of wk's where upstream already runs on
-the board. On a 32-bit arm JetStream's wasm SIMD subtests are excluded on both arms (the old tree's list, `--subtests`
-upstream's); at ToT on 32-bit, every wasm subtest (CLoop has none).
+moose as everywhere. Not done: a driver of wk's on moose (the manual driver's URL rewrite and the WPE driver's launch
+over ssh), which was Q13's shape before the perf bots were read. On a 32-bit arm JetStream's wasm SIMD subtests are excluded on both arms (the old tree's list, `--subtests`
+upstream's);
 
-**The chain (K21, Q16).** A board's work is tasks in **moose's** pueue: its builds in the `build` group (one slot,
+**The chain (K21; Q16, the person 2026-12-06: "sure").** A board's work is tasks in **moose's** pueue: its builds in the `build` group (one slot,
 sized), everything that touches the board in a group of its own (`pueue group add rpi5`, one slot), each `--after`
 the previous, so three boards run in parallel with each other, with moose's own chain and the Mac's:
 
@@ -627,17 +649,26 @@ the previous, so three boards run in parallel with each other, with moose's own 
     [build] gen b → [rpi5] deploy b-gen, collect b → [build] use b → [rpi5] deploy b
     [rpi5] bench js3 (a vs b) → bench sp3 → bench motionmark → ...
 
-A PGO build whose collection runs on another machine is three tasks, not K20's one (which would hold the build slot
-idle through a 15 to 30 min collection, three times over for three boards); the Mac's and moose's PGO builds keep
-K20's one task, or become the same three tasks in their one group (one shape everywhere; the person's call, Q16). A
+A PGO build is three tasks everywhere, not K20's one: on a board the collection runs in the board's group (one task
+would hold the build slot idle through a 15 to 30 min collection, three times over for three boards), and on the
+Mac and moose the three run in their one group, the same shape (K20's code changes: one task becomes three
+`--after` tasks, each re-entering wk for its phase). A
 failed task fails its dependents at once (pueue 4.0.5). `wk ab ... --machines tolken,moose,rpi5,rpi4,rpi3` loops
 the boards as it loops the servers; the report reads a board's run directories on moose.
 
-**A night, estimated (Q17).** The old tree never timed a cross build; take 30 to 50 min for the instrumented build
+**A night, estimated (Q17, the person 2026-12-06: serialise to prevent OOM; see whether buildbox4 can add
+build slots).** The old tree never timed a cross build; take 30 to 50 min for the instrumented build
 (ccache warm across arms), 15 to 30 min for the collection on the board (the Pi 5's measured 15; the Pi 3's several
 times longer), 40 to 60 min for the measured build (the full-LTO link on one core: moose's jsc link took 30), about
-2 h an arm and 4 h a board; three boards' six builds serialise on moose's one build slot (12 h) unless `sizing` lets
-the group run two where memory allows. The benches at 5 rounds, the old lab's per-leg numbers: the Pi 5 about 4 h,
+2 h an arm and 4 h a board; three boards' six builds serialise on moose's one build slot (12 h): builds stay one at
+a time per builder (the old tree's concurrent builds OOM-killed podman). **buildbox4 as a second builder for the
+cross builds** (K15 forbids benchmarks there, not builds; its rules stand: never break other users, 64 GB, the shared
+ccache): a board's `builder=` names one machine, and a workspace on buildbox4 can build for a board if the image's
+SDK is there. The SDK is host-specific (moose's is aarch64-hosted; buildbox4 needs `SDKMACHINE=x86_64`), so the
+image preset builds it there too, fast if Yocto's own sstate mirror from moose's build is reachable
+(`SSTATE_MIRRORS`, upstream's mechanism, nothing of wk's); if it cannot, STATUS says so and the builds stay moose's.
+Then `wk ab` gives each board's arms a builder each (a and b on different builders is still one image, one target,
+one SDK version: the image's hash says so). The benches at 5 rounds, the old lab's per-leg numbers: the Pi 5 about 4 h,
 the Pi 4 about 6, the Pi 3 (jsc, sp2) about 5, in parallel. So one board's A/B with PGO fits a night typed at 18:00;
 three boards fit a night whose builds were typed in the afternoon, as K21a's Mac. Measured in the first live run,
 and the table under K21a gets the row.
@@ -697,8 +728,9 @@ leg per suite measured. (3) K22's board fixes read live; the same-build A/A per 
 `wpe-release-pgo`: the `pgo` fragment's runtime found, the collection's `.profraw` count read against the process
 count, the gate read, the measured build deployed; **PGO against plain measured once**, the record's first board
 number for it; then the build-level A/A. (5) `wk ab` with the Pi 5 beside tolken and moose overnight. (6) The Pi 4
-64-bit the same way (the tryboot flag's consumption read first), then the Pi 4 32-bit and the Pi 3 32-bit (the
-instrumented build's fit, zram, sp2 in place of sp3), then 2.46 refs on the same images, then the Buildroot Pi 3.
+64-bit the same way (the tryboot flag's consumption read first); then the 32-bit plain builds: the Pi 4 32-bit, the
+Pi 3 (zram sized until every suite completes), the Pi 5 32-bit (the derived target); then 2.46 refs on the same
+images; then the Buildroot images for the Pi 3 and the Pi 4; then buildbox4 as a builder.
 
 ### K22. A benchmark task owns the machine: lockout, aggressive quiescing, confirmed between legs (design)
 
@@ -776,44 +808,41 @@ adapt upstream's driver, not make our own (note that it already supports iphones
 - **Q13 (K21b). run-benchmark on the builder with upstream's driver adapted** (the manual driver's URL rewrite,
   the WPE MiniBrowser driver's launch, over ssh), sent upstream; nothing of wk's on the board.
 
-Open since 2026-12-06 (the board plan, K21b; each has a recommendation, and the plan is written on it):
+Asked 2026-12-06 (the board plan, K21b) and answered the same day (the person's words in quotes; K21b is written on
+them):
 
-- **Q14 (K21b). The matrix.** Recommended: Yocto on the Pi 5 (64-bit), the Pi 4 (64 and 32) and the Pi 3 (32), one
-  image per board and width hosting 2.52 and ToT as PGO builds and 2.46 as a plain build (no PGO exists on any 2.46,
-  upstream's or the fork's); Buildroot only the Pi 3 at 2.46, plain, cog on dispmanx (GCC only, so never PGO; the
-  fork's GCC 12 cap makes ToT impossible; no Pi 4 or 5 defconfig of this decade). Dropped: the Pi 5 32-bit (no
-  upstream target, four fixes of wk's own, CLoop at ToT), the Pi 3 64-bit (never booted, 931 MB), Buildroot
-  beyond that one cell. Yes, or which cells come back?
-- **Q15 (K21b). Where run-benchmark runs for a board.** Recommended, revising Q13 on what was read: on the board,
-  as upstream's own Pi 4 perf bots run it (a worker on the Pi runs `browserperfdash-benchmark`, the http server
-  local; the open tree has no device driver, and the manual driver only prints a URL), from the workspace's
-  Tools/Scripts synced to the board's SSD, the payloads synced once, the JSON pulled back; nothing of wk's on the
-  board, and no network inside a leg. The alternative is Q13 as decided: run-benchmark on moose with a driver of
-  wk's own adapted from upstream's two, the page loaded over Wi-Fi every iteration. Which?
-- **Q16 (K21b). The shape of a board's PGO build.** Recommended: three tasks chained with `--after` (the
-  instrumented build in `build`, the collection in the board's group, the measured build in `build`), so the build
-  slot is not held idle through three boards' collections; and whether the Mac's and moose's PGO builds become the
-  same three tasks (one shape everywhere) or keep K20's one task.
-- **Q17 (K21b). The night.** Three boards' six cross builds serialise on moose's one build slot (about 12 h
-  estimated, never measured). Accept "typed in the afternoon", or let `sizing` run two builds at once where moose's
-  memory allows?
-- **Q18 (K21b). The Pi 3.** Its suites js2, js3, micro and sp2 (sp3 never fits 931 MB; motionmark to try), zram in
-  its image for js2, and PGO only if an instrumented 32-bit build fits the board at all (the first Pi 3 live step;
-  plain builds and a line in STATUS otherwise). Yes?
-- **Q19 (K21b). 32-bit at ToT is CLoop** (the ARMv7 JIT removed 2026-08-01, 857bd433; no WebAssembly). Are CLoop
-  numbers wanted on the Pi 4 32-bit and the Pi 3 at ToT (every wasm subtest then excluded on both arms), or is
-  32-bit measured at 2.52 (Baseline and DFG) alone?
-- **Q20 (K21b). 2.46.** Plain builds only, from the WPE fork's `wpe-2.46` (still maintained, the clang 20 armv7 fix;
-  upstream's 2.46.7 is EOL) fetched into a WebKit workspace, compared only with plain builds (`--preset wpe-release`
-  on both arms of a release A/B). Yes, or is 2.46 out of the perf matrix?
-- **Q21 (K21b). Boot selection.** tryboot on the Pi 3 and the Pi 4 (one mechanism, the firmware's one-shot, no
-  self-disarm of wk's; the Pi 3's never tested, the Pi 4's doubted once), the mailbox one-shot on the Pi 5 (the
-  EEPROM untouched). The media: the Pi 5's bench image on a USB SSD beside the untouched NVMe, the Pi 4's rescue on SD
-  with the root on a USB SSD, the Pi 3's rescue and bench as partitions of its SD. Yes?
-- **Q22 (N16). The hardware the plan assumes:** the Pi 5 Active Cooler and the 27 W supply (a 3 A supply with a USB
-  SSD is an undervoltage source; `usb_max_current_enable` needs the 5 A negotiation), heatsinks on the Pi 3B+ and
-  the Pi 4, a dummy plug or display at 1920x1080 60 Hz on each board, UASP SSDs for the Pi 4 and 5, a rescue SD each.
-  Confirm what exists.
+- **Q14 (K21b). The matrix.** "PGO is only needed for 64-bit; pi 5 2.52 should work with yocto on 64 and 32-bit. We
+  don't care about tot 32-bit, only the builds before cloop. Buildroot should work for pi 3 and 4, confirm you are
+  using the Igalia buildroot repo on the correct branch." So: 64-bit (the Pi 5, the Pi 4) at 2.52 and ToT with PGO,
+  2.46 plain; 32-bit (the Pi 5 by a derived target, the Pi 4, the Pi 3) at 2.46 and 2.52, plain, never ToT; Buildroot
+  for the Pi 3 and the Pi 4 from Igalia's repository (K21b names it and the branch). The Pi 3 64-bit stays out.
+- **Q15 (K21b). Where run-benchmark runs for a board.** "Match upstream": on the board, as upstream's Pi 4 perf
+  bots run it. Q13's driver on moose is not built.
+- **Q16 (K21b). The shape of a PGO build.** "Sure": three tasks chained with `--after`, on every machine alike.
+- **Q17 (K21b). The night.** "Serialize to prevent oom, but see if buildbox4 can be added to do extra build slots":
+  one build at a time per builder; buildbox4 as a second builder for cross builds, through Yocto's own sstate mirror
+  for its SDK, measured before relied on.
+- **Q18 (K21b). The Pi 3.** "It should run everything, and zram should make that happen": every suite, the zram sized
+  live until sp3 and js2 complete; plain builds (32-bit).
+- **Q19 (K21b). 32-bit at ToT.** "No": not measured; 32-bit is 2.46 and 2.52.
+- **Q20 (K21b). 2.46.** "Use Igalia wpe branch only": `webkitglib/2.46` in WebKit/WebKit, never the WPE fork's
+  `wpe-2.46`. Plain builds, compared with plain.
+- **Q21.** Withdrawn: it stated the design and asked nothing. Restated as Q23.
+- **Q22 (N16). The hardware.** "Yes": the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and the 4, a
+  1920x1080 60 Hz plug or display each, UASP SSDs for the Pi 4 and 5, a rescue SD each.
+
+Open:
+
+- **Q23 (K21b). The Pi 4's boot path.** The old tree found the Pi 4's bootloader would not boot the SSD directly,
+  so it staged the bench kernel on the rescue SD (tryboot) with the root on the SSD by PARTUUID; the alternative is
+  the EEPROM set USB-first once (`rpi-eeprom-config`, the person's, written once and never by wk) so the SSD boots
+  whole and tryboot lives on the SSD's own boot partition. Which: the staged kernel on the SD (nothing written to the
+  EEPROM, the old tree's way), or the EEPROM set USB-first by you once?
+- **Q24 (K21b). Which Buildroot.** No Igalia Buildroot repository is alive (K21b has the reading). (a) the
+  WebPlatformForEmbedded fork's `wpe` branch (Buildroot 2020.02; the old tree's; the Pi 3's 2.46 defconfig exists,
+  the Pi 4's has no release pin and never booted here), or (b) upstream buildroot.org's 2026.02 LTS, whose
+  `wpewebkit` and `cog` packages Igalia maintains, with a BR2_EXTERNAL defconfig per board of ours and the WebKit
+  version from the workspace's checkout. Recommended (b). Which?
 
 ## For the person, not the agent
 
@@ -822,7 +851,7 @@ Open since 2026-12-06 (the board plan, K21b; each has a recommendation, and the 
   on `OSXMiniDriver`, as `osx_safari_driver.py` has it), so `collect-pgo-profiles --browser minibrowser` works for
   everyone; and, if you care, the `echo -e` in `run-jsc-benchmarks`' runscript (K14).
 - **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each (K21b;
-  Q22 lists what the plan assumes). No smart plug: boot selection never needed one.
+  Q22 lists what the plan assumes, confirmed 2026-12-06). No smart plug: boot selection never needed one.
 - **N22 (2026-12-06, K21b):** the image-extras fragments for `Tools/yocto` (compiler-rt's profile runtime for PGO,
   tailscale, the bench settings) are upstream's shape and worth sending once the first image proves them; until then
   they are files in the workspace's tree. Yours to send or not.
@@ -897,3 +926,7 @@ Open since 2026-12-06 (the board plan, K21b; each has a recommendation, and the 
 - **Board labs:** labgrid v26.0.1 (2026-10; drivers for power, serial, U-Boot and barebox; no fit for ssh-only
   boards), LAVA 2026.06 (a server, a database, a worker; overkill), KernelCI, Fuego, Phoronix, BenchExec, Krun,
   temci, hyperfine (none wraps run-benchmark's own statistics); pueue 4.0.5 (`--after`, groups, `wait`, no cross-host).
+- **Buildroot, 2026-12-06 evening:** the GitHub listing of Igalia's repositories (`buildroot-wpe` 2018-11,
+  `buildroot-wpe-old` 2018-05, `meta-wpe-image` 2026-12-02; no `Igalia/buildroot`), wpewebkit.org's get-wpe page,
+  upstream Buildroot's DEVELOPERS (Adrian Perez de Castro for wpewebkit, cog, libwpe, wpebackend-fdo) and its 2026.02
+  versions, the WPE fork's `wpe` branch (2020.02; `raspberrypi4_wpe` on Mesa and KMS, unpinned).

@@ -320,10 +320,11 @@ These block the tracks named. Nothing in this file works around them.
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
-      UASP SSDs for the Pi 4 and 5, a rescue SD each.
-- [ ] **N23. Answer AB-STATUS.md's Q14 to Q22** (2026-12-06, the boards: the supported matrix, where run-benchmark
-      runs for a board, the shape of a board's PGO build, the night, the Pi 3's suites, 32-bit at ToT, 2.46, boot
-      selection and media, the hardware). Each has a recommendation and K21b is written on it. Blocks K21b's code.
+      UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
+- [ ] **N23. Answer AB-STATUS.md's Q23 and Q24** (the Pi 4's boot path: the bench kernel staged on the rescue SD as
+      the old tree did, or the EEPROM set USB-first by you once; which Buildroot: the WPE fork's 2020.02 `wpe` branch
+      or upstream buildroot.org's 2026.02 with Igalia's packages and an external tree of ours). Q14 to Q22 were
+      answered 2026-12-06 (AB-STATUS.md, Questions). Blocks the Pi 4's and the Buildroot images; nothing else.
 - [ ] **N22. (Optional, blocks nothing.) The `Tools/yocto` image-extras fragments upstream** (the compiler-rt profile
       runtime PGO needs, tailscale, the bench settings), once the first image proves them: upstream's own shape
       (`image_extras/*.conf`), and Igalia's perf bots might want the first. Until then they are files in the
@@ -1152,7 +1153,11 @@ results directory and the log. What follows is the design after that decision.
       old tree's record corrected (PGO ran once, on the Pi 5; no board A/A ever); the image's additions as upstream's
       image-extras fragments and its identity upstream's version file; run-benchmark on the board as upstream's Pi 4
       perf bots run it (revising Q13); a board's PGO build as three tasks across moose's groups; the board's noise fixes
-      and readings from the record and the literature. Q14 to Q22 for the person (N23).
+      and readings from the record and the literature. Q14 to Q22 answered the same day (N23): PGO on 64-bit only,
+      32-bit at 2.46 and 2.52 and never ToT, the Pi 5 32-bit by a derived target, the Pi 3 every suite on zram,
+      run-benchmark on the board, three tasks a PGO build everywhere, builds serialised with buildbox4 as a second
+      builder, 2.46 from `webkitglib/2.46`; Buildroot for the Pi 3 and 4 (no Igalia Buildroot repository is alive:
+      Q24). Q23 (the Pi 4's boot path) and Q24 (which Buildroot) open.
 - [ ] **K21a (in code 2026-12-05 night): `wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3]
       [--rounds N]`** (`lib/wk/cmd/ab.py`): on each server two workspaces `<name>-<machine>-a/-b` made and checked out at
       their refs (`wk new`, `wk enter -- git checkout --detach`), the suites' PGO presets built for both arms (`wk build

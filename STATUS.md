@@ -4389,3 +4389,17 @@ is AB-STATUS.md's K21b, the questions Q14 to Q22 there (PLAN.md N23), the source
   boards lack; the Pi's own one-shots (tryboot on every model, `set_reboot_order` on the Pi 5) are the boot
   selection; pueue 4.0.5's `--after` across groups is the chain. No CI tool, as decided (Q5).
 
+**The person's answers, the same day** (AB-STATUS.md, Questions, Q14 to Q22): PGO only for 64-bit (the Pi 5 and the
+Pi 4), so no instrumented 32-bit build anywhere; the Pi 5 at 2.52 on Yocto at 64 and 32-bit (the 32-bit by a target
+derived as the old tree's, no upstream one exists); no 32-bit ToT, "only the builds before cloop" (2.46 and 2.52);
+Buildroot for the Pi 3 and the Pi 4; run-benchmark on the board ("match upstream"); a PGO build as three tasks
+everywhere; builds serialised per builder, buildbox4 to be tried as a second builder for the cross builds (its SDK
+through Yocto's sstate mirror, SDKMACHINE x86_64); the Pi 3 runs every suite with zram sized until they complete;
+2.46 from Igalia's `webkitglib/2.46` only; the hardware as listed. **"Confirm you are using the Igalia buildroot
+repo on the correct branch":** read the same evening, no Igalia Buildroot repository is alive (`Igalia/buildroot-wpe`
+2018-11, no `Igalia/buildroot`); Igalia maintains upstream buildroot.org's wpewebkit, cog, libwpe and wpebackend-fdo
+packages (2.50.5 on the 2026.02 LTS) and the Yocto layers (meta-webkit, meta-wpe-image); the old tree's tree was
+WebPlatformForEmbedded's fork, branch `wpe`, Buildroot 2020.02. So which Buildroot is Q24, with upstream's LTS and
+an external tree of ours recommended; the Pi 4's boot path is Q23 (the withdrawn Q21, restated). K21b, PLAN.md's K21
+and N23 are updated; no code changed, the selftest of the morning stands.
+
