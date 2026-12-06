@@ -374,7 +374,7 @@ def cross(preset, board):
             % (preset.name, board.name, board.get("arch"), board.name, ", ".join(board_presets(board))))
     if preset.name not in board_presets(board):
         die("%s is not built for a board: `--on %s` builds %s, cross-compiled on %s for its image's target, %s"
-            % (preset.name, board.name, ", ".join(board_presets(board)), board.get("builder"), t))
+            % (preset.name, board.name, ", ".join(board_presets(board)), board.builder, t))
     products = re.sub(r"(-pgo)?$", lambda m: "_%s%s" % (t, m.group(1) or ""), preset.products, count=1)
     return dataclasses.replace(preset, flags=preset.flags + (CROSS_TARGET + t,), products=products)
 

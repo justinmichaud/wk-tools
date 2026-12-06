@@ -21,6 +21,8 @@ is its whole setup, built on its builder by `wk build <ws> <image>` and flashed 
 
     kind=board
     builder=moose         the Linux server its images and builds are made on, and whose tasks reach it      (required)
+                          `builder=moose,buildbox4`: a second builder, where `wk build --on <board>` typed with the
+                          workspace there builds (PLAN.md K21b-9); everything else is the first's
     image=image-rpi5-64   the image preset it runs      (required)
     arch=arm64            arm64 | armhf: its userland's      (optional)
     user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)
@@ -69,6 +71,16 @@ class Conf:
         return self.values.get("gateway") if self.holds_workspaces else None
 
     @property
+    def builders(self):
+        """A board's builders, the first its default (`builder=moose,buildbox4`)."""
+        return self.values["builder"].split(",") if self.kind == "board" else []
+
+    @property
+    def builder(self):
+        """A board's first builder: where its images, tasks and benches are, and where a command for it is typed."""
+        return self.builders[0] if self.builders else None
+
+    @property
     def driver(self):
         return DRIVERS[self.kind]
 
@@ -107,7 +119,7 @@ def parse(name, text, path="<conf>"):
 def imaged(conf):
     """Why a board is neither set up nor installed by wk: its image is its whole setup."""
     return ("%s is a bench board, set up by its image alone: `wk build <ws> %s` on %s builds the image, and a person flashes it "
-            "onto the board's medium (`wk build --help` says how)" % (conf.name, conf.get("image"), conf.get("builder")))
+            "onto the board's medium (`wk build --help` says how)" % (conf.name, conf.get("image"), conf.builder))
 
 
 def load(directory):
@@ -132,8 +144,9 @@ def load(directory):
         if board.get("image") not in images:
             raise ConfError("%s/%s.conf: image=%s is not an image preset: set image= to one of %s"
                             % (directory, board.name, board.get("image"), ", ".join(images)))
-        builder = confs.get(board.get("builder"))
-        if builder is None or builder.kind != "linux":
-            raise ConfError("%s/%s.conf: builder=%s is not a Linux server: set builder= to one of %s"
-                            % (directory, board.name, board.get("builder"), ", ".join(c.name for c in confs.values() if c.kind == "linux") or "none"))
+        for name in board.builders:
+            builder = confs.get(name)
+            if builder is None or builder.kind != "linux":
+                raise ConfError("%s/%s.conf: builder=%s is not a Linux server: set builder= to one of %s"
+                                % (directory, board.name, name, ", ".join(c.name for c in confs.values() if c.kind == "linux") or "none"))
     return confs

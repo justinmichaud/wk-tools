@@ -5176,3 +5176,35 @@ Buildroot image of the old tree ever reached its userspace). Also that `podman-h
 keep-id `run` with these mounts from inside the SDK container (DESIGN.md measured it reaching the host's podman). Live:
 `wk build <ws> image-rpi3-32-buildroot` on moose, then a flash and a boot of the Pi 3.
 `./wk selftest`: 1198 tests OK (2 skipped).
+
+## K21b-9 (3 of 3), buildbox4 as a second cross builder: in code, 2026-12-06 (not run)
+
+**What was built.** A board's `builder=` may name two Linux servers, `builder=moose,buildbox4` (lib/wk/core/conf.py:
+`Conf.builders`, and `Conf.builder` the first; each must be a Linux server of the fleet). This is the one conf addition the
+item allowed, **flagged for the person (AB-STATUS Q25)**; no machine's conf uses it yet. `wk build <ws> <preset> --on
+<board>` typed on a builder of the board's list builds there (lib/wk/core/dispatch.py `builder`); typed anywhere else it
+is typed on the first, and every other command for a board (`wk bench`, `wk board boot`, `wk doctor`) is the first
+builder's wherever it is typed: those reach the board over the tailnet, and K15 keeps benchmarks off buildbox4.
+
+**The SDK on buildbox4.** The task is the same argv as moose's: build-webkit runs the helper's `--build-toolchain` itself
+when the image's SDK is missing (K21b-3), so a builder without it builds it, from the downloads and shared state of its
+own wk home (`cache/yocto/`, yocto_env), once per image hash: hours, and disk (the old tree's ~120 GB a lane) that
+buildbox4's share has not been measured for. `SDKMACHINE`: upstream's helper and targets set none, so the SDK's host is
+poky's default for the build host, which on buildbox4 (x86_64) is x86_64 whichever way poky decides it; nothing is set.
+**No sstate mirror from moose**: buildbox4 is off the tailnet behind its gateway (DESIGN.md, Shared machines), moose's
+sstate is not served anywhere and buildbox4 cannot reach moose, so `SSTATE_MIRRORS` (Q17's plan) has no URL to name;
+the "measured before relied on" of Q17 is then the first SDK build on buildbox4, timed.
+
+**What does not work yet, and why `wk ab` is unchanged.** The cross build's task deploys the slot to the board over
+ssh on the tailnet (K21b-5), which buildbox4 cannot reach: a build there ends failed after building, at the deploy
+("does not answer"), its products and `wk-built` in place. And a board's bench reads both arms' products on one builder
+(the jsc suites run the VM from the builder's workspace, K21b-6). So the chain still builds both arms on the first
+builder; giving arm b to buildbox4 needs a step that moves its products to moose (which reaches buildbox4 through the
+gateway) and deploys from there: a new step, not asked for, so not built: the person's at the next question round (Q25).
+
+**Proven by the tests** (tests/test_cross.py `TestASecondBuilder`): the conf parses two builders, the first the default,
+and a non-Linux one is refused naming it; typed on the second builder the build is queued there with the same argv as on
+the first, nothing typed elsewhere (its SDK built by build-webkit from its own cache); typed on the workstation it goes to
+the first builder, and a bench typed on the second goes to the first. `machine ls` shows the list as written.
+**Unverified:** everything on buildbox4 itself: the SDK build there, its time and disk, under its share.
+`./wk selftest`: 1201 tests OK (2 skipped).

@@ -851,6 +851,14 @@ them):
 - **Q23 (K21b). The Pi 4's boot path.** "Either is fine, the usb fuse should already be set, so you should decide":
   decided, the SSD alone with the rescue and the bench as partitions, the Pi 3's shape, tryboot; nothing written to
   the EEPROM. Narrowed with K21b-4 (2026-12-06): the medium is the bench image whole, no rescue and no tryboot (Media).
+- **Q25 (K21b-9, open). buildbox4's builds for a board.** A board's conf may now name `builder=moose,buildbox4` (the
+  one conf addition K21b-9 allowed, flagged here): `wk build <ws> wpe-release --on <board>` typed with the workspace on
+  buildbox4 builds there, its SDK built from nothing in its own wk home (moose's shared state cannot be reached from
+  buildbox4, which is off the tailnet behind its gateway). But the build's own task then deploys the slot over the
+  tailnet, which buildbox4 cannot reach either, and a board's bench reads both arms' products on one builder, so `wk ab`
+  still builds both arms on the first builder. Giving arm b to buildbox4 needs a step that moves its products to moose
+  (moose reaches buildbox4 through the gateway) before the deploy: a new step of wk's. Build it, or drop the second
+  builder? (STATUS.md, K21b-9 part 3.)
 
 ## For the person, not the agent
 

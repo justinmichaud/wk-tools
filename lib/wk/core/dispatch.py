@@ -86,6 +86,14 @@ def board(inv, cmd, args, on):
     return conf if conf is not None and conf.kind == "board" and cmd.board else None
 
 
+def builder(inv, key, board):
+    """Where a command for `board` is typed: its first builder; but `wk build` typed on another of its builders (Q17: a
+    second builder adds build slots) builds there, with the workspace there. A board's other commands (its benches, its
+    boot, its doctor) reach the board over the tailnet, from its first builder alone."""
+    here = inv.fleet.hostname
+    return here if key == ("build",) and here in board.builders else board.builder
+
+
 def there(inv, cmd, args, on):
     """The machine a command typed here is typed on instead, through ssh, or None for this one: the machine --on names;
     else, for a workspace's command typed where no workspace is held, the server the controller says holds the workspace."""
@@ -102,7 +110,7 @@ def there(inv, cmd, args, on):
     if conf.kind == "remote":
         raise Refused("%s is %s, which wk only names: no wk is typed there" % (on, THE[conf.kind]))
     if conf.kind == "board":
-        raise Refused("%s is %s, which runs its image and no wk: its builder, %s, reaches it" % (on, THE[conf.kind], conf.get("builder")))
+        raise Refused("%s is %s, which runs its image and no wk: its builder, %s, reaches it" % (on, THE[conf.kind], conf.builder))
     return None if conf.name == fleet.hostname else conf.name
 
 
@@ -165,7 +173,7 @@ def main(argv, inv):
         for_board = board(inv, cmd, args, on)
         if cmd.board:
             args.board = for_board
-        target = there(inv, cmd, args, for_board.get("builder") if for_board else on)
+        target = there(inv, cmd, args, builder(inv, key, for_board) if for_board else on)
         if target:
             named = for_board and "board" not in cmd.takes
             return forward(inv, target, head + ([ON, for_board.name] if named else []) + argv[cut:])

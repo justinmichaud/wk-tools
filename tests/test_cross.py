@@ -163,3 +163,42 @@ class TestTheScript(unittest.TestCase):
         self.assertTrue(os.path.exists(src + "/Tools/yocto/targets.conf"))
         with open(self.out + "/wk-built") as f:
             self.assertEqual(webkit.record(f.read())[2], "0002-target.patch:" + target_patch.sha)
+
+
+class TestASecondBuilder(unittest.TestCase):
+    """`builder=lin,bb` (PLAN.md K21b-9, Q17): `wk build --on <board>` typed on the second builder builds there."""
+
+    CONFS = dict(CONFS, bb="kind=linux", pi="kind=board\nbuilder=lin,bb\nimage=image-rpi5-64")
+
+    def test_the_conf_names_two_builders_the_first_the_default_and_each_a_linux_server(self):
+        from wk.core import conf
+        c = conf.parse("pi", self.CONFS["pi"])
+        self.assertEqual((c.builders, c.builder), (["lin", "bb"], "lin"))
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in dict(self.CONFS, pi="kind=board\nbuilder=lin,mac\nimage=image-rpi5-64").items():
+                with open(os.path.join(tmp, name + ".conf"), "w") as f:
+                    f.write(text)
+            with self.assertRaises(conf.ConfError) as caught:
+                conf.load(tmp)
+        self.assertEqual(str(caught.exception), "%s/pi.conf: builder=mac is not a Linux server: set builder= to one of bb, lin" % tmp)
+
+    def test_typed_on_the_second_builder_the_build_is_queued_there_as_on_the_first_the_sdk_built_by_build_webkit(self):
+        built = {}
+        for here in ("lin", "bb"):
+            w = world(here=here, confs=self.CONFS)
+            w.workspace("x", on=here)
+            r = w.wk("build", "x", "wpe-release", "--on", "pi", "--detach")
+            self.assertEqual((r.code, [c for c in r.calls if "] wk " in c]), (0, []), here)        # typed nowhere else
+            built[here] = parts(added(w, here)[0])[0]
+        # The same argv: build-webkit runs the helper's --build-toolchain itself, so a builder without the image's SDK
+        # builds it, from the downloads and shared state of its own wk home.
+        self.assertEqual(built["bb"], built["lin"])
+        self.assertIn("SSTATE_DIR=%s/cache/yocto/sstate" % HOME, built["bb"])
+
+    def test_typed_elsewhere_a_build_goes_to_the_first_builder_and_a_bench_always_does(self):
+        w = world(here="desk", confs=self.CONFS)
+        w.workspace("x", on="bb")
+        self.assertEqual(w.wk("build", "x", "wpe-release", "--on", "pi").calls[0], "[lin] wk build x wpe-release --on pi")
+        w = world(here="bb", confs=self.CONFS)
+        w.workspace("x", on="bb")
+        self.assertEqual(w.wk("bench", "x", "js3", "--on", "pi").calls[0], "[lin] wk bench x js3 --on pi")

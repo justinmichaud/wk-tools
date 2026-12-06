@@ -1306,7 +1306,7 @@ claim without a board (N16).
 - [x] **K21b-8. `wk ab` with boards.** (2026-12-06: a board's chain typed on its builder with `--on <board>`, boards only when named; a bench queued `--after` the builds of its preset it finds ahead, on every machine; the report from the builder; not run, STATUS.) Where: `lib/wk/cmd/ab.py`. Do: `--machines` takes boards; the chain per board
       on its builder with `--after`; the report reads the board's run directories on the builder. Done: the chain's
       argv for a board; one night's A/A with the Pi 5, tolken and moose.
-- [ ] **K21b-9. The rest of the matrix.** The Pi 5 32-bit: a target derived in the workspace's `Tools/yocto` as the old
+- [x] **K21b-9. The rest of the matrix.** (2026-12-06: the three parts below, one commit each; nothing built or run.) The Pi 5 32-bit: a target derived in the workspace's `Tools/yocto` as the old
       tree's (lib32 multilib, the 4K kernel, `bcm2712d0.dtbo`, `os_check=0`, the glibc header), `image-rpi5-32`;
       then the Buildroot images for the Pi 3 and the Pi 4 (WebPlatformForEmbedded/buildroot, branch `wpe`, the old
       external's defconfigs, in its own container, Q24); then buildbox4 as a second cross builder (Q17: `SDKMACHINE`
@@ -1316,7 +1316,9 @@ claim without a board (N16).
       - [x] 2. `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot` (2026-12-06: the fork at d8ce43b0 in a container
         the task makes with the host's podman, wk's external tree, the checkout's WebKit by WPEWEBKIT_OVERRIDE_SRCDIR;
         no image built, the bench side not built, STATUS.)
-      - [ ] 3. buildbox4 as a second cross builder.
+      - [x] 3. buildbox4 as a second cross builder (2026-12-06: `builder=moose,buildbox4`, the one conf addition, flagged
+        for the person; `wk build --on <board>` typed on a second builder builds there, its SDK from nothing; `wk ab`'s
+        chain unchanged, AB-STATUS Q25: arm b on buildbox4 needs its products moved to moose and the board; STATUS.)
 
 
 ## Track Q: the Mac's declared state

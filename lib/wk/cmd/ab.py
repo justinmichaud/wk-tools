@@ -88,7 +88,7 @@ def chosen(conf, named):
 def at(conf):
     """(the server `conf`'s commands are typed on, the words that end its build's, bench's and report's): a server's
     own, or for a bench board its builder's with `--on <board>` (K21b-8), which holds the workspaces and the tasks."""
-    return (conf.get("builder"), ["--on", conf.name]) if conf.kind == "board" else (conf.name, [])
+    return (conf.builder, ["--on", conf.name]) if conf.kind == "board" else (conf.name, [])
 
 
 def run(inv, conf, argv, **how):
