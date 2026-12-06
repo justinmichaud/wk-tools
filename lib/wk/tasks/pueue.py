@@ -8,6 +8,7 @@ Coded against pueue VERSION; tests/data/pueue-status.json is its pueue_lib/tests
     log <id> --json --full   {"<id>": {"output": text}}
     groups                   {name: {"status": "Running" | "Paused", "parallel_tasks": n}}
     add --print-task-id      prints the id; the command is one string, run by `sh -c`
+    add --after <id>...      queued until each id has succeeded; one that fails or is killed fails it (DependencyFailed)
     wait --quiet <id>        blocks until the task is Done, whatever its result (exit 0, as for an id it does not know)
     <pueue_directory>/task_logs/<id>.log is the task's output as it grows"""
 
@@ -97,11 +98,11 @@ class Pueue(seams.Tasks):
         elif have["parallel_tasks"] != parallel:
             self._act("parallel", str(parallel), "--group", group)
 
-    def add(self, argv, label, group=DEFAULT, cwd=None):
+    def add(self, argv, label, group=DEFAULT, cwd=None, after=()):
         if group != DEFAULT:
             self.limit(group, 1)
         out = self._act("add", "--print-task-id", "--group", group, "--label", label, "--working-directory", cwd or self.m.home,
-                        "--", CLEAN + " " + shlex.join(argv))
+                        *(["--after"] + [str(i) for i in after] if after else []), "--", CLEAN + " " + shlex.join(argv))
         return int(out) if out else None
 
     def status(self):

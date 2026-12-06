@@ -196,19 +196,36 @@ class FakeTasks(seams.Tasks):
 
     def __init__(self, machine, clock, journal):
         self.machine, self.clock, self.journal, self.tasks, self.logs, self.reads = machine, clock, journal, [], {}, []
+        self.after = {}     # {id: the ids it was added after}
 
     def _set(self, id, **changes):
         self.tasks[id] = dataclasses.replace(self.tasks[id], **changes)
 
-    def add(self, argv, label, group="default", cwd=None):
+    def add(self, argv, label, group="default", cwd=None, after=()):
         def do():
-            self.tasks.append(seams.Task(len(self.tasks), label, group, seams.RUNNING, shlex.join(argv), at=self.clock.now()))
+            self.tasks.append(seams.Task(len(self.tasks), label, group, seams.QUEUED if after else seams.RUNNING, shlex.join(argv), at=self.clock.now()))
+            self.after[len(self.tasks) - 1] = list(after)
             return len(self.tasks) - 1
-        return self.journal.gate(self.machine.name, "task add %s: %s" % (label, shlex.join(argv)), do)
+        return self.journal.gate(self.machine.name, "task add %s%s: %s" % (label, " after %s" % ",".join(map(str, after)) if after else "", shlex.join(argv)), do)
 
     def finish(self, id, rc=0, log=""):
         self._set(id, state=seams.FAILED if rc else seams.DONE, rc=rc, at=self.clock.now())
         self.logs[id] = log
+        self._release()
+
+    def _release(self):
+        """As pueue does with `--after`: a queued task whose dependencies all succeeded starts, and one with a dependency
+        that failed or was killed fails (DependencyFailed, exit 1)."""
+        for t in list(self.tasks):
+            if t is None or t.state != seams.QUEUED or not self.after.get(t.id):
+                continue
+            deps = [self.tasks[i] for i in self.after[t.id]]
+            if any(d.ended and d.state != seams.DONE for d in deps):
+                self._set(t.id, state=seams.FAILED, rc=1, at=self.clock.now())
+                self._release()
+                return
+            if all(d.state == seams.DONE for d in deps):
+                self._set(t.id, state=seams.RUNNING, at=self.clock.now())
 
     def status(self):
         return [t for t in self.tasks if t is not None]
@@ -229,7 +246,7 @@ class FakeTasks(seams.Tasks):
 
     def kill(self, id):
         if not self.tasks[id].ended:
-            self.journal.gate(self.machine.name, "task kill %d" % id, lambda: self._set(id, state=seams.KILLED))
+            self.journal.gate(self.machine.name, "task kill %d" % id, lambda: (self._set(id, state=seams.KILLED), self._release()))
 
     def wait(self, id, timeout=None):
         self.clock.wait_until(lambda: self.tasks[id].ended, timeout)

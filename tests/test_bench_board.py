@@ -22,8 +22,8 @@ JETSTREAM = "/var/wk/payloads/jetstream3-" + VARS["wk_jetstream3"]["commit"]
 SPEEDOMETER = "speedometer3-" + VARS["wk_speedometer3"]["commit"]
 
 
-def products(ws, target="rpi5-64bits-mesa"):
-    return "%s/%s/build/WPE/Release_%s" % (WS, ws, target)
+def products(ws, target="rpi5-64bits-mesa", preset="wpe-release-pgo"):
+    return "%s/%s/build/WPE/Release_%s%s" % (WS, ws, target, "-pgo" if preset.endswith("-pgo") else "")
 
 
 def remote(cmd):
@@ -37,7 +37,8 @@ def remote(cmd):
 
 
 class OnABoard(unittest.TestCase):
-    board, target = "rpi5", "rpi5-64bits-mesa"
+    # What every suite measures there by default (K21b-7): the PGO build on a 64-bit board, the plain one on a 32-bit one.
+    board, target, preset = "rpi5", "rpi5-64bits-mesa", "wpe-release-pgo"
 
     def setUp(self):
         self.w = World(here="lin", confs=BOARDS)
@@ -45,9 +46,9 @@ class OnABoard(unittest.TestCase):
         self.pi = Board(self.b, self.target, 1400000 if self.board == "rpi3" else 2400000)
         for ws in ("x", "y"):
             self.w.workspace(ws, on="lin")
-            built = "%s %s %s\n%s 0123\n" % (HEAD, "wpe-release", webkit.patches(), self.target)
-            self.m.files[products(ws, self.target) + "/wk-built"] = built
-            self.b.files[slot.path(ws, "wpe-release") + "/wk-built"] = built
+            built = "%s %s %s\n%s 0123\n" % (HEAD, self.preset, webkit.patches(), self.target)
+            self.m.files[products(ws, self.target, self.preset) + "/wk-built"] = built
+            self.b.files[slot.path(ws, self.preset) + "/wk-built"] = built
             self.m.on(("git", "-C", "%s/%s/src" % (WS, ws), "rev-parse", "HEAD"), HEAD + "\n")
         self.ran, self.answer = [], self.upstream
         self.m.on(("sh", "-c"), self.step)
@@ -121,7 +122,7 @@ class TheSteps(OnABoard):
         benchmarks = self.legs(lambda words: "--plan" in words)
         self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
         at = "/var/wk/bench/x/1-sp3/1-B"
-        slot_y = "/var/wk/slots/y-wpe-release"
+        slot_y = "/var/wk/slots/y-wpe-release-pgo"
         env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "WAYLAND_DISPLAY=wayland-1",
                "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
         self.assertEqual(benchmarks[1], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3",
@@ -140,7 +141,7 @@ class TheSteps(OnABoard):
         self.assertEqual([c.argv for c in self.b.calls][-2:], [("sh", "-c", guards.CPUFREQ_RESTORE), tuple(guards.CHRONYD_RESTORE)])
         self.assertEqual((self.pi.floor, self.pi.chronyd), (1500000, "active"))
         self.assertIn("restores the governor: the floor back at 1500000 kHz\nrestores the clock: chronyd started\nreleases rpi5 (%s)\n" % guards.HOLD, r.out)
-        self.assertIn("x:bench:sp3, Speedometer 3 in MiniBrowser through run-benchmark, of wpe-release on rpi5", r.out)
+        self.assertIn("x:bench:sp3, Speedometer 3 in MiniBrowser through run-benchmark, of wpe-release-pgo on rpi5", r.out)
 
     def test_the_hold_is_kept_while_another_task_waits_in_the_boards_group(self):
         self.w.tasks("lin").add(["wk"], "x:bench:sp3", group="rpi5")
@@ -156,7 +157,7 @@ class TheSteps(OnABoard):
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5:%s/" % JETSTREAM]])
         legs = self.legs(lambda words: "cli.js" in words)
-        self.assertEqual(legs, [(JETSTREAM, webkit.linux_jsc("/var/wk/slots/%s-wpe-release" % ws, ["cli.js", "--", "--dump-json-results"])) for ws in ("x", "y")])
+        self.assertEqual(legs, [(JETSTREAM, webkit.linux_jsc("/var/wk/slots/%s-wpe-release-pgo" % ws, ["cli.js", "--", "--dump-json-results"])) for ws in ("x", "y")])
         self.assertEqual(self.m.files[self.run_dir(suite="js3") + "/1-A/result.json"], JS3 + "\n")
         self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
 
@@ -164,8 +165,8 @@ class TheSteps(OnABoard):
         r = self.task("micro", "--against", "y", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
         ready, = self.legs(lambda words: words[:2] == ["sh", "-c"])
-        self.assertEqual(ready, (None, ["sh", "-c", suites.BENCHED, suites.BENCHER, products("x"), "/var/wk/slots/x-wpe-release",
-                                        products("y"), "/var/wk/slots/y-wpe-release"]))
+        self.assertEqual(ready, (None, ["sh", "-c", suites.BENCHED, suites.BENCHER, products("x"), "/var/wk/slots/x-wpe-release-pgo",
+                                        products("y"), "/var/wk/slots/y-wpe-release-pgo"]))
         out = self.run_dir(suite="micro") + "/micro"
         self.assertEqual(self.ran[-1], [WS + "/x/src/Tools/Scripts/run-jsc-benchmarks", "--outer", "2", "--microbenchmarks", "--output-name", out + "/micro",
                                         "--remote", "root@rpi5", "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]]
@@ -226,7 +227,7 @@ class TheVoids(OnABoard):
 
 
 class The32BitBoard(OnABoard):
-    board, target = "rpi3", "rpi3-32bits-mesa"
+    board, target, preset = "rpi3", "rpi3-32bits-mesa", "wpe-release"
 
     def test_jetstream_3s_simd_subtests_are_left_out_on_both_arms(self):
         r = self.task("js3", "--against", "y", "--rounds", "1")
@@ -248,16 +249,16 @@ class TheGroupAndTheLockout(OnABoard):
     def test_it_queues_in_the_builders_group_named_for_the_board_and_typed_anywhere_it_is_typed_there(self):
         r = self.w.wk("bench", "x", "sp3", "--against", "y", "--detach", "--on", "rpi5")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release --rounds 5 --against y --on rpi5"])
+        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release-pgo --rounds 5 --against y --on rpi5"])
         self.assertEqual([(t.label, t.group) for t in self.w.tasks("lin").status()], [("x:bench:sp3", "rpi5")])
         r = self.w.wk("--dry-run", "bench", "x", "js3", "--on", "rpi5", on="desk")
         self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk --dry-run bench x js3 --on rpi5"))
 
     def test_a_slot_not_of_the_workspaces_build_refuses_naming_the_build(self):
-        self.b.files[slot.path("x", "wpe-release") + "/wk-built"] = "decade wpe-release\n"
+        self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"] = "decade wpe-release-pgo\n"
         r = self.w.wk("bench", "x", "sp3", "--on", "rpi5")
         self.assertEqual(r.code, 1)
-        self.assertIn("    products: /var/wk/slots/x-wpe-release on rpi5 is another build, not x's build\n        fix: wk build x wpe-release --on rpi5\n", r.err)
+        self.assertIn("    products: /var/wk/slots/x-wpe-release-pgo on rpi5 is another build, not x's build\n        fix: wk build x wpe-release-pgo --on rpi5\n", r.err)
         self.assertEqual(self.w.tasks("lin").status(), [])
 
     def test_a_benchmark_on_the_board_locks_the_board_out_and_not_its_builder(self):

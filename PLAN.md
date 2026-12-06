@@ -1131,14 +1131,16 @@ results directory and the log. What follows is the design after that decision.
       WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/profiles/compressed
       ENABLE_USER_SCRIPT_SANDBOXING=NO` (Xcode: the Copy Profiling Data phases' sandbox declares arm64e and x86_64
       inputs alone) or `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=` with lld and `-z now` (CMake, N19);
-      `wk bench` measures the PGO preset by default.
+      `wk bench` measures the PGO preset by default. (2026-12-06, K21b-7: the one task is now three `--after` tasks,
+      `<ws>:build:<preset>:gen`, `:collect` and `:use`, each re-entering wk and reading its phase from its own label;
+      the measured build's `wk-built` ends with the profile's sha256.)
       **Live on moose, 2026-12-05 04:55: jsc-release-pgo BUILT end to end** (task 14 at 8f088915, after six tries
       that each found one thing: the re-entry barrier, Swift's refusal of the PGO flag (N18), `%c` in the profile
       name, pgo-profile's three frameworks, summarize's empty output, ld.bfd under LTO; STATUS.md has each): the
       collection 177 s, the profile 23722 functions, the measured build 35 min of which the full-LTO link about 30
       on one core.
-      Left: the `browser` guard (WebGL, GPU process, rAF rate) before a collection, the profile's sha in `wk-built`,
-      `wpe-release-pgo` with K21b: WPE's own procedure (Lauro Moura, Web Engines Hackfest 2026; STATUS.md 2026-12-05
+      Left: the `browser` guard (WebGL, GPU process, rAF rate) before a collection; done 2026-12-06 (K21b-7): the
+      profile's sha in `wk-built`, `wpe-release-pgo` with K21b: WPE's own procedure (Lauro Moura, Web Engines Hackfest 2026; STATUS.md 2026-12-05
       evening) is the jsc path's commands with run-benchmark's `minibrowser-wpe` driver: `LLVM_PROFILE_FILE`, the
       browser ended by SIGTERM with bwrap sandboxing off, `llvm-profdata merge` per plan and weighted across them
       (MotionMark 0.6), `-DUSE_PGO_PROFILE=1 -DPGO_PROFILE_PATH=`. **Live, not run:** jsc-release-pgo on tolken waits on the lid; on moose it is the
@@ -1283,7 +1285,7 @@ claim without a board (N16).
       JetStream wasm SIMD subtests excluded where either arm is 32-bit. Done: the steps of a 3-round A/B on a board,
       the guards' commands and readings, the group, against the fake world. Live: the Pi 5, each suite alone, then
       the same-build A/A at 5 rounds (the floor), each measured in STATUS.
-- [ ] **K21b-7. `wpe-release-pgo` for a 64-bit board, and every PGO build as three tasks.** Where: `lib/wk/bench/pgo.py`,
+- [x] **K21b-7. `wpe-release-pgo` for a 64-bit board, and every PGO build as three tasks.** (2026-12-06: three `--after` tasks on every machine, each reading its phase from its own label; the board's collection in its group, legs on the board, merged by the SDK's llvm-profdata through the helper; a 32-bit board refuses; the bench's default per arch; not run, STATUS.) Where: `lib/wk/bench/pgo.py`,
       `lib/wk/cmd/build.py`. Do: K20's one task becomes three `--after` tasks (instrumented in `build`, the collection
       in the board's group on a board and in `build` elsewhere, measured in `build`), each re-entering wk for its
       phase; a board's collection is the slot of `-gen` deployed, the board's suites' legs at count 1 with

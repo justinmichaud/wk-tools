@@ -106,9 +106,10 @@ class TestBuild(unittest.TestCase):
         for ws in ("x", "y"):
             w.wk("build", ws, "jsc-release-pgo", "--detach")
         r = w.wk("build", "x", "mac-release-pgo", "--detach")
-        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x runs x:build:jsc-release-pgo: this build is queued behind it"))
+        chain = lambda ws, preset: ", ".join("%s:build:%s:%s" % (ws, preset, phase) for phase in ("gen", "collect", "use"))
+        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x runs %s: this build is queued behind it" % chain("x", "jsc-release-pgo")))
         self.assertEqual(w.wk("build", "y", "mac-release-pgo", "--detach").code, 0)
-        self.assertEqual([(t["label"], list(t["status"])) for t in w.pueue["mac"].tasks.values()],
+        self.assertEqual([(t["label"].rsplit(":", 1)[0], list(t["status"])) for t in w.pueue["mac"].tasks.values() if t["label"].endswith(":gen")],
                          [("x:build:jsc-release-pgo", ["Running"]), ("y:build:jsc-release-pgo", ["Queued"]),
                           ("x:build:mac-release-pgo", ["Queued"]), ("y:build:mac-release-pgo", ["Queued"])])
 

@@ -2,6 +2,7 @@
 and in the task the three phases' upstream commands against the fake world, the collection gated by the guards and by
 the profile read back."""
 
+import dataclasses
 import os
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import unittest
 
 from tests.provision import CLAMSHELL, LID, mac, provisioned, server
 from tests.test_bench import HEAD, TASK
+from tests.pueue import added, world
 from tests.world import World
 from wk import webkit
 from wk.bench import pgo, suites
@@ -20,6 +22,7 @@ SRC, OUT = "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 JS3 = "/home/u/wk/cache/jetstream3-" + VARS["wk_jetstream3"]["commit"]
 SP3 = "/home/u/wk/cache/speedometer3-" + VARS["wk_speedometer3"]["commit"]
 PROBE = "cores 10\ntotal_bytes 34359738368\n"
+PROFILE_SHA = "5a" * 32
 
 
 def summary(functions, top=90):
@@ -70,13 +73,23 @@ class Pgo(unittest.TestCase):
             return summary(self.functions)
         if "run-benchmark" in cmd[0]:
             self.m.files[cmd[-1]] = "{}\n"
+        if cmd[:4] == ["python3", "-I", "-c", pgo.SHA]:
+            return "".join("%s  %s\n" % (PROFILE_SHA, path) for path in cmd[4:])
         return "done\n"
 
     def build(self, preset):
-        # As in the task itself: its own label runs in the build group while it re-enters wk (moose, 2026-12-05: the first
-        # live task ended at once on "x is already building").
-        self.w.tasks(self.here).add(["wk"], "x:build:" + preset, group="build")
-        return self.w.wk("build", "x", preset, env=TASK)
+        """The three tasks in turn, each re-entering wk as its task does: its own label runs in the build group while it
+        does (moose, 2026-12-05: the first live task ended at once on "x is already building"), and it ends before the next
+        starts. Their outputs one after the other; the first that fails ends it."""
+        tasks, out = self.w.tasks(self.here), ""
+        for phase in pgo.PHASES:
+            id = tasks.add(["wk"], "x:build:%s:%s" % (preset, phase), group="build")
+            r = self.w.wk("build", "x", preset, env=TASK)
+            tasks.finish(id, r.code)
+            out += r.out
+            if r.code:
+                break
+        return dataclasses.replace(r, out=out)
 
     def commands(self):
         return [(cwd, " ".join(cmd)) for cwd, cmd in self.ran]
@@ -91,7 +104,8 @@ class TestAJscBuild(Pgo):
     def test_it_is_queued_as_a_task_that_re_enters_wk_and_bench_measures_it_by_default(self):
         self.m.on(("fake-exec",), PROBE)
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
-        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:build:jsc-release-pgo: /home/u/wk/bin/wk build x jsc-release-pgo"]), r.err)
+        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:build:jsc-release-pgo:%s: /home/u/wk/bin/wk build x jsc-release-pgo" % phase
+                                                for phase in pgo.PHASES]), r.err)
         self.assertIn("  jsc-release-pgo", self.w.wk("build", "--help").out)
         self.m.files[OUT + "/cmake-mac/Release-pgo/jsc"] = ""
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
@@ -103,7 +117,9 @@ class TestAJscBuild(Pgo):
         self.assertEqual(r.code, 0, r.out + r.err)
         gen, raw = OUT + "/cmake-mac/Release-gen", OUT + "/cmake-mac/Release.pgo/jetstream3/raw"
         ran = self.commands()
-        self.assertEqual([c[0] for c in ran], [SRC, None, JS3, SRC, SRC, SRC, SRC])
+        self.assertEqual([c[0] for c in ran], [SRC, None, JS3, SRC, SRC, None, SRC, SRC])
+        self.assertEqual(ran[5][1], "python3 -I -c %s %s/JavaScriptCore.profdata" % (pgo.SHA, raw))
+        del ran[5]
         self.assertTrue(ran[6][1].endswith("%s/cmake-mac/Release-pgo/jsc --validateOptions=1 -e 1" % OUT), ran[6][1])
         self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON", ran[0][1])
         self.assertIn("%s/wk-built jsc-release-pgo-gen" % gen, ran[0][1])
@@ -121,7 +137,10 @@ class TestAJscBuild(Pgo):
         self.assertNotIn("-fuse-ld=lld", ran[5][1])
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
-        self.assertEqual(self.outputs().splitlines()[1:], ["built: %s/cmake-mac/Release-pgo" % OUT, "directory: %s/cmake-mac/Release.pgo" % OUT])
+        self.assertEqual(self.outputs().splitlines()[1:], ["built: %s/cmake-mac/Release-pgo, profile JavaScriptCore.profdata:%s" % (OUT, PROFILE_SHA),
+                                                           "directory: %s/cmake-mac/Release.pgo" % OUT])
+        # The measured build's record ends with its profile's sha256, which the collection kept.
+        self.assertEqual(self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"].splitlines()[-1], "profile JavaScriptCore.profdata:" + PROFILE_SHA)
 
     def test_a_measured_jsc_that_crashes_is_not_built(self):
         self.smoke = (139, "Segmentation fault\n")
@@ -153,7 +172,8 @@ class TestAMacBuild(Pgo):
         self.assertEqual(r.code, 0, r.out + r.err)
         gen, base = OUT + "/Release-gen/Release", OUT + "/Release.pgo"
         ran = self.commands()
-        self.assertEqual(len(ran), 7, ran)     # the instrumented build, the clear, the collection, three profiles read back, the measured build
+        self.assertEqual(len(ran), 8, ran)     # the instrumented build, the clear, the collection, three profiles read back, their sha256, the measured build
+        del ran[6]
         self.assertIn("ENABLE_LLVM_PROFILE_GENERATION=YES", ran[0][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-gen" % OUT, ran[0][1])
         self.assertEqual(ran[1], (None, 'sh -c rm -rf "$0" %s/profiles' % base))
@@ -167,7 +187,8 @@ class TestAMacBuild(Pgo):
         self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed "
                       "ENABLE_USER_SCRIPT_SANDBOXING=NO -jobs" % base, ran[6][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-pgo " % OUT, ran[6][1])
-        self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release" % OUT)
+        self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release, profile %s" % (
+            OUT, " ".join("%s.profdata:%s" % (f, PROFILE_SHA) for f in ("JavaScriptCore", "WebCore", "WebKit"))))
 
     def test_the_harness_is_run_benchmark_from_the_checkout_and_says_so_elsewhere(self):
         self.assertTrue(os.path.isfile(suites.HARNESS) and suites.HARNESS.endswith("/lib/wk/bench/harness.py"), suites.HARNESS)
@@ -183,6 +204,7 @@ class TestAJscBuildOnLinux(Pgo):
         r = self.build("jsc-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)
         ran = self.commands()
+        del ran[5]      # the profile's sha256
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-gen" % OUT, ran[0][1])
         self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON", ran[0][1])
         self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JSCOnly/Release.pgo/jetstream3/raw/JavaScriptCore.profdata" % OUT, ran[5][1])
@@ -191,3 +213,54 @@ class TestAJscBuildOnLinux(Pgo):
         self.assertIn('-DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"', ran[5][1])
         self.assertIn('exec "$0/bin/jsc" "$@" %s/JSCOnly/Release-gen --validateOptions=1 cli.js' % OUT, ran[2][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-pgo" % OUT, ran[5][1])
+
+
+class TheThreeTasks(unittest.TestCase):
+    """A PGO build is three tasks, each `--after` the one before, in the build group on the Mac and on moose (the person,
+    2026-12-06, Q16): queued, listed, killed and followed through the real pueue client."""
+
+    def queued(self, here, preset):
+        w = world(here=here)
+        w.workspace("x", on=here)
+        r = w.wk("build", "x", preset, "--detach")
+        self.assertEqual(r.code, 0, r.err)
+        return w, r
+
+    def test_on_the_mac_and_on_moose_each_task_reenters_wk_after_the_one_before_in_the_build_group(self):
+        for here, preset in (("mac", "jsc-release-pgo"), ("mac", "mac-release-pgo"), ("lin", "jsc-release-pgo")):
+            w, r = self.queued(here, preset)
+            labels = ["x:build:%s:%s" % (preset, phase) for phase in pgo.PHASES]
+            self.assertIn("==> a profile-guided build, three tasks each after the one before: %s\n" % ", ".join(labels), r.err)
+            self.assertEqual([(t["label"], t["group"], t["dependencies"], list(t["status"])) for t in w.pueue[here].tasks.values()],
+                             [(labels[0], "build", [], ["Running"]), (labels[1], "build", [0], ["Queued"]), (labels[2], "build", [1], ["Queued"])])
+            self.assertEqual(added(w, here), [["/home/u/wk/bin/wk", "build", "x", preset]] * 3)
+            adds = [c.argv for c in w.machines[here].calls if c.argv[3:4] == ("add",)]
+            self.assertEqual([a[a.index("--working-directory") + 2:a.index("--")] for a in adds], [(), ("--after", "0"), ("--after", "1")])
+            self.assertEqual([line.split()[:2] for line in w.wk("status", "x").out.splitlines()],
+                             [[labels[0], "running"], [labels[1], "queued"], [labels[2], "queued"]])
+
+    def test_the_same_build_again_is_refused_and_kill_ends_all_three(self):
+        w, _ = self.queued("lin", "jsc-release-pgo")
+        r = w.wk("build", "x", "jsc-release-pgo")
+        self.assertEqual((r.code, r.err.splitlines()[0]), (2, "error: x is already building (x:build:jsc-release-pgo)"))
+        r = w.wk("build", "x", "--kill")
+        self.assertEqual((r.code, r.err), (0, "==> killed x:build:jsc-release-pgo:gen, x:build:jsc-release-pgo:collect, x:build:jsc-release-pgo:use\n"))
+        self.assertEqual([e.split(" -- ")[0].rsplit(" ", 2)[-2:] for e in r.effects], [["remove", "2"], ["remove", "1"], ["kill", "0"]])
+        self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()], [("x:build:jsc-release-pgo:gen", "Killed")])
+
+    def test_followed_each_in_turn_and_the_first_that_fails_ends_it_the_rest_failed_by_pueue(self):
+        w = world(here="mac")
+        w.workspace("x", on="mac")
+        for rc, log in ((0, "gen\n"), (0, "collect\n"), (0, "use\n")):
+            w.pueue["mac"].ending(rc, log)
+        r = w.wk("build", "x", "jsc-release-pgo")
+        self.assertEqual((r.code, r.out), (0, "gen\ncollect\nuse\n"), r.err)
+        self.assertEqual(r.err.splitlines()[-1], "==> x:build:jsc-release-pgo:gen, x:build:jsc-release-pgo:collect, x:build:jsc-release-pgo:use finished")
+        w = world(here="mac")
+        w.workspace("x", on="mac")
+        w.pueue["mac"].ending(1, "NOT BUILT: a thin profile\n")
+        r = w.wk("build", "x", "jsc-release-pgo")
+        self.assertEqual(r.code, 1)
+        self.assertIn("error: x:build:jsc-release-pgo:gen failed (exit 1)", r.err)
+        self.assertEqual([t["status"]["Done"]["result"] for t in w.pueue["mac"].tasks.values()], [{"Failed": 1}, "DependencyFailed", "DependencyFailed"])
+        self.assertEqual(w.wk("status", "x").code, 1)

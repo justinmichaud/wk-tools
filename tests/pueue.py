@@ -65,6 +65,14 @@ class FakePueue:
         for task in sorted(state["tasks"].values(), key=lambda t: t["id"]):
             running = sum(1 for t in state["tasks"].values() if t["group"] == task["group"] and "Running" in t["status"])
             group = state["groups"][task["group"]]
+            # pueue 4.0.5 with --after: a dependency not done keeps it queued; one that failed fails it.
+            deps = [state["tasks"][str(i)]["status"] for i in task.get("dependencies", []) if str(i) in state["tasks"]]
+            if "Queued" in task["status"] and any("Done" in d and d["Done"]["result"] != "Success" for d in deps):
+                task["status"] = {"Done": {"enqueued_at": task["created_at"], "start": iso(self.clock.now()), "end": iso(self.clock.now()),
+                                           "result": "DependencyFailed"}}
+                continue
+            if any("Done" not in d for d in deps):
+                continue
             if "Queued" in task["status"] and running < group["parallel_tasks"]:
                 task["status"] = {"Running": {"enqueued_at": task["created_at"], "start": iso(self.clock.now())}}
                 self.grew[task["id"]] = self.clock.now()
@@ -98,19 +106,21 @@ class FakePueue:
             immediate = "--immediate" in words
             words = [w for w in words if w != "--immediate"]
             flags = dict(zip(words[2:8:2], words[3:8:2]))
+            cut = words.index("--")
+            after = [int(i) for i in words[9:cut]] if words[8:9] == ["--after"] else []
             if flags["--group"] not in state["groups"]:
                 return Result(1, "", 'Group "%s" does not exist' % flags["--group"])
             id = max([t["id"] for t in state["tasks"].values()] + [-1]) + 1
             now = iso(self.clock.now())
-            state["tasks"][str(id)] = {"id": id, "created_at": now, "original_command": words[9], "command": words[9],
-                                       "path": flags["--working-directory"], "envs": {}, "group": flags["--group"], "dependencies": [],
+            state["tasks"][str(id)] = {"id": id, "created_at": now, "original_command": words[cut + 1], "command": words[cut + 1],
+                                       "path": flags["--working-directory"], "envs": {}, "group": flags["--group"], "dependencies": after,
                                        "priority": 0, "label": flags["--label"], "status": {"Queued": {"enqueued_at": now}}}
             if immediate:       # started at once, whatever its group's limit, and run on the machine unless it hangs
                 state["tasks"][str(id)]["status"] = {"Running": {"enqueued_at": now, "start": now}}
                 self.grew[id] = self.clock.now()
                 self._schedule(state)
                 if not self.hang:
-                    r = self.m._run(shlex.split(words[9][len(pueue.CLEAN) + 1:]))
+                    r = self.m._run(shlex.split(words[cut + 1][len(pueue.CLEAN) + 1:]))
                     self.finish(id, r.rc, r.out + r.err)
                 return "%d\n" % id
             self._schedule(state)

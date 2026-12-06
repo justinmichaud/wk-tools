@@ -515,7 +515,8 @@ def built(c, ws):
     path += ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else ""
     rebuild = "wk build %s %s" % (ws.name, c.preset.name)
     label = "%s:build:%s" % (ws.name, c.preset.name)
-    ahead = [t for t in c.inv.tasks(c.m).status() if t.label == label and not t.ended] if not c.task else []
+    # A PGO build's are three tasks, `<label>:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py).
+    ahead = [t for t in c.inv.tasks(c.m).status() if t.label.split(":")[:3] == label.split(":") and not t.ended] if not c.task else []
     if ahead:
         return DoctorRow("products", WAITS, "%s is %s, and the task reads its products at its start" % (label, ahead[0].state),
                          "wait for it: `wk status %s --wait`" % ws.name)
@@ -913,7 +914,7 @@ def slotted(c):
             continue
         row = built(here, ws)
         if row.status != OK:
-            return row
+            return dataclasses.replace(row, remedy="%s --on %s" % (row.remedy, c.conf.name)) if row.remedy and row.remedy.startswith("wk build ") else row
         at = slot.path(ws.name, c.preset.name)
         mine, theirs = c.inv.here.read(webkit.built(c.preset, ws.path + "/build")), c.m.read(at + "/" + webkit.BUILT)
         if theirs != mine:

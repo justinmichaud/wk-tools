@@ -21,9 +21,9 @@ CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Releas
 class TestPresets(unittest.TestCase):
     def test_the_names_and_which_kind_of_machine_builds_each(self):
         self.assertEqual(webkit.names(), ["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "mac-debug", "mac-release",
-                                          "jsc-release-pgo", "mac-release-pgo", "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32"])
+                                          "jsc-release-pgo", "mac-release-pgo", "wpe-release-pgo", "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32"])
         self.assertEqual((webkit.names("linux"), webkit.names("mac")),
-                         (["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "jsc-release-pgo",
+                         (["jsc-debug", "jsc-release", "gtk-debug", "gtk-release", "wpe-release", "jsc-release-pgo", "wpe-release-pgo",
                            "image-rpi5-64", "image-rpi4-64", "image-rpi4-32", "image-rpi3-32"],
                           ["jsc-debug", "jsc-release", "mac-debug", "mac-release", "jsc-release-pgo", "mac-release-pgo"]))
 

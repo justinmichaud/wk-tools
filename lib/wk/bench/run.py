@@ -58,6 +58,28 @@ def minutes(seconds):
     return guards.minutes(seconds) if seconds >= 60 else "%d s" % seconds
 
 
+def hold(inv, board):
+    """The board held (guards.HOLD, which keeps its watchdog from rebooting it) for a task of its group: None, or why not."""
+    try:
+        inv.machine(board.name).write(guards.HOLD, "")
+    except Unreachable:
+        return "%s does not answer ssh: `wk board boot %s`" % (board.name, board.name)
+    return None
+
+
+def release(inv, board):
+    """At a board's task's end, the hold released unless another task waits in the board's group (a bench, a PGO
+    build's collection), which would find the board rebooting; the line that says which."""
+    waiting = [t.label for t in inv.tasks(inv.here).status() if t.group == board.name and t.state == seams.QUEUED]
+    if waiting:
+        return "keeps %s held: %s waits" % (board.name, ", ".join(waiting))
+    try:
+        inv.machine(board.name).remove(guards.HOLD)
+        return "releases %s (%s)" % (board.name, guards.HOLD)
+    except Unreachable:
+        return "cannot release %s, which does not answer ssh: its watchdog reboots it once the hold is gone" % board.name
+
+
 class Run:
     def __init__(self, inv, ws, suite, preset, rounds, names, against=None, board=None):
         self.inv, self.m, self.ws, self.suite, self.preset, self.rounds, self.names = inv, inv.here, ws, suite, preset, rounds, names
@@ -114,26 +136,16 @@ class Run:
         in its group."""
         for name, said in guards.fix(self.inv, self.conf, "restore") if self.fixes else []:
             self.say("restores the %s: %s" % (name, said))
-        if not self.board:
-            return
-        waiting = [t.label for t in self.inv.tasks(self.m).status() if t.group == self.board.name and t.state == seams.QUEUED]
-        if waiting:
-            self.say("keeps %s held: %s waits" % (self.board.name, ", ".join(waiting)))
-            return
-        try:
-            self.inv.machine(self.board.name).remove(guards.HOLD)
-            self.say("releases %s (%s)" % (self.board.name, guards.HOLD))
-        except Unreachable:
-            self.say("cannot release %s, which does not answer ssh: its watchdog reboots it once the hold is gone" % self.board.name)
+        if self.board:
+            self.say(release(self.inv, self.board))
 
     def held(self):
         """On a board, the hold written and the suite's ready steps run; None, or why the run cannot start."""
         if not self.board:
             return None
-        try:
-            self.inv.machine(self.board.name).write(guards.HOLD, "")
-        except Unreachable:
-            return "NOT RUN: %s does not answer ssh: `wk board boot %s`" % (self.board.name, self.board.name)
+        unheld = hold(self.inv, self.board)
+        if unheld:
+            return "NOT RUN: " + unheld
         self.say("holds %s (%s)" % (self.board.name, guards.HOLD))
         failed = self.steps(self.suite.ready(self))
         return "FAILED: " + failed if failed else None

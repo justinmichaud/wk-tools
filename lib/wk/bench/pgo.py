@@ -1,36 +1,50 @@
-"""A profile-guided build (PLAN.md, K20; the person, 2026-12-04: "all perf builds should be pgo builds"): `wk build <ws>
-<preset>` of a PGO preset (webkit.PRESETS, a row whose `pgo` names the plain preset it instruments), re-entered in the
-task `wk build` queued, is three phases of upstream commands, one task in the build group:
+"""A profile-guided build (PLAN.md K20, K21b-7; the person, 2026-12-04: "all perf builds should be pgo builds"): `wk build
+<ws> <preset>` of a PGO preset (webkit.PRESETS, a row whose `pgo` names the plain preset it instruments) is three tasks,
+each `--after` the one before (the person, 2026-12-06, Q16: "sure"; pueue fails a task whose dependency failed or was
+killed), labelled `<ws>:build:<preset>:<phase>`, each re-entering `wk build <ws> <preset>` (with `--on <board>` for a
+board), which reads its phase from its own label (`phase`):
 
-  1. instrumented: the plain preset built with profile generation (`ENABLE_LLVM_PROFILE_GENERATION=YES` for Xcode,
-     `-DENABLE_LLVM_PROFILE_GENERATION=ON` for CMake) into products of its own, `<products>-gen`, so a killed build
-     re-runs where it stopped;
-  2. collection: for a port, upstream's own `Tools/Scripts/collect-pgo-profiles` (the person, 2026-12-05: "PGO when
-     using the upstream collection script is very significant, and works already. You shouldn't need to do anything
-     special, it's already shipping"; the previous tree's build/mac-pgo.sh ran it too), one command under the
-     instrumented products: run-benchmark's speedometer3, jetstream3 and motionmark plans once each with
-     `--generate-pgo-profiles` (the driver clears `/private/tmp/WebKitPGO`, the path the instrumented frameworks
-     compile in, before a plan and copies the profiles into the plan's directory after it), `pgo-profile merge` per
-     plan, `pgo-profile combine` of the plans (weights 0.6, 0.2, 0.2) and `pgo-profile compress` into the folder the
-     build reads. wk hands it what a `wk bench` leg runs with, as `--benchmark-custom-options`: the pinned payloads
-     (`local-copy`), `timeout` 7200 (an instrumented run is several times slower, and is not timed), the built-in
-     http server; and run-benchmark through lib/wk/bench/harness.py (upstream's harness hook: the minibrowser
-     driver does not name the profile directories, N21, and takes no screenshot, as every leg of `wk bench`, K22). For jsc, which upstream collects nothing for,
-     JetStream 3's cli.js once in the shell with `LLVM_PROFILE_FILE`, merged by llvm-profdata. Then `llvm-profdata
-     show` of each framework's profile is read back as the gate the previous tree kept: more than wk_pgo_functions
-     functions counted, the top count above zero (a throttled or covered browser profiles the wrong code and writes
-     every file the build expects);
-  3. measured: the plain preset built with the profile and full LTO (the person, Q10: full LTO, otherwise upstream's
-     defaults: `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/compressed`
-     for Xcode, `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged>` for CMake), into the PGO preset's
-     products, recorded in `wk-built` as any build.
+  1. gen, in the build group: the plain preset built with profile generation (`ENABLE_LLVM_PROFILE_GENERATION=YES` for
+     Xcode, `-DENABLE_LLVM_PROFILE_GENERATION=ON` for CMake) into products of its own, `<products>-gen`, so a killed
+     build re-runs where it stopped;
+  2. collect, in the build group, and for a board in the board's group on its builder (one task at a time per board, as
+     its benchmarks, so a collection does not hold the build slot idle): for a Mac's port, upstream's own
+     `Tools/Scripts/collect-pgo-profiles` (the person, 2026-12-05: "PGO when using the upstream collection script is
+     very significant, and works already. You shouldn't need to do anything special, it's already shipping"; the
+     previous tree's build/mac-pgo.sh ran it too), one command under the instrumented products: run-benchmark's
+     speedometer3, jetstream3 and motionmark plans once each with `--generate-pgo-profiles` (the driver clears
+     `/private/tmp/WebKitPGO`, the path the instrumented frameworks compile in, before a plan and copies the profiles
+     into the plan's directory after it), `pgo-profile merge` per plan, `pgo-profile combine` of the plans (weights 0.6,
+     0.2, 0.2) and `pgo-profile compress` into the folder the build reads. wk hands it what a `wk bench` leg runs with,
+     as `--benchmark-custom-options`: the pinned payloads (`local-copy`), `timeout` 7200 (an instrumented run is several
+     times slower, and is not timed), the built-in http server; and run-benchmark through lib/wk/bench/harness.py
+     (upstream's harness hook: the minibrowser driver does not name the profile directories, N21, and takes no
+     screenshot, as every leg of `wk bench`, K22). For jsc, which upstream collects nothing for, JetStream 3's cli.js once
+     in the shell with `LLVM_PROFILE_FILE`, merged by llvm-profdata. For a 64-bit board (wpe-release-pgo), WPE's own
+     procedure (Lauro Moura's, STATUS.md 2026-12-05), on the board: the instrumented products deployed as the slot
+     `<ws>-<preset>-gen` (lib/wk/bench/slot.py), the board held as a benchmark holds it, the same three plans as a bench's
+     board legs at count 1 (suites.on_board: upstream's run-benchmark typed on the board) with `LLVM_PROFILE_FILE`
+     naming a directory of the plan's, cleared before, tarred back to the builder after, then merged per plan and across
+     the plans with upstream's weights by the SDK's own llvm-profdata (the toolchain that wrote the files: a `.profraw`
+     is readable by its own, bug 326053), through upstream's `cross-toolchain-helper --cross-toolchain-run-cmd`. Then
+     every port's and jsc's profile is read back by `llvm-profdata show` as the gate the previous tree kept: more than
+     wk_pgo_functions functions counted, the top count above zero (a throttled or covered browser profiles the wrong
+     code and writes every file the build expects); a bad profile ends collect, so use never runs. The profiles' sha256
+     are kept in `profile.sha256`;
+  3. use, in the build group: the plain preset built with the profile and full LTO (the person, Q10: full LTO, otherwise
+     upstream's defaults: `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/
+     compressed` for Xcode, `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged>` for CMake, with lld and
+     `-z now` on Linux, N19), into the PGO preset's products, recorded in `wk-built` as any build, with a last line
+     `profile <file>:<sha256> ...`; for a board then deployed as its slot, `<ws>-<preset>`, wk-built and that line with it.
 
 The collection reads the benchmark guards first, as a benchmark's task does at its start (a profile counts, it does
-not time, so the waits are not waited for, and the fixes run): one bad ends the build NOT BUILT, naming it. Everything
-lands under `<ws>/build/<the plain output>.pgo/`: `log`, `summary.txt`, the builds' outputs; for a port `profiles/`,
+not time, so the waits are not waited for, and the fixes run, and are put back at its end): one bad ends collect NOT
+BUILT, naming it. Everything lands under `<ws>/build/<the plain output>.pgo/`: `log` (the three tasks' output, one after
+the other), `summary.txt` (the last phase's end), the builds' outputs, `profile.sha256`; for a Mac's port `profiles/`,
 collect-pgo-profiles' output directory (`<plan>/`: the run's outputs, its profiles and merged `<Framework>.profdata`;
-`output/`: the combined profiles; `compressed/<arch>/`); for jsc `jetstream3/` (the run's output and `raw/`, its
-profile and the merged `JavaScriptCore.profdata`)."""
+`output/`: the combined profiles; `compressed/<arch>/`); for jsc `jetstream3/` (the run's output and `raw/`, its profile
+and the merged `JavaScriptCore.profdata`); for a board `<plan>/` (the leg's outputs, `raw/` its `.profraw` files and
+`<plan>.profdata`) and `merged.profdata`."""
 
 import dataclasses
 import json
@@ -38,8 +52,9 @@ import re
 import sys
 
 from wk import webkit
-from wk.bench import guards, suites
-from wk.core.act import logged
+from wk.bench import guards, run, slot, suites
+from wk.core import seams
+from wk.core.act import die, logged
 from wk.core.hooks import OK
 from wk.core.vars import VARS
 from wk.tasks import sizing
@@ -54,9 +69,29 @@ SERVER = "http-server-type:builtin"
 # whose declared inputs name arm64e and x86_64 alone, so an arm64 build's read is denied (the previous tree's
 # build/mac-pgo.sh found it); that build runs its scripts unsandboxed, as libJavaScriptCore's own xcconfig has them.
 SANDBOX_OFF = "ENABLE_USER_SCRIPT_SANDBOXING=NO"
-# A port's plans, as upstream's pgo-profile weights them, with the pinned payload each is given (None: the plan pins its
-# own); a jsc build profiles JetStream 3 in the shell.
-PLANS = (("speedometer3", "speedometer3"), ("jetstream3", "jetstream3"), ("motionmark", None))
+# A port's plans, with the pinned payload each is given (None: the plan pins its own) and its weight in the combined
+# profile: upstream's pgo-profile's (BENCHMARK_GROUP_WEIGHTS: 0.6, 0.2, 0.2) as its simplify_profile_weights hands them
+# to `llvm-profdata merge --weighted-input`, which takes whole numbers (webkitpy/llvm_profile_utils.py, read 2026-12-06 at
+# f07000f2: 3, 1, 1). A jsc build profiles JetStream 3 in the shell.
+PLANS = (("speedometer3", "speedometer3", 3), ("jetstream3", "jetstream3", 1), ("motionmark", None, 1))
+# The three tasks of a PGO build, in order, each the last word of its label.
+PHASES = ("gen", "collect", "use")
+# On a board (K21b-7): where the collection's processes write their profiles, a directory per plan, and the name of each
+# file (the jsc leg's RAW_NAME's form: the binary's signature, then the process). WPE's procedure runs with the bwrap
+# sandbox off (STATUS.md 2026-12-05, "it interfered": a sandboxed web process cannot write outside it), upstream's variable.
+BOARD_RAW = "/var/wk/pgo"
+BOARD_ENV = {"WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS": "1"}
+# On the builder: the directory $0 made anew and filled with what "$@" (tar over ssh on the board) sends, then the count of
+# `.profraw` files said (none fails: a plan whose processes dumped nothing gave no profile).
+PULL = r"""d=$0
+rm -rf "$d" && mkdir -p "$d" || exit
+"$@" | tar -xf - -C "$d" || exit
+n=$(find "$d" -name '*.profraw' | wc -l)
+echo "$n .profraw files in $d"
+[ "$n" -gt 0 ]
+"""
+# The sha256 of each file named, as sha256sum prints it (a Mac has no sha256sum of coreutils' to rely on).
+SHA = "import hashlib, sys\nfor p in sys.argv[1:]:\n    print('%s  %s' % (hashlib.sha256(open(p, 'rb').read()).hexdigest(), p))"
 ARCH = "arm64"
 # The jsc leg's profile name: the framework first, as upstream's merge resolves it; no `%c` (Darwin's compiled-in names
 # have it: continuous mode, which on Linux needs runtime counter relocation the build lacks, and the runtime then
@@ -101,38 +136,55 @@ def root(preset, out):
     return (output[:-4] if output.endswith("-pgo") else output) + ".pgo"
 
 
-def plain(preset, kind):
-    return webkit.resolve(preset.pgo, kind)
+def label(ws, preset, phase):
+    return "%s:build:%s:%s" % (ws, preset.name, phase)
 
 
-def instrumented(preset, kind):
+def phase(tasks, group, ws, preset):
+    """The phase of the task re-entering `wk build <ws> <preset>`: the last word of its own label, the one task of its
+    group that runs (each group of wk's runs one at a time, pueue.py). pueue gives a task its group (PUEUE_GROUP) and
+    not its label or id, and `wk build` takes no phase: the label is what `wk status` shows, so it is the one name."""
+    mine = [t.label.rsplit(":", 1)[1] for t in tasks.status() if t.group == group and t.state == seams.RUNNING
+            and t.label.rsplit(":", 1)[0] == "%s:build:%s" % (ws.name, preset.name) and t.label.rsplit(":", 1)[1] in PHASES]
+    if len(mine) != 1:
+        die("no task of %s's group %s runs as %s:build:%s:<%s>, so this is not one of its PGO build's tasks"
+            % (ws.name, group, ws.name, preset.name, "|".join(PHASES)))
+    return mine[0]
+
+
+def plain(preset, kind, board=None):
+    p = webkit.resolve(preset.pgo, kind)
+    return webkit.cross(p, board) if board else p
+
+
+def instrumented(preset, kind, board=None):
     """The plain preset with profile generation, into `<products>-gen`."""
-    p = plain(preset, kind)
+    p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", flags=p.flags + ("ENABLE_LLVM_PROFILE_GENERATION=YES",))
     return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON" % p.cmake)
 
 
-def measured(preset, kind, pgo):
-    """The plain preset with the profile under `pgo` and full LTO, into the PGO preset's products."""
-    p = plain(preset, kind)
+def measured(preset, kind, pgo, profile, board=None):
+    """The plain preset with the profile under `pgo` (a CMake build's one merged `profile`) and full LTO, into the PGO
+    preset's products."""
+    p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
-                               cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
+                               cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=" + profile,
                                                             LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
 class Build:
-    board = None        # the collection runs on this server: a board's is K21b-7's (suites.payload reads it)
-
-    def __init__(self, inv, ws, preset):
-        self.inv, self.m, self.ws, self.preset, self.conf = inv, inv.here, ws, preset, inv.fleet.here
+    def __init__(self, inv, ws, preset, board=None):
+        """`preset`: the PGO preset, crossed for `board` (its Conf) when the build is for a bench board."""
+        self.inv, self.m, self.ws, self.preset, self.conf, self.board = inv, inv.here, ws, preset, inv.fleet.here, board
         self.home, self.out, self.src = inv.wk_home, ws.path + "/build", ws.path + "/src"
         self.base = root(preset, self.out)
         self.kind = self.conf.kind
-        self.gen, self.text, self.readings = instrumented(preset, self.kind), "", {}
+        self.gen, self.text, self.readings = instrumented(preset, self.kind, board), "", {}
         self.arms, self.rounds, self.names = [("A", ws)], 1, []     # as a suite's leg reads a run
 
     def say(self, text):
@@ -149,7 +201,7 @@ class Build:
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
         sys.stdout.write(out)
-        return logged("%s exited %d; " % (step.argv[0] if step.cwd else " ".join(step.argv[:2]), r.rc), out, step.out) if r.rc else None
+        return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out) if r.rc else None
 
     def steps(self, steps):
         for step in steps:
@@ -163,9 +215,20 @@ class Build:
         argv = webkit.recorded(preset, self.out, webkit.build_argv(preset, self.home, self.out, jobs))
         return suites.Step(argv, "%s/%s.out" % (self.base, preset.name), self.src)
 
+    def sdk(self, argv):
+        """`argv` in the cross SDK's environment, through upstream's helper, in the checkout: the SDK's own llvm-profdata
+        (nativesdk-clang's, on the PATH its environment-setup gives), with the extras a cross build places, so the helper
+        finds the SDK of the same hash and builds nothing."""
+        return (["env"] + webkit.yocto_env(self.home, 1) + ["Tools/Scripts/cross-toolchain-helper", webkit.CROSS_TARGET + webkit.target(self.preset),
+                                                           "--cross-toolchain-run-cmd"] + argv)
+
     def legs(self):
-        """The collection's steps: for a port, upstream's collect-pgo-profiles of the plans under the instrumented
-        products, into `profiles/` (which it insists on finding absent or empty); for jsc, one JetStream 3 run, merged."""
+        """The collection's steps: for a Mac's port, upstream's collect-pgo-profiles of the plans under the instrumented
+        products, into `profiles/` (which it insists on finding absent or empty); for jsc, one JetStream 3 run, merged; on
+        a board, each plan's leg on the board with its profile directory cleared before and pulled back after, merged per
+        plan, then the plans merged with their weights."""
+        if self.board:
+            return self.board_legs()
         gen = webkit.products(self.gen, self.out)
         out = []
         if self.gen.jsc_only:
@@ -176,15 +239,43 @@ class Build:
             out.append(suites.Step(["sh", "-c", MERGE, raw + "/JavaScriptCore.profdata", raw], self.base + "/jetstream3/merge.out", self.src))
             return out
         profiles = self.base + "/profiles"
-        custom = [w for plan, copy in PLANS
+        custom = [w for plan, copy, _ in PLANS
                   for w in ["--benchmark-custom-options", plan, "timeout:" + TIMEOUT, SERVER] + (["local-copy:" + suites.payload(self, copy)] if copy else [])]
         return [suites.Step(["sh", "-c", 'rm -rf "$0"', profiles], self.base + "/clear.out"),
-                suites.Step([COLLECT, "--run-benchmark-harness", suites.HARNESS, "--benchmarks"] + [plan for plan, _ in PLANS]
+                suites.Step([COLLECT, "--run-benchmark-harness", suites.HARNESS, "--benchmarks"] + [plan for plan, _, _ in PLANS]
                             + ["--output-directory", profiles, "--compressed-profile-sub-path", "compressed/" + ARCH] + custom
                             + ["--build-directory", gen, "--browser", "minibrowser", "--platform", "osx"], self.base + "/collect.out", self.src)]
 
+    def board_legs(self):
+        built, out = slot.path(self.ws.name, self.gen.name), []
+        for plan, copy, _ in PLANS:
+            raw, at = "%s/%s/raw" % (self.base, plan), "%s/%s" % (BOARD_RAW, plan)
+            env = dict(BOARD_ENV, LLVM_PROFILE_FILE=at + "/%m_pid%p.profraw")
+            out.append(suites.Step(suites.typed(self, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0"', at]), "%s/%s/clear.out" % (self.base, plan),
+                                   name="the clear of %s on %s" % (at, self.board.name)))
+            out += suites.on_board(self, plan, copy, plan, built, TIMEOUT, env, ["--count", "1"])
+            out.append(suites.Step(["sh", "-c", PULL, raw] + suites.typed(self, ["tar", "-cf", "-", "-C", at, "."]), "%s/%s/pull.out" % (self.base, plan),
+                                   name="the pull of %s from %s" % (at, self.board.name)))
+            out.append(suites.Step(self.sdk(["llvm-profdata", "merge", "--sparse", "--output", "%s/%s/%s.profdata" % (self.base, plan, plan), raw + "/*.profraw"]),
+                                   "%s/%s/merge.out" % (self.base, plan), self.src))
+        out.append(suites.Step(self.sdk(["llvm-profdata", "merge", "--sparse", "--output", self.base + "/merged.profdata"]
+                                        + ["--weighted-input=%d,%s/%s/%s.profdata" % (weight, self.base, plan, plan) for plan, _, weight in PLANS]),
+                               self.base + "/merge.out", self.src))
+        return out
+
+    def ready(self):
+        """On a board, before the collection: the instrumented products deployed as their slot, then what the legs read
+        synced there, as a bench's `ready`."""
+        if not self.board:
+            return []
+        deploy = suites.Step(slot.deploy(webkit.products(self.gen, self.out), self.board, slot.path(self.ws.name, self.gen.name)),
+                             self.base + "/deploy-gen.out", name="the deploy of %s to %s" % (self.gen.name, self.board.name))
+        return [deploy] + suites.synced(self, suites.checkout(self, "Tools/Scripts"), *[suites.staged(self, copy) for _, copy, _ in PLANS if copy])
+
     def profiles(self):
         """The merged profiles the gate reads: [(framework, its .profdata)]."""
+        if self.board:
+            return [("WPE", self.base + "/merged.profdata")]
         if self.gen.jsc_only:
             return [("JavaScriptCore", "%s/jetstream3/raw/JavaScriptCore.profdata" % self.base)]
         return [(name, "%s/profiles/output/%s.profdata" % (self.base, name)) for name in VARS["wk_pgo_frameworks"]]
@@ -195,7 +286,7 @@ class Build:
         bad = []
         for name, path in self.profiles():
             out = "%s/show-%s.out" % (self.base, name)
-            failed = self.step(suites.Step(["sh", "-c", SHOW, path], out, self.src))
+            failed = self.step(suites.Step(self.sdk(["llvm-profdata", "show", path]) if self.board else ["sh", "-c", SHOW, path], out, self.src))
             if failed:
                 return failed
             found = dict(re.findall(r"^(Total functions|Maximum function count): (\d+)", self.m.read(out) or "", re.M))
@@ -206,33 +297,89 @@ class Build:
                 self.say("profile %s: %d functions counted, the top count %d" % (name, functions, top))
         return "; ".join(bad) or None
 
-    def main(self):
+    def main(self, phase):
+        """One of the three tasks' bodies: `phase` is gen, collect or use."""
+        if phase != "gen":
+            self.text = self.m.read(self.base + "/log") or ""
+        self.head = "%s on %s: %s" % (label(self.ws.name, self.preset, phase), self.conf.name, {
+            "gen": "a profile-guided build's instrumented build", "collect": "a profile-guided build's collection",
+            "use": "a profile-guided build's measured build"}[phase])
+        self.say(self.head)
+        self.say("profiles in " + self.base)
+        return {"gen": self.generate, "collect": self.collect, "use": self.use}[phase]()
+
+    def jobs(self):
         driver = self.inv.driver(self.ws.driver, self.m)
         jobs = sizing.jobs(sizing.measure(self.m, driver.exec_argv(self.ws, sizing.PROBE)), self.preset.mb_per_job)
-        head = "%s:build:%s on %s: a profile-guided build, %d jobs" % (self.ws.name, self.preset.name, self.conf.name, jobs)
-        self.say(head)
-        self.say("profiles in " + self.base)
+        self.say("%d jobs" % jobs)
+        return jobs
+
+    def generate(self):
         self.say("phase 1, the instrumented build: " + self.gen.name)
-        failed = self.step(self.build(self.gen, jobs))
+        failed = self.step(self.build(self.gen, self.jobs()))
         if failed:
-            return self.end(head, ["NOT BUILT: " + failed], 1)
-        self.say("phase 2, the collection")
-        for name, said in guards.fix(self.inv, self.conf):
-            self.say("sets the %s: %s" % (name, said))
-        found = guards.read(self.inv, self.conf, self.ws, self.gen, task=True, which=lambda g: not g.waits)
-        self.m.write(self.base + "/guards.json", json.dumps({row.name: [row.status, row.detail] for _, row in found}, indent=1) + "\n")
-        bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]
-        if bad:
-            return self.end(head, ["NOT BUILT: the collection needs the machine as a benchmark does, and " + "; ".join(bad)], 1)
-        failed = self.steps(self.legs()) or self.gate()
-        if failed:
-            return self.end(head, ["NOT BUILT: " + failed], 1)
+            return self.end(["NOT BUILT: " + failed], 1)
+        return self.end(["instrumented: %s; the collection follows (%s)" % (webkit.products(self.gen, self.out), label(self.ws.name, self.preset, "collect"))], 0)
+
+    def collect(self):
+        self.say("phase 2, the collection" + (" on " + self.board.name if self.board else ""))
+        machine = self.board or self.conf
+        if self.board:
+            unheld = run.hold(self.inv, self.board)
+            if unheld:
+                return self.end(["NOT BUILT: " + unheld], 1)
+            self.say("holds %s (%s)" % (self.board.name, guards.HOLD))
+        try:
+            failed = self.steps(self.ready())
+            if failed:
+                return self.end(["NOT BUILT: " + failed], 1)
+            for name, said in guards.fix(self.inv, machine):
+                self.say("sets the %s: %s" % (name, said))
+            found = guards.read(self.inv, machine, self.ws, self.gen, task=True, which=lambda g: not g.waits)
+            self.m.write(self.base + "/guards.json", json.dumps({row.name: [row.status, row.detail] for _, row in found}, indent=1) + "\n")
+            bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]
+            if bad:
+                return self.end(["NOT BUILT: the collection needs the machine as a benchmark does, and " + "; ".join(bad)], 1)
+            failed = self.steps(self.legs()) or self.gate()
+            if failed:
+                return self.end(["NOT BUILT: " + failed], 1)
+            failed = self.step(suites.Step(["python3", "-I", "-c", SHA] + [path for _, path in self.profiles()], self.base + "/profile.sha256"))
+            if failed:
+                return self.end(["NOT BUILT: " + failed], 1)
+            return self.end(["collected: %s; the measured build follows (%s)" % (self.recorded(), label(self.ws.name, self.preset, "use"))], 0)
+        finally:
+            for name, said in guards.fix(self.inv, machine, "restore"):
+                self.say("restores the %s: %s" % (name, said))
+            if self.board:
+                self.say(run.release(self.inv, self.board))
+
+    def recorded(self):
+        """The profiles' line of `wk-built`, from what the collection kept: `profile <file>:<sha256> ...`, or None."""
+        lines = [line.split() for line in (self.m.read(self.base + "/profile.sha256") or "").splitlines()]
+        found = ["%s:%s" % (words[1].rsplit("/", 1)[-1], words[0]) for words in lines if len(words) == 2]
+        return "profile " + " ".join(found) if found else None
+
+    def use(self):
         self.say("phase 3, the measured build: " + self.preset.name)
-        done = measured(self.preset, self.kind, self.base)
-        failed = self.step(self.build(done, jobs)) or self.smoke(done)
+        profile = self.recorded()
+        if profile is None:
+            return self.end(["NOT BUILT: %s/profile.sha256 names no profile: the collection (%s) did not end well"
+                             % (self.base, label(self.ws.name, self.preset, "collect"))], 1)
+        merged = self.profiles()[0][1]
+        done = measured(self.preset, self.kind, self.base, merged, self.board)
+        failed = self.step(self.build(done, self.jobs()))
         if failed:
-            return self.end(head, ["NOT BUILT: " + failed], 1)
-        return self.end(head, ["built: " + webkit.products(self.preset, self.out)], 0)
+            return self.end(["NOT BUILT: " + failed], 1)
+        built = webkit.built(done, self.out)
+        self.m.write(built, (self.m.read(built) or "") + profile + "\n")
+        failed = self.smoke(done)
+        if not failed and self.board:
+            failed = self.step(suites.Step(slot.deploy(webkit.products(done, self.out), self.board, slot.path(self.ws.name, done.name)),
+                                           self.base + "/deploy.out", name="the deploy of %s to %s" % (done.name, self.board.name)))
+        if failed:
+            return self.end(["NOT BUILT: " + failed], 1)
+        return self.end(["built: %s, %s" % (webkit.products(self.preset, self.out), profile)]
+                        + (["deployed: %s on %s" % (slot.path(self.ws.name, done.name), self.board.name)] if self.board else []), 0)
 
     def smoke(self, done):
         """The measured jsc run once (`-e 1`): a build that crashes is NOT BUILT here, not a leg's failure (moose,
@@ -242,8 +389,8 @@ class Build:
         failed = self.step(suites.Step(webkit.run_argv(done, self.out, ["-e", "1"]), self.base + "/smoke.out", self.src))
         return "the measured jsc crashes: " + failed if failed else None
 
-    def end(self, head, lines, code):
-        summary = "\n".join([head] + lines + ["directory: " + self.base]) + "\n"
+    def end(self, lines, code):
+        summary = "\n".join([self.head] + lines + ["directory: " + self.base]) + "\n"
         self.m.write(self.base + "/summary.txt", summary)
         for line in summary.splitlines():
             self.say(line)

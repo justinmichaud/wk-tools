@@ -47,7 +47,7 @@ class Preset:
     products: str
     cmake: str = ""
     jsc_only: bool = False
-    pgo: str = None            # a profile-guided build of this plain preset (lib/wk/bench/pgo.py): its three phases in one task
+    pgo: str = None            # a profile-guided build of this plain preset (lib/wk/bench/pgo.py): three tasks, one a phase
 
     @property
     def mb_per_job(self):
@@ -69,11 +69,14 @@ PRESETS = (
     Preset("mac-debug", MAC, XCODE, "build-webkit", ("--debug",), "Debug"),
     Preset("mac-release", MAC, XCODE, "build-webkit", ("--release",), "Release"),
     # The performance builds (PLAN.md K20; the person, 2026-12-04: all perf builds are PGO builds): the plain preset's flags,
-    # built three times over by lib/wk/bench/pgo.py (instrumented, the collection, measured with full LTO), its products
+    # built by three tasks of lib/wk/bench/pgo.py (instrumented, the collection, measured with full LTO), its products
     # beside the plain ones.
     Preset("jsc-release-pgo", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release-pgo", RELEASE, jsc_only=True, pgo="jsc-release"),
     Preset("jsc-release-pgo", MAC, CMAKE, "cmake", ("--release",), "cmake-mac/Release-pgo", "--preset mac-dev-release", jsc_only=True, pgo="jsc-release"),
     Preset("mac-release-pgo", MAC, XCODE, "build-webkit", ("--release",), "Release-pgo", pgo="mac-release"),
+    # A 64-bit bench board's (PLAN.md K21b-7; the person, Q14: "PGO is only needed for 64-bit"): built for a board alone
+    # (`--on <board>` whose arch= is arm64), its collection on the board.
+    Preset("wpe-release-pgo", LINUX, CMAKE, "build-webkit", ("--wpe", "--release"), "WPE/Release-pgo", RELEASE + " -DENABLE_WPE_PLATFORM=ON", pgo="wpe-release"),
     # The boards' images (PLAN.md K21b-2): a target of upstream's Tools/yocto/targets.conf, its SDK and then its image built
     # by upstream's cross-toolchain-helper with wk's image extras, on a Linux server in the SDK container. One image per
     # board and width hosts every WebKit (AB-STATUS.md K21b, the matrix). The flag is what the helper and build-webkit take.
@@ -295,20 +298,38 @@ def image_argv(preset, home, out, jobs):
     return ["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS]
 
 
-def board_presets():
-    """The presets `--on <board>` builds: WPE's, cross-compiled. A PGO preset for a 64-bit board is K21b-7's."""
-    return [p.name for p in PRESETS if "--wpe" in p.flags and not p.pgo]
+def board_presets(board):
+    """The presets `--on <board>` builds: WPE's, cross-compiled; the profile-guided one for a 64-bit board alone (the
+    person, 2026-12-06, Q14: "PGO is only needed for 64-bit")."""
+    return [p.name for p in PRESETS if "--wpe" in p.flags and (not p.pgo or wide(board))]
+
+
+def wide(board):
+    """Whether the board's userland is 64-bit (its conf's arch=, arm64 unless it says armhf)."""
+    return board.get("arch", "arm64") == "arm64"
+
+
+def for_board(preset):
+    """Whether `preset` is built for a bench board alone: a port's PGO preset of CMake (wpe-release-pgo), whose collection
+    runs on the board (PLAN.md K21b-7); natively no collection drives it."""
+    return bool(preset.pgo) and preset.system == CMAKE and not preset.jsc_only
 
 
 def cross(preset, board):
     """`preset` built for `board` (PLAN.md K21b-3): build-webkit's own --cross-target=<its image's target>, its products
     named as upstream names them (webkitdirs.pm, determinePassedConfiguration: `<configuration>_<target>`, so
-    WPE/Release_rpi5-64bits-mesa), beside the native ones under the workspace's build/."""
+    WPE/Release_rpi5-64bits-mesa), beside the native ones under the workspace's build/; a PGO preset's beside its plain
+    preset's as natively (JSCOnly/Release, JSCOnly/Release-pgo): WPE/Release_rpi5-64bits-mesa-pgo."""
     t = target(resolve(board.get("image"), LINUX[0]))
-    if preset.name not in board_presets():
+    if for_board(preset) and not wide(board):
+        die("%s is for a 64-bit board, and %s is %s: profile-guided builds are for 64-bit boards alone (the person, "
+            "2026-12-06: \"PGO is only needed for 64-bit\"); `--on %s` builds %s"
+            % (preset.name, board.name, board.get("arch"), board.name, ", ".join(board_presets(board))))
+    if preset.name not in board_presets(board):
         die("%s is not built for a board: `--on %s` builds %s, cross-compiled on %s for its image's target, %s"
-            % (preset.name, board.name, ", ".join(board_presets()), board.get("builder"), t))
-    return dataclasses.replace(preset, flags=preset.flags + (CROSS_TARGET + t,), products="%s_%s" % (preset.products, t))
+            % (preset.name, board.name, ", ".join(board_presets(board)), board.get("builder"), t))
+    products = re.sub(r"(-pgo)?$", lambda m: "_%s%s" % (t, m.group(1) or ""), preset.products, count=1)
+    return dataclasses.replace(preset, flags=preset.flags + (CROSS_TARGET + t,), products=products)
 
 
 def linux_ccache(out):

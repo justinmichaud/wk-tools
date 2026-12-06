@@ -28,8 +28,9 @@ and reports what went wrong; it never runs a suite, a browser or a measurement i
 No benchmark runs on a shared machine (a conf with a gateway): it is refused there before anything is read.
 
 `wk bench <ws> <suite> --on <board>` measures on a bench board (PLAN.md K21b-6): typed anywhere, it runs on the board's
-builder, whose workspace built and deployed the slot it measures (`wk build <ws> wpe-release --on <board>`; every suite
-measures that preset there, its jsc and its MiniBrowser). The guards read are the board's, over ssh (`wk doctor --on
+builder, whose workspace built and deployed the slot it measures (`wk build <ws> <preset> --on <board>`; every suite
+measures that preset there, its jsc and its MiniBrowser: wpe-release-pgo on a 64-bit board, wpe-release on a 32-bit one,
+`--preset` naming the other). The guards read are the board's, over ssh (`wk doctor --on
 <board>` shows them), and the task is in the builder's group named for the board, one at a time, so the boards run
 beside each other and beside the builder's own tasks. While it runs, the board is the task's: `wk doctor --on <board>`
 is refused, the builder's own commands are not.
@@ -89,7 +90,7 @@ def main(args, inv):
     ws = launch.workspace(inv, args.ws, "bench")
     against = launch.workspace(inv, args.against, "bench") if args.against else None
     if args.board:
-        preset = webkit.cross(webkit.image(webkit.resolve(args.preset or suites.BOARD_PRESET, inv.fleet.here.kind), "bench"), args.board)
+        preset = webkit.cross(webkit.image(webkit.resolve(args.preset or suites.board_preset(args.board), inv.fleet.here.kind), "bench"), args.board)
     else:
         preset = webkit.image(webkit.resolve(args.preset or suite.preset, here.kind), "bench")
         if preset.jsc_only != (suite.build == suites.JSC):

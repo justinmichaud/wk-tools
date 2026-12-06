@@ -6,8 +6,11 @@ the one the workspace built last. The task first applies wk's patches to upstrea
 checkout, each unless it is applied already; one that fits neither way ends it, NOT BUILT, before anything is built. A
 build that succeeds writes the commit it built, its preset and the patches in its output directory (`wk-built`), which
 `wk bench` reads. An unknown preset is refused with the list of them. A PGO preset
-(jsc-release-pgo, mac-release-pgo) is a task that re-enters wk and builds three times over (lib/wk/bench/pgo.py): the
-instrumented build, the collection of its profile under the benchmark guards, and the measured build with full LTO.
+(jsc-release-pgo, mac-release-pgo; wpe-release-pgo for a 64-bit board) is three tasks, each after the one before and
+each re-entering wk (lib/wk/bench/pgo.py), labelled <ws>:build:<preset>:gen, :collect and :use: the instrumented build,
+the collection of its profile under the benchmark guards (on a board, in the board's group, the legs on the board), and
+the measured build with full LTO (on a board then deployed as the slot). A task that fails fails the ones after it;
+`wk build <ws> --kill` kills all three.
 
 A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2) builds on a Linux server,
 in the workspace's container, as one task: wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
@@ -48,7 +51,7 @@ import os
 
 from wk import webkit
 from wk.bench import pgo, slot
-from wk.core.act import barrier, info
+from wk.core.act import barrier, die, info
 from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
@@ -65,25 +68,33 @@ COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "build")
     tasks = inv.tasks(inv.here)
-    if inv.env.get("PUEUE_GROUP") == GROUP and args.preset:
-        # The task of a PGO build, re-entered: the running build is itself, so it is read before the barrier below.
+    group = inv.env.get("PUEUE_GROUP")
+    if args.preset and group and group in (GROUP, args.board and args.board.name):
+        # A task of a PGO build, re-entered (its collection on a board in the board's group): the running build is
+        # itself, so it is read before the barrier below, and its phase is its own label's (pgo.phase).
         preset = webkit.resolve(args.preset, inv.fleet.here.kind)
         if preset.pgo:
-            return pgo.Build(inv, ws, preset).main()
-    building = [t for t in tasks.status() if t.group == GROUP and not t.ended]
+            preset = webkit.cross(preset, args.board) if args.board else preset
+            return pgo.Build(inv, ws, preset, args.board).main(pgo.phase(tasks, group, ws, preset))
+    building = [t for t in tasks.status() if t.group in (GROUP, args.board and args.board.name) and not t.ended]
     mine = launch.builds(building, ws.name)
     if args.kill:
-        for t in mine:
+        # The last first: a PGO build's tasks wait for the one before, and pueue removes no task another waits for.
+        for t in reversed(mine):
             tasks.kill(t.id)
-        info("killed %s" % mine[0].label if mine else "%s is not building" % ws.name)
+        info("killed %s" % ", ".join(t.label for t in mine) if mine else "%s is not building" % ws.name)
         return 0
     preset = launch.preset(inv, ws, args.preset, "build")
     if args.board:
         preset = webkit.cross(preset, args.board)
+    elif webkit.for_board(preset):
+        die("%s is built for a 64-bit bench board, whose collection runs on the board: `wk build %s %s --on <board>` (the "
+            "64-bit boards: %s)" % (preset.name, ws.name, preset.name,
+                                    ", ".join(c.name for c in inv.fleet.machines() if c.kind == "board" and webkit.wide(c)) or "none"))
     label = "%s:build:%s" % (ws.name, preset.name)
     # The same build twice is refused; a build of another preset (`wk ab` queues jsc-release-pgo then mac-release-pgo
     # in each workspace) waits its turn behind the workspace's running one, as it would behind another workspace's.
-    if any(t.label == label for t in mine):
+    if any(t.label.split(":")[:3] == label.split(":") for t in mine):
         barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
                 % (ws.name, label, ws.name, ws.name), BUSY)
     if mine:
@@ -91,19 +102,7 @@ def main(args, inv):
     elif building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:
-        info("%s: a profile-guided build, three builds and a collection in one task" % label)
-        id = tasks.add([os.path.join(inv.wk_home, "bin", "wk"), "build", ws.name, preset.name], label, group=GROUP)
-        if id is None:
-            return 0
-        if args.detach:
-            info("task %d is queued: `wk status %s --wait` is its outcome, `wk status %s --log` its output" % (id, ws.name, ws.name))
-            return 0
-        tasks.follow(id)
-        task = tasks.wait(id)
-        if task.state != seams.DONE:
-            launch.failed(tasks, task, label)
-        info("%s finished" % label)
-        return 0
+        return chain(inv, tasks, ws, preset, args)
     out = ws.path + "/build"
     if preset.system == webkit.YOCTO:
         launch.start(inv, ws, preset, "build", args.detach, lambda jobs: webkit.image_argv(preset, inv.wk_home, out, jobs))
@@ -113,3 +112,31 @@ def main(args, inv):
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
                         lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)
+
+
+def chain(inv, tasks, ws, preset, args):
+    """A PGO build's three tasks (lib/wk/bench/pgo.py), each `--after` the one before, each re-entering `wk build` for its
+    phase: the collection in the board's group for a board, every other in the build group. Unless detached, each is
+    followed in turn, and a task that fails ends the command with its log (pueue fails the ones after it)."""
+    argv = [os.path.join(inv.wk_home, "bin", "wk"), "build", ws.name, preset.name] + (["--on", args.board.name] if args.board else [])
+    labels = [pgo.label(ws.name, preset, phase) for phase in pgo.PHASES]
+    info("a profile-guided build, three tasks each after the one before: %s" % ", ".join(labels))
+    ids = []
+    for phase, label in zip(pgo.PHASES, labels):
+        group = args.board.name if args.board and phase == "collect" else GROUP
+        ids.append(tasks.add(argv, label, group=group, after=ids[-1:]))
+        if ids[-1] is None:
+            ids = []        # --dry-run: what would follow names no task to wait for
+    if not ids:
+        return 0
+    if args.detach:
+        info("tasks %s are queued: `wk status %s --wait` is their outcome, `wk status %s --log` their output"
+             % (", ".join(map(str, ids)), ws.name, ws.name))
+        return 0
+    for id, label in zip(ids, labels):
+        tasks.follow(id)
+        task = tasks.wait(id)
+        if task.state != seams.DONE:
+            launch.failed(tasks, task, label)
+    info("%s finished" % ", ".join(labels))
+    return 0

@@ -16,7 +16,7 @@ from wk import webkit
 HOME, SRC, OUT = "/home/u/wk", "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 PRODUCTS = OUT + "/WPE/Release_rpi5-64bits-mesa"
 BOARDS = dict(CONFS, pi="kind=board\nbuilder=lin\nimage=image-rpi5-64", old="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf")
-REFUSED = ("error: %s is not built for a board: `--on pi` builds wpe-release, cross-compiled on lin for its image's target, "
+REFUSED = ("error: %s is not built for a board: `--on pi` builds wpe-release, wpe-release-pgo, cross-compiled on lin for its image's target, "
            "rpi5-64bits-mesa\n")
 
 

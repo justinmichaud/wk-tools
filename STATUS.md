@@ -4853,3 +4853,72 @@ upstream's incremental build, a PGO preset runs its three phases again. Earlier 
 **Proven by the test** (tests/test_ab.py): typed twice, the second types `ls`, no `wk new` for the ready arm, `wk new`
 for the half-made one, both checkouts, the builds and the bench; a `wk ls` that fails ends it with its code, nothing
 queued. **Live:** the next `wk ab` typed twice.
+
+## K21b-7, `wpe-release-pgo` for a 64-bit board and every PGO build as three tasks: in code, 2026-12-06 (not run)
+
+**Three tasks, one shape everywhere** (the person, Q16: "sure"). `wk build <ws> <pgo preset>` queues
+`<ws>:build:<preset>:gen`, `:collect` and `:use`, each `pueue add --after` the one before (pueue.py's `add` takes
+`after`; pueue 4.0.5 fails a task whose dependency failed or was killed, DependencyFailed, which wk reads as failed).
+All three in the build group on the Mac and moose; for a board the collection is in the board's group on the builder.
+Each re-enters `wk build <ws> <preset>` (`--on <board>` for a board). **The phase is read from the task's own label**:
+pueue gives a task PUEUE_GROUP and not its label or id, and each of wk's groups runs one task at a time, so the one
+running task of its group whose label is `<ws>:build:<preset>:<phase>` is itself (pgo.phase). No flag: the label is
+already what `wk status` shows, and the argv stays the command a person would type. The follow (no `--detach`) prints
+the three labels and follows each in turn; the first that fails ends `wk build` with its log. `wk build <ws> --kill`
+kills all three, the last first (pueue will not remove a task another waits for). The same preset twice is refused
+whatever the phase; the products guard waits for any of the three ahead. The bodies are pgo.Build's phases as before;
+the gate stays at collect's end, so a bad profile fails collect and use never runs. The log is one file the three
+append to; the summary is the last phase's. collect now also restores what the fixes changed (a board's governor and
+chronyd), and ends by writing `profile.sha256` (python's hashlib, as a Mac has no coreutils sha256sum to rely on); use
+appends `profile <file>:<sha256> ...` to the measured build's `wk-built` (K20's left item).
+
+**`wpe-release-pgo`** (PRESETS, pgo="wpe-release"), built only with `--on <board>` of a 64-bit board (arch=arm64);
+a 32-bit board refuses it naming the person's rule (Q14), and a native build refuses naming the 64-bit boards (a native
+WPE collection has no driver: out of scope). Products: `WPE/Release_<target>-gen` (instrumented), `WPE/Release_<target>-pgo`
+(measured), the directory `WPE/Release_<target>.pgo`. gen: the cross build with `-DENABLE_LLVM_PROFILE_GENERATION=ON`.
+collect, on the builder in the board's group: the board held (guards.HOLD), the gen products deployed as the slot
+`<ws>-wpe-release-pgo-gen` (slot.deploy), Tools/Scripts and the pinned payloads synced (a bench's ready), the board's
+fixes run and its guards read (not the waits); then per plan (speedometer3, jetstream3, motionmark):
+
+    ssh root@<board> sh -c 'rm -rf "$0" && mkdir -p "$0"' /var/wk/pgo/<plan>
+    ssh root@<board> env <slot env> LLVM_PROFILE_FILE=/var/wk/pgo/<plan>/%m_pid%p.profraw WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 \
+        sh -c '... cd <leg>' python3 /var/wk/tools/<ws>/Tools/Scripts/run-benchmark --plan <plan> --browser minibrowser-wpe \
+        --platform linux --timeout 7200 --count 1 [--local-copy <payload>] --diagnose-directory ... --output-file ...
+    ssh root@<board> cat <leg>/result.json
+    sh -c PULL <base>/<plan>/raw ssh root@<board> tar -cf - -C /var/wk/pgo/<plan> .     (prints "<n> .profraw files"; 0 fails)
+    env <yocto env> Tools/Scripts/cross-toolchain-helper --cross-target=<t> --cross-toolchain-run-cmd \
+        llvm-profdata merge --sparse --output <base>/<plan>/<plan>.profdata <base>/<plan>/raw/*.profraw
+
+then `llvm-profdata merge --sparse --output <base>/merged.profdata --weighted-input=3,<sp3> --weighted-input=1,<js3>
+--weighted-input=1,<mm>` (upstream's 0.6/0.2/0.2 as its simplify_profile_weights hands them to llvm-profdata, which
+takes whole numbers), `llvm-profdata show` of it as the gate (K20's), its sha256, the fixes restored and the hold
+released unless another task waits in the board's group. use: the cross build with `-DUSE_PGO_PROFILE=ON
+-DPGO_PROFILE_PATH=<base>/merged.profdata -DLTO_MODE=full` and lld with `-z now` (N19), `wk-built` with the profile
+line, then deployed as the slot `<ws>-wpe-release-pgo` (wk-built and so the profile's sha travel with it; the manifest
+stays sha256sum lines, as BusyBox needs). `wk bench --on <board>` measures wpe-release-pgo by default on a 64-bit board,
+wpe-release on a 32-bit one (suites.board_preset); `--preset` names the other.
+
+**Decisions:** the bwrap sandbox off for the collection (WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1, upstream's variable;
+Lauro Moura's procedure, STATUS 2026-12-05: "it interfered"; a sandboxed web process cannot write outside its sandbox).
+The `.profraw` count is recorded in the log, not compared with the processes: nothing on the board counts the processes
+a run had without wk code there; zero files fails the pull. The merge runs through the helper (not the container's
+llvm-profdata, LLVM 21, which may not read the SDK's clang 20 files: bug 326053), with the same WEBKIT_CROSS_IMAGE_EXTRAS
+as the build so it computes the same hash and builds nothing. The release of a board's hold moved to run.release, shared.
+
+**Proven by the tests** (tests/test_pgo.py, tests/test_pgo_board.py): the Mac's and moose's three tasks with their
+groups, `--after` and the argv through the real pueue client; `wk status` lists three; the kill removes use and collect
+and kills gen; the follow in turn, a failed gen failing the other two (DependencyFailed) and `wk status` 1; the existing
+phases' commands, with the sha step and the wk-built line; for rpi5 the groups (build, rpi5, build) and `--on rpi5` in
+each argv; rpi3 refuses; the native refusal; gen's argv; collect's every step (the deploy of the -gen slot, the syncs,
+the clear, the leg's environment and `--count 1`, the read, the pull, the per-plan and weighted merges through the
+helper, the gate, the sha), the hold, fixes and restores; a thin profile ends collect NOT BUILT and use then refuses for
+want of a profile; use's argv (USE_PGO_PROFILE, full LTO, lld, `-z now`), its wk-built line and the deploy to
+`x-wpe-release-pgo` carrying it; the bench's default per arch.
+
+**Proven only live:** that the SDK has llvm-profdata on the PATH its environment-setup gives (assumed:
+meta-clang's nativesdk-clang, which the toolchain's TOOLCHAIN_HOST_TASK names, ships it); that the helper's
+`--cross-toolchain-run-cmd` joins the words as given and its bash expands `raw/*.profraw`; the profile runtime in the
+image (the `pgo` fragment's compiler-rt `profile`); that MiniBrowser's processes dump their `.profraw` on the driver's
+SIGTERM (315631@main) and how many files a plan gives; that CMAKE_*_LINKER_FLAGS on the command line does not drop
+something the SDK's toolchain file needs; the collection's time on the Pi 5. Not run on any machine.
+`./wk selftest`: 1175 tests OK (2 skipped).

@@ -30,8 +30,9 @@ each round (A B, B A, A B, ...) so drift cancels instead of landing on one arm; 
   `<leg>/result.json`. Alone, `run-benchmark --read-results-json` of each leg's is the result (upstream's own table of
   the plan's metrics); in an A/B, compare-results of A's legs and B's.
 
-On a bench board (`--on <board>`, PLAN.md K21b-6) every suite measures the slots of a board preset (wpe-release, the
-workspace's cross build deployed by `wk build <ws> wpe-release --on <board>`: its bin/jsc and its MiniBrowser), and the
+On a bench board (`--on <board>`, PLAN.md K21b-6) every suite measures the slots of a board preset (wpe-release-pgo on a
+64-bit board, wpe-release on a 32-bit one: the workspace's cross build deployed by `wk build <ws> <preset> --on <board>`:
+its bin/jsc and its MiniBrowser), and the
 upstream commands are the same, typed from the board's builder: the task runs on the builder, outside the workspace's
 container, whose ssh has no tailnet host keys (as the slot's deploy, slot.py). Before the first leg the board is given
 what its legs read (`ready`), by rsync over wk's ssh: A's Tools/Scripts into /var/wk/tools/<ws>/ (`--delete`, but not
@@ -91,8 +92,13 @@ def payload(run, name):
     return "%s/%s" % (PAYLOADS_ON_BOARD, pinned(name)) if run.board else "%s/cache/%s" % (run.home, pinned(name))
 
 
-# A bench board's side (PLAN.md K21b-6). The preset every suite measures there, until K21b-7's PGO one.
-BOARD_PRESET = "wpe-release"
+def board_preset(board):
+    """The preset every suite measures on a bench board by default: the profile-guided build on a 64-bit board (PLAN.md
+    K21b-7), the plain one on a 32-bit board (the person, Q14: "PGO is only needed for 64-bit")."""
+    return "wpe-release-pgo" if webkit.wide(board) else "wpe-release"
+
+
+# A bench board's side (PLAN.md K21b-6).
 TOOLS, PAYLOADS_ON_BOARD, LEGS, BENCHER = "/var/wk/tools", "/var/wk/payloads", "/var/wk/bench", "/var/wk/bencher"
 # The image's own PATH, after the slot's bin/.
 PATH = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
@@ -300,6 +306,21 @@ def scores(pattern):
     return result
 
 
+def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
+    """A leg's steps on the run's board: upstream's run-benchmark of `plan` in MiniBrowser of the slot `built`, of the
+    pinned payload `copy` where the plan names none, with `timeout` and the run-benchmark arguments `more`, the slot's
+    environment and `env`; then its JSON read back into `<leg>/result.json` on the builder. A bench's legs, and a PGO
+    build's collection (lib/wk/bench/pgo.py: `--count 1`, LLVM_PROFILE_FILE)."""
+    at, out = there(run, name), "%s/%s" % (run.base, name)
+    local = ["--local-copy", payload(run, copy)] if copy else []
+    env = dict(slot.env(built), PATH=built + "/bin:" + PATH, **slot.WESTON, **(env or {}))
+    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3", tools(run) + "/Tools/Scripts/run-benchmark",
+                             "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(timeout)] + list(more)
+                       + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),
+                 out + "/out", name="run-benchmark on " + run.board.name),
+            Step(typed(run, ["cat", at + "/result.json"]), out + "/pulled.out", json=out + "/result.json", name="the read of %s on %s" % (at, run.board.name))]
+
+
 def browser(plan, copy=None):
     """A leg is run-benchmark of `plan` in MiniBrowser of the arm's products at the plan's own count, of the pinned
     payload `copy` where the plan names none itself; then upstream's reading of each leg's JSON alone, compare-results
@@ -308,15 +329,7 @@ def browser(plan, copy=None):
         out = "%s/%s" % (run.base, name)
         local = ["--local-copy", payload(run, copy)] if copy else []
         if run.board:
-            at, built = there(run, name), slot.path(ws.name, run.preset.name)
-            env = dict(slot.env(built), PATH=built + "/bin:" + PATH, **slot.WESTON)
-            return Leg(name, letter, [
-                Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3", tools(run) + "/Tools/Scripts/run-benchmark",
-                                 "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"])]
-                           + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),
-                     out + "/out", name="run-benchmark on " + run.board.name),
-                Step(typed(run, ["cat", at + "/result.json"]), out + "/pulled.out", json=out + "/result.json", name="the read of %s on %s" % (at, run.board.name))],
-                out + "/result.json")
+            return Leg(name, letter, on_board(run, plan, copy, name, slot.path(ws.name, run.preset.name), VARS["wk_bench_timeout"]), out + "/result.json")
         return Leg(name, letter, [Step(["python3", HARNESS, "--plan", plan, "--browser", "minibrowser", "--platform", "osx",
                                         "--build-directory", webkit.products(run.preset, ws.path + "/build")]
                                        + local + ["--diagnose-directory", out + "/diagnose", "--output-file", out + "/result.json"],
@@ -384,4 +397,4 @@ def help():
     width = max(len(s.name) for s in SUITES)
     kinds = lambda s: ", ".join(s.kinds[:-1]) + " and " + s.kinds[-1]
     return (["suites:"] + ["  %-*s  %s; on %s, %s by default" % (width, s.name, s.about, kinds(s), s.preset) for s in SUITES]
-            + ["  on a bench board (`--on <board>`) every suite measures the slots of %s" % BOARD_PRESET])
+            + ["  on a bench board (`--on <board>`) every suite measures the slots of wpe-release-pgo on a 64-bit board, wpe-release on a 32-bit one"])
