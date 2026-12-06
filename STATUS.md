@@ -4403,3 +4403,8 @@ WebPlatformForEmbedded's fork, branch `wpe`, Buildroot 2020.02. So which Buildro
 an external tree of ours recommended; the Pi 4's boot path is Q23 (the withdrawn Q21, restated). K21b, PLAN.md's K21
 and N23 are updated; no code changed, the selftest of the morning stands.
 
+**Q23 and Q24 answered the same evening** ("upstream means WebKit upstream, so wpewebkit": the WPE project's
+Buildroot, WebPlatformForEmbedded/buildroot branch `wpe`, the old tree's; "either is fine, the usb fuse should already
+be set, so you should decide": the Pi 4 on its SSD alone, the rescue and the bench as partitions, tryboot, nothing
+written to the EEPROM), and "Go": K21b's nine items are in PLAN.md's Track K, K21b-1 first.
+

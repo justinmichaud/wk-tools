@@ -321,7 +321,8 @@ These block the tracks named. Nothing in this file works around them.
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
       UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
-- [ ] **N23. Answer AB-STATUS.md's Q23 and Q24** (the Pi 4's boot path: the bench kernel staged on the rescue SD as
+- [x] **N23. Answer AB-STATUS.md's Q23 and Q24** (answered 2026-12-06 evening: the WPE project's Buildroot, branch
+      `wpe`; the Pi 4's boot path the agent's to decide: the SSD alone, partitions, tryboot.) (the Pi 4's boot path: the bench kernel staged on the rescue SD as
       the old tree did, or the EEPROM set USB-first by you once; which Buildroot: the WPE fork's 2020.02 `wpe` branch
       or upstream buildroot.org's 2026.02 with Igalia's packages and an external tree of ours). Q14 to Q22 were
       answered 2026-12-06 (AB-STATUS.md, Questions). Blocks the Pi 4's and the Buildroot images; nothing else.
@@ -1186,6 +1187,87 @@ results directory and the log. What follows is the design after that decision.
       a board's foreign processes killed, clock pinned, cache cleared. Confirmed at the start, after every leg (K12)
       and at the end, with `dmesg` since the leg's start on Linux and a board; a drifted reading voids the leg and
       re-applies, a second ends the run. AB-STATUS.md has the design. Needs K12. Before K20's collection on the Mac.
+
+
+**K21b, the items (2026-12-06, from AB-STATUS.md's K21b; the person's answers folded in; one commit each, in order).**
+Rules of this track: the board runs upstream's scripts and nothing of wk's; every step is an upstream command the
+task runs; the fake world (`tests/world.py`) gets a board and the helper as stubs, as it has pueue and ssh; no live
+claim without a board (N16).
+
+- [ ] **K21b-1. Boards in the fleet.** Where: `lib/wk/core/conf.py`, `lib/wk/core/fleet.py`, `machines/rpi5.conf`,
+      `rpi4.conf`, `rpi3.conf`, `lib/wk/cmd/machine_ls.py` and whatever lists kinds. Do: `kind=board` with `builder=`
+      (a Linux server's name, required), `image=` (an image preset's name, required), `arch=` (`arm64` or `armhf`),
+      `user` root by default; a board holds no workspace, has no driver, is set up by its image alone (`wk machine
+      setup <board>` refused naming `wk build <ws> <image>` and the flash), is checked by `wk doctor --on <board>`
+      (K21b-6's rows) and listed by `wk machine ls` with its builder and image. Done: the confs parse and a board
+      without builder= or image= is refused naming the key; `machine ls` shows the rows; selftest.
+- [ ] **K21b-2. Image presets.** Where: `lib/wk/webkit/__init__.py` (a `YOCTO` system), `lib/wk/cmd/build.py`,
+      `lib/wk/bench/yocto/*.conf` (the fragments), `tests/`. Do: `image-rpi5-64`, `image-rpi4-64`, `image-rpi4-32`,
+      `image-rpi3-32` (targets `rpi5-64bits-mesa`, `rpi4-64bits-mesa`, `rpi4-32bits-mesa`, `rpi3-32bits-mesa`), built
+      on a Linux server by one task in the build group that copies wk's fragments into the checkout's
+      `Tools/yocto/image_extras/` (untracked files; `pgo.conf`: compiler-rt's `profile` PACKAGECONFIG for the SDK and
+      the image; `tailscale.conf`: the package and a one-shot join unit that reads an auth key from a file on the boot
+      partition and removes it; `bench.conf`: chrony, the watchdog unit (`/run/wk-keep-running`), the governor at
+      performance, swap off, zram on the Pi 3's, `perf_event_paranoid` -1, Wi-Fi power save off, Bluetooth off, and
+      the board's `config.txt` pins of AB-STATUS K21b) and runs `Tools/Scripts/cross-toolchain-helper
+      --cross-target=<t> --image-extras pgo+tailscale+bench --build-toolchain` then `--build-image`, in the SDK
+      container, the SDK's workdir under the wk home's cache keyed by target and upstream's hash (read the helper for
+      how its workdir is placed; two workspaces at one Tools/yocto share it, and the board's running image's hash names
+      the SDK a cross build uses), the `.wic.xz`, `.wic.bmap` and `.tar.xz` under the workspace's `build/`,
+      `wk-built` recording the target, upstream's version line and the files. Wi-Fi credentials and the join key are
+      never in the image: both are files the person puts on the boot partition at flash time (as the Mac's join line,
+      N5), named in `wk build`'s last lines and `--help`. Done: the argv, the fragments' placement and `wk-built`
+      against the fake world; the syntax of each fragment read back by a test that runs bitbake's parser is not
+      available, so the fragments are proven by the first live image (STATUS). Live: `image-rpi5-64` on moose.
+- [ ] **K21b-3. The cross build.** Where: `lib/wk/cmd/build.py`, `lib/wk/webkit/__init__.py`, `lib/wk/tasks/sizing.py`.
+      Do: `wk build <ws> wpe-release --on <board>` runs on the board's builder as `build-webkit --wpe --release
+      --cross-target=<the board's image's target>` through the helper in the SDK of the image the board runs
+      (K21b-2's cache), jobs sized as `sizing` does, products under the helper's layout, `wk-built` naming the target;
+      `gtk-*`, `jsc-*` and `mac-*` refused for a board. Done: the argv against the fake world; a board whose builder
+      is not this server forwards as `--on` does. Live: on moose for the Pi 5, timed (STATUS, the K21a table).
+- [ ] **K21b-4. `wk board boot <board> <image>` and the `image` guard.** Where: a new `lib/wk/cmd/board_boot.py`,
+      `lib/wk/bench/guards.py`. Do: the Pi 5 by `vcmailbox 0x0003808b 4 4 0xf64` over ssh then `reboot`; the Pi 3
+      and the Pi 4 by `tryboot.txt` written beside the rescue's `config.txt` (the bench image's kernel, dtb, overlays
+      and cmdline under `os_prefix=<image>/` on the medium's boot partition, put there when the image was flashed:
+      the flash instruction in K21b-2's `--help`) then `reboot "0 tryboot"`; waited for over the tailnet up to
+      `wk_boot_wait`, then `/usr/share/cross-target-info-version` read back and compared with the image's `wk-built`:
+      the `image` guard, a `wk doctor --on <board>` row, read before a bench and at every leg. `/run/wk-keep-running`
+      is held by a bench or a collection task and the watchdog reboots without it. Done: the argv per board kind and
+      the wait against the fake world; a board on the wrong image refuses a bench naming `wk board boot`.
+- [ ] **K21b-5. The slot.** Where: `lib/wk/bench/` (a `slot.py`), `guards.py`. Do: a cross build's `bin` and `lib`
+      with a manifest (sha256 per file, the commit, the preset, the profile's sha) tarred over ssh to
+      `/var/wk/slots/<ws>-<preset>/`, `sha256sum -c` on the board, two slots on one image; the `binary` guard reads the
+      running WPEWebProcess's executable and mapped libWPEWebKit against the manifest at every leg. Done: the
+      commands and the refusal of a mismatched manifest against the fake world.
+- [ ] **K21b-6. `wk bench <ws> <suite> --on <board>`.** Where: `lib/wk/bench/suites.py`, `run.py`, `guards.py`,
+      `lib/wk/cmd/bench.py`, the bench role. Do: a task in the builder's group `<board>` (one slot, made by the setup);
+      a leg of sp2, sp3 and motionmark is `run-benchmark --browser minibrowser-wpe --plan <p> --local-copy <payload>
+      --output-file <json>` run over ssh on the board from the workspace's `Tools/Scripts` synced there (rsync of
+      Tools, the payloads once, as the bench role pins them), MiniBrowser from the slot on the image's weston, the
+      JSON pulled back; js2 and js3 `cli.js` in the slot's jsc over ssh; micro `run-jsc-benchmarks --remote`;
+      compare-results on the builder; the alternation and the void rules of K12 unchanged. The guard rows for a board
+      (AB-STATUS K21b, Noise): governor and the real clock, the throttle's sticky bits, temperature, the clock
+      (chrony waited for, chronyd stopped and restored), swap, foreign processes, the cache cleared, display 1080p60,
+      gpu, binary, image, MemAvailable, dmesg; K22's fixes and readings through the same reader over ssh; the Pi 3's
+      JetStream wasm SIMD subtests excluded where either arm is 32-bit. Done: the steps of a 3-round A/B on a board,
+      the guards' commands and readings, the group, against the fake world. Live: the Pi 5, each suite alone, then
+      the same-build A/A at 5 rounds (the floor), each measured in STATUS.
+- [ ] **K21b-7. `wpe-release-pgo` for a 64-bit board, and every PGO build as three tasks.** Where: `lib/wk/bench/pgo.py`,
+      `lib/wk/cmd/build.py`. Do: K20's one task becomes three `--after` tasks (instrumented in `build`, the collection
+      in the board's group on a board and in `build` elsewhere, measured in `build`), each re-entering wk for its
+      phase; a board's collection is the slot of `-gen` deployed, the board's suites' legs at count 1 with
+      `LLVM_PROFILE_FILE=/var/wk/pgo/%m_pid%p.profraw`, the `.profraw` pulled back, merged by the SDK's llvm-profdata,
+      the gate as K20's plus the file count against the processes; a 32-bit board refuses the preset. Done: the three
+      tasks' argv and dependencies for the Mac, moose and a board against the fake world; the existing PGO tests
+      pass. Live: the Pi 5, PGO against plain measured once, then the build-level A/A.
+- [ ] **K21b-8. `wk ab` with boards.** Where: `lib/wk/cmd/ab.py`. Do: `--machines` takes boards; the chain per board
+      on its builder with `--after`; the report reads the board's run directories on the builder. Done: the chain's
+      argv for a board; one night's A/A with the Pi 5, tolken and moose.
+- [ ] **K21b-9. The rest of the matrix.** The Pi 5 32-bit: a target derived in the workspace's `Tools/yocto` as the old
+      tree's (lib32 multilib, the 4K kernel, `bcm2712d0.dtbo`, `os_check=0`, the glibc header), `image-rpi5-32`;
+      then the Buildroot images for the Pi 3 and the Pi 4 (WebPlatformForEmbedded/buildroot, branch `wpe`, the old
+      external's defconfigs, in its own container, Q24); then buildbox4 as a second cross builder (Q17: `SDKMACHINE`
+      x86_64 through Yocto's sstate mirror from moose, measured). Each its own commit when reached.
 
 
 ## Track Q: the Mac's declared state

@@ -74,7 +74,7 @@ The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive 
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
 2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). Q14 to Q22 (the boards) were answered the same
-day they were asked, 2026-12-06; **Q23 and Q24 are open**, and K21b is written on the answers.
+day they were asked, 2026-12-06, and Q23 and Q24 the same evening; nothing is open. K21b is written on the answers.
 
 ### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
@@ -451,7 +451,7 @@ the board edges, and those are one blocking `--on` command inside a board's task
 - Tests: the chain's argv per machine with `--after`; the report with one machine failed; fleet-unique names.
 - Live: an A/A `wk ab aa <sha> <sha> --on tolken,moose` overnight; then a real A/B with K12's deliberate slowdown.
 
-**K21b. The boards (Raspberry Pi 5, 4, 3): the matrix, images, cross PGO builds, the chain (rewritten 2026-12-06; the person's answers of the same day folded in; Q23 and Q24 open).**
+**K21b. The boards (Raspberry Pi 5, 4, 3): the matrix, images, cross PGO builds, the chain (rewritten 2026-12-06; the person's answers of the same day folded in; Q23 and Q24 answered the same evening).**
 
 Rewritten 2026-12-06 after four readings (the research record, at the end): the old tree's board record on origin/main
 and origin/python-core, including the deleted `docs/HANDOFF-release-ab-2.46.md`, `HANDOFF-pi-deploy.md` and
@@ -521,14 +521,18 @@ defconfigs, which carry no WPE or graphics. The other tree is the one the old tr
 fork, branch `wpe` (Buildroot 2020.02, GCC 11 and 12, kernel 5.15; the Pi 3's release-pinned
 `raspberrypi3_wpe_2_46_cog` and `2_50_cog`, dispmanx; the Pi 4's `raspberrypi4_wpe` on Mesa and KMS with no release
 pin, whose 2020-era firmware never booted the old tree's rev 1.4 board; Igalia people push branches to it; no 2.52).
-The two shapes: (a) the fork's `wpe` branch, as before, the Pi 4 derived again and made to boot; (b) **upstream
-Buildroot's 2026.02 LTS with a BR2_EXTERNAL tree of ours** (a defconfig per board on upstream's `raspberrypi3` and
+**The person, the same evening (Q24): "upstream means WebKit upstream, so wpewebkit": the WPE WebKit project's own
+tree, WebPlatformForEmbedded/buildroot, branch `wpe`, as the old tree had it** (read as such; the alternative below
+is not taken). Its Pi 3 is the release-pinned `raspberrypi3_wpe_2_46_cog` plus the old external's four additions
+(wpa_supplicant, OpenSSH, TUN and netfilter, iptables); its Pi 4 is `raspberrypi4_wpe` (Mesa and KMS, cog on DRM,
+no release pin) given the WebKit release by the external's defconfig as the old tree derived it, and made to boot on
+a rev 1.4 board (the old tree's never did: a 2020-01 firmware and an LZ4 zImage; the kernel and firmware pins are
+the first live step). The alternative that was offered and not taken: (b) **upstream Buildroot's 2026.02 LTS with a
+BR2_EXTERNAL tree of ours** (a defconfig per board on upstream's `raspberrypi3` and
 `raspberrypi4`: Igalia's `wpewebkit` and `cog` packages, weston on DRM, mesa, wpa_supplicant, OpenSSH, tailscale's
 needs; data files, as the old tree's external was), the WebKit version the workspace's checkout through
 `WPEWEBKIT_OVERRIDE_SRCDIR` (2.46 and 2.52 both build with Buildroot's GCC 14; ToT would too but is not wanted at
-32-bit), and the external sent upstream where it is general. Recommended (b): a maintained base with a Pi 4 kernel
-and firmware of this decade, Igalia's packages, one external tree for both boards; the fork stays what it is, a
-2020 base for products. Either way a Buildroot image is 32-bit, plain (GCC: no clang in either), its cog or
+32-bit), and the external sent upstream where it is general. Either way a Buildroot image is 32-bit, plain (GCC: no clang in either), its cog or
 MiniBrowser on the image's compositor, and it is `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot`, built in a
 container of the base's own release as before. Whether the image is Yocto's or Buildroot's, the board runs the same
 suites the same way (run-benchmark on the board), and a Buildroot number is compared with a Buildroot number.
@@ -569,9 +573,10 @@ score is its rAF rate's, and a 4K60 mode raises the Pi 4's core clock). The over
 preset is not kept.
 
 **Media (N16).** The Pi 5: its NVMe is the person's workstation and is never written; the bench image on a USB SSD
-(UASP), the workstation is what the board returns to. The Pi 4: the rescue (a plain image) on the SD card, the bench
-image's root on a USB SSD (the old tree's bootloader would not MSD-boot the stick, so the kernel is staged on the
-SD, below). The Pi 3: one SD card, the rescue and the bench image as partitions (no USB boot: it burns a one-way OTP
+(UASP), the workstation is what the board returns to. The Pi 4 (Q23, decided by the agent at the person's word, 2026-12-06: "either is fine, the usb
+fuse should already be set"): one medium, the USB SSD, holding the rescue and the bench image as partitions, exactly
+the Pi 3's shape, no SD card; the EEPROM is USB-first already (the person's; wk never writes it), and if the first
+live boot finds it is not, that is the one line the person types. The Pi 3: one SD card, the rescue and the bench image as partitions (no USB boot: it burns a one-way OTP
 bit; the Pi 3's numbers are its own anyway). Stick runs are never compared with SSD runs: the medium is in the
 image's record.
 
@@ -831,18 +836,13 @@ them):
 - **Q22 (N16). The hardware.** "Yes": the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and the 4, a
   1920x1080 60 Hz plug or display each, UASP SSDs for the Pi 4 and 5, a rescue SD each.
 
-Open:
-
-- **Q23 (K21b). The Pi 4's boot path.** The old tree found the Pi 4's bootloader would not boot the SSD directly,
-  so it staged the bench kernel on the rescue SD (tryboot) with the root on the SSD by PARTUUID; the alternative is
-  the EEPROM set USB-first once (`rpi-eeprom-config`, the person's, written once and never by wk) so the SSD boots
-  whole and tryboot lives on the SSD's own boot partition. Which: the staged kernel on the SD (nothing written to the
-  EEPROM, the old tree's way), or the EEPROM set USB-first by you once?
-- **Q24 (K21b). Which Buildroot.** No Igalia Buildroot repository is alive (K21b has the reading). (a) the
-  WebPlatformForEmbedded fork's `wpe` branch (Buildroot 2020.02; the old tree's; the Pi 3's 2.46 defconfig exists,
-  the Pi 4's has no release pin and never booted here), or (b) upstream buildroot.org's 2026.02 LTS, whose
-  `wpewebkit` and `cog` packages Igalia maintains, with a BR2_EXTERNAL defconfig per board of ours and the WebKit
-  version from the workspace's checkout. Recommended (b). Which?
+- **Q24 (K21b). Which Buildroot.** No Igalia Buildroot repository is alive. Offered: (a) the WebPlatformForEmbedded
+  fork's `wpe` branch (Buildroot 2020.02; the old tree's), or (b) upstream buildroot.org's 2026.02 LTS with Igalia's
+  packages and an external defconfig per board. **The person: "upstream means WebKit upstream, so wpewebkit": (a),
+  the WPE project's tree, branch `wpe`.**
+- **Q23 (K21b). The Pi 4's boot path.** "Either is fine, the usb fuse should already be set, so you should decide":
+  decided, the SSD alone with the rescue and the bench as partitions, the Pi 3's shape, tryboot; nothing written to
+  the EEPROM.
 
 ## For the person, not the agent
 
