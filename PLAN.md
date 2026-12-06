@@ -183,6 +183,15 @@ least maintained here; never a hack; as few branches as possible; everything wel
    Do not add a retry, a sleep or a timeout to make a failure go away without knowing its cause.
 10. **Things only the person can do are in "Needs the person".** Do not work around them.
 
+**Patches** (the person, 2026-12-06: "For changes needed upstream, maintain them as patches that wk applies for
+now"). A change WebKit needs that wk cannot do without is an upstream-shaped patch in `patches/` (a `git format-patch`
+file: its subject, a body saying why, the date and the symptom or the bug), never a workaround in wk's code. `wk build`
+applies each to the workspace's checkout before every build, in the task, unless it is applied already (`git apply
+--check --reverse`); one that fits neither way ends the build NOT BUILT naming it. `wk-built` records the patches by
+name and sha256, and the products guard counts them as part of what was built. `tests/test_build.py` checks every
+patch against WebKit at the commit it was made for. Each patch is sent upstream by the person (an N item names it) and
+deleted here when it lands. N21's harness stays as it is for now (a later patch).
+
 Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisioning), `tests/` (unittest),
 `machines/*.conf` (the fleet). `./wk selftest` runs the tests; `./wk selftest <pattern>` runs some.
 
@@ -322,6 +331,7 @@ These block the tracks named. Nothing in this file works around them.
       default where a Swift 6.3 toolchain is found, as the SDK container's is. So upstream reported none, and the
       combination is eleven days old. wk's CMake PGO builds keep passing `-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF
       -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF) in both builds alike; nothing is sent.
+      (Superseded 2026-12-06: the Mac has no such way around, so the fix is wk's patch, N24, and SWIFT_OFF is deleted.)
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
@@ -336,6 +346,14 @@ These block the tracks named. Nothing in this file works around them.
       runtime PGO needs, tailscale, the bench settings), once the first image proves them: upstream's own shape
       (`image_extras/*.conf`), and Igalia's perf bots might want the first. Until then they are files in the
       workspace's tree.
+- [ ] **N24. Upstream: CMake's PGO flags to the C-family languages only** (2026-12-06; wk's
+      `patches/0001-cmake-pgo-flags-to-c-family-languages-only.patch`, against c192da3a). The first live
+      jsc-release-pgo on tolken failed in "Building Swift Module 'wtf' with 5 sources": `swiftc-wrapper.py ... error:
+      unknown argument: '-fprofile-generate'`. OptionsCocoa.cmake:223 sets SWIFT_REQUIRED ON whatever the options say,
+      WTF then builds its Swift sources, and WebKitMacros.cmake gives PGO_COMPILE_OPTIONS to every language of a
+      target (N18), so on the Cocoa CMake port upstream's PGO cannot build at all. The patch makes the two
+      `target_compile_options` a generator expression, `$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:...>`; with it wk's
+      SWIFT_OFF is gone on Linux too. Yours to send (a bug and the patch); delete the file here when it lands.
 
 ## Track C: code, no machine needed
 

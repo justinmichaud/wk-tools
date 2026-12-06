@@ -125,7 +125,7 @@ class TestTheScript(unittest.TestCase):
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"
                                 "webkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\n" % self.sha)
-        self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64"))
+        self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64", ""))
 
     def test_a_failed_helper_ends_it_before_the_image_and_writes_no_record(self):
         r = self.run_it(exit=1)

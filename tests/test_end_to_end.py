@@ -125,8 +125,8 @@ RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --n
                   "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"])])
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
-RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release"],
-          "mac": ["sh", "-c", webkit.RECORD, OUT + "/cmake-mac/Release/wk-built", "jsc-release"]}
+RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches()],
+          "mac": ["sh", "-c", webkit.RECORD, OUT + "/cmake-mac/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches()]}
 BUILD = {name: RECORD[name] + argv for name, argv in (("lin", ["env", "CC=clang"]), ("mac", ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]))}
 
 

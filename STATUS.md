@@ -4813,3 +4813,32 @@ backlight off, with CoreGraphics still calling the display awake and active. The
 pin and the old 0.0625 as off it (test_bench_guards), and brightness.py sets and reads back 0.0
 (test_provision_setup's display test). Not measured: whether WindowServer paces frames at 0 nits as it does lit; the first
 sp3 A/A at 0.0, against the earlier numbers, is that check (K18).
+
+## wk's patches to upstream, and the Mac's jsc-release-pgo: in code, 2026-12-06 (not run on a server)
+
+The first live jsc-release-pgo on tolken (ghf-tolken-a, 13:10; `cmake --preset mac-dev-release
+-DENABLE_LLVM_PROFILE_GENERATION=ON -DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF`, AppleClang 21,
+Swift 6.4.2) failed in "Building Swift Module 'wtf' with 5 sources": `swiftc-wrapper.py ... error: unknown argument:
+'-fprofile-generate'`. Read in ~/src/WebKit at c192da3a: Source/cmake/OptionsCocoa.cmake:223 `set(SWIFT_REQUIRED ON)`
+unconditionally, Source/WTF/wtf/CMakeLists.txt:866 adds WTF's .swift sources whenever SWIFT_REQUIRED, and
+Source/cmake/WebKitMacros.cmake:994/1030 give PGO_COMPILE_OPTIONS (one string, `-fprofile-generate[=<dir>]`) to every
+language of a target (N18). SWIFT_OFF could not help a Mac.
+
+At the person's word ("For changes needed upstream, maintain them as patches that wk applies for now"): `patches/` holds
+upstream-shaped patches, and `wk build`'s task applies each to the checkout before every build (webkit.RECORD and
+CROSS: `git apply --check --reverse` says applied already, else `git apply --check` then `git apply`, else NOT BUILT
+naming it), and `wk-built`'s first line names them, `<sha> <preset> <name>:<sha256>`; the products guard refuses a
+build whose patches differ from wk's. The first, `0001-cmake-pgo-flags-to-c-family-languages-only.patch`, quotes
+`$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:${PGO_COMPILE_OPTIONS}>` in both `target_compile_options`; the profile-use
+flags are global C-family flags already (WEBKIT_PREPEND_GLOBAL_COMPILER_FLAGS). SWIFT_OFF is deleted, on Linux too.
+`wk ab` checks a workspace out with `git checkout --force --detach <ref>`: git refuses to leave a patched file that the
+new ref changes, and forced, the tracked files are the ref's exactly (untracked kept) before the build patches again.
+
+**Proven by the tests:** tests/test_build.py runs the task's own sh in a scratch git checkout with a `git format-patch`
+file: applied before the build, `git status` shows the patched file alone, the record names it with its sha256; again,
+"applied already"; a checkout where it fits neither way exits 1 with NOT BUILT naming it, builds nothing, and keeps the
+last record; and `git apply --check --cached` of every file in patches/ against c192da3a's tree in an index of the
+test's own (read-only; skipped where no checkout holds c192da3a). test_bench: products of the commit built without the
+patches, or with another version of one, refuse with `wk build` the remedy. test_pgo: each phase's build carries the
+patches and no SWIFT option. **Live:** not run; the next `wk build <ws> jsc-release-pgo` on tolken (and moose) is the
+check that the instrumented WTF builds with its Swift.

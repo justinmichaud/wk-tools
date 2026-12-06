@@ -63,12 +63,10 @@ ARCH = "arm64"
 # writes nothing: "Neither __llvm_profile_counter_bias nor __llvm_profile_bitmap_bias is defined", moose 2026-12-05).
 RAW_NAME = "JavaScriptCore_%m_pid%p.profraw"
 # Upstream's CMake hands its PGO compile option to every language of a library target, and swiftc refuses
-# `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build). Upstream met none of it:
-# its CMake PGO (2026-04-10) predates WTF's Swift sources on Linux (2026-11-24, on by default where a Swift 6.3
-# toolchain is found). The person's call (N18, 2026-12-05): no upstream fix; a CMake PGO build leaves out the two
-# prototype features that pull Swift in, in both of its builds alike, so the measured code is the instrumented code;
-# neither is JavaScriptCore's.
-SWIFT_OFF = "-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF -DENABLE_IPC_TESTING_SWIFT=OFF"
+# `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build; tolken, 2026-12-06, the same
+# on a Mac, where OptionsCocoa.cmake sets SWIFT_REQUIRED whatever the options say). wk's patch
+# patches/0001-cmake-pgo-flags-to-c-family-languages-only.patch, which `wk build` applies (webkit.PATCHES; N24),
+# limits the option to the C-family languages, on both platforms; the two Swift features are no longer turned off.
 # A jsc build's one profile, merged by the toolchain's own llvm-profdata (on PATH in the SDK container, Xcode's through
 # xcrun), as upstream's pgo-profile merge calls it: that script insists on WebCore's and WebKit's profiles too (moose,
 # 2026-12-05: "Processing JavaScriptCore, WebCore, WebKit as required", JavaScriptCore merged, WebCore "no input files"),
@@ -112,7 +110,7 @@ def instrumented(preset, kind):
     p = plain(preset, kind)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", flags=p.flags + ("ENABLE_LLVM_PROFILE_GENERATION=YES",))
-    return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON %s" % (p.cmake, SWIFT_OFF))
+    return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON" % p.cmake)
 
 
 def measured(preset, kind, pgo):
@@ -123,7 +121,7 @@ def measured(preset, kind, pgo):
             "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/jetstream3/raw/JavaScriptCore.profdata" % pgo,
-                                                            SWIFT_OFF, LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
+                                                            LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
 class Build:

@@ -2,6 +2,7 @@
 checkout. WebKit is named here and nowhere else."""
 
 import dataclasses
+import hashlib
 import json
 import os
 import re
@@ -180,29 +181,50 @@ def build_argv(preset, home, out, jobs):
 
 
 BUILT = "wk-built"
-# The commit is read as the build starts, and written once it has built: a checkout changed under a running build is
-# not what it built.
-RECORD = 'c=$(git rev-parse HEAD) || exit; f=$0 p=$1; shift; "$@" || exit; printf "%s %s\\n" "$c" "$p" >"$f"'
+# wk's patches to upstream (PLAN.md, Patches): `git format-patch` files in wk's repository, in the order of their names,
+# each applied to the checkout before every build until it lands upstream, when it is deleted here.
+PATCHES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "patches")
+# Each patch of the words after it (`<name>:<sha256>`, in $d) applied to the checkout, unless it is applied already (it
+# reverses); one that does neither ends the build before anything is built. Nothing else of the working tree is touched.
+APPLY = ('for w in $l; do n=${w%%:*}; '
+         'if git apply --check --reverse "$d/$n" 2>/dev/null; then echo "wk\'s patch $n is applied already"; '
+         'elif git apply --check "$d/$n" && git apply "$d/$n"; then echo "wk\'s patch $n applied"; '
+         'else echo "NOT BUILT: wk\'s patch $n neither applies to $c nor is applied (git status shows what differs)" >&2; exit 1; fi; '
+         'done; ')
+# The commit is read as the build starts, and written once it has built, with the patches it was built with: a
+# checkout changed under a running build is not what it built.
+RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 d=$2 l=$3; shift 3; ' + APPLY
+          + '"$@" || exit; printf "%s %s%s\\n" "$c" "$p" "${l:+ $l}" >"$f"')
+
+
+def patches():
+    """wk's patches, as a build records them: `<name>:<sha256>` each, in order, one string."""
+    names = sorted(n for n in os.listdir(PATCHES) if n.endswith(".patch")) if os.path.isdir(PATCHES) else []
+    def sha(name):
+        with open(os.path.join(PATCHES, name), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    return " ".join("%s:%s" % (name, sha(name)) for name in names)
 
 
 def built(preset, out):
-    """The file in a build's output directory that names the commit it was last built of, and its preset."""
+    """The file in a build's output directory that names the commit it was last built of, its preset and wk's patches."""
     return "%s/%s" % (output(preset, out), BUILT)
 
 
 def recorded(preset, out, argv):
-    """`argv`, a build run in the checkout, and once it has succeeded the commit it built and the preset in `built`:
-    `<sha> <preset>`, and for a cross build the SDK's version line after it (CROSS). A failed build leaves the last
-    one's record, which is of the products still there."""
+    """`argv`, a build run in the checkout after wk's patches are applied to it, and once it has succeeded the commit it
+    built, the preset and the patches in `built`: `<sha> <preset> [<patch>:<sha256> ...]`, and for a cross build the
+    SDK's version line after it (CROSS). A failed build leaves the last one's record, which is of the products still
+    there."""
     if target(preset):
-        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS] + list(argv)
-    return ["sh", "-c", RECORD, built(preset, out), preset.name] + list(argv)
+        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS, PATCHES, patches()] + list(argv)
+    return ["sh", "-c", RECORD, built(preset, out), preset.name, PATCHES, patches()] + list(argv)
 
 
 def record(text):
-    """(the commit, the preset) a `built` file names on its first line, or None."""
+    """(the commit, the preset, the patches as `patches` says them) a `built` file names on its first line, or None."""
     words = (text or "").split("\n", 1)[0].split()
-    return (words[0], words[1]) if len(words) == 2 else None
+    return (words[0], words[1], " ".join(words[2:])) if len(words) >= 2 else None
 
 
 # An image's build (PLAN.md K21b-2), in the checkout. wk's image extras (lib/wk/bench/yocto/) are copied into
@@ -239,11 +261,11 @@ printf '%s %s\n%s\n%s\n' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" >
 # image's. build-webkit builds the SDK itself when it is missing (webkitdirs.pm, determineArchitecture: the helper's
 # --build-toolchain before anything else), with the extras the environment names.
 CROSS = r"""c=$(git rev-parse HEAD) || exit
-built=$0 p=$1 t=$2 from=$3
-shift 3
-""" + PLACE + r""""$@" || exit
+built=$0 p=$1 t=$2 from=$3 d=$4 l=$5
+shift 5
+""" + PLACE + APPLY + r""""$@" || exit
 v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
-printf '%s %s\n%s\n' "$c" "$p" "$v" > "$built"
+printf '%s %s%s\n%s\n' "$c" "$p" "${l:+ $l}" "$v" > "$built"
 """
 EXTRAS = "pgo+tailscale+bench"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")

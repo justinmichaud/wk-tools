@@ -2,8 +2,10 @@
 
 `wk build <ws> <preset>` sizes the job count from the cores and free memory of the place it builds in, queues the build
 and follows its log. A server runs one task of wk's at a time, a build, a test or a benchmark: a second waits its turn. With no <preset> it repeats
-the one the workspace built last. A build that succeeds writes the commit it built and its preset in its output
-directory (`wk-built`), which `wk bench` reads. An unknown preset is refused with the list of them. A PGO preset
+the one the workspace built last. The task first applies wk's patches to upstream (patches/, PLAN.md Patches) to the
+checkout, each unless it is applied already; one that fits neither way ends it, NOT BUILT, before anything is built. A
+build that succeeds writes the commit it built, its preset and the patches in its output directory (`wk-built`), which
+`wk bench` reads. An unknown preset is refused with the list of them. A PGO preset
 (jsc-release-pgo, mac-release-pgo) is a task that re-enters wk and builds three times over (lib/wk/bench/pgo.py): the
 instrumented build, the collection of its profile under the benchmark guards, and the measured build with full LTO.
 

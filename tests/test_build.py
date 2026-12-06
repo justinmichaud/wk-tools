@@ -1,8 +1,10 @@
 import os
+import pwd
 import shlex
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import wk
 
@@ -36,7 +38,8 @@ class TestBuild(unittest.TestCase):
                                       "[lin] pueue add --print-task-id --group build --label x:build:jsc-release --working-directory /home/u"])
         preset = webkit.resolve("jsc-release", "linux")
         line = webkit.build_argv(preset, HOME, OUT, 16)
-        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release"] + line])
+        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release",
+                                                    webkit.PATCHES, webkit.patches()] + line])
         self.assertEqual([c for c in r.calls if c.startswith("[lin] fake-exec ")], ["[lin] fake-exec x %s %s" % (SRC, shlex.join(sizing.PROBE))])
 
     def test_detach_returns_once_queued_and_says_how_to_learn_the_outcome(self):
@@ -49,19 +52,19 @@ class TestBuild(unittest.TestCase):
     def test_on_a_mac_it_builds_with_xcode_sized_from_total_memory(self):
         w = held("mac")
         r = w.wk("build", "x", "mac-release", "--detach")
-        self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["sh", "-c", webkit.RECORD, OUT + "/Release/wk-built", "mac-release", "env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
+        self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["sh", "-c", webkit.RECORD, OUT + "/Release/wk-built", "mac-release", webkit.PATCHES, webkit.patches(), "env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
 
     def test_a_macs_jsc_is_a_cmake_build_including_the_file_in_the_servers_tools_sized_as_a_jsc_only_build(self):
         w = held("mac")
         r = w.wk("build", "x", "jsc-debug", "--detach")
         self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x:build:jsc-debug: 10 jobs at 1536 MB each"))
         script = 'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j10'
-        self.assertEqual(added(w, "mac")[0][8:],
+        self.assertEqual(added(w, "mac")[0][10:],
                          ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
                           OUT + "/cmake-mac/Debug", "--preset", "mac-dev-debug", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD])
         w.pueue["mac"].finish(0)
         w.wk("build", "x", "jsc-release", "--detach")
-        self.assertEqual(added(w, "mac")[1][10:],
+        self.assertEqual(added(w, "mac")[1][12:],
                          ["CCACHE_DIR=" + OUT + "/ccache", "sh", "-c", script,
                           OUT + "/cmake-mac/Release", "--preset", "mac-dev-release", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD])
         self.assertEqual(webkit.FAST_BUILD, os.path.join(os.path.dirname(os.path.abspath(wk.__file__)), "webkit", "webkit-fast-build.cmake"))
@@ -178,8 +181,10 @@ class TestBuild(unittest.TestCase):
 class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
     """The task's own sh, run in a scratch git checkout: the commit read as the build starts, written once it built."""
 
-    def run_in(self, src, record, *build):
-        argv = webkit.recorded(webkit.resolve("jsc-release", "linux"), "/unused", ["sh", "-c"] + list(build))
+    def run_in(self, src, record, *build, patches=None):
+        """The build's argv run in `src`, with wk's patches those in the directory `patches` (none by default)."""
+        with mock.patch.object(webkit, "PATCHES", patches or os.path.join(src, "no-patches")):
+            argv = webkit.recorded(webkit.resolve("jsc-release", "linux"), "/unused", ["sh", "-c"] + list(build))
         argv[3] = record        # the file the record goes to, in the scratch directory
         return subprocess.run(argv, cwd=src, capture_output=True, text=True)
 
@@ -194,10 +199,71 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
             r = self.run_in(src, record, 'git -c user.name=t -c user.email=t@t commit -q --allow-empty -m two && echo built')
             self.assertEqual((r.returncode, r.stdout), (0, "built\n"))
             with open(record) as f:
-                self.assertEqual(webkit.record(f.read()), (first, "jsc-release"))
+                self.assertEqual(webkit.record(f.read()), (first, "jsc-release", ""))
             r = self.run_in(src, record, "echo broke >&2; exit 3")
             self.assertEqual((r.returncode, r.stderr), (3, "broke\n"))
             with open(record) as f:
-                self.assertEqual(webkit.record(f.read()), (first, "jsc-release"))
+                self.assertEqual(webkit.record(f.read()), (first, "jsc-release", ""))
             os.remove(record)
             self.assertEqual((self.run_in(d, record, "true").returncode, os.path.exists(record)), (128, False))    # no checkout
+
+    def test_wks_patches_are_applied_before_the_build_once_and_recorded_and_one_that_fits_neither_way_builds_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, record, patches = os.path.join(d, "src"), os.path.join(d, "wk-built"), os.path.join(d, "patches")
+            git = ["git", "-C", src, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", src], check=True)
+            with open(src + "/a.cmake", "w") as f:
+                f.write("one\ntwo\nthree\n")
+            subprocess.run(git + ["add", "a.cmake"], check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "one"], check=True)
+            head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            # An upstream-shaped patch, as `git format-patch` writes it, and the checkout back at upstream's commit.
+            with open(src + "/a.cmake", "w") as f:
+                f.write("one\nTWO\nthree\n")
+            subprocess.run(git + ["commit", "-q", "-am", "Make two loud"], check=True)
+            subprocess.run(git + ["format-patch", "-q", "-1", "-o", patches], check=True)
+            subprocess.run(git + ["reset", "-q", "--hard", head], check=True)
+            name = os.listdir(patches)[0]
+            with mock.patch.object(webkit, "PATCHES", patches):
+                words = webkit.patches()
+            self.assertRegex(words, "^%s:[0-9a-f]{64}$" % name)
+            build = 'grep -q TWO a.cmake && echo built'
+            r = self.run_in(src, record, build, patches=patches)
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s applied\nbuilt\n" % name), r.stderr)
+            status = subprocess.run(git + ["status", "--porcelain"], capture_output=True, text=True).stdout
+            self.assertEqual(status, " M a.cmake\n")        # the patched file alone: the working tree otherwise untouched
+            with open(record) as f:
+                self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
+            # Applied already: not again.
+            r = self.run_in(src, record, build, patches=patches)
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s is applied already\nbuilt\n" % name), r.stderr)
+            # A checkout where the patch fits neither way: nothing is built, and the record stays the last build's.
+            with open(src + "/a.cmake", "w") as f:
+                f.write("one\nzwei\nthree\n")
+            r = self.run_in(src, record, "echo built", patches=patches)
+            self.assertEqual((r.returncode, r.stdout), (1, ""))
+            self.assertIn("NOT BUILT: wk's patch %s neither applies to %s nor is applied" % (name, head), r.stderr)
+            with open(record) as f:
+                self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
+
+
+# The upstream commit wk's patches are made against (PLAN.md, Patches), in the person's checkout of WebKit.
+UPSTREAM, PATCHED_AT = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "src", "WebKit"), "c192da3a"
+
+
+class TestWksPatchesApplyUpstream(unittest.TestCase):
+    """Every file in patches/ applies to WebKit at PATCHED_AT, by `git apply --check` against that commit's tree in an
+    index of the test's own: read-only, the checkout's working tree and its index untouched. A stale patch fails here."""
+
+    def test_live_every_patch_applies_to_upstream_at_its_commit(self):
+        names = sorted(n for n in os.listdir(webkit.PATCHES) if n.endswith(".patch"))
+        self.assertTrue(names)
+        if subprocess.run(["git", "-C", UPSTREAM, "cat-file", "-e", PATCHED_AT + "^{commit}"], capture_output=True).returncode:
+            self.skipTest("live: no checkout of WebKit holding %s at %s" % (PATCHED_AT, UPSTREAM))
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, GIT_INDEX_FILE=os.path.join(d, "index"))
+            subprocess.run(["git", "-C", UPSTREAM, "read-tree", PATCHED_AT], env=env, check=True)
+            for name in names:
+                r = subprocess.run(["git", "-C", UPSTREAM, "apply", "--check", "--cached", os.path.join(webkit.PATCHES, name)],
+                                   env=env, capture_output=True, text=True)
+                self.assertEqual((name, r.returncode), (name, 0), r.stderr)

@@ -5,8 +5,11 @@ runs them in order; a benchmark queued behind a build of its preset waits for it
 
     wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3] [--rounds N]
 
-Every step is the existing command typed on that machine (`wk new`, `wk enter -- git checkout`, `wk build --detach`,
-`wk bench --against --detach`), printed as it is typed; the first that fails ends `wk ab` with its code, and what was
+Every step is the existing command typed on that machine (`wk new`, `wk enter -- git checkout --force --detach`, `wk build
+--detach`, `wk bench --against --detach`), printed as it is typed. The checkout is forced: an A/B's workspace holds its
+ref and nothing else of its own, but `wk build` applies wk's patches to it (webkit.PATCHES), and git refuses to move
+from a commit with a patched file to one where upstream changed that file; forced, the tracked files are the ref's
+exactly (`git status` clean, untracked files kept), and the build applies the patches again; the first that fails ends `wk ab` with its code, and what was
 queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
 suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
 shared. The command returns once everything is queued.
@@ -76,7 +79,7 @@ def queue(inv, args):
         if not have:
             continue
         for arm, ws in arms(args.name, conf):
-            for argv in (["new", ws], ["enter", ws, "--", "git", "checkout", "--detach", refs[arm]]):
+            for argv in (["new", ws], ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]]):
                 rc = typed(inv, conf, argv)
                 if rc:
                     die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)

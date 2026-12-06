@@ -47,7 +47,7 @@ class TestTheBuild(unittest.TestCase):
         self.assertEqual([c for c in r.calls if c.startswith("[pi]")], [], "nothing on the board")
         self.assertEqual([parts(line)[0] for line in added(w, "lin")], [[
             "fake-exec", "x", SRC, "sh", "-c", webkit.CROSS, PRODUCTS + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
-            "env", "CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + PRODUCTS] + webkit.linux_ccache(OUT) + [
+            webkit.PATCHES, webkit.patches(), "env", "CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + PRODUCTS] + webkit.linux_ccache(OUT) + [
             "NUMBER_OF_PROCESSORS=13", "WEBKIT_NINJA_LINK_MAX=1", "WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench",
             "DL_DIR=%s/cache/yocto/downloads" % HOME, "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
@@ -120,7 +120,8 @@ class TestTheScript(unittest.TestCase):
         self.tmp, src, env, self.sha = self.checkout(exit)
         self.out = self.tmp + "/build/WPE/Release_rpi5-64bits-mesa"
         argv = ["env", "WEBKIT_OUTPUTDIR=" + self.out, "Tools/Scripts/build-webkit", "--wpe", "--release", "--cross-target=rpi5-64bits-mesa"]
-        r = subprocess.run(["sh", "-c", webkit.CROSS, self.out + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS] + argv,
+        r = subprocess.run(["sh", "-c", webkit.CROSS, self.out + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
+                            self.tmp + "/no-patches", ""] + argv,
                            cwd=src, env=env, capture_output=True, text=True)
         return r, src
 
@@ -145,7 +146,7 @@ class TestTheScript(unittest.TestCase):
         with open(self.out + "/wk-built") as f:
             built = f.read()
         self.assertEqual(built, "%s wpe-release\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\n" % self.sha)
-        self.assertEqual(webkit.record(built), (self.sha, "wpe-release"))
+        self.assertEqual(webkit.record(built), (self.sha, "wpe-release", ""))
 
     def test_a_failed_build_writes_no_record(self):
         r, _ = self.cross(exit=1)

@@ -28,12 +28,12 @@ class Ab(unittest.TestCase):
         self.assertEqual((r.code, r.effects), (0, []), r.err)
         self.assertNotIn("box", self.typed)
         self.assertEqual(self.typed["mac"], [
-            "new aa-mac-a", "enter aa-mac-a -- git checkout --detach " + A, "new aa-mac-b", "enter aa-mac-b -- git checkout --detach " + B,
+            "new aa-mac-a", "enter aa-mac-a -- git checkout --force --detach " + A, "new aa-mac-b", "enter aa-mac-b -- git checkout --force --detach " + B,
             "build aa-mac-a jsc-release-pgo --detach", "build aa-mac-b jsc-release-pgo --detach",
             "build aa-mac-a mac-release-pgo --detach", "build aa-mac-b mac-release-pgo --detach",
             "bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach", "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach"])
         self.assertEqual(self.typed["lin"], [
-            "new aa-lin-a", "enter aa-lin-a -- git checkout --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --detach " + B,
+            "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,
             "build aa-lin-a jsc-release-pgo --detach", "build aa-lin-b jsc-release-pgo --detach",
             "bench aa-lin-a js3 --against aa-lin-b --rounds 3 --detach"])
         self.assertIn("==> lin: linux has no sp3, left out\n", r.err)

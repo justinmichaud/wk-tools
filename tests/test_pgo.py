@@ -65,7 +65,7 @@ class Pgo(unittest.TestCase):
             where = built.rsplit("/", 1)[0]
             for path in (where + "/jsc", where + "/bin/jsc", where + "/Release/MiniBrowser.app"):
                 self.m.files[path] = ""
-            self.m.files[built] = "%s %s\n" % (HEAD, preset)
+            self.m.files[built] = "%s %s %s\n" % (HEAD, preset, cmd[6])
         if cmd[:3] == ["sh", "-c", pgo.SHOW]:
             return summary(self.functions)
         if "run-benchmark" in cmd[0]:
@@ -94,7 +94,7 @@ class TestAJscBuild(Pgo):
         self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:build:jsc-release-pgo: /home/u/wk/bin/wk build x jsc-release-pgo"]), r.err)
         self.assertIn("  jsc-release-pgo", self.w.wk("build", "--help").out)
         self.m.files[OUT + "/cmake-mac/Release-pgo/jsc"] = ""
-        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo\n" % HEAD
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
         r = self.w.wk("--dry-run", "bench", "x", "js3")
         self.assertEqual(r.plan, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"])
 
@@ -113,7 +113,11 @@ class TestAJscBuild(Pgo):
         self.assertTrue(ran[2][1].endswith(" cli.js"))
         self.assertEqual(ran[3][1], "sh -c %s %s/JavaScriptCore.profdata %s" % (pgo.MERGE, raw, raw))
         self.assertEqual(ran[4][1], "sh -c %s %s/JavaScriptCore.profdata" % (pgo.SHOW, raw))
-        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JavaScriptCore.profdata %s -DLTO_MODE=full" % (raw, pgo.SWIFT_OFF), ran[5][1])
+        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JavaScriptCore.profdata -DLTO_MODE=full" % raw, ran[5][1])
+        # Each build applies wk's patches first (the Swift one, N24), and turns no Swift feature off.
+        for build in (ran[0][1], ran[5][1]):
+            self.assertIn(" %s %s " % (webkit.PATCHES, webkit.patches()), build)
+            self.assertNotIn("SWIFT", build)
         self.assertNotIn("-fuse-ld=lld", ran[5][1])
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
@@ -180,8 +184,9 @@ class TestAJscBuildOnLinux(Pgo):
         self.assertEqual(r.code, 0, r.out + r.err)
         ran = self.commands()
         self.assertIn("WEBKIT_OUTPUTDIR=%s/JSCOnly/Release-gen" % OUT, ran[0][1])
-        self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON " + pgo.SWIFT_OFF, ran[0][1])
-        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JSCOnly/Release.pgo/jetstream3/raw/JavaScriptCore.profdata %s" % (OUT, pgo.SWIFT_OFF), ran[5][1])
+        self.assertIn("-DENABLE_LLVM_PROFILE_GENERATION=ON", ran[0][1])
+        self.assertIn("-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/JSCOnly/Release.pgo/jetstream3/raw/JavaScriptCore.profdata" % OUT, ran[5][1])
+        self.assertNotIn("SWIFT", ran[0][1] + ran[5][1])
         self.assertIn("-DLTO_MODE=full " + pgo.LINK, ran[5][1])     # N19: full LTO, lld and eager binding (preserve_most under LTO)
         self.assertIn('-DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"', ran[5][1])
         self.assertIn('exec "$0/bin/jsc" "$@" %s/JSCOnly/Release-gen --validateOptions=1 cli.js' % OUT, ran[2][1])
