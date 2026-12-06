@@ -4937,3 +4937,27 @@ is not fetched again, so a branch resolves to what it named when that workspace 
 newer commit. **Proven by the tests** (tests/test_ab.py): a branch and a remote ref resolve to the fake git's shas in
 the first A workspace only, both machines check out the shas, the report names the HEADs; an unknown ref queues
 nothing. **Live:** the next `wk ab`.
+
+## wk's patch 0001 gains the PGO link flags: in code, 2026-12-06 (not run)
+
+Found live on tolken, 2026-12-06 15:10: with patches/0001 applied, the instrumented jsc build compiled WTF's Swift
+module and reached step 375 of 379, then failed:
+
+    Linking Swift shared library JavaScriptCore.framework/Versions/A/JavaScriptCore
+    swiftc-wrapper.py ... -emit-library ... error: unknown argument: '-fprofile-generate'
+
+CMake drives that link with swiftc (the target has Swift sources), and WebKitCommon.cmake (c192da3a, lines 407 to 414)
+sets `PGO_LINK_FLAGS` to the compile options and prepends them to CMAKE_{EXE,SHARED,MODULE}_LINKER_FLAGS, which swiftc
+gets too. The patch (same file, a second hunk; subject now "Give the PGO flags to the C-family languages only", the
+body naming both failures) replaces the three prepends with `add_link_options("$<$<LINK_LANGUAGE:C,CXX,OBJC,OBJCXX>:
+${PGO_LINK_FLAGS}>" "$<$<LINK_LANGUAGE:Swift>:SHELL:-Xclang-linker ${PGO_LINK_FLAGS}>")`; the
+`LINKER:--allow-multiple-definition` line stays. `$<LINK_LANGUAGE>` is valid in link options since CMake 3.18 (WebKit
+needs 3.20); `SHELL:` keeps `-Xclang-linker` and its argument together (CMake de-duplicates link options one by one).
+swiftc-wrapper.py (c192da3a) passes every argument but its own `--` flags and Windows' `/` switches to swiftc as is, so
+`-Xclang-linker -fprofile-generate` reaches swiftc, which hands it to the clang it links with; clang given
+`-fprofile-generate` at link time links the profile runtime the instrumented objects need, so nothing is linked
+explicitly. Checked here: `git apply --check --cached` against c192da3a in a private index (test_build's live check,
+passing); a scratch CMake 3.31 project with these lines links a C shared library and a C++ executable with
+`-fprofile-generate` and evaluates the Swift expression without error (no swiftc here). **Proven only live:** that the
+Mac's swiftc (Swift 6.4.2) takes `-Xclang-linker` for a Darwin link and the instrumented JavaScriptCore links: the next
+`wk build <ws> jsc-release-pgo` on tolken.

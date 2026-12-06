@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Justin Michaud <jmichaud@igalia.com>
-Date: Sun, 6 Dec 2026 14:30:00 +0000
-Subject: [PATCH] [CMake] Give PGO_COMPILE_OPTIONS to the C-family languages
- only
+Date: Sun, 6 Dec 2026 15:30:00 +0000
+Subject: [PATCH] [CMake] Give the PGO flags to the C-family languages only
 
 WEBKIT_FRAMEWORK and WEBKIT_LIBRARY add PGO_COMPILE_OPTIONS to every
 language of the target, so a target with Swift sources hands
@@ -16,16 +15,49 @@ WTF then builds its Swift sources, so an instrumented build
   swiftc-wrapper.py ... error: unknown argument: '-fprofile-generate'
 
 On Linux the same happened on 2026-12-05 (arm64, the SDK container's
-Swift 6.3): WTF's Swift module ended the instrumented build. Limit the options to C, C++, Objective-C and
-Objective-C++ with a generator expression, quoted so that a list of
-options stays inside it. The profile-use flags are global C-family
+Swift 6.3): WTF's Swift module ended the instrumented build. Limit the
+compile options to C, C++, Objective-C and Objective-C++ with a
+generator expression, quoted so that a list of options stays inside it.
+
+The link flags have the same problem: WebKitCommon.cmake prepends
+PGO_LINK_FLAGS to CMAKE_{EXE,SHARED,MODULE}_LINKER_FLAGS, which CMake
+also hands to swiftc when it drives a link (a target with Swift
+sources), and the instrumented build then fails at its last steps
+(2026-12-06, macOS, step 375 of 379):
+
+  Linking Swift shared library JavaScriptCore.framework/Versions/A/JavaScriptCore
+  swiftc-wrapper.py ... -emit-library ... error: unknown argument: '-fprofile-generate'
+
+Give them as link options instead: as they are to a link that a
+C-family compiler drives, and through -Xclang-linker to one that swiftc
+drives, so its clang link driver still links the profile runtime the
+instrumented objects need. The profile-use flags are global C-family
 flags already (WEBKIT_PREPEND_GLOBAL_COMPILER_FLAGS).
 
+* Source/cmake/WebKitCommon.cmake:
 * Source/cmake/WebKitMacros.cmake:
 ---
+ Source/cmake/WebKitCommon.cmake | 6 +++---
  Source/cmake/WebKitMacros.cmake | 4 ++--
- 1 file changed, 2 insertions(+), 2 deletions(-)
+ 2 files changed, 5 insertions(+), 5 deletions(-)
 
+diff --git a/Source/cmake/WebKitCommon.cmake b/Source/cmake/WebKitCommon.cmake
+index eb711f5..6d4be54 100644
+--- a/Source/cmake/WebKitCommon.cmake
++++ b/Source/cmake/WebKitCommon.cmake
+@@ -409,9 +409,9 @@ if (NOT HAS_RUN_WEBKIT_COMMON)
+         if (LD_SUPPORTS_ALLOW_MULTIPLE_DEFINITION)
+             add_link_options("LINKER:--allow-multiple-definition")
+         endif ()
+-        string(PREPEND CMAKE_EXE_LINKER_FLAGS "${PGO_LINK_FLAGS} ")
+-        string(PREPEND CMAKE_SHARED_LINKER_FLAGS "${PGO_LINK_FLAGS} ")
+-        string(PREPEND CMAKE_MODULE_LINKER_FLAGS "${PGO_LINK_FLAGS} ")
++        # A link that swiftc drives (a target with Swift sources) takes the flags through to its clang link driver.
++        add_link_options("$<$<LINK_LANGUAGE:C,CXX,OBJC,OBJCXX>:${PGO_LINK_FLAGS}>"
++                         "$<$<LINK_LANGUAGE:Swift>:SHELL:-Xclang-linker ${PGO_LINK_FLAGS}>")
+ 
+         if (PGO_PROFILE_DIR)
+             message(STATUS "PGO profile generation enabled. Profile output: ${PGO_PROFILE_DIR}")
 diff --git a/Source/cmake/WebKitMacros.cmake b/Source/cmake/WebKitMacros.cmake
 index 1865808..bac7c72 100644
 --- a/Source/cmake/WebKitMacros.cmake
@@ -48,6 +80,3 @@ index 1865808..bac7c72 100644
      endif ()
  
      if (${_target}_OUTPUT_NAME)
--- 
-2.47.0
-
