@@ -63,6 +63,7 @@ class Task:
     command: str
     rc: Optional[int] = None
     at: float = 0.0
+    after: tuple = ()          # the ids it was added after (pueue's `dependencies`)
 
     @property
     def ws(self):

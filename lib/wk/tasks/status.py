@@ -15,13 +15,15 @@ CODES = {seams.QUEUED: BUSY, seams.RUNNING: BUSY, STALLED_STATE: STALLED, seams.
 def rows(tasks, quiet, now):
     """`quiet` is {id: seconds since its log grew}, asked for only when a task is running."""
     last = {t.label: t.id for t in tasks}
+    labels = {t.id: t.label for t in tasks}
     out = []
     for t in tasks:
         if t.ended and last[t.label] != t.id:
             continue
         silent = int(quiet()[t.id]) if t.state == seams.RUNNING else None
         state = STALLED_STATE if silent is not None and silent >= STALL else t.state
-        out.append({"id": t.id, "label": t.label, "group": t.group, "state": state, "rc": t.rc, "age": int(now - t.at), "silent": silent})
+        out.append({"id": t.id, "label": t.label, "group": t.group, "state": state, "rc": t.rc, "age": int(now - t.at), "silent": silent,
+                    "after": [labels.get(i, str(i)) for i in t.after]})
     return out
 
 
@@ -39,7 +41,11 @@ def span(seconds):
 
 
 def line(row):
-    words = [span(row["age"]) + ("" if row["state"] in LIVE else " ago")]
+    """`<label> <state> [after <label>, ...,] <age>[, exit <rc>][, silent for <s>]`: what a task waits for (the person,
+    2026-12-06: "How can I see in wk status what depends on what?"), so a PGO build's chain reads gen, collect after gen,
+    use after collect, and a bench after the builds."""
+    words = ["after " + ", ".join(row["after"])] if row.get("after") else []
+    words.append(span(row["age"]) + ("" if row["state"] in LIVE else " ago"))
     if row["rc"]:
         words.append("exit %d" % row["rc"])
     if row["silent"] is not None and row["silent"] >= WARN:

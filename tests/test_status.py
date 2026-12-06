@@ -20,9 +20,9 @@ class TestRows(unittest.TestCase):
         tasks = [Task(0, "x:build:a", "build", "failed", "", 2, 100.0), Task(1, "x:build:a", "build", "done", "", 0, 400.0),
                  Task(2, "x:test:a", "default", "running", "", None, 940.0), Task(3, "y:build:a", "build", "queued", "", None, 990.0)]
         self.assertEqual(status.rows(tasks, lambda: {2: 12.9}, 1000.0),
-                         [{"id": 1, "label": "x:build:a", "group": "build", "state": "done", "rc": 0, "age": 600, "silent": None},
-                          {"id": 2, "label": "x:test:a", "group": "default", "state": "running", "rc": None, "age": 60, "silent": 12},
-                          {"id": 3, "label": "y:build:a", "group": "build", "state": "queued", "rc": None, "age": 10, "silent": None}])
+                         [{"id": 1, "label": "x:build:a", "group": "build", "state": "done", "rc": 0, "age": 600, "silent": None, "after": []},
+                          {"id": 2, "label": "x:test:a", "group": "default", "state": "running", "rc": None, "age": 60, "silent": 12, "after": []},
+                          {"id": 3, "label": "y:build:a", "group": "build", "state": "queued", "rc": None, "age": 10, "silent": None, "after": []}])
 
     def test_log_ages_are_not_asked_for_when_nothing_runs(self):
         self.assertEqual(len(status.rows([Task(0, "x", "build", "done", "", 0, 1.0)], None, 2.0)), 1)
@@ -63,6 +63,21 @@ class TestLine(unittest.TestCase):
         self.assertEqual(status.line(row("done", rc=0)), "x:build:jsc-release            done     1m05s ago")
         self.assertEqual(status.line(row("failed", rc=2)), "x:build:jsc-release            failed   1m05s ago, exit 2")
         self.assertEqual(status.line(row("killed")), "x:build:jsc-release            killed   1m05s ago")
+
+    def test_what_a_task_waits_for_is_said_after_its_state(self):
+        self.assertEqual(status.line(row("queued", after=["x:build:a:gen"])), "x:build:jsc-release            queued   after x:build:a:gen, 1m05s")
+        self.assertEqual(status.rows([Task(0, "x:build:a:gen", "build", "running", "", None, 1.0), Task(1, "x:build:a:use", "build", "queued", "", None, 1.0, (0, 7))],
+                                     lambda: {0: 1}, 2.0)[1]["after"], ["x:build:a:gen", "7"])   # an id no row has left is said as its id
+
+    def test_a_pgo_builds_chain_reads_as_each_task_after_the_one_before_from_pueues_dependencies(self):
+        w = world(here="lin")
+        w.workspace("x", on="lin")
+        self.assertEqual(w.wk("build", "x", "jsc-release-pgo", "--detach").code, 0)
+        self.assertEqual([t["dependencies"] for t in w.pueue["lin"].tasks.values()], [[], [0], [1]])     # pueue's JSON
+        r = w.wk("status", "x")
+        self.assertEqual(r.out.splitlines(), ["x:build:jsc-release-pgo:gen    running  0m00s",
+                                              "x:build:jsc-release-pgo:collect queued   after x:build:jsc-release-pgo:gen, 0m00s",
+                                              "x:build:jsc-release-pgo:use    queued   after x:build:jsc-release-pgo:collect, 0m00s"])
 
     def test_silence_is_said_from_300_s(self):
         self.assertEqual([status.line(row("running", silent=s))[40:] for s in (299, 300)], ["1m05s", "1m05s, silent for 300s"])
@@ -124,7 +139,7 @@ class TestStatus(unittest.TestCase):
     def test_json_is_one_object_of_rows_with_their_server(self):
         r = busy().wk("status", "x", "--json")
         self.assertEqual((r.code, json.loads(r.out)), (2, {"tasks": [
-            {"server": "lin", "id": 0, "label": "x:build:jsc-release", "group": "build", "state": "running", "rc": None, "age": 0, "silent": 0}]}))
+            {"server": "lin", "id": 0, "label": "x:build:jsc-release", "group": "build", "state": "running", "rc": None, "age": 0, "silent": 0, "after": []}]}))
 
     def test_wait_blocks_in_one_pueue_wait_while_busy_and_reports_what_it_became(self):
         w = busy()

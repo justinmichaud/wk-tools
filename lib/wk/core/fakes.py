@@ -203,7 +203,8 @@ class FakeTasks(seams.Tasks):
 
     def add(self, argv, label, group="default", cwd=None, after=()):
         def do():
-            self.tasks.append(seams.Task(len(self.tasks), label, group, seams.QUEUED if after else seams.RUNNING, shlex.join(argv), at=self.clock.now()))
+            self.tasks.append(seams.Task(len(self.tasks), label, group, seams.QUEUED if after else seams.RUNNING, shlex.join(argv), at=self.clock.now(),
+                                         after=tuple(after)))
             self.after[len(self.tasks) - 1] = list(after)
             return len(self.tasks) - 1
         return self.journal.gate(self.machine.name, "task add %s%s: %s" % (label, " after %s" % ",".join(map(str, after)) if after else "", shlex.join(argv)), do)

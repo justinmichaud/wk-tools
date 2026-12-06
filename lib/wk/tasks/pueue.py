@@ -60,7 +60,7 @@ def job(row):
             state = seams.KILLED
         else:
             state, rc = seams.FAILED, result.get("Failed", 1) if isinstance(result, dict) else 1
-    return seams.Task(row["id"], row["label"] or "", row["group"], state, row["command"], rc, stamp(at))
+    return seams.Task(row["id"], row["label"] or "", row["group"], state, row["command"], rc, stamp(at), tuple(row.get("dependencies") or ()))
 
 
 def jobs(state):

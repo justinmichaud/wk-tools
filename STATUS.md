@@ -5239,3 +5239,14 @@ plain presets (jsc-release, mac-release, wpe-release) and each bench is given `-
 moose and the Mac, nothing queued), tests/test_ab.py (B before the line: both arms plain on the Mac and on the Pi 5, the
 benches' `--preset`, the line printed). **Live:** the first `wk ab` with a 2.46 arm.
 `./wk selftest`: 1204 tests OK (2 skipped).
+
+## `wk status` shows what a task waits for: in code, 2026-12-06 (not run)
+
+The person, 2026-12-06 evening: "How can I see in wk status what depends on what?". pueue's status JSON holds each
+task's `dependencies` (ids); `seams.Task` now carries them (`after`, read by wk.tasks.pueue.job), each row of
+`wk status` names their labels (`"after"` in `--json`, an id no listed task holds said as itself), and a line says them
+after the state: `x:build:jsc-release-pgo:collect queued   after x:build:jsc-release-pgo:gen, 0m00s`, so a PGO build
+reads gen, collect after gen, use after collect, and a bench after the builds it was queued behind. Tests
+(tests/test_status.py): the line, the rows, and a PGO build's three tasks through the fake pueue's JSON. **Live:** the
+next `wk status` during a chain.
+`./wk selftest`: 1206 tests OK (2 skipped).

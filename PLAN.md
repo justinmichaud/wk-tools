@@ -1327,6 +1327,8 @@ claim without a board (N16).
 - [x] **K21b-10. No PGO before 2.52** (the person, 2026-12-06 evening: "Do not apply pgo to 2.46, only to 2.52 onward";
       in code the same evening, STATUS): a PGO preset on a checkout without upstream's CMake PGO (94556bd2) refused naming
       the plain preset; `wk ab` measures the plain presets on both arms where either lacks it.
+- [x] **K21b-11. `wk status` shows what a task waits for** (the person, 2026-12-06 evening: "How can I see in wk status
+      what depends on what?"; in code the same evening, STATUS): `after <label>, ...` from pueue's dependencies.
 
 
 ## Track Q: the Mac's declared state
