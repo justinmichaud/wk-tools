@@ -4806,3 +4806,10 @@ or the wait, before their last word; where the grant is present nothing runs. **
 the fake pueue, CoreGraphics and ApplicationServices, a brightness.py that records its argv): `brightness 0.7` precedes
 the request and `brightness <pin>` follows it, unanswered and answered alike; granted, no brightness call and changed=0.
 **Live:** at the next Mac that asks.
+
+The benchmark level is now 0.0 (the person, 2026-12-06: "the benchmark level should be even lower"): wk_display_brightness
+was 1/16; on 2026-12-03 tolken read 2.0 nits, the panel's floor, at 0.0625, 0.02, 0.01 and 0.001, and 0 nits at 0.0, the
+backlight off, with CoreGraphics still calling the display awake and active. The display guard reads 0.0 as ok at the
+pin and the old 0.0625 as off it (test_bench_guards), and brightness.py sets and reads back 0.0
+(test_provision_setup's display test). Not measured: whether WindowServer paces frames at 0 nits as it does lit; the first
+sp3 A/A at 0.0, against the earlier numbers, is that check (K18).

@@ -249,8 +249,9 @@ class TestTheMacsGuards(Guards):
             "missing", "automatic brightness is on, the brightness is 0.4063, not %s" % pin, MAC_SETUP))))
         self.m.on(tuple(guards.DISPLAY), DISPLAY % (pin, 1))
         self.assertEqual(self.row("display")[:2], ("missing", "automatic brightness is on"))
-        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.0, 0))
-        self.assertEqual(self.row("display")[:2], ("missing", "the brightness is 0.0000, not %s" % pin))
+        # The pin is 0.0, the backlight off (2026-12-06): it reads ok above, and the panel's floor, lit, is off it.
+        self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.0625, 0))
+        self.assertEqual(self.row("display")[:2], ("missing", "the brightness is 0.0625, not %s" % pin))
         self.m.on(tuple(guards.DISPLAY), "-\n")
         self.assertIsNone(self.row("display"))
         self.m.on(tuple(guards.DISPLAY), "?\n")

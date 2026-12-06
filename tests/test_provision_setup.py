@@ -1818,12 +1818,12 @@ class TestWhatAMacIsGiven(unittest.TestCase):
         code, out = self.screen()
         self.assertEqual((code, "changed=0" in out, [c for c in self.every_call() if "DisplayServices" in c]), (0, True, []), out)
         with open(self.tmp + "/state/brightness", "w") as f:
-            f.write("0.0")
+            f.write("0.5")
         for name in ("desktop-0", "desktop-1"):
             os.remove("%s/state/%s" % (self.tmp, name))
         open(self.tmp + "/state/stuck", "w").close()
         code, out = self.screen(shown=(VARS["wk_wallpaper"],) * 2)
-        self.assertEqual((code, "failed=1" in out, "display 1 was set to %s, and reads 0.0000" % pin in out), (2, True, True), out)
+        self.assertEqual((code, "failed=1" in out, "display 1 was set to %s, and reads 0.5000" % pin in out), (2, True, True), out)
 
     def test_live_a_password_sysadminctl_refuses_or_a_picture_that_does_not_stay_fails_the_setup_and_prints_no_password(self):
         code, out = self.screen(password="hunter2", held="hunter3")

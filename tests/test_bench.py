@@ -84,7 +84,7 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 0))
         r = self.bench("--dry-run", "bench", "x", "js3")
         self.assertEqual((r.code, r.plan), (0, [ADD % ""]))
-        self.assertIn("the display: the brightness is 0.5000, not 0.0625; wk sets it at the start\n", r.err)
+        self.assertIn("the display: the brightness is 0.5000, not 0.0; wk sets it at the start\n", r.err)
         self.assertNotIn("forced", r.err)
         # Unread, it is refused as any guard.
         self.m.on(tuple(guards.DISPLAY), "?\n")
