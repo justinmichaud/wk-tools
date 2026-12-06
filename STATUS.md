@@ -4962,6 +4962,18 @@ passing); a scratch CMake 3.31 project with these lines links a C shared library
 Mac's swiftc (Swift 6.4.2) takes `-Xclang-linker` for a Darwin link and the instrumented JavaScriptCore links: the next
 `wk build <ws> jsc-release-pgo` on tolken.
 
+**The use phase too (a third hunk, 2026-12-06).** Live on tolken (ghf-tolken-a, the measured jsc-release-pgo after a
+successful instrumented build and collection), the Swift-driven link of JavaScriptCore.framework failed with
+`swiftc-wrapper.py ... -emit-library ... error: unknown argument:
+'-fprofile-use=/Users/jmichaud/wk/ws/ghf-tolken-a/build/cmake-mac/Release.pgo/jetstream3/raw/JavaScriptCore.profdata'`:
+WebKitCommon.cmake's USE_PGO_PROFILE branch (c192da3a, lines 440 to 442) prepends `-fprofile-use=${PGO_PROFILE_PATH}`
+to the three CMAKE_*_LINKER_FLAGS as the generate branch did. The patch's third hunk replaces them with the second's
+shape, `add_link_options("$<$<LINK_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fprofile-use=${PGO_PROFILE_PATH}>"
+"$<$<LINK_LANGUAGE:Swift>:SHELL:-Xclang-linker -fprofile-use=${PGO_PROFILE_PATH}>")`; subject now "Give the PGO compile
+and link flags to the C-family languages only", the body quoting both live failures. `git apply --check --cached`
+against c192da3a in a private index passes (test_build's live check). **Proven only live:** the next measured
+`wk build <ws> jsc-release-pgo` on tolken.
+
 ## `wk ab` keeps a build it wants that is already running: in code, 2026-12-06 (not run)
 
 Found on tolken, 2026-12-06: `wk ab ghf ...` typed again while a workspace's mac-release-pgo ran; `wk build <ws>
