@@ -4842,3 +4842,14 @@ test's own (read-only; skipped where no checkout holds c192da3a). test_bench: pr
 patches, or with another version of one, refuse with `wk build` the remedy. test_pgo: each phase's build carries the
 patches and no SWIFT option. **Live:** not run; the next `wk build <ws> jsc-release-pgo` on tolken (and moose) is the
 check that the instrumented WTF builds with its Swift.
+
+## `wk ab` typed again: in code, 2026-12-06 (not run)
+
+A second `wk ab ghf ...` would have failed at `wk new` on the workspaces the first made. Now `wk ab` reads each
+machine's `wk ls` first: a workspace listed as ready is not made again (a half-made one is still given to `wk new`,
+which remakes it), both are checked out at their refs again (`git checkout --force --detach`), and the builds and
+benches are queued as the first time. `wk build` does not skip a build its record already matches: a plain preset is
+upstream's incremental build, a PGO preset runs its three phases again. Earlier chains' tasks stay in pueue's history.
+**Proven by the test** (tests/test_ab.py): typed twice, the second types `ls`, no `wk new` for the ready arm, `wk new`
+for the half-made one, both checkouts, the builds and the bench; a `wk ls` that fails ends it with its code, nothing
+queued. **Live:** the next `wk ab` typed twice.

@@ -14,6 +14,14 @@ queued before it stays queued. A suite the machine's kind does not have is left 
 suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
 shared. The command returns once everything is queued.
 
+Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
+ready is not made again (`wk new` would refuse it), only checked out at its ref again; one half-made is given to `wk
+new`, which remakes it. The builds and benchmarks are queued as the first time. `wk build` builds again whatever its
+record says (`wk-built` is read by the products guard, not by `wk build`): for a plain preset that is upstream's
+incremental build, with nothing to compile at the same commit and patches; a PGO preset's three phases run again,
+its profile collected anew and each of its builds incremental in its own products. A failed earlier chain's tasks stay in the queue's history as
+they ended.
+
 `wk ab <name> --wait` waits for each machine's chain (`wk status <ws> --wait` there), then prints the report: per
 machine and suite, the latest benchmark's summary (`wk bench <ws> <suite> --last` there: compare-results' lines under
 wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
@@ -55,6 +63,14 @@ def chosen(conf, named):
     return have, [n for n in names if n not in [s.name for s in have]]
 
 
+def made(inv, conf):
+    """The workspaces ready on `conf`, as its `wk ls` lists them (name, server, driver, state, origin)."""
+    r = inv.machine(conf.name).run(["wk", "ls"])
+    if not r.ok:
+        die("%s: `wk ls` exited %d: %s" % (conf.name, r.rc, r.err.strip()), r.rc)
+    return {words[0] for words in (line.split() for line in r.out.splitlines()) if len(words) >= 4 and words[3] == "ready"}
+
+
 def typed(inv, conf, argv):
     """`wk <argv>` typed on `conf`, printed first; its exit code."""
     info("%s: wk %s" % (conf.name, " ".join(argv)))
@@ -78,8 +94,9 @@ def queue(inv, args):
             info("%s: %s has no %s, left out" % (conf.name, conf.kind, ", ".join(lacks)))
         if not have:
             continue
+        ready = made(inv, conf)
         for arm, ws in arms(args.name, conf):
-            for argv in (["new", ws], ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]]):
+            for argv in ([] if ws in ready else [["new", ws]]) + [["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]]]:
                 rc = typed(inv, conf, argv)
                 if rc:
                     die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)

@@ -1197,6 +1197,9 @@ results directory and the log. What follows is the design after that decision.
       Bug (tolken, 2026-12-06 13:08): `wk build <ws> mac-release-pgo --detach` was refused as busy behind the same
       workspace's jsc-release-pgo, so `wk ab --suites js3,sp3` stopped with only the jsc builds queued; fixed the same
       day: `wk build` refuses only the same preset twice and queues another preset behind the workspace's running one.
+      Typed again (the person, 2026-12-06: "You shouldn't do anything manually!"), `wk ab` is the same A/B: a
+      workspace its machine's `wk ls` lists as ready is not made again, only checked out at its ref again (forced, for
+      wk's patches), and the builds and benches are queued as before (in code 2026-12-06, tests/test_ab.py).
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the

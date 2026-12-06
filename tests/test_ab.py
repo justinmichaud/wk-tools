@@ -28,17 +28,38 @@ class Ab(unittest.TestCase):
         self.assertEqual((r.code, r.effects), (0, []), r.err)
         self.assertNotIn("box", self.typed)
         self.assertEqual(self.typed["mac"], [
-            "new aa-mac-a", "enter aa-mac-a -- git checkout --force --detach " + A, "new aa-mac-b", "enter aa-mac-b -- git checkout --force --detach " + B,
+            "ls", "new aa-mac-a", "enter aa-mac-a -- git checkout --force --detach " + A, "new aa-mac-b", "enter aa-mac-b -- git checkout --force --detach " + B,
             "build aa-mac-a jsc-release-pgo --detach", "build aa-mac-b jsc-release-pgo --detach",
             "build aa-mac-a mac-release-pgo --detach", "build aa-mac-b mac-release-pgo --detach",
             "bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach", "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach"])
         self.assertEqual(self.typed["lin"], [
-            "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,
+            "ls", "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,
             "build aa-lin-a jsc-release-pgo --detach", "build aa-lin-b jsc-release-pgo --detach",
             "bench aa-lin-a js3 --against aa-lin-b --rounds 3 --detach"])
         self.assertIn("==> lin: linux has no sp3, left out\n", r.err)
         self.assertIn("==> mac: wk bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach\n", r.err)
         self.assertIn("==> aa is queued: `wk ab aa --wait` waits for it and prints the report\n", r.err)
+
+    def test_typed_again_it_makes_no_workspace_that_is_ready_checks_both_out_again_and_queues_the_builds_and_benches(self):
+        # The person, 2026-12-06: "You shouldn't do anything manually!": a second `wk ab` is the same command.
+        words = ("ab", "aa", A, B, "--suites", "js3", "--rounds", "3", "--machines", "lin")
+        self.assertEqual(self.w.wk(*words).code, 0)
+        first = self.typed.pop("lin")
+        self.said = {("lin", "ls", ""): Result(0, "aa-lin-a                 lin              container  ready      https://github.com/WebKit/WebKit.git\n"
+                                                   "aa-lin-b                 lin              container  creating\n")}
+        r = self.w.wk(*words)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(self.typed["lin"], [
+            "ls", "enter aa-lin-a -- git checkout --force --detach " + A,
+            "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,     # half-made: `wk new` remakes it
+            "build aa-lin-a jsc-release-pgo --detach", "build aa-lin-b jsc-release-pgo --detach",
+            "bench aa-lin-a js3 --against aa-lin-b --rounds 3 --detach"])
+        self.assertEqual(first, ["ls", "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A] + self.typed["lin"][2:])
+        # A machine whose `wk ls` fails queues nothing.
+        self.typed.clear()
+        self.said = {("lin", "ls", ""): Result(4, "", "cannot reach lin\n")}
+        r = self.w.wk(*words)
+        self.assertEqual((r.code, r.err.splitlines()[-1], self.typed["lin"]), (4, "error: lin: `wk ls` exited 4: cannot reach lin", ["ls"]))
 
     def test_the_machines_named_alone_every_suite_by_default_and_the_first_step_that_fails_ends_it(self):
         self.said = {("mac", "build", "aa-mac-b"): Result(2, "", "error: aa-mac-b is already building (aa-mac-b:build:jsc-release-pgo)\n")}
