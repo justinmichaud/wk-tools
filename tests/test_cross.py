@@ -48,7 +48,7 @@ class TestTheBuild(unittest.TestCase):
         self.assertEqual([parts(line)[0] for line in added(w, "lin")], [[
             "fake-exec", "x", SRC, "sh", "-c", webkit.CROSS, PRODUCTS + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
             webkit.PATCHES, webkit.patches(), "env", "CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + PRODUCTS] + webkit.linux_ccache(OUT) + [
-            "NUMBER_OF_PROCESSORS=13", "WEBKIT_NINJA_LINK_MAX=1", "WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench",
+            "NUMBER_OF_PROCESSORS=13", "WEBKIT_NINJA_LINK_MAX=1", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench",
             "DL_DIR=%s/cache/yocto/downloads" % HOME, "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
             "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--wpe", "--release", "--cross-target=rpi5-64bits-mesa",

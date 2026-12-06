@@ -36,7 +36,7 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(r.err.splitlines()[2:4], ["==> the image is in %s/image-rpi5-64 (wk-built names its files)" % OUT,
                                                    "    flash it: bmaptool copy %s/image-rpi5-64/<image>.wic.xz /dev/<the board's medium>" % OUT])
         self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:image-rpi5-64")
-        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench",
+        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench",
                                             HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
@@ -149,13 +149,13 @@ class TestTheScript(unittest.TestCase):
             recipe = os.path.join(webkit.YOCTO_EXTRAS, "wk-" + name[:-len(".conf")] + ".bb")
             tail = "# %s sha256 %s\n" % (os.path.basename(recipe), hashlib.sha256(self.read(recipe).encode()).hexdigest()) if os.path.exists(recipe) else ""
             self.assertEqual(self.read(placed + name), ours + tail, name)
-        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["bench.conf", "pgo.conf", "tailscale.conf"])
+        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["bench.conf", "tailscale.conf"])
 
     def test_the_helper_builds_the_sdk_then_the_image_and_wk_built_names_the_commit_the_version_line_and_the_files(self):
         self.assertEqual(self.run_it().returncode, 0)
         self.assertEqual(self.read(self.tmp + "/helper.calls"),
-                         "pgo+tailscale+bench --cross-target=rpi5-64bits-mesa --build-toolchain\n"
-                         "pgo+tailscale+bench --cross-target=rpi5-64bits-mesa --build-image\n")
+                         "tailscale+bench --cross-target=rpi5-64bits-mesa --build-toolchain\n"
+                         "tailscale+bench --cross-target=rpi5-64bits-mesa --build-image\n")
         self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz", "wk-built"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"

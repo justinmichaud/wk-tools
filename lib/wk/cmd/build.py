@@ -17,7 +17,7 @@ A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLA
 32-bit userland, a target wk's patch 0002 adds, K21b-9) builds on a Linux server, in the workspace's container, as one
 task: wk's patches applied, as before every build, then wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
 into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cross-toolchain-helper
---cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench (upstream's variable for its
+--cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench (upstream's variable for its
 --image-extras), builds the SDK (`--build-toolchain`) and the image
 (`--build-image`) in its own workdir, WebKitBuild/CrossToolChains/<target>/ (hours the first time; the downloads and
 Yocto's shared state are kept in the wk home's cache/yocto/). The images are copied to <ws>/build/<preset>/, and

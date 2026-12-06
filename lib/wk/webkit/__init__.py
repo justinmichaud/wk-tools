@@ -335,7 +335,13 @@ printf '%s %s%s
 %s
 ' "$c" "$p" "${pr:+ $pr}" "$(cat "$o/wk-fork")" "$cfg" "$files" > "$out/wk-built"
 """
-EXTRAS = "pgo+tailscale+bench"
+# No fragment for the profile runtime: upstream's SDK holds libclang_rt.profile-aarch64.a through compiler-rt-sanitizers-staticdev
+# (the image installs compiler-rt-sanitizers; the SDK's staticdev packages follow), and a `profile` PACKAGECONFIG on
+# compiler-rt made its staticdev ship the same file, which dnf refused in do_populate_sdk (moose, 2026-12-07 00:0x, both
+# images at bitbake's last task: "file /usr/lib/clang/20.1.1/lib/linux/libclang_rt.profile-aarch64.a from install of
+# compiler-rt-sanitizers-staticdev-20.1.1-r0 conflicts with file from package compiler-rt-staticdev-20.1.1-r0"); as the old
+# tree found, the runtime comes with compiler-rt-sanitizers.
+EXTRAS = "tailscale+bench"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
 CROSS_TARGET = "--cross-target="
 

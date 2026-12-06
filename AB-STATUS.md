@@ -553,10 +553,9 @@ workspace's `build/`; `image-rpi3-32-buildroot` is the fork's defconfig built in
 the old tree added as layers of its own (meta-wk, meta-wk-tailnet, meta-wk-wifi, meta-wk-multilib) becomes
 **upstream's image-extras fragments** (`Tools/yocto/image_extras/<name>.conf`, chosen with `--image-extras a+b`,
 each a few lines of `IMAGE_INSTALL:append` or `PACKAGECONFIG`, as upstream's `netdata.conf` and `chromium.conf`
-are), in the workspace's tree and sent upstream (N22): `pgo` (compiler-rt's `profile` PACKAGECONFIG: today's
-`compiler-rt_git.bb` has `PACKAGECONFIG ??= ""` and builds `-DCOMPILER_RT_BUILD_PROFILE=OFF`, so the SDK lacks
-`libclang_rt.profile` and `HAVE_CLANG_PROFILE_RUNTIME` fails; the old tree got it through compiler-rt-sanitizers and
-`SDKIMAGE_FEATURES dev-pkgs`: which of the two it is, the first image build says), `tailscale` (the package and the
+are), in the workspace's tree and sent upstream (N22): (the profile runtime a PGO build links needs no fragment: upstream's SDK holds libclang_rt.profile through
+compiler-rt-sanitizers' staticdev package, as the old tree found; a `pgo` fragment that added compiler-rt's own was
+refused by dnf as a duplicate file, 2026-12-07) `tailscale` (the package and the
 join unit, the Wi-Fi credentials the wifi role already holds), `bench` (chrony, the watchdog unit that reboots unless
 `/run/wk-keep-running` exists, the governor at `performance`, swap off, zram only on the Pi 3,
 `perf_event_paranoid` -1, Wi-Fi power save off, Bluetooth off, and the board's `config.txt` pins below). The image's
@@ -618,7 +617,7 @@ the workspace stays WebKit's).
 
 **PGO on a 64-bit board: WPE's own procedure, the collection on the board.** `wpe-release-pgo --on rpi5` (the Pi 5
 and the Pi 4 at 64-bit; a 32-bit board measures `wpe-release`, the person's) is K20's three phases, the Linux path's commands (STATUS.md 2026-12-05 evening, Lauro Moura's hackfest procedure): (1) the
-instrumented cross build (`-DENABLE_LLVM_PROFILE_GENERATION=ON`, the `pgo` fragment's runtime, `SWIFT_OFF` as on
+instrumented cross build (`-DENABLE_LLVM_PROFILE_GENERATION=ON`, the SDK's profile runtime (compiler-rt-sanitizers'), the patch for Swift as on
 moose) into `<products>-gen`, deployed as the `-gen` slot; (2) **the collection**: the board's own suites' legs at
 count 1 (K12's `Leg`s, run where a bench's legs run, below) with `LLVM_PROFILE_FILE=/var/wk/pgo/%m_pid%p.profraw` in
 MiniBrowser's environment (the processes dump in their SIGTERM handlers since 315631@main; the driver's kill is a
@@ -738,7 +737,7 @@ makes each round a fresh layout of the same code. Nothing of it is built before 
 (N16), booted, read back; `wk doctor --on rpi5` shows the board's rows. (2) `wpe-release`
 cross-built and deployed as a slot; `wk bench <ws> js3 --on rpi5`, then sp3 and motionmark, alone; the cost of a
 leg per suite measured. (3) K22's board fixes read live; the same-build A/A per suite at 5 rounds: the floor. (4)
-`wpe-release-pgo`: the `pgo` fragment's runtime found, the collection's `.profraw` count read against the process
+`wpe-release-pgo`: the SDK's profile runtime found, the collection's `.profraw` count read against the process
 count, the gate read, the measured build deployed; **PGO against plain measured once**, the record's first board
 number for it; then the build-level A/A. (5) `wk ab` with the Pi 5 beside tolken and moose overnight. (6) The Pi 4
 64-bit the same way; then the 32-bit plain builds: the Pi 4 32-bit, the

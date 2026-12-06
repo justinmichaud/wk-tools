@@ -5367,3 +5367,15 @@ compiled into two targets of WebKit.xcodeproj, which full LTO's single module re
 until a full-LTO Release links (pgo.py MAC_LTO; N26 for the person); Linux keeps full (N19). The jsc-release-pgo chains
 of both arms passed all three phases on this run (the measured jsc linked under patch 0001's three hunks).
 
+## The image builds' last task, 2026-12-07 00:0x: the SDK refused wk's duplicate profile runtime; the pgo fragment goes
+
+With perf's python bindings off, both images ran every one of bitbake's 13266 tasks and failed in the last,
+`do_populate_sdk`: dnf's transaction test: "file /usr/lib/clang/20.1.1/lib/linux/libclang_rt.profile-aarch64.a from
+install of compiler-rt-sanitizers-staticdev-20.1.1-r0.cortexa76 conflicts with file from package
+compiler-rt-staticdev-20.1.1-r0.cortexa76". Upstream's SDK already carries the profile runtime (compiler-rt-sanitizers,
+which the image installs, builds it; the SDK's staticdev packages follow), as the old tree had found; K21b-2's `pgo`
+fragment (compiler-rt's `profile` PACKAGECONFIG, from a reading of meta-clang's compiler-rt recipe alone) made a second
+copy. The fragment is deleted; the extras are tailscale+bench. The fragments' change moves the image's hash, so both
+images rebuild from the sstate (minutes to the SDK step). Also seen: the rpi4 image's second run reused 9604 of 13266
+tasks, the rpi5's 13187: the shared sstate under the wk home works across the two targets.
+

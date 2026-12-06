@@ -355,10 +355,9 @@ These block the tracks named. Nothing in this file works around them.
       the old tree did, or the EEPROM set USB-first by you once; which Buildroot: the WPE fork's 2020.02 `wpe` branch
       or upstream buildroot.org's 2026.02 with Igalia's packages and an external tree of ours). Q14 to Q22 were
       answered 2026-12-06 (AB-STATUS.md, Questions). Blocks the Pi 4's and the Buildroot images; nothing else.
-- [ ] **N22. (Optional, blocks nothing.) The `Tools/yocto` image-extras fragments upstream** (the compiler-rt profile
-      runtime PGO needs, tailscale, the bench settings), once the first image proves them: upstream's own shape
-      (`image_extras/*.conf`), and Igalia's perf bots might want the first. Until then they are files in the
-      workspace's tree.
+- [ ] **N22. (Optional, blocks nothing.) The `Tools/yocto` image-extras fragments upstream** (tailscale and the bench
+      settings; the profile runtime needs none, 2026-12-07), once the first image proves them: upstream's own shape
+      (`image_extras/*.conf`). Until then they are files in the workspace's tree.
 - [ ] **N24. Upstream: CMake's PGO flags to the C-family languages only** (2026-12-06; wk's
       `patches/0001-cmake-pgo-flags-to-c-family-languages-only.patch`, against c192da3a). The first live
       jsc-release-pgo on tolken failed in "Building Swift Module 'wtf' with 5 sources": `swiftc-wrapper.py ... error:
@@ -1273,7 +1272,7 @@ claim without a board (N16).
       partition and removes it; `bench.conf`: chrony, the watchdog unit (`/run/wk-keep-running`), the governor at
       performance, swap off, zram on the Pi 3's, `perf_event_paranoid` -1, Wi-Fi power save off, Bluetooth off, and
       the board's `config.txt` pins of AB-STATUS K21b) and runs `Tools/Scripts/cross-toolchain-helper
-      --cross-target=<t> --image-extras pgo+tailscale+bench --build-toolchain` then `--build-image`, in the SDK
+      --cross-target=<t> --image-extras tailscale+bench --build-toolchain` then `--build-image`, in the SDK
       container, the SDK's workdir under the wk home's cache keyed by target and upstream's hash (read the helper for
       how its workdir is placed; two workspaces at one Tools/yocto share it, and the board's running image's hash names
       the SDK a cross build uses), the `.wic.xz`, `.wic.bmap` and `.tar.xz` under the workspace's `build/`,
