@@ -5357,3 +5357,13 @@ directory`. The bench fragment now removes perf's `python` PACKAGECONFIG (the bi
 image (task 23) was at task 10149 of 13266 when this was written and fails the same way; both are re-queued after the
 deploy, and the sstate makes the first ten thousand tasks instant. Data only; the proof is the next build.
 
+## The Mac's measured PGO build under full LTO does not link at c192da3a, 2026-12-06 21:30 (tolken, the aa A/A)
+
+aa-tolken-a's mac-release-pgo: the instrumented Xcode build and upstream's collect-pgo-profiles collection passed
+(the signed pueued, no screenshot, the rest waited out, the three profiles read back), and the measured build failed in
+WebKit.framework's link: `ld: LTO codegen error: Linking globals named 'WKIdentityDocumentPresentmentError': symbol
+multiply defined!` Upstream's own Release default is thin LTO (Base.xcconfig's WK_DEFAULT_LTO_MODE), and the class is
+compiled into two targets of WebKit.xcodeproj, which full LTO's single module refuses. The Mac's measured build is thin
+until a full-LTO Release links (pgo.py MAC_LTO; N26 for the person); Linux keeps full (N19). The jsc-release-pgo chains
+of both arms passed all three phases on this run (the measured jsc linked under patch 0001's three hunks).
+

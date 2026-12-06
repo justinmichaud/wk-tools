@@ -203,7 +203,7 @@ class TestAMacBuild(Pgo):
                                        "--benchmark-custom-options motionmark timeout:7200 http-server-type:builtin "
                                        "--build-directory %s --browser minibrowser --platform osx" % (suites.HARNESS, base, SP3, JS3, gen)))
         self.assertEqual([c[1] for c in ran[3:6]], ["sh -c %s %s/profiles/output/%s.profdata" % (pgo.SHOW, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
-        self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed "
+        self.assertIn("--release --lto-mode=thin WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed "
                       "ENABLE_USER_SCRIPT_SANDBOXING=NO -jobs" % base, ran[6][1])
         self.assertIn("WEBKIT_OUTPUTDIR=%s/Release-pgo " % OUT, ran[6][1])
         self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release, profile %s" % (

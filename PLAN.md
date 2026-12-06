@@ -340,6 +340,11 @@ These block the tracks named. Nothing in this file works around them.
       combination is eleven days old. wk's CMake PGO builds keep passing `-DENABLE_BACK_FORWARD_LIST_SWIFT=OFF
       -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF) in both builds alike; nothing is sent.
       (Superseded 2026-12-06: the Mac has no such way around, so the fix is wk's patch, N24, and SWIFT_OFF is deleted.)
+- [ ] **N26. Upstream: a full-LTO Release of the Mac port does not link** (2026-12-06, tolken, c192da3a): `--lto-mode=full`
+      ends WebKit.framework's link with "LTO codegen error: Linking globals named 'WKIdentityDocumentPresentmentError':
+      symbol multiply defined!" (WKIdentityDocumentPresentmentError.mm is in two targets' Sources of WebKit.xcodeproj);
+      thin, upstream's default, links. wk's Mac measured build is thin until it links (lib/wk/bench/pgo.py, MAC_LTO),
+      against Q10's full. Yours to report or fix; then MAC_LTO goes back to full.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists

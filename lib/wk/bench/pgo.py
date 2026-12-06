@@ -32,7 +32,7 @@ board), which reads its phase from its own label (`phase`):
      code and writes every file the build expects); a bad profile ends collect, so use never runs. The profiles' sha256
      are kept in `profile.sha256`;
   3. use, in the build group: the plain preset built with the profile and full LTO (the person, Q10: full LTO, otherwise
-     upstream's defaults: `--lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/
+     upstream's defaults, and on the Mac thin LTO while full does not link, MAC_LTO: `--lto-mode=thin WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/
      compressed` for Xcode, `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged>` for CMake, with lld and
      `-z now` on Linux, N19), into the PGO preset's products, recorded in `wk-built` as any build, with a last line
      `profile <file>:<sha256> ...`; for a board then deployed as its slot, `<ws>-<preset>`, wk-built and that line with it.
@@ -126,9 +126,15 @@ SHOW = 'exec "$(command -v llvm-profdata || xcrun --find llvm-profdata)" show "$
 # default LDFLAGS carry `-z relro -z now` too. So it takes clang, LTO and arm64 Linux at once. A plain jsc-release has
 # no LTO and so no preserve_most. A Mac's ld64 links LTO itself and dyld binds eagerly.
 LINK = " ".join('-DCMAKE_%s_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"' % w for w in ("EXE", "SHARED", "MODULE"))
-# The Linux measured build's LTO: full (the person, Q10; N19 investigated and kept, 2026-12-05). The Mac's measured
-# build keeps --lto-mode=full.
+# The Linux measured build's LTO: full (the person, Q10; N19 investigated and kept, 2026-12-05).
 LINUX_LTO = "-DLTO_MODE=full"
+# The Mac's measured build: thin, upstream's default for a Release build (WK_DEFAULT_LTO_MODE in Source/WebKit/Configurations/
+# Base.xcconfig), not the full LTO of Q10: at c192da3a a full-LTO link of WebKit.framework fails on `LTO codegen error:
+# Linking globals named 'WKIdentityDocumentPresentmentError': symbol multiply defined!` (tolken, 2026-12-06 21:30, the
+# aa A/A's measured build after a good instrumented build and collection; the class is compiled into two targets of
+# WebKit.xcodeproj, which full LTO's one module cannot hold twice). Upstream's for the person to report (PLAN.md N26);
+# full again when a full-LTO Release links at the tree measured.
+MAC_LTO = "--lto-mode=thin"
 
 
 def root(preset, out):
@@ -172,7 +178,7 @@ def measured(preset, kind, pgo, profile, board=None):
     p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
-            "--lto-mode=full", "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
+            MAC_LTO, "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=" + profile,
                                                             LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
