@@ -1308,14 +1308,45 @@ remove) rm $T/state/task-$2 ;;
 *) exit 64 ;;
 esac
 """
-# CoreGraphics as screen_capture.py calls it through ctypes: pueued may record the screen where state/granted is, and a
-# request is a call in `calls`.
+# CoreGraphics as screen_capture.py calls it through ctypes, and ApplicationServices and CoreFoundation as
+# accessibility.py does: pueued may record the screen and use Accessibility where state/granted is, and a request is a
+# call in `calls`.
 FAKE_CG = '''
 import os
 
 
+class Array(type):
+    def __mul__(cls, n):
+        return lambda *values: list(values)
+
+
+class c_void_p(metaclass=Array):
+    def __init__(self, value=None):
+        self.value = value
+
+    @classmethod
+    def in_dll(cls, dll, name):
+        return cls(name)
+
+
+class c_char(c_void_p):
+    pass
+
+
 class c_bool:
     pass
+
+
+class c_long:
+    pass
+
+
+def cast(value, kind):
+    return value
+
+
+def addressof(value):
+    return value
 
 
 class Call:
@@ -1326,23 +1357,29 @@ class Call:
         return self.run(*args)
 
 
-def requested():
+def requested(name):
     with open(T + "/calls", "a") as f:
-        f.write("CGRequestScreenCaptureAccess\\n")
+        f.write(name + "\\n")
     return False
 
 
 class CDLL:
     def __init__(self, path):
-        self.CGPreflightScreenCaptureAccess = Call(lambda: os.path.exists(T + "/state/granted"))
-        self.CGRequestScreenCaptureAccess = Call(requested)
+        self.CGPreflightScreenCaptureAccess = self.AXIsProcessTrusted = Call(lambda: os.path.exists(T + "/state/granted"))
+        self.CGRequestScreenCaptureAccess = Call(lambda: requested("CGRequestScreenCaptureAccess"))
+        self.AXIsProcessTrustedWithOptions = Call(lambda options: requested("AXIsProcessTrustedWithOptions"))
+        self.CFDictionaryCreate = Call(lambda *args: None)
 '''
+# The xcode role's brightness.py as the consent scripts run it, in wk's checkout under wk_home: each call is in `calls`.
+FAKE_BRIGHTNESS = "import sys\nwith open(%r + '/calls', 'a') as f:\n    f.write('brightness %%s\\n' %% ' '.join(sys.argv[1:]))\n"
 
 
 class TestPueuedIsAskedForTheScreen(unittest.TestCase):
     """The bench role's screen.yml played alone by a real Ansible on this machine as on a Mac, against a pueue and a
     CoreGraphics of the test's: the request is made by a task of pueued's, only where it may not yet record the screen,
-    and the task is gone after."""
+    with the display lit while it asks and set back to wk_display_brightness after (tolken, 2026-12-06: twice the
+    panel was raised on a dark screen), and the task is gone after."""
+    tasks, request, where = "screen", "CGRequestScreenCaptureAccess", "Screen & System Audio Recording"
 
     def setUp(self):
         self.ansible = shutil.which("ansible-playbook", path=REAL_PATH)
@@ -1355,6 +1392,9 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
         os.makedirs(t + "/fake")
         with open(t + "/fake/ctypes.py", "w") as f:
             f.write("T = %r\n" % t + FAKE_CG)
+        os.makedirs(t + "/tools/ansible/roles/xcode/files")
+        with open(t + "/tools/ansible/roles/xcode/files/brightness.py", "w") as f:
+            f.write(FAKE_BRIGHTNESS % t)
         # Apple's python3 with the test's ctypes: -I would leave PYTHONPATH unread, so it is taken off here alone.
         for path, text in ((t + "/pueue", FAKE_PUEUE % t),
                            (t + "/python3-mac", '#!/bin/sh\n[ "$1" != -I ] || shift\nPYTHONPATH=%s/fake exec %s "$@"\n' % (t, sys.executable))):
@@ -1363,10 +1403,10 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
             os.chmod(path, 0o755)
         with open(t + "/play.yml", "w") as f:
             f.write("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n"
-                    "    - ansible.builtin.include_role:\n        name: bench\n        tasks_from: screen\n")
+                    "    - ansible.builtin.include_role:\n        name: bench\n        tasks_from: %s\n" % self.tasks)
         with open(t + "/vars.json", "w") as f:
             json.dump({"wk_pueue": [t + "/pueue", "--config", t + "/pueue.yml"], "wk_mac_python": t + "/python3-mac",
-                       "wk_consent_wait": 4, "wk_pueued_bin": "/Users/u/wk/pueue/pueued"}, f)
+                       "wk_consent_wait": 4, "wk_pueued_bin": "/Users/u/wk/pueue/pueued", "wk_home": t}, f)
 
     def play(self, *extra):
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
@@ -1381,16 +1421,18 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
             os.remove(self.tmp + "/calls")
         return r.returncode, r.stdout.decode(), calls
 
-    def test_live_a_task_of_pueueds_asks_where_it_may_not_record_the_screen_waits_for_the_answer_and_nothing_where_it_may(self):
+    def test_live_a_task_of_pueueds_asks_where_it_may_not_with_the_display_lit_waits_for_the_answer_and_nothing_where_it_may(self):
         pueue = "pueue --config T/pueue.yml "
         asked = [pueue + "add --immediate --print-task-id --group default --label wk:setup -- T/python3-mac -I -c <script>",
-                 "CGRequestScreenCaptureAccess", pueue + "wait --quiet 0", pueue + "log 0 --json --full", pueue + "remove 0"]
-        # Nobody answers within wk_consent_wait: the setup fails, saying what to do at the screen, the task removed.
+                 "brightness 0.7", self.request, "brightness %s" % VARS["wk_display_brightness"],
+                 pueue + "wait --quiet 0", pueue + "log 0 --json --full", pueue + "remove 0"]
+        # Nobody answers within wk_consent_wait: the display set back all the same, the setup fails, saying what to do at
+        # the screen, the task removed.
         code, out, calls = self.play()
         self.assertEqual((code, "failed=1" in out, calls), (2, True, asked), out)
         self.assertIn("answer the panel pueued raised (it stays up): Open System Settings, and pueued switched on in Privacy & Security, "
-                      "Screen & System Audio Recording; with no panel, there: +, shift-command-G /Users/u/wk/pueue/pueued, Open. "
-                      "Nobody did within 4 s; then type the setup again.", out)
+                      "%s; with no panel, there: +, shift-command-G /Users/u/wk/pueue/pueued, Open. "
+                      "Nobody did within 4 s; then type the setup again." % self.where, out)
         self.assertEqual([n for n in os.listdir(self.tmp + "/state") if n.startswith("task-")], [])
         # Answered during the wait: changed, and nothing fails.
         timer = threading.Timer(1.5, lambda: open(self.tmp + "/state/granted", "w").close())
@@ -1398,9 +1440,9 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
         self.addCleanup(timer.cancel)
         code, out, calls = self.play()
         self.assertEqual((code, "changed=1" in out, "failed=1" in out, calls), (0, True, False, asked), out)
-        # Granted already: nothing asked.
+        # Granted already: nothing asked, the display untouched.
         code, out, calls = self.play()
-        self.assertEqual((code, "changed=0" in out, "CGRequestScreenCaptureAccess" in calls, calls[-1]), (0, True, False, pueue + "remove 0"), out)
+        self.assertEqual((code, "changed=0" in out, calls), (0, True, [asked[0]] + asked[4:]), out)
         code, out, calls = self.play("--check")
         self.assertEqual((code, calls), (0, []), out)
 
@@ -1409,6 +1451,11 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
             f.write("raise ImportError('no ctypes here')\n")
         code, out, calls = self.play()
         self.assertEqual((code, "failed=1" in out, calls[-1]), (2, True, "pueue --config T/pueue.yml remove 0"), out)
+
+
+class TestPueuedIsAskedForAccessibility(TestPueuedIsAskedForTheScreen):
+    """The bench role's accessibility.yml, as screen.yml above."""
+    tasks, request, where = "accessibility", "AXIsProcessTrustedWithOptions", "Accessibility"
 
 
 class TestThePasswordLoginwindowReads(unittest.TestCase):

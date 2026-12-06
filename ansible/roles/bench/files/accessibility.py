@@ -8,8 +8,20 @@ so it is what is polled. Prints `granted` last where it may, `asked` then `grant
 `asked` then `unanswered` (exit 1) otherwise."""
 
 import ctypes
+import subprocess
 import sys
 import time
+
+# The display lit while the panel is up, so that a person sees it (tolken, 2026-12-06: the panel was raised twice on a
+# screen held at wk_display_brightness, and nobody saw it), and set back to the level in argv[3] after the answer or the
+# wait; both by the xcode role's brightness.py, whose path is argv[2]. What it prints is not this script's to say; a
+# display it cannot set says so on stderr, and the asking goes on.
+LIT = "0.7"
+
+
+def display(level):
+    subprocess.run([sys.executable, "-I", sys.argv[2], level], stdout=subprocess.DEVNULL)
+
 
 cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
 ax = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
@@ -18,6 +30,7 @@ ax.AXIsProcessTrustedWithOptions.argtypes = [ctypes.c_void_p]
 if ax.AXIsProcessTrusted():
     print("granted")
     sys.exit(0)
+display(LIT)
 # {kAXTrustedCheckOptionPrompt: true}, a CFDictionary of CoreFoundation's own callbacks.
 keys = (ctypes.c_void_p * 1)(ctypes.c_void_p.in_dll(ax, "kAXTrustedCheckOptionPrompt").value)
 values = (ctypes.c_void_p * 1)(ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue").value)
@@ -28,12 +41,10 @@ options = cf.CFDictionaryCreate(None, ctypes.cast(keys, ctypes.c_void_p), ctypes
                                 ctypes.addressof(ctypes.c_char.in_dll(cf, "kCFTypeDictionaryValueCallBacks")))
 ax.AXIsProcessTrustedWithOptions(options)
 print("asked", flush=True)
-until = time.monotonic() + float(sys.argv[1]) if len(sys.argv) > 1 else time.monotonic()
-while True:
-    if ax.AXIsProcessTrusted():
-        print("granted")
-        sys.exit(0)
-    if time.monotonic() >= until:
-        print("unanswered")
-        sys.exit(1)
+until = time.monotonic() + float(sys.argv[1])
+while not ax.AXIsProcessTrusted() and time.monotonic() < until:
     time.sleep(2)
+said = "granted" if ax.AXIsProcessTrusted() else "unanswered"
+display(sys.argv[3])
+print(said)
+sys.exit(0 if said == "granted" else 1)

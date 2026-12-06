@@ -7,11 +7,15 @@
 # removed whatever happens, as `wk doctor`'s own read of it is.
 - name: Ask for pueued's Accessibility where it has none
   when: not ansible_check_mode
+  vars:
+    wk_brightness_py: "{{ wk_home }}/tools/ansible/roles/xcode/files/brightness.py"
   block:
+    # The display is lit while it asks and set back after, by the xcode role's brightness.py in wk's checkout.
     - name: Start a one-shot task of pueued's that asks
       ansible.builtin.command:
         argv: "{{ wk_pueue + ['add', '--immediate', '--print-task-id', '--group', 'default', '--label', 'wk:setup', '--',
-                  wk_mac_python ~ ' -I -c ' ~ (lookup('ansible.builtin.file', 'accessibility.py') | quote) ~ ' ' ~ wk_consent_wait] }}"
+                  wk_mac_python ~ ' -I -c ' ~ (lookup('ansible.builtin.file', 'accessibility.py') | quote) ~ ' ' ~ wk_consent_wait ~ ' '
+                  ~ (wk_brightness_py | quote) ~ ' ' ~ wk_display_brightness] }}"
       register: wk_access_task
       changed_when: false
 
@@ -27,7 +31,7 @@
       ansible.builtin.command:
         argv: "{{ wk_pueue + ['log', wk_access_task.stdout | trim, '--json', '--full'] }}"
       register: wk_access_log
-      changed_when: wk_access_said[:1] == ['asked']
+      changed_when: "'asked' in wk_access_said"
       vars:
         wk_access_said: "{{ ((wk_access_log.stdout | from_json)[wk_access_task.stdout | trim].output | default('')).splitlines() }}"
 

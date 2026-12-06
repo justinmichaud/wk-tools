@@ -283,6 +283,9 @@ These block the tracks named. Nothing in this file works around them.
       (pgo_run_benchmark.py, the person's "patch for minibrowser") can skip the screenshot as the previous tree's did,
       for `wk bench`'s legs too (one code path); wk's own capture is already taken only where allowed. Your call on
       both; the Accessibility consent stays either way (nothing dismisses a notification without it).
+      (2026-12-06, in code: the panels of 11:18 and 13:49 were raised on a dark display and nobody saw them; the
+      asking task itself lights the display to 0.7 before it asks and sets it back to wk_display_brightness after the
+      answer or the wait, where the grant is missing only; tests/test_provision_setup.py.)
 - [x] **N19. Full LTO on Linux kept; the crash found and handled** (the person, 2026-12-05: "Keep full pgo,
       investigate"). The measured jsc crashed in `Vector<Script>::reserveCapacity`'s `crashIfBorrowed` on garbage
       in `mainCommandLine.m_scripts`: the caller kept `newCapacity` in x10 across `fastMalloc@plt`, which it may

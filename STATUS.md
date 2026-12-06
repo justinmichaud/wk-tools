@@ -4793,3 +4793,16 @@ can still replace a slot while a bench of it runs; the binary or products readin
 K21b-7/8's chain.
 `./wk selftest`: 1159 tests OK (2 skipped); `ansible-playbook --syntax-check ansible/site.yml` passes. (A first full run
 failed test_provision_setup's live screen-consent test once under load; it passed alone and in the second full run.)
+
+## The consent panels lit, and the display at 0.0: in code, 2026-12-06 (not run on a Mac)
+
+Twice today a setup of tolken raised a consent panel on a display held at wk_display_brightness and nobody saw it: the
+Accessibility panel at 11:18 (unanswered within 600 s) and again at 13:49; the brightness was raised by hand through
+the xcode role's brightness.py. Now the asking task does it: screen_capture.py and accessibility.py, where the
+preflight says the grant is missing, run brightness.py (`<wk_home>/tools/ansible/roles/xcode/files/brightness.py`,
+passed in by screen.yml and accessibility.yml) with 0.7 before they ask, and with wk_display_brightness after the answer
+or the wait, before their last word; where the grant is present nothing runs. **Proven by the test**
+(tests/test_provision_setup.py, TestPueuedIsAskedForTheScreen and TestPueuedIsAskedForAccessibility: a real Ansible,
+the fake pueue, CoreGraphics and ApplicationServices, a brightness.py that records its argv): `brightness 0.7` precedes
+the request and `brightness <pin>` follows it, unanswered and answered alike; granted, no brightness call and changed=0.
+**Live:** at the next Mac that asks.
