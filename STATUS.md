@@ -4961,3 +4961,12 @@ passing); a scratch CMake 3.31 project with these lines links a C shared library
 `-fprofile-generate` and evaluates the Swift expression without error (no swiftc here). **Proven only live:** that the
 Mac's swiftc (Swift 6.4.2) takes `-Xclang-linker` for a Darwin link and the instrumented JavaScriptCore links: the next
 `wk build <ws> jsc-release-pgo` on tolken.
+
+## `wk ab` keeps a build it wants that is already running: in code, 2026-12-06 (not run)
+
+Found on tolken, 2026-12-06: `wk ab ghf ...` typed again while a workspace's mac-release-pgo ran; `wk build <ws>
+mac-release-pgo --detach` exited 2 (BUSY: the same preset twice is refused, by design) and `wk ab` ended at that step,
+the benches unqueued. Now a `wk build` that exits 2 for the preset `wk ab` asked for is the build it wants: `wk ab` says
+"<ws>: <preset> is already building: kept" and goes on; any other failure ends it as before. tests/test_ab.py: the fake
+build of aa-mac-b exits 2 for both presets, wk ab exits 0, says each kept, and queues both benches; the failing-step
+test now fails its build with exit 1.

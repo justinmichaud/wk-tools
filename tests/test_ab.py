@@ -96,9 +96,9 @@ class Ab(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[-1], self.typed["lin"]), (4, "error: lin: `wk ls` exited 4: cannot reach lin", ["ls"]))
 
     def test_the_machines_named_alone_every_suite_by_default_and_the_first_step_that_fails_ends_it(self):
-        self.said = {("mac", "build", "aa-mac-b"): Result(2, "", "error: aa-mac-b is already building (aa-mac-b:build:jsc-release-pgo)\n")}
+        self.said = {("mac", "build", "aa-mac-b"): Result(1, "", "error: aa-mac-b is a workspace of another repository\n")}
         r = self.w.wk("ab", "aa", A, B, "--machines", "mac")
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (2, "error: mac: `wk build aa-mac-b jsc-release-pgo` exited 2; what was queued before it stays queued"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: mac: `wk build aa-mac-b jsc-release-pgo` exited 1; what was queued before it stays queued"))
         self.assertNotIn("lin", self.typed)
         self.assertEqual(self.typed["mac"][-1], "build aa-mac-b jsc-release-pgo --detach")
         r = self.w.wk("ab", "aa", A)
@@ -109,6 +109,16 @@ class Ab(unittest.TestCase):
         self.typed.clear()
         self.assertEqual(self.w.wk("ab", "aa", A, B, "--suites", "js3").code, 0)
         self.assertEqual(sorted(self.typed), ["box", "lin", "mac"])
+
+    def test_a_build_of_the_preset_already_running_is_kept_and_the_chain_goes_on(self):
+        # tolken, 2026-12-06: `wk ab ghf ...` typed again while a workspace's mac-release-pgo ran stopped at its `wk build`.
+        self.said = {("mac", "build", "aa-mac-b"): Result(2, "", "error: aa-mac-b is already building (aa-mac-b:build:mac-release-pgo)\n")}
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3,sp3", "--rounds", "3", "--machines", "mac")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> aa-mac-b: jsc-release-pgo is already building: kept\n==> mac: wk build aa-mac-a mac-release-pgo --detach\n", r.err)
+        self.assertIn("==> aa-mac-b: mac-release-pgo is already building: kept\n", r.err)
+        self.assertEqual(self.typed["mac"][-2:], ["bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach",
+                                                  "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach"])
 
     def test_wait_waits_for_each_machines_chain_and_the_report_is_each_suites_latest_summary_a_failure_in_its_place(self):
         self.said = {("mac", "bench", "aa-mac-a"): Result(0, "aa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n"),

@@ -1207,6 +1207,9 @@ results directory and the log. What follows is the design after that decision.
       <ref>^{commit}` in the first machine's A workspace after `wk new`, printed `a: <ref> = <sha>`, every machine
       checked out at the sha; a ref that resolves to nothing ends `wk ab`; the report names each workspace's HEAD
       (in code 2026-12-06, tests/test_ab.py).
+      Bug (tolken, 2026-12-06): typed again while a workspace's mac-release-pgo ran, `wk build --detach` exited 2 (the
+      same preset twice) and `wk ab` stopped with the benches unqueued; fixed the same day: exit 2 of a build `wk ab`
+      wants is that build, kept ("<ws>: <preset> is already building: kept"), and the chain goes on.
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the
