@@ -1,6 +1,7 @@
 """`wk ab` (wk.cmd.ab, PLAN.md K21a): an A/B of two refs queued as a chain on each server through the commands that
 exist, and its report composed from their results."""
 
+import json
 import unittest
 
 from tests.world import World
@@ -12,7 +13,7 @@ A, B = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 class Ab(unittest.TestCase):
     def setUp(self):
         self.w = World()       # typed on the workstation; lin, mac and box are the servers
-        self.typed, self.read, self.refs, self.heads = {}, [], {}, {}
+        self.typed, self.read, self.refs, self.heads, self.live = {}, [], {}, {}, []
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
 
@@ -26,6 +27,10 @@ class Ab(unittest.TestCase):
                 ref = call.argv[-1][:-len("^{commit}")]
                 sha = self.refs.get(ref, ref if len(ref) == 40 else None)
                 return Result(0, sha + "\n") if sha else Result(1, "")
+            if call.argv[1] == "status" and "--json" in call.argv:
+                # The workspace's tasks there: those the test says have not ended.
+                self.read.append((name, " ".join(call.argv[1:])))
+                return Result(2 if self.live else 0, json.dumps({"tasks": [{"label": label, "state": state} for label, state in self.live]}))
             self.typed.setdefault(name, []).append(" ".join(call.argv[1:]))
             said = self.said.get((name, call.argv[1], call.argv[2] if len(call.argv) > 2 else ""), None) if hasattr(self, "said") else None
             return said if said is not None else Result(0, "")
@@ -54,7 +59,7 @@ class Ab(unittest.TestCase):
         self.refs = {"main": A, "origin/fix": B}
         r = self.w.wk("ab", "aa", "main", "origin/fix", "--suites", "js3", "--machines", "mac,lin")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(self.read, [("mac", "enter aa-mac-a -- git rev-parse --verify --quiet main^{commit}"),
+        self.assertEqual([read for read in self.read if "rev-parse" in read[1]], [("mac", "enter aa-mac-a -- git rev-parse --verify --quiet main^{commit}"),
                                      ("mac", "enter aa-mac-a -- git rev-parse --verify --quiet origin/fix^{commit}")])
         self.assertIn("==> a: main = %s\n==> b: origin/fix = %s\n" % (A, B), r.err)
         for name in ("mac", "lin"):
@@ -119,6 +124,18 @@ class Ab(unittest.TestCase):
         self.assertIn("==> aa-mac-b: mac-release-pgo is already building: kept\n", r.err)
         self.assertEqual(self.typed["mac"][-2:], ["bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach",
                                                   "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach"])
+
+    def test_typed_again_a_bench_still_queued_is_kept_and_not_queued_twice(self):
+        # tolken, 2026-12-06: the first `wk ab ghf`'s benches sat queued behind the builds; a second would double the night.
+        words = ("ab", "aa", A, B, "--suites", "js3,sp3", "--rounds", "3", "--machines", "mac")
+        self.assertEqual(self.w.wk(*words).code, 0)
+        self.typed.clear()
+        self.live = [("aa-mac-a:build:mac-release-pgo:gen", "running"), ("aa-mac-a:bench:js3", "queued"), ("aa-mac-a:bench:sp3", "done")]
+        r = self.w.wk(*words)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> aa-mac-a: bench js3 is already queued: kept\n", r.err)
+        self.assertEqual([t for t in self.typed["mac"] if t.startswith("bench")], ["bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach"])
+        self.assertIn(("mac", "status aa-mac-a --json"), self.read)
 
     def test_wait_waits_for_each_machines_chain_and_the_report_is_each_suites_latest_summary_a_failure_in_its_place(self):
         self.said = {("mac", "bench", "aa-mac-a"): Result(0, "aa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n"),

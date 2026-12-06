@@ -4970,3 +4970,12 @@ the benches unqueued. Now a `wk build` that exits 2 for the preset `wk ab` asked
 "<ws>: <preset> is already building: kept" and goes on; any other failure ends it as before. tests/test_ab.py: the fake
 build of aa-mac-b exits 2 for both presets, wk ab exits 0, says each kept, and queues both benches; the failing-step
 test now fails its build with exit 1.
+
+## `wk ab` keeps a bench it wants that is already queued: in code, 2026-12-06 (not run)
+
+Read on tolken's live queue, 2026-12-06: after the first `wk ab ghf ...` its benches `ghf-tolken-a:bench:js3` and
+`:sp3` sat queued (tasks 33, 34) behind the builds, and a re-typed `wk ab` would have queued a second pair, doubling
+the night. `wk ab` now reads `wk status <a> --json` on each machine once before its benches (one command; `wk ls`
+lists no tasks): a suite whose `<a>:bench:<suite>` is queued, running or stalled is said ("<a>: bench <suite> is
+already queued: kept") and not typed again; the rest are queued as before. A reading that is not JSON ends `wk ab`
+with its code. tests/test_ab.py: typed twice with js3's bench queued and sp3's done, the second types only sp3's bench.

@@ -16,7 +16,8 @@ Every step is the existing command typed on that machine (`wk new`, `wk enter --
 ref and nothing else of its own, but `wk build` applies wk's patches to it (webkit.PATCHES), and git refuses to move
 from a commit with a patched file to one where upstream changed that file; forced, the tracked files are the ref's
 exactly (`git status` clean, untracked files kept), and the build applies the patches again; the first that fails ends `wk ab` with its code (but a `wk build` refused because that preset is
-already building there, exit 2: that build is the one wanted, and is kept), and what was
+already building there, exit 2: that build is the one wanted, and is kept; and a bench of A's that `wk status <a>
+--json` there lists as queued or running is kept, not queued again), and what was
 queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
 suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
 shared. The command returns once everything is queued.
@@ -39,6 +40,7 @@ them): `wk rm` them when read.
 Exit code: 0 queued, or every machine measured; 1 a step failed, a machine failed, or a suite ended NOT MEASURED, NOT
 RUN or FAILED."""
 
+import json
 import re
 
 from wk.bench import suites
@@ -85,6 +87,16 @@ def typed(inv, conf, argv):
     """`wk <argv>` typed on `conf`, printed first; its exit code."""
     info("%s: wk %s" % (conf.name, " ".join(argv)))
     return inv.machine(conf.name).run(["wk"] + argv, stream=True).rc
+
+
+def benches(inv, conf, ws):
+    """The labels of the workspace's tasks on `conf` that have not ended, as `wk status <ws> --json` there lists them."""
+    r = inv.machine(conf.name).run(["wk", "status", ws, "--json"])
+    try:
+        rows = json.loads(r.out)["tasks"]
+    except (ValueError, KeyError, TypeError):
+        die("%s: `wk status %s --json` exited %d and printed no tasks: %s" % (conf.name, ws, r.rc, r.err.strip()), r.rc or 1)
+    return {row["label"] for row in rows if row["state"] in ("queued", "running", "stalled")}
 
 
 def resolve(inv, conf, ws, ref):
@@ -154,7 +166,12 @@ def queue(inv, args):
                 if rc:
                     die("%s: `wk build %s %s` exited %d; what was queued before it stays queued" % (conf.name, ws, preset, rc), rc)
         a, b = [ws for _, ws in arms(args.name, conf)]
+        waiting = benches(inv, conf, a)
         for suite in have:
+            if "%s:bench:%s" % (a, suite.name) in waiting:
+                # An earlier `wk ab`'s bench, still queued or running: queued again it would run twice (tolken, 2026-12-06).
+                info("%s: bench %s is already queued: kept" % (a, suite.name))
+                continue
             rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"])
             if rc:
                 die("%s: `wk bench %s %s --against %s` exited %d; what was queued before it stays queued" % (conf.name, a, suite.name, b, rc), rc)

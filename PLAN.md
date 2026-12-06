@@ -1209,7 +1209,9 @@ results directory and the log. What follows is the design after that decision.
       (in code 2026-12-06, tests/test_ab.py).
       Bug (tolken, 2026-12-06): typed again while a workspace's mac-release-pgo ran, `wk build --detach` exited 2 (the
       same preset twice) and `wk ab` stopped with the benches unqueued; fixed the same day: exit 2 of a build `wk ab`
-      wants is that build, kept ("<ws>: <preset> is already building: kept"), and the chain goes on.
+      wants is that build, kept ("<ws>: <preset> is already building: kept"), and the chain goes on. Likewise a bench:
+      one of A's that `wk status <a> --json` there lists as queued or running is kept ("<ws>: bench <suite> is already
+      queued: kept"), not queued twice (tolken's queue, 2026-12-06; in code the same day).
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the
