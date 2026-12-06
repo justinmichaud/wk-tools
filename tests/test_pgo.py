@@ -258,6 +258,17 @@ class TheThreeTasks(unittest.TestCase):
             self.assertEqual([line.split()[:2] for line in w.wk("status", "x").out.splitlines()],
                              [[labels[0], "running"], [labels[1], "queued"], [labels[2], "queued"]])
 
+    def test_a_checkout_before_upstreams_cmake_pgo_is_refused_naming_the_plain_preset(self):
+        # The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward".
+        for here, preset, plain in (("lin", "jsc-release-pgo", "jsc-release"), ("mac", "mac-release-pgo", "mac-release")):
+            w = world(here=here)
+            w.workspace("x", on=here)
+            w.machines[here].on(("fake-exec", "x", SRC, "git", "merge-base", "--is-ancestor", webkit.PGO_SINCE, "HEAD"), Result(1, ""))
+            r = w.wk("build", "x", preset, "--detach")
+            self.assertEqual((r.code, r.err), (1, "error: x is at a commit before upstream's CMake PGO (94556bd2): profile-guided builds are "
+                                                  "for 2.52 onward (the person, 2026-12-06); `wk build x %s` builds it plain\n" % plain))
+            self.assertEqual(w.pueue[here].tasks, {})
+
     def test_the_same_build_again_is_refused_and_kill_ends_all_three(self):
         w, _ = self.queued("lin", "jsc-release-pgo")
         r = w.wk("build", "x", "jsc-release-pgo")

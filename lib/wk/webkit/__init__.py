@@ -360,6 +360,18 @@ def image_argv(preset, home, out, jobs):
                                                PATCHES, patches()])
 
 
+# Upstream's CMake PGO ([CMake][GLIB] Support PGO features in regular CMake builds with clang, 2026-04-10; in 2.52 and
+# not in 2.46). The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward": a checkout without it builds
+# and measures the plain preset, the Mac's Xcode PGO too (a 2.46 tree predates the whole setup).
+PGO_SINCE = "94556bd2d2ae842db20073afba23f52412dc6d81"
+PGO_ARGV = ["git", "merge-base", "--is-ancestor", PGO_SINCE]
+
+
+def plain(preset_name, kind):
+    """The plain preset of a profile-guided one (wpe-release of wpe-release-pgo), or the preset itself."""
+    return resolve(preset_name, kind).pgo or preset_name
+
+
 def board_presets(board):
     """The presets `--on <board>` builds: WPE's, cross-compiled; the profile-guided one for a 64-bit board alone (the
     person, 2026-12-06, Q14: "PGO is only needed for 64-bit")."""

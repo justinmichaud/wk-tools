@@ -1324,6 +1324,9 @@ claim without a board (N16).
       - [x] 3. buildbox4 as a second cross builder (2026-12-06: `builder=moose,buildbox4`, the one conf addition, flagged
         for the person; `wk build --on <board>` typed on a second builder builds there, its SDK from nothing; `wk ab`'s
         chain unchanged, AB-STATUS Q25: arm b on buildbox4 needs its products moved to moose and the board; STATUS.)
+- [x] **K21b-10. No PGO before 2.52** (the person, 2026-12-06 evening: "Do not apply pgo to 2.46, only to 2.52 onward";
+      in code the same evening, STATUS): a PGO preset on a checkout without upstream's CMake PGO (94556bd2) refused naming
+      the plain preset; `wk ab` measures the plain presets on both arms where either lacks it.
 
 
 ## Track Q: the Mac's declared state

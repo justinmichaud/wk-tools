@@ -10,7 +10,8 @@ build that succeeds writes the commit it built, its preset and the patches in it
 each re-entering wk (lib/wk/bench/pgo.py), labelled <ws>:build:<preset>:gen, :collect and :use: the instrumented build,
 the collection of its profile under the benchmark guards (on a board, in the board's group, the legs on the board), and
 the measured build with full LTO (on a board then deployed as the slot). A task that fails fails the ones after it;
-`wk build <ws> --kill` kills all three.
+`wk build <ws> --kill` kills all three. A checkout before upstream's CMake PGO (94556bd2, 2026-04-10:
+2.46 is) is refused a PGO preset, naming the plain one (the person, 2026-12-06: "only to 2.52 onward").
 
 A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2; image-rpi5-32, the Pi 5's
 32-bit userland, a target wk's patch 0002 adds, K21b-9) builds on a Linux server, in the workspace's container, as one
@@ -113,6 +114,10 @@ def main(args, inv):
     elif building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:
+        driver = inv.driver(ws.driver, inv.here)
+        if not inv.here.run(driver.exec_argv(ws, webkit.PGO_ARGV + ["HEAD"])).ok:
+            die("%s is at a commit before upstream's CMake PGO (%s): profile-guided builds are for 2.52 onward (the person, "
+                "2026-12-06); `wk build %s %s` builds it plain" % (ws.name, webkit.PGO_SINCE[:8], ws.name, preset.pgo))
         return chain(inv, tasks, ws, preset, args)
     out = ws.path + "/build"
     if preset.system in webkit.IMAGES:

@@ -20,7 +20,9 @@ exactly (`git status` clean, untracked files kept), and the build applies the pa
 already building there, exit 2: that build is the one wanted, and is kept; and a bench of A's that `wk status <a>
 --json` there lists as queued or running is kept, not queued again), and what was
 queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
-suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
+suites' own, the profile-guided ones; where either arm's commit is before upstream's CMake PGO (94556bd2,
+2026-04-10: 2.46 is), both arms build and measure the plain presets, said (the person, 2026-12-06: "Do not apply pgo to
+2.46, only to 2.52 onward"). With no --machines, every server of the fleet that holds workspaces and is not
 shared; never a bench board, which needs its person: its medium flashed with its image and `wk board boot <board>`.
 
 A bench board named in --machines (K21b-8) is measured from its builder, a Linux server: its two workspaces are made there
@@ -53,6 +55,7 @@ RUN or FAILED."""
 import json
 import re
 
+from wk import webkit
 from wk.bench import suites
 from wk.core.act import die, info
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
@@ -181,7 +184,18 @@ def queue(inv, args):
                 refs = pinned(inv, conf, ws, named)
             step(inv, conf, ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]])
         on = at(conf)[1]
-        for preset in presets(conf, have):
+        kind = "linux" if conf.kind == "board" else conf.kind
+        wanted = presets(conf, have)
+        # The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward": where either arm is before upstream's
+        # CMake PGO, both arms build and measure the plain presets, so the two are built alike.
+        before = [refs[arm] for arm, ws in arms(args.name, conf)
+                  if not run(inv, conf, ["enter", ws, "--"] + webkit.PGO_ARGV + [refs[arm]]).ok]
+        plain = bool(before) and any(webkit.resolve(p, kind).pgo for p in wanted)
+        if plain:
+            wanted = list(dict.fromkeys(webkit.plain(p, kind) for p in wanted))
+            info("%s: %s is before upstream's CMake PGO (%s): both arms measure %s"
+                 % (conf.name, before[0], webkit.PGO_SINCE[:8], ", ".join(wanted)))
+        for preset in wanted:
             for arm, ws in arms(args.name, conf):
                 rc = typed(inv, conf, ["build", ws, preset, "--detach"] + on)
                 if rc == BUSY:
@@ -198,7 +212,8 @@ def queue(inv, args):
                 # An earlier `wk ab`'s bench, still queued or running: queued again it would run twice (tolken, 2026-12-06).
                 info("%s: bench %s is already queued: kept" % (a, suite.name))
                 continue
-            rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"] + on)
+            measured = ["--preset", webkit.plain(suites.board_preset(conf) if conf.kind == "board" else suite.preset, kind)] if plain else []
+            rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"] + measured + on)
             if rc:
                 die("%s: `wk bench %s %s --against %s` exited %d; what was queued before it stays queued" % (conf.name, a, suite.name, b, rc), rc)
     info("%s is queued: `wk ab %s --wait` waits for it and prints the report" % (args.name, args.name))

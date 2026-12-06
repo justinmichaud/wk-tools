@@ -5225,3 +5225,17 @@ private index; the selftest's live check). Tests (tests/test_build.py, real git 
 Since line skipped and recorded at a commit before it, applied at the commit; `same_patches` for both records.
 **Live:** a build in a `webkitglib/2.46` workspace (its first: K21b's 2.46 cells).
 `./wk selftest`: 1202 tests OK (2 skipped).
+
+## No PGO before 2.52: in code, 2026-12-06 (not run)
+
+The person, 2026-12-06 evening: "Do not apply pgo to 2.46, only to 2.52 onward". The line is upstream's CMake PGO commit,
+94556bd2 (2026-04-10; in 2.52, not in 2.46), `webkit.PGO_SINCE`, read in the workspace as `git merge-base --is-ancestor
+94556bd2 <commit>`, for the Mac's Xcode PGO too (no upstream gate of its own, but a 2.46 tree predates the whole setup).
+`wk build <ws> <pgo preset>` on a checkout whose HEAD lacks it is refused before anything is queued, naming the plain
+preset (`x is at a commit before upstream's CMake PGO (94556bd2): ... `wk build x jsc-release` builds it plain`).
+`wk ab` reads each arm's pinned commit on each machine after the checkout: where either lacks it, both arms build the
+plain presets (jsc-release, mac-release, wpe-release) and each bench is given `--preset <plain>`, said as `<machine>:
+<sha> is before upstream's CMake PGO (94556bd2): both arms measure <presets>`. Tests: tests/test_pgo.py (the refusal on
+moose and the Mac, nothing queued), tests/test_ab.py (B before the line: both arms plain on the Mac and on the Pi 5, the
+benches' `--preset`, the line printed). **Live:** the first `wk ab` with a 2.46 arm.
+`./wk selftest`: 1204 tests OK (2 skipped).

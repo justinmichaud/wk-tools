@@ -15,12 +15,16 @@ A, B = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 class Ab(unittest.TestCase):
     def setUp(self):
         self.w = World(confs=BOARDS)       # typed on the workstation; lin, mac and box are the servers, lin the boards' builder
-        self.typed, self.read, self.refs, self.heads, self.live = {}, [], {}, {}, []
+        self.typed, self.read, self.refs, self.heads, self.live, self.before = {}, [], {}, {}, [], set()
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
 
     def answer(self, name):
         def answer(call):
+            if "merge-base" in call.argv:
+                # Whether the arm's commit contains upstream's CMake PGO: those the test names do not.
+                self.read.append((name, " ".join(call.argv[1:])))
+                return Result(1 if call.argv[-1] in self.before else 0, "")
             if "rev-parse" in call.argv:
                 # git in the workspace: a ref the test names resolves to its commit, a full sha to itself; HEAD is the arm's.
                 self.read.append((name, " ".join(call.argv[1:])))
@@ -159,6 +163,23 @@ class Ab(unittest.TestCase):
         self.assertEqual(self.typed["lin"][-1], "bench aa-lin-a js3 --last")
         self.said[("lin", "bench", "aa-lin-a")] = Result(0, "aa-lin-a:bench:js3\nResults ARE significant\ndirectory: /y\n")
         self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin").code, 0)
+
+    def test_where_either_arm_is_before_upstreams_cmake_pgo_both_arms_build_and_measure_the_plain_presets(self):
+        # The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward".
+        self.before = {B}
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3,sp3", "--rounds", "3", "--machines", "mac,rpi5")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(self.typed["mac"][5:], [
+            "build aa-mac-a jsc-release --detach", "build aa-mac-b jsc-release --detach",
+            "build aa-mac-a mac-release --detach", "build aa-mac-b mac-release --detach",
+            "bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach --preset jsc-release",
+            "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach --preset mac-release"])
+        self.assertEqual(self.typed["lin"][5:], [
+            "build aa-rpi5-a wpe-release --detach --on rpi5", "build aa-rpi5-b wpe-release --detach --on rpi5",
+            "bench aa-rpi5-a js3 --against aa-rpi5-b --rounds 3 --detach --preset wpe-release --on rpi5",
+            "bench aa-rpi5-a sp3 --against aa-rpi5-b --rounds 3 --detach --preset wpe-release --on rpi5"])
+        self.assertIn("==> mac: %s is before upstream's CMake PGO (94556bd2): both arms measure jsc-release, mac-release\n" % B, r.err)
+        self.assertIn(("mac", "enter aa-mac-b -- git merge-base --is-ancestor 94556bd2d2ae842db20073afba23f52412dc6d81 " + B), self.read)
 
     # K21b-8: a bench board in --machines is measured from its builder (lin).
     def test_a_boards_chain_is_on_its_builder_with_on_the_board_and_a_32_bit_boards_preset_is_the_plain_one(self):
