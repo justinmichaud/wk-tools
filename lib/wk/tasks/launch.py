@@ -24,13 +24,13 @@ def builds(tasks, ws):
     return [t for t in tasks if t.label.startswith(ws + ":build:")]
 
 
-def preset(inv, ws, name):
-    """The preset called `name`, or with none the one the workspace built last."""
+def preset(inv, ws, name, command):
+    """The preset called `name`, or with none the one the workspace built last, for `wk <command>`."""
     built = builds(inv.tasks(inv.here).status(), ws.name)
     if not name and not built:
         die("%s has built nothing, so there is no preset to repeat: name one of %s"
             % (ws.name, ", ".join(webkit.names(inv.fleet.here.kind))))
-    return webkit.resolve(name or built[-1].label.split(":")[2], inv.fleet.here.kind)
+    return webkit.image(webkit.resolve(name or built[-1].label.split(":")[2], inv.fleet.here.kind), command)
 
 
 def failed(tasks, task, label, more=""):

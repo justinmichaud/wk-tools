@@ -158,11 +158,12 @@ JETSTREAM3, SPEEDOMETER3 = "jetstream3-" + VARS["wk_jetstream3"]["commit"], "spe
 SERVER = [CLAUDE, "agents/pi/" + VARS["wk_pi_version"], "node-" + VARS["wk_node"], JETSTREAM3, SPEEDOMETER3, "pueue-" + VARS["wk_pueue_version"]]
 SDK = "webkit-container-sdk-" + __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"].rsplit(":", 1)[1]
 # What each kind's roles install under cache/ (ansible/site.yml), which is what `wk gc` keeps there: a role that comes
-# to install another download is given its pin by its lane, and its row here.
+# to install another download is given its pin by its lane, and its row here. A Linux server's also keeps `yocto`, the
+# downloads and shared state a board's image build leaves there (webkit.image_argv).
 INSTALLED = {
     "desk": [CLAUDE, ANSIBLE, SAMPLY],
-    "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:] + [SDK],
-    "box": [pin for pin in SERVER if pin not in (JETSTREAM3, SPEEDOMETER3)] + [SDK],
+    "lin": SERVER[:-1] + [SAMPLY] + SERVER[-1:] + ["yocto", SDK],
+    "box": [pin for pin in SERVER if pin not in (JETSTREAM3, SPEEDOMETER3)] + ["yocto", SDK],
     "mac": SERVER[:-1] + ["cmake-" + VARS["wk_cmake_version"], "ninja-" + VARS["wk_ninja_version"], "ccache-" + VARS["wk_ccache_version"], SAMPLY] + SERVER[-1:],
     "vault": [CLAUDE, "websocat-" + VARS["wk_websocat_version"], VARS["wk_xcode_xip"],
               VARS["wk_ubuntu"]["24.04"]["arm64"]["url"].rsplit("/", 1)[-1]],

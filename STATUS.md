@@ -4423,3 +4423,58 @@ it with its builder and image. DESIGN.md's Vocabulary has the term. tests/test_b
 missing keys, a bad arch, the builder's kind across `load`, the tree's three boards, the `machine ls` rows, setup,
 install, check, `--on` and the API refused with nothing run, and the inventory without the board. `./wk selftest`:
 1097 tests OK (2 skipped). Not run against moose or a board.
+
+## K21b-2, image presets: in code, 2026-12-06 (no image built, no bitbake run)
+
+`image-rpi5-64`, `image-rpi4-64`, `image-rpi4-32`, `image-rpi3-32` are rows of PRESETS of a new system `yocto`, Linux
+only, the flag `--cross-target=<rpi5|rpi4|rpi4|rpi3>-<64|64|32|32>bits-mesa` (what both the helper and build-webkit take,
+for K21b-3). `wk build <ws> image-rpi5-64` is one task in the build group through `launch.start` (sized as a port's
+compile, 4608 MB a job, handed to bitbake as BB_NUMBER_THREADS and PARALLEL_MAKE): `webkit.IMAGE` copies wk's fragments
+(lib/wk/bench/yocto/pgo.conf, tailscale.conf, bench.conf) into the checkout's `Tools/yocto/image_extras/`, then runs
+`cross-toolchain-helper --cross-target=<t> --image-extras pgo+tailscale+bench` with `--build-toolchain`, then
+`--build-image`, copies the images to `<ws>/build/<preset>/` and writes `wk-built`: `<sha> <preset>`, upstream's
+version line, the files. `wk build`'s last lines and `--help` give the flash (bmaptool) and the two boot-partition
+files. `run`, `test`, `samply` and `bench` refuse an image preset; a board's `image=` must name one.
+
+**The helper, read (WebKit a45b10fc, 2026-12-04):** its workdir is `<checkout>/WebKitBuild/CrossToolChains/<target>/`,
+from the script's own location; no flag or variable moves it, and `WEBKIT_OUTPUTDIR` is not read. It records its own
+path (`.path`) and the SDK's (`build/toolchain/.toolchain_path_configured`) and re-initialises (wipes) or reinstalls
+when either differs, and the SDK's environment script holds absolute sysroot paths, so a workdir shared through a
+symlink by two workspaces would be wiped by each in turn: **the plan's "SDK workdir under the wk home's cache" is not
+possible without patching upstream**, and the workdir stays where the helper puts it, one per workspace. What upstream
+does offer is its README's "external Yocto cache": `DL_DIR` and `SSTATE_DIR` outside WebKitBuild, passed through
+`BB_ENV_PASSTHROUGH_ADDITIONS`; wk sets them to `<wk home>/cache/yocto/{downloads,sstate}` (pinned for `wk gc` on a Linux
+server), so a second workspace or a changed fragment rebuilds from shared state. `--image-extras a+b` names
+`Tools/yocto/image_extras/<a>.conf`, appended to local.conf at the workdir's initialisation; the version line `<target>
+<md5>` hashes the target's conf files, the helper and the chosen fragments' text, is written to the workdir's
+`.target-info-version` (and logged as "Store toolchain and target version info"), and goes into the image as
+`/usr/share/cross-target-info-version` (with `.image-extras` as `cross-target-info-image-extras`). A changed hash or
+extras list wipes the whole workdir unless `--no-wipe-on-change` (or `WEBKIT_CROSS_WIPE_ON_CHANGE=0`), which keeps the
+old environment and its CMake caches: wk does not pass it. `--build-toolchain` unpacks the SDK to
+`<workdir>/build/toolchain/` (its environment script patched to take clang when CC says so); `--build-image` copies
+`webkit-dev-ci-tools.{tar.xz,wic.xz,wic.bmap}` to `<workdir>/build/image/` and **does nothing when those files exist**,
+whatever changed. `WEBKIT_CONTAINER_SDK=1` (the SDK container's) only makes it drop jhbuild's variables.
+
+**Decisions the plan left open.** (1) No layer of the manifest has tailscale, and a local.conf fragment cannot carry a
+unit or a script (bitbake's conf syntax has no functions), so two recipes of wk's sit beside the fragments,
+`wk-tailscale.bb` (upstream's static release at the old tree's pin and checksums; units for the Wi-Fi file, the join
+and the boot partition's mount) and `wk-bench.bb` (the watchdog timer, Wi-Fi power save off), named by `BBFILES +=` in
+their fragment and copied with them; because the hash reads the fragments' text alone and `--build-image` rebuilds
+nothing it has, the copy appends each recipe's sha256 to its fragment. (2) `core_freq_fixed=1` for every board in place
+of `core_freq_min=<core_freq>` (the firmware's documentation prefers it, one line for all models); the per-board pins as
+`RPI_EXTRA_CONFIG:append:raspberrypi5/4/3` overrides in the one fragment. (3) The governor and perf_event_paranoid on
+the kernel's command line (`cpufreq.default_governor=performance`, `sysctl.kernel.perf_event_paranoid=-1`), no unit.
+(4) chrony replaces the image's ntp. (5) meta-raspberrypi names the SD card (root=/dev/mmcblk0p2, wic's fstab /boot on
+mmcblk0p1): the Pi 5's root is set to sda2 (its USB SSD whole), /boot is left out of the fstab (`--no-fstab-update`),
+and wk's units mount the partition labelled `boot`. (6) The join file is one line `<name> <key>`, as the Mac's join line
+carries both: the image has no board name of its own. (7) The watchdog waits 10 minutes after boot, a first guess.
+
+**Proven only live:** none of the fragments or recipes has been parsed by bitbake (unavailable here): their syntax, the
+`BBFILES` path, the licence checksum, the units and the zram, chrony and config.txt results are the first image's to
+show (`wk build <ws> image-rpi5-64` on moose, then a boot). The Pi 3 and Pi 4 one-medium flash (root into the bench
+partition, boot files under `<preset>/` of the rescue's) is K21b-4's to settle with tryboot. Tests (tests/test_image.py):
+the task's argv and lines, each preset's target, the refusal on a Mac and by the other commands, a board's `image=`,
+and `webkit.IMAGE` run by a real sh and git with a stand-in helper: the extras' placement with the recipes' sha256, the
+helper's two calls, the images copied and `wk-built`'s content, a failed helper ending it with no record.
+`./wk selftest`: 1105 tests OK (2 skipped). The gc test's pins of a Linux server gain `yocto`, and test_webkit's preset
+list the four images.

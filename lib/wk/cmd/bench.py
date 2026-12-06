@@ -80,7 +80,7 @@ def main(args, inv):
             "    say which guard refuses it, and its remedy, to the person" % inv.env["WK_AGENT"], NEEDS_PERSON)
     ws = launch.workspace(inv, args.ws, "bench")
     against = launch.workspace(inv, args.against, "bench") if args.against else None
-    preset = webkit.resolve(args.preset or suite.preset, here.kind)
+    preset = webkit.image(webkit.resolve(args.preset or suite.preset, here.kind), "bench")
     if preset.jsc_only != (suite.build == suites.JSC):
         die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
     if inv.env.get("PUEUE_GROUP") == GROUP:

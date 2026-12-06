@@ -19,7 +19,7 @@ COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",),
 
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "test")
-    preset = launch.preset(inv, ws, args.preset)
+    preset = launch.preset(inv, ws, args.preset, "test")
     named = webkit.paths(args.tail)
     if named and not preset.jsc_only:
         r = inv.here.run(inv.driver(ws.driver, inv.here).exec_argv(ws, webkit.missing_argv(ws.path + "/src", named)))

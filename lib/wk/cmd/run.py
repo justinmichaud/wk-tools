@@ -12,7 +12,7 @@ COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws",), runs=True
 
 def main(args, inv):
     ws = launch.workspace(inv, args.ws, "run")
-    preset = launch.preset(inv, ws, args.preset)
+    preset = launch.preset(inv, ws, args.preset, "run")
     tty = inv.terminal()
     argv = inv.driver(ws.driver, inv.here).exec_argv(ws, webkit.run_argv(preset, ws.path + "/build", args.tail), tty=tty)
     return inv.here.act(argv, stream=True, tty=tty).rc

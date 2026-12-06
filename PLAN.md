@@ -1201,7 +1201,7 @@ claim without a board (N16).
       setup <board>` refused naming `wk build <ws> <image>` and the flash), is checked by `wk doctor --on <board>`
       (K21b-6's rows) and listed by `wk machine ls` with its builder and image. Done: the confs parse and a board
       without builder= or image= is refused naming the key; `machine ls` shows the rows; selftest.
-- [ ] **K21b-2. Image presets.** Where: `lib/wk/webkit/__init__.py` (a `YOCTO` system), `lib/wk/cmd/build.py`,
+- [x] **K21b-2. Image presets.** (2026-12-06: the four presets, one task of upstream's helper with wk's fragments and two recipes, wk-built; the SDK workdir stays the helper's, the Yocto caches in the wk home; no bitbake run, STATUS.) Where: `lib/wk/webkit/__init__.py` (a `YOCTO` system), `lib/wk/cmd/build.py`,
       `lib/wk/bench/yocto/*.conf` (the fragments), `tests/`. Do: `image-rpi5-64`, `image-rpi4-64`, `image-rpi4-32`,
       `image-rpi3-32` (targets `rpi5-64bits-mesa`, `rpi4-64bits-mesa`, `rpi4-32bits-mesa`, `rpi3-32bits-mesa`), built
       on a Linux server by one task in the build group that copies wk's fragments into the checkout's

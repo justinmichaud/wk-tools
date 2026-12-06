@@ -7,6 +7,23 @@ directory (`wk-built`), which `wk bench` reads. An unknown preset is refused wit
 (jsc-release-pgo, mac-release-pgo) is a task that re-enters wk and builds three times over (lib/wk/bench/pgo.py): the
 instrumented build, the collection of its profile under the benchmark guards, and the measured build with full LTO.
 
+A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2) builds on a Linux server,
+in the workspace's container, as one task: wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
+into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cross-toolchain-helper
+--cross-target=<target> --image-extras pgo+tailscale+bench` builds the SDK (`--build-toolchain`) and the image
+(`--build-image`) in its own workdir, WebKitBuild/CrossToolChains/<target>/ (hours the first time; the downloads and
+Yocto's shared state are kept in the wk home's cache/yocto/). The images are copied to <ws>/build/<preset>/, and
+`wk-built` there names the commit, upstream's version line (`<target> <hash>`, which the image carries as
+/usr/share/cross-target-info-version) and the files. A person flashes the image onto the board's medium with
+upstream's way, `bmaptool copy <ws>/build/<preset>/<image>.wic.xz /dev/<the medium>` (it reads the .wic.bmap beside
+it; the Pi 5's is its USB SSD whole), then puts two files on the medium's boot partition (vfat, labelled boot), which
+are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
+`wk-tailnet`, one line `<the board's name> <a one-off auth key tagged as the servers are>` (the tailnet's admin
+console makes it). The board's first boot spends both, removes them, and joins the tailnet with Tailscale SSH under
+that name. The Pi 3 and the Pi 4 keep a rescue on the same medium: their image's root goes into the medium's bench
+partition and its boot partition's files under <preset>/ of the rescue's, where tryboot finds them (`wk board boot`,
+K21b-4).
+
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
 
@@ -15,11 +32,15 @@ import os
 from wk import webkit
 from wk.bench import pgo
 from wk.core.act import barrier, info
-from wk.core import seams
+from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
 from wk.tasks import GROUP, launch
 
+FLASH = """the image is in %(out)s (wk-built names its files)
+    flash it: bmaptool copy %(out)s/<image>.wic.xz /dev/<the board's medium>
+    then on the medium's boot partition: wk-wifi.conf (`wpa_passphrase <ssid> <password>` prints it) and wk-tailnet
+    (one line: <the board's name> <a one-off auth key tagged as the servers are>); `wk build --help` says more"""
 COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
 
@@ -42,7 +63,7 @@ def main(args, inv):
     if mine:
         barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
                 % (ws.name, mine[0].label, ws.name, ws.name), BUSY)
-    preset = launch.preset(inv, ws, args.preset)
+    preset = launch.preset(inv, ws, args.preset, "build")
     if building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:
@@ -60,5 +81,11 @@ def main(args, inv):
             launch.failed(tasks, task, label)
         info("%s finished" % label)
         return 0
+    out = ws.path + "/build"
+    if preset.system == webkit.YOCTO:
+        launch.start(inv, ws, preset, "build", args.detach, lambda jobs: webkit.image_argv(preset, inv.wk_home, out, jobs))
+        if not args.detach and not act.flags.dry_run:
+            info(FLASH % {"out": webkit.output(preset, out)})
+        return 0
     return launch.start(inv, ws, preset, "build", args.detach,
-                        lambda jobs: webkit.recorded(preset, ws.path + "/build", webkit.build_argv(preset, inv.wk_home, ws.path + "/build", jobs)))
+                        lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)))

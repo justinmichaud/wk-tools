@@ -31,3 +31,9 @@ def doctor(inv, conf, ws):
     home = place(inv, m)[1]
     held = m.read(mirror.where(home) + "/config") == mirror.CONFIG and mirror.fetched(m, home)
     return [DoctorRow("mirror", OK if held else MISSING, mirror.where(home), "wk sync")]
+
+
+def pins(inv, conf):
+    """The Yocto downloads and shared state a board's image keeps in the cache (webkit.image_argv), on a Linux server,
+    where images are built."""
+    return ["yocto"] if conf.kind == "linux" else []

@@ -12,7 +12,7 @@ from wk.core.vars import VARS
 with open(os.path.join(os.path.dirname(__file__), "project.json")) as _f:
     PROJECT = json.load(_f)
 
-CMAKE, XCODE = "cmake", "xcode"
+CMAKE, XCODE, YOCTO = "cmake", "xcode", "yocto"
 LINUX, MAC = ("linux",), ("mac",)
 
 # Without CMAKE_Swift_NUM_THREADS=1 one ninja job runs a swift-frontend per core (measured: nine at 1.7 GB in gtk-debug).
@@ -50,7 +50,8 @@ class Preset:
 
     @property
     def mb_per_job(self):
-        """Measured peak of one compile job: 1536 MB JSC-only CMake, 4608 MB the other CMake ports, 3072 MB Xcode."""
+        """Measured peak of one compile job: 1536 MB JSC-only CMake, 4608 MB the other CMake ports, 3072 MB Xcode. An
+        image's bitbake jobs are budgeted as a port's compile (unmeasured: the first image on moose says)."""
         if self.system == XCODE:
             return 3072
         return 1536 if self.jsc_only else 4608
@@ -72,6 +73,13 @@ PRESETS = (
     Preset("jsc-release-pgo", LINUX, CMAKE, "build-webkit", ("--jsc-only", "--release"), "JSCOnly/Release-pgo", RELEASE, jsc_only=True, pgo="jsc-release"),
     Preset("jsc-release-pgo", MAC, CMAKE, "cmake", ("--release",), "cmake-mac/Release-pgo", "--preset mac-dev-release", jsc_only=True, pgo="jsc-release"),
     Preset("mac-release-pgo", MAC, XCODE, "build-webkit", ("--release",), "Release-pgo", pgo="mac-release"),
+    # The boards' images (PLAN.md K21b-2): a target of upstream's Tools/yocto/targets.conf, its SDK and then its image built
+    # by upstream's cross-toolchain-helper with wk's image extras, on a Linux server in the SDK container. One image per
+    # board and width hosts every WebKit (AB-STATUS.md K21b, the matrix). The flag is what the helper and build-webkit take.
+    Preset("image-rpi5-64", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi5-64bits-mesa",), "image-rpi5-64"),
+    Preset("image-rpi4-64", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi4-64bits-mesa",), "image-rpi4-64"),
+    Preset("image-rpi4-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi4-32bits-mesa",), "image-rpi4-32"),
+    Preset("image-rpi3-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi3-32bits-mesa",), "image-rpi3-32"),
 )
 
 
@@ -104,6 +112,13 @@ def resolve(name, kind):
         die("%s builds on a %s server, and this one is %s: the presets that build here are %s"
             % (name, " or ".join(k for p in found for k in p.kinds), kind, ", ".join(names(kind))))
     return here[0]
+
+
+def image(preset, command):
+    """Refuse a board's image preset to any command but `wk build`: it is no WebKit to run, test or measure."""
+    if preset.system == YOCTO and command != "build":
+        die("%s is a board's image, which `wk build` alone makes: `wk %s` takes a preset of WebKit's" % (preset.name, command))
+    return preset
 
 
 def mac_tools(home):
@@ -177,9 +192,59 @@ def recorded(preset, out, argv):
 
 
 def record(text):
-    """(the commit, the preset) a `built` file names, or None."""
-    words = (text or "").split()
+    """(the commit, the preset) a `built` file names on its first line, or None."""
+    words = (text or "").split("\n", 1)[0].split()
     return (words[0], words[1]) if len(words) == 2 else None
+
+
+# An image's build (PLAN.md K21b-2), in the checkout. wk's image extras (lib/wk/bench/yocto/) are copied into
+# Tools/yocto/image_extras/, upstream's place for them (untracked files there), each recipe beside them and its sha256
+# appended to the fragment that names it (`wk-<fragment>.bb`): upstream's version hash reads the fragments' text alone,
+# and the helper rebuilds nothing whose hash and images it already has. Then the helper's own two actions; the images
+# it leaves in its workdir's build/image/ are copied to the preset's output, and `wk-built` is written: `<sha> <preset>`,
+# upstream's version line (`<target> <hash>`, the workdir's .target-info-version, which the image carries as
+# /usr/share/cross-target-info-version), then the files.
+IMAGE = r"""c=$(git rev-parse HEAD) || exit
+out=$0 p=$1 t=$2 x=$3 from=$4
+d=Tools/yocto/image_extras
+w=WebKitBuild/CrossToolChains/$t
+mkdir -p "$d" || exit
+for f in "$from"/*.conf; do
+    n=${f##*/}
+    r=$from/wk-${n%.conf}.bb
+    cp "$f" "$d/$n" || exit
+    if [ -e "$r" ]; then
+        cp "$r" "$d/" && printf '# %s sha256 %s
+' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$d/$n" || exit
+    fi
+done
+for a in --build-toolchain --build-image; do
+    Tools/Scripts/cross-toolchain-helper --cross-target="$t" --image-extras "$x" $a || exit
+done
+rm -rf "$out" && mkdir -p "$out" && cp "$w"/build/image/* "$out"/ || exit
+files=$(ls "$out") || exit
+printf '%s %s
+%s
+%s
+' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" > "$out/wk-built"
+"""
+EXTRAS = "pgo+tailscale+bench"
+YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
+
+
+def target(preset):
+    """An image preset's target in Tools/yocto/targets.conf."""
+    return preset.flags[0].split("=", 1)[1]
+
+
+def image_argv(preset, home, out, jobs):
+    """An image's build: the downloads and shared state in the wk home's cache, as upstream's README has a cache outside
+    WebKitBuild (its workdir, WebKitBuild/CrossToolChains/<target>/, is fixed by the helper, and a change of the hash wipes
+    it), shared by every workspace and target of the server; bitbake's threads and make's jobs the sized count."""
+    passed = ["DL_DIR=%s/cache/yocto/downloads" % home, "SSTATE_DIR=%s/cache/yocto/sstate" % home,
+              "BB_NUMBER_THREADS=%d" % jobs, "PARALLEL_MAKE=-j %d" % jobs]
+    return (["env"] + passed + ["BB_ENV_PASSTHROUGH_ADDITIONS=" + " ".join(v.split("=")[0] for v in passed)]
+            + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), EXTRAS, YOCTO_EXTRAS])
 
 
 def linux_ccache(out):

@@ -29,6 +29,7 @@ import dataclasses
 import os
 import re
 
+from wk import webkit
 from wk.core.errors import Refused
 
 KINDS = ("workstation", "controller", "linux", "mac", "remote", "board")
@@ -124,7 +125,11 @@ def load(directory):
     some = [c.name for c in confs.values() if c.kind == "controller"]
     if len(some) > 1:
         raise ConfError("%s: %s say kind=controller and only one machine may" % (directory, " and ".join(some)))
+    images = [p.name for p in webkit.PRESETS if p.system == webkit.YOCTO]
     for board in [c for c in confs.values() if c.kind == "board"]:
+        if board.get("image") not in images:
+            raise ConfError("%s/%s.conf: image=%s is not an image preset: set image= to one of %s"
+                            % (directory, board.name, board.get("image"), ", ".join(images)))
         builder = confs.get(board.get("builder"))
         if builder is None or builder.kind != "linux":
             raise ConfError("%s/%s.conf: builder=%s is not a Linux server: set builder= to one of %s"
