@@ -80,6 +80,45 @@ def release(inv, board):
         return "cannot release %s, which does not answer ssh: its watchdog reboots it once the hold is gone" % board.name
 
 
+def settled(inv, conf, read, say, between=False):
+    """Returns once the load and the other tasks are ok and the rest and the uptime have been slept to their end, or
+    once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it. `between` two
+    legs, only the guards waited for before each leg (`each`). `read(which)`: the task's reading of the guards `which`
+    takes on `conf`; `say`: a line of its log."""
+    c, clock = guards.context(inv, conf, task=True), inv.clock
+    timed = [g for g in guards.GUARDS if g.left and conf.kind in g.kinds and not between]
+    start = clock.now()
+    while clock.now() - start < VARS["wk_bench_wait"]:
+        waiting = [row for _, row in read(lambda g: g.waits and not g.left and (g.each or not between)) if row.status != OK]
+        if waiting:
+            say("waits for %s" % "; ".join("the %s: %s" % (row.name, row.detail) for row in waiting))
+            clock.sleep(VARS["wk_bench_poll"])
+            continue
+        left = max([g.left(c) for g in timed] or [0])
+        if not left:
+            break
+        say("sleeps %s for %s" % (minutes(left), "; ".join("the %s: %s" % (row.name, row.detail)
+                                                         for _, row in read(lambda g: g in timed) if row.status != OK)))
+        clock.sleep(left)
+
+
+def fixed(inv, conf, say):
+    """Each guard of `conf` wk puts right itself, put right: {its name: what its fix said}, each said."""
+    done = guards.fix(inv, conf)
+    for name, said in done:
+        say("sets the %s: %s" % (name, said))
+    return dict(done)
+
+
+def start(inv, conf, read, say):
+    """A task's start on `conf`, a benchmark's or a PGO build's collection's (tolken, 2026-12-06: a collection that read
+    its guards without waiting ended NOT BUILT on a thermal pressure the rest after its own instrumented build would have
+    ended): the waits waited out (settled), the fixes run (fixed), then every guard read. ({fix: what it said}, the
+    reading)."""
+    settled(inv, conf, read, say)
+    return fixed(inv, conf, say), read()
+
+
 class Run:
     def __init__(self, inv, ws, suite, preset, rounds, names, against=None, board=None):
         self.inv, self.m, self.ws, self.suite, self.preset, self.rounds, self.names = inv, inv.here, ws, suite, preset, rounds, names
@@ -105,31 +144,12 @@ class Run:
         return found
 
     def settled(self, between=False):
-        """Returns once the load and the other tasks are ok and the rest and the uptime have been slept to their end, or
-        once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it. `between` two
-        legs, only the guards waited for before each leg (`each`)."""
-        c, clock = guards.context(self.inv, self.conf, task=True), self.inv.clock
-        timed = [g for g in guards.GUARDS if g.left and self.conf.kind in g.kinds and not between]
-        start = clock.now()
-        while clock.now() - start < VARS["wk_bench_wait"]:
-            waiting = [row for _, row in self.read(lambda g: g.waits and not g.left and (g.each or not between)) if row.status != OK]
-            if waiting:
-                self.say("waits for %s" % "; ".join("the %s: %s" % (row.name, row.detail) for row in waiting))
-                clock.sleep(VARS["wk_bench_poll"])
-                continue
-            left = max([g.left(c) for g in timed] or [0])
-            if not left:
-                break
-            self.say("sleeps %s for %s" % (minutes(left), "; ".join("the %s: %s" % (row.name, row.detail)
-                                                                    for _, row in self.read(lambda g: g in timed) if row.status != OK)))
-            clock.sleep(left)
+        settled(self.inv, self.conf, self.read, self.say, between)
 
     def fixed(self):
         """Each guard wk puts right itself, put right: {its name: what its fix said}, each said in the log."""
-        done, self.fixes = guards.fix(self.inv, self.conf), True
-        for name, said in done:
-            self.say("sets the %s: %s" % (name, said))
-        return dict(done)
+        self.fixes = True
+        return fixed(self.inv, self.conf, self.say)
 
     def restored(self):
         """What the fixes changed, put back, each said in the log; on a board, the hold released unless another task waits
@@ -199,9 +219,9 @@ class Run:
         unready = self.held()
         if unready:
             return self.end([unready], 1)
-        self.settled()
-        self.kept("fixed", self.fixed())
-        found = self.read()
+        self.fixes = True
+        fixes, found = start(self.inv, self.conf, self.read, self.say)
+        self.kept("fixed", fixes)
         self.kept("start", found)
         bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]
         if bad and not act.flags.force:

@@ -37,9 +37,10 @@ board), which reads its phase from its own label (`phase`):
      `-z now` on Linux, N19), into the PGO preset's products, recorded in `wk-built` as any build, with a last line
      `profile <file>:<sha256> ...`; for a board then deployed as its slot, `<ws>-<preset>`, wk-built and that line with it.
 
-The collection reads the benchmark guards first, as a benchmark's task does at its start (a profile counts, it does
-not time, so the waits are not waited for, and the fixes run, and are put back at its end): one bad ends collect NOT
-BUILT, naming it. Everything lands under `<ws>/build/<the plain output>.pgo/`: `log` (the three tasks' output, one after
+The collection starts as a benchmark's task does (run.start): the waits waited out (the rest after its own instrumented
+build, the load, other tasks), the fixes run (put back at its end), every guard read; one bad ends collect NOT BUILT,
+naming it. A profile counts rather than times, but what it needs (a browser not throttled, the thermal pressure nominal)
+is only true after the rest. Everything lands under `<ws>/build/<the plain output>.pgo/`: `log` (the three tasks' output, one after
 the other), `summary.txt` (the last phase's end), the builds' outputs, `profile.sha256`; for a Mac's port `profiles/`,
 collect-pgo-profiles' output directory (`<plan>/`: the run's outputs, its profiles and merged `<Framework>.profdata`;
 `output/`: the combined profiles; `compressed/<arch>/`); for jsc `jetstream3/` (the run's output and `raw/`, its profile
@@ -333,9 +334,10 @@ class Build:
             failed = self.steps(self.ready())
             if failed:
                 return self.end(["NOT BUILT: " + failed], 1)
-            for name, said in guards.fix(self.inv, machine):
-                self.say("sets the %s: %s" % (name, said))
-            found = guards.read(self.inv, machine, self.ws, self.gen, task=True, which=lambda g: not g.waits)
+            # A benchmark's task's start, waits and all (tolken, 2026-12-06: read without them, a collection right after
+            # its 45-minute instrumented build ended at once on "thermal: the pressure is Moderate", which the rest ends).
+            _, found = run.start(self.inv, machine, lambda which=lambda g: True: guards.read(
+                self.inv, machine, self.ws, self.gen, task=True, which=which), self.say)
             self.m.write(self.base + "/guards.json", json.dumps({row.name: [row.status, row.detail] for _, row in found}, indent=1) + "\n")
             bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]
             if bad:

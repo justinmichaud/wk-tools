@@ -9,12 +9,12 @@ import sys
 import tempfile
 import unittest
 
-from tests.provision import CLAMSHELL, LID, mac, provisioned, server
+from tests.provision import CLAMSHELL, LID, THERMAL, mac, provisioned, server
 from tests.test_bench import HEAD, TASK
 from tests.pueue import added, world
 from tests.world import World
 from wk import webkit
-from wk.bench import pgo, suites
+from wk.bench import guards, pgo, suites
 from wk.core.machine import Result
 from wk.core.vars import VARS
 
@@ -162,6 +162,25 @@ class TestAJscBuild(Pgo):
         self.assertEqual(len(self.ran), 1)
         self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: the collection needs the machine as a benchmark does, and lid: closed: a benchmark run is void")
         self.assertIn("sets the display: kept\n", r.out)
+
+    def test_the_collection_starts_as_a_bench_does_the_rest_after_its_build_waited_out_then_every_guard_read(self):
+        # tolken, 2026-12-06 15:54: read at once after the instrumented build, "NOT BUILT: the collection needs the machine
+        # as a benchmark does, and thermal: the pressure is Moderate"; the rest a benchmark waits for ends it.
+        start = self.w.clock.now()
+        self.m.on(tuple(guards.THERMAL), lambda call: THERMAL % ("Moderate" if self.w.clock.now() - start < VARS["wk_bench_rest"]["jsc"] else "Nominal"))
+        r = self.build("jsc-release-pgo")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("sleeps 8 min for the rest: 0 min since x:build:jsc-release-pgo:gen ended, and a benchmark rests 8 min after a jsc build\n", r.out)
+        self.assertGreaterEqual(self.w.clock.now() - start, VARS["wk_bench_rest"]["jsc"])
+        self.assertLess(r.out.index("sleeps 8 min"), r.out.index("sets the display"))
+        self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
+
+    def test_a_reading_the_rest_does_not_end_still_ends_the_collection_not_built(self):
+        self.m.on(tuple(guards.THERMAL), THERMAL % "Moderate")
+        r = self.build("jsc-release-pgo")
+        self.assertEqual(r.code, 1)
+        self.assertIn("sleeps 8 min for the rest", r.out)
+        self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: the collection needs the machine as a benchmark does, and thermal: the pressure is Moderate")
 
 
 class TestAMacBuild(Pgo):

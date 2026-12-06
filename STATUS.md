@@ -5022,3 +5022,22 @@ last `use` succeeds; a failed gen fails it. tests/test_bench.py: the Mac's bench
 **Proven only live:** one night's A/A with the Pi 5, tolken and moose (PLAN's Done), and that pueue 4.0.5 orders a
 group's queued tasks by their dependencies as the fake does (its scheduler, read, not run here).
 `./wk selftest`: 1184 tests OK (2 skipped).
+
+## K20 fix: the collection waits as a bench does: in code, 2026-12-06 (not run)
+
+Found live on tolken, 2026-12-06 15:54: ghf-tolken-a's mac-release-pgo built its instrumented products (gen works), and
+the collection ended at once:
+
+    NOT BUILT: the collection needs the machine as a benchmark does, and thermal: the pressure is Moderate; products: ... was built with wk's patch
+
+The products part is right (the patch changed between the build and the read). The thermal part was a design flaw:
+pgo.Build.collect read the guards with `which=lambda g: not g.waits`, skipping the rest after a build, the load and
+the other tasks, so a reading only the rest makes true (Nominal after a 45-minute build) refused at once. Now the
+collection's start is a benchmark task's start, one function both call, `run.start`: the waits waited out
+(`run.settled`, which was Run's method), the fixes run (`run.fixed`), every guard read; no `which=`. A profile counts
+rather than times, but what it needs is only true after the rest. Thermal itself stays a guard that refuses, not a
+wait: once the rest has passed, a pressure still above Nominal ends the collection NOT BUILT. **Proven by the tests**
+(tests/test_pgo.py): thermal Moderate until the rest ends and Nominal after, the collection sleeps 8 min for the rest
+after its gen, then fixes, reads, and collects; Moderate throughout still ends it NOT BUILT naming thermal; a closed lid
+still ends it. **Live:** the next `wk build <ws> mac-release-pgo` on tolken.
+`./wk selftest`: 1186 tests OK (2 skipped).
