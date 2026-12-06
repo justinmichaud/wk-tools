@@ -14,7 +14,7 @@ from tests import REAL_PATH
 from tests.pueue import added
 from tests.test_board_boot import LINE
 from tests.test_cross import PRODUCTS, held, parts
-from tests.world import CONFS, World
+from tests.world import CONFS, Board, World
 from wk.bench import guards, slot
 from wk.core.errors import Unreachable
 from wk.core.machine import Result, Ssh, local_run
@@ -178,11 +178,12 @@ class TheBinaryGuard(unittest.TestCase):
 
     def test_wk_doctor_on_a_board_shows_the_row(self):
         w = World(here="lin", confs=dict(CONFS, pi="kind=board\nbuilder=lin\nimage=image-rpi5-64"))
+        Board(w.machines["pi"])
         w.machines["pi"].files[guards.VERSION] = LINE + "\n"
         w.machines["pi"].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, process(412) + "read\n"))
         r = w.wk("doctor", "--on", "pi")
-        self.assertEqual((r.code, r.out), (0, "pi\n  ok       image          %s\n  ok       binary         WPEWebProcess 412: %s/bin/WPEWebProcess "
-                                              "with %s/lib/%s\n" % (LINE, SLOT, SLOT, LIB)))
+        self.assertEqual((r.code, r.out.splitlines()[1:3]), (0, ["  ok       image          %s" % LINE, "  ok       binary         WPEWebProcess 412: "
+                                                                 "%s/bin/WPEWebProcess with %s/lib/%s" % (SLOT, SLOT, LIB)]))
         w.machines["pi"].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, process(412, lib="/usr/lib/" + LIB) + "read\n"))
         r = w.wk("doctor", "--on", "pi")
         self.assertEqual(r.code, 1)

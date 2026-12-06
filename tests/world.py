@@ -24,6 +24,7 @@ from unittest import mock
 import wk.cmd
 from tests import ROOT
 from wk.api import client, server
+from wk.bench import guards
 from wk.core import act, conf, dispatch, fakes, seams
 from wk.core.vars import VARS
 from wk.core.fleet import Fleet
@@ -169,3 +170,48 @@ class World:
         entries = self.journal.entries[mark:]
         return Run(code, out, err, [line for line, _ in entries], [line for line, changed in entries if changed],
                    [line[len("would: "):] for line in err.splitlines() if line.startswith("would: ")])
+
+
+# A display's EDID whose preferred mode is CEA's 1920x1080 at 60 Hz: the header, then the first detailed timing at byte 54
+# (148.5 MHz; 1920 + 280 pixels, 1080 + 45 lines).
+EDID = b"\x00\xff\xff\xff\xff\xff\xff\x00" + bytes(46) + bytes([0x02, 0x3A, 0x80, 0x18, 0x71, 0x38, 0x2D, 0x40]) + bytes(66)
+BUSYBOX_TOP = "  PID  PPID USER     STAT   VSZ %VSZ CPU %CPU COMMAND\n"
+
+
+class Board:
+    """A bench board's answers to its guards' reads (lib/wk/bench/guards.py), as a Pi 5 up on its bench image gives them,
+    each from a field a test may change; the guards' fixes and restores change them as the real commands would. `top` is
+    the processes' lines of top's screens (BusyBox's), `dmesg` the kernel's lines after boot, `uptime` its seconds."""
+
+    def __init__(self, machine, target="rpi5-64bits-mesa", khz=2400000):
+        self.m, g = machine, guards
+        self.governor, self.floor, self.top_khz, self.hz = "performance", 1500000, khz, khz * 1000
+        self.throttled, self.temp, self.chronyd, self.top, self.socket = 0, 45.0, "active", "", True
+        self.uptime, self.dmesg = 600.0, ["[    1.000000] Booting Linux on physical CPU 0x0", "[    9.000000] brcmfmac: Firmware: BCM4345/6"]
+        machine.files[g.VERSION] = target + " 0123456789abcdef0123456789abcdef\n"
+        machine.files["/proc/swaps"] = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+        machine.files["/proc/meminfo"] = "MemTotal:       16384000 kB\nMemFree:        15000000 kB\nMemAvailable:   15500000 kB\n"
+        machine.on(("sh", "-c", g.RUNNING), lambda call: "read\n")
+        machine.on(("sh", "-c", g.CPUFREQ), lambda call: "".join("/sys/devices/system/cpu/cpu%d %s %d %d\n" % (i, self.governor, self.floor, self.top_khz)
+                                                                 for i in range(4)) + "frequency(0)=%d\n" % self.hz)
+        machine.on(("sh", "-c", g.CPUFREQ_FIX), lambda call: self.set(floor=self.top_khz) or "performance, the floor at %d kHz\n" % self.floor)
+        machine.on(("sh", "-c", g.CPUFREQ_RESTORE), lambda call: self.set(floor=1500000) or "the floor back at 1500000 kHz\n")
+        machine.on(tuple(g.THROTTLED), lambda call: "throttled=%#x\n" % self.throttled)
+        machine.on(tuple(g.TEMPERATURE), lambda call: "temp=%.1f'C\n" % self.temp)
+        machine.on(tuple(g.CHRONYD), lambda call: Result(0 if self.chronyd == "active" else 3, self.chronyd + "\n"))
+        machine.on(tuple(g.CHRONYD_FIX), lambda call: self.set(chronyd="inactive") or "synchronised, chronyd stopped\n")
+        machine.on(tuple(g.CHRONYD_RESTORE), lambda call: self.set(chronyd="active") or "chronyd started\n")
+        machine.on(tuple(g.PROCESSES_FIX), "killed 0\n")
+        machine.on(tuple(g.BOARD_TOP), lambda call: (BUSYBOX_TOP + "  412     1 root     S     1000   0%   0   1% /usr/sbin/tailscaled\n" + self.top) * 2)
+        machine.on(tuple(g.CACHE), "\n")
+        machine.on(("sh", "-c", g.SCREENS), lambda call: "card1-HDMI-A-1 connected %s\ncard1-HDMI-A-2 disconnected \n%s" % (EDID.hex(), "socket\n" if self.socket else ""))
+        machine.on(("sh", "-c", g.CARDS), "card0 v3d\ncard1 vc4\ndev card0 card1 renderD128 \n")
+        machine.on(tuple(g.DMESG), lambda call: "%.2f 2300.00\n" % self.uptime + "".join(line + "\n" for line in self.dmesg))
+
+    def set(self, **fields):
+        self.__dict__.update(fields)
+
+    def log(self, seconds, *lines):
+        """`seconds` pass on the board, and the kernel logs `lines` at their end."""
+        self.uptime += seconds
+        self.dmesg += ["[%12.6f] %s" % (self.uptime, line) for line in lines]

@@ -1,6 +1,6 @@
-GROUP = "build"     # the one group of wk's tasks, builds, tests and benchmarks, which pueue runs one at a time
+GROUP = "build"     # the group of wk's builds, tests and a server's benchmarks, which pueue runs one at a time
 
-from wk.tasks.pueue import Pueue  # noqa: E402 (it reads GROUP)
+from wk.tasks.pueue import Pueue  # noqa: E402
 
 
 def tasks(inv, machine):

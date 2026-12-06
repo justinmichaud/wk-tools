@@ -28,15 +28,45 @@ each round (A B, B A, A B, ...) so drift cancels instead of landing on one arm; 
   `--local-copy` of the bench role's pinned copy (wk_speedometer3): every leg of both arms sees one revision, and no
   leg clones over the network; Speedometer 2's and MotionMark's plans pin their payloads themselves. Its JSON to
   `<leg>/result.json`. Alone, `run-benchmark --read-results-json` of each leg's is the result (upstream's own table of
-  the plan's metrics); in an A/B, compare-results of A's legs and B's."""
+  the plan's metrics); in an A/B, compare-results of A's legs and B's.
+
+On a bench board (`--on <board>`, PLAN.md K21b-6) every suite measures the slots of a board preset (wpe-release, the
+workspace's cross build deployed by `wk build <ws> wpe-release --on <board>`: its bin/jsc and its MiniBrowser), and the
+upstream commands are the same, typed from the board's builder: the task runs on the builder, outside the workspace's
+container, whose ssh has no tailnet host keys (as the slot's deploy, slot.py). Before the first leg the board is given
+what its legs read (`ready`), by rsync over wk's ssh: A's Tools/Scripts into /var/wk/tools/<ws>/ (`--delete`, but not
+webkitpy's autoinstalled packages, which are the board's own: they are keyed by the machine's architecture), and a
+pinned payload into /var/wk/payloads/<name>-<commit>/ (rsync's quick check makes an unchanged one a no-op).
+- sp2, sp3, motionmark: upstream's run-benchmark run on the board, `--browser minibrowser-wpe --platform linux`, from the
+  synced Tools/Scripts, in a directory of the leg's on the board where no Tools/Scripts/run-minibrowser is (the linux
+  driver looks for that first, from the current directory, then for MiniBrowser on PATH, which is the slot's bin/ first);
+  with the slot's environment (slot.env) and weston's socket (slot.WESTON), `--timeout wk_bench_timeout` (a plan's own,
+  600 s for Speedometer, is a desktop's), its JSON then read back with `cat` into the leg's result.json on the builder.
+  Not through wk's harness: the linux driver takes no screenshot (it keeps BrowserDriver's, which does nothing) and a
+  benchmark needs no profile directory, so the board runs upstream's script and nothing of wk's. The binary a launch maps
+  is read by the `binary` guard after the leg, when the browser has closed (no hook of upstream's script runs wk's code
+  on the board): the `products` guard is what ties the slot to the build.
+- js2, js3: cli.js in the slot's jsc, as on Linux, in the payload synced to the board (JetStream 2 from A's checkout,
+  synced beside its Tools/Scripts). On a 32-bit board (arch=armhf) JetStream 3's WebAssembly SIMD subtests, which a
+  32-bit JSC does not run, are left out on both arms: cli.js has no exclusion, so `ready` asks A's jsc for the default
+  list (`--dump-test-list`) and each leg is given the rest by `--test=`.
+- micro: run-jsc-benchmarks' own remote mode, `--remote <user>@<board>` with wk's ssh options, on the builder, the VMs
+  not copied (`--dont-copy-vms`: its copy bundles a VM with the builder's ldd, which reads the builder's libraries, not
+  the image's). It resolves each VM on the machine it runs on (Pathname#realpath, even with --dont-copy-vms) and runs that
+  path on the board, so the VM is each arm's products on the builder, and `ready` makes that path on the board a link to
+  the arm's slot, and writes the ~/.bencher its remote mode reads (`tempPath`)."""
 
 import dataclasses
 import os
 import re
+import shlex
 from typing import Callable
 
 from wk import webkit
+from wk.bench import slot
 from wk.core.act import die
+from wk.core.conf import THE
+from wk.core.machine import SSH, Ssh
 from wk.core.vars import VARS
 
 JSC, PORT = "jsc", "port"
@@ -58,17 +88,77 @@ def pinned(name):
 
 
 def payload(run, name):
-    return "%s/cache/%s" % (run.home, pinned(name))
+    return "%s/%s" % (PAYLOADS_ON_BOARD, pinned(name)) if run.board else "%s/cache/%s" % (run.home, pinned(name))
+
+
+# A bench board's side (PLAN.md K21b-6). The preset every suite measures there, until K21b-7's PGO one.
+BOARD_PRESET = "wpe-release"
+TOOLS, PAYLOADS_ON_BOARD, LEGS, BENCHER = "/var/wk/tools", "/var/wk/payloads", "/var/wk/bench", "/var/wk/bencher"
+# The image's own PATH, after the slot's bin/.
+PATH = "/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin"
+# JetStream 3's subtests built for WebAssembly SIMD, which a 32-bit JSC does not run, each a default-tagged test of the
+# pinned JetStream (wk_jetstream3, JetStreamDriver.js read at 06785cf861ac on 2026-12-06): the old tree's list
+# (origin/main bench/subtest-exclusions.conf). transformersjs-whisper-wasm and tfjs-wasm-simd use SIMD too, and are not
+# default: no leg runs them.
+SIMD = ("argon2-wasm", "dotnet-aot-wasm", "dotnet-interp-wasm", "transformersjs-bert-wasm")
+
+
+def board(run):
+    return Ssh(run.board.name, run.board.get("user"))
+
+
+def typed(run, argv, cwd=None, env=None):
+    """The argv, on the builder, that types `argv` on the run's board (in `cwd`, with `env`), over wk's ssh."""
+    return board(run).argv(argv, cwd, env)
+
+
+def there(run, name):
+    """The directory a leg named `name` writes in on the board."""
+    return "%s/%s/%s/%s" % (LEGS, run.ws.name, os.path.basename(run.base), name)
+
+
+def tools(run):
+    """A's checkout as the board holds it: its Tools/Scripts and what a suite reads of it."""
+    return "%s/%s" % (TOOLS, run.ws.name)
+
+
+def rsync(run, source, to):
+    """The tree `source` on the builder made `to` on the board: rsync over wk's ssh options, from the builder."""
+    return ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", shlex.join(["ssh"] + SSH),
+            source + "/", "%s:%s/" % (board(run).to, to)]
+
+
+def synced(run, *trees):
+    """The steps that sync `trees`, each (its path on the builder, its path on the board)."""
+    return [Step(rsync(run, source, to), "%s/ready/%s.out" % (run.base, os.path.basename(to)), name="rsync of %s to %s" % (source, run.board.name))
+            for source, to in trees]
+
+
+def checkout(run, sub):
+    """(A's `sub` on the builder, on the board)."""
+    return run.arms[0][1].path + "/src/" + sub, tools(run) + "/" + sub
+
+
+def staged(run, name):
+    """(The pinned payload `name` on the builder, on the board)."""
+    return "%s/cache/%s" % (run.home, pinned(name)), payload(run, name)
+
+
+def ready(*parts):
+    """The steps before the first leg on a board, each part a function of the run giving some; none elsewhere."""
+    return lambda run: [step for part in parts for step in part(run)] if run.board else []
 
 
 @dataclasses.dataclass(frozen=True)
 class Step:
     """One upstream command: its argv, the file its output goes to, and the directory it runs in through the workspace's
-    driver; with no `cwd` it runs on the server itself. `json`: the file that gets the JSON line it printed."""
+    driver; with no `cwd` it runs on the server itself. `json`: the file that gets the JSON line it printed. `name`: what
+    a failure calls it, where its first words do not say (ssh to a board)."""
     argv: list
     out: str
     cwd: str = None
     json: str = None
+    name: str = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -107,15 +197,33 @@ def jsc(preset, ws):
 
 def micro(run):
     """run-jsc-benchmarks in A's checkout. An arm is a VM named by its letter (the script's names allow no `-`, which a
-    workspace's may hold); on Linux its jsc's libraries are its products' lib/, which the script sets for that VM alone."""
+    workspace's may hold); on Linux its jsc's libraries are its products' lib/, which the script sets for that VM alone.
+    On a board it runs on the builder itself, in its remote mode (the module's docstring)."""
     def vm(letter, ws):
         built, path = jsc(run.preset, ws)
         return "%s:%s%s" % (letter, "" if run.preset.kinds == webkit.MAC else "LD_LIBRARY_PATH=%s/lib:" % built, path)
     # The script matches its pattern against "<suite>/<benchmark>".
     pick = ["--benchmarks", "^Microbenchmarks/(%s)$" % "|".join(re.escape(n) for n in run.names)] if run.names else []
-    out = run.base + "/micro"
-    return [Leg("micro", "A", [Step(["Tools/Scripts/run-jsc-benchmarks", "--outer", str(run.rounds), "--microbenchmarks", "--output-name", out + "/micro"]
-                                    + pick + [vm(letter, ws) for letter, ws in run.arms], out + "/out", run.arms[0][1].path + "/src")])]
+    out, src = run.base + "/micro", run.arms[0][1].path + "/src"
+    remote = ["--remote", board(run).to, "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]] if run.board else []
+    return [Leg("micro", "A", [Step([(src + "/" if run.board else "") + "Tools/Scripts/run-jsc-benchmarks", "--outer", str(run.rounds), "--microbenchmarks",
+                                     "--output-name", out + "/micro"] + pick + remote + [vm(letter, ws) for letter, ws in run.arms], out + "/out",
+                                    None if run.board else src)])]
+
+
+# On a board, before micro's leg: the ~/.bencher run-jsc-benchmarks' remote mode reads, its tempPath made; then each pair
+# of words after it, (a path, a slot), the path made a link to the slot.
+BENCHED = r"""mkdir -p "$0" && printf '{"tempPath": "%s"}\n' "$0" > ~/.bencher || exit
+while [ $# -gt 0 ]; do
+    mkdir -p "${1%/*}" && ln -sfn "$2" "$1" || exit
+    shift 2
+done
+"""
+
+
+def benched(run):
+    pairs = [word for _, ws in run.arms for word in (webkit.products(run.preset, ws.path + "/build"), slot.path(ws.name, run.preset.name))]
+    return [Step(typed(run, ["sh", "-c", BENCHED, BENCHER] + pairs), run.base + "/ready/bencher.out", name="the bencher's paths on " + run.board.name)]
 
 
 def report(run):
@@ -133,15 +241,46 @@ def last(run):
     return run.m.read(run.base + "/result.out")
 
 
-def jetstream(where, dump):
-    """A leg is one run of cli.js in jsc, from the directory `where(home, A)`; in an A/B with `dump`, the arguments that
-    make it print run-benchmark's JSON, and compare-results over every leg's last."""
+def jetstream(source, dump):
+    """A leg is one run of cli.js in jsc, from the directory `source(run)` names (on the builder, on the board); in an
+    A/B with `dump`, the arguments that make it print run-benchmark's JSON, and compare-results over every leg's last. On
+    a 32-bit board, JetStream 3 is given the tests `ready` listed but SIMD's."""
     def one(run, name, letter, ws):
         ab, out = len(run.arms) > 1, "%s/%s" % (run.base, name)
         json = out + "/result.json" if ab else None
-        return Leg(name, letter, [Step(webkit.run_argv(run.preset, ws.path + "/build", dump if ab else ["cli.js"]), out + "/out",
-                                       where(run.home, run.arms[0][1]), json)], json)
+        args = (dump if ab else ["cli.js"]) + kept(run)
+        if run.board:
+            return Leg(name, letter, [Step(typed(run, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args), source(run)[1]), out + "/out",
+                                           json=json, name="jsc on " + run.board.name)], json)
+        return Leg(name, letter, [Step(webkit.run_argv(run.preset, ws.path + "/build", args), out + "/out", source(run)[0], json)], json)
     return alternating(one)
+
+
+TESTS = "ready/tests.out"
+
+
+def narrowed(run):
+    """A run of JetStream 3 on a 32-bit board."""
+    return run.board is not None and run.board.get("arch") == "armhf" and run.suite.name == "js3"
+
+
+def listed(source):
+    """On a 32-bit board, A's jsc lists JetStream 3's default tests into the run's TESTS, before the legs are made."""
+    def steps(run):
+        if not narrowed(run):
+            return []
+        a = run.arms[0][1]
+        return [Step(typed(run, webkit.linux_jsc(slot.path(a.name, run.preset.name), ["cli.js", "--", "--dump-test-list"]), source(run)[1]),
+                     "%s/%s" % (run.base, TESTS), name="jsc's test list on " + run.board.name)]
+    return steps
+
+
+def kept(run):
+    """`--test=` naming every test `listed` wrote but SIMD's, where the run is `narrowed`; nothing elsewhere."""
+    if not narrowed(run):
+        return []
+    names = [line.strip() for line in (run.m.read("%s/%s" % (run.base, TESTS)) or "").splitlines() if re.fullmatch(r"[\w.-]+", line.strip())]
+    return ["--test=" + ",".join(n for n in names if n not in SIMD)]
 
 
 def compared(run, kept):
@@ -167,10 +306,20 @@ def browser(plan, copy=None):
     over A's and B's in an A/B."""
     def one(run, name, letter, ws):
         out = "%s/%s" % (run.base, name)
+        local = ["--local-copy", payload(run, copy)] if copy else []
+        if run.board:
+            at, built = there(run, name), slot.path(ws.name, run.preset.name)
+            env = dict(slot.env(built), PATH=built + "/bin:" + PATH, **slot.WESTON)
+            return Leg(name, letter, [
+                Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3", tools(run) + "/Tools/Scripts/run-benchmark",
+                                 "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"])]
+                           + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),
+                     out + "/out", name="run-benchmark on " + run.board.name),
+                Step(typed(run, ["cat", at + "/result.json"]), out + "/pulled.out", json=out + "/result.json", name="the read of %s on %s" % (at, run.board.name))],
+                out + "/result.json")
         return Leg(name, letter, [Step(["python3", HARNESS, "--plan", plan, "--browser", "minibrowser", "--platform", "osx",
                                         "--build-directory", webkit.products(run.preset, ws.path + "/build")]
-                                       + (["--local-copy", payload(run, copy)] if copy else [])
-                                       + ["--diagnose-directory", out + "/diagnose", "--output-file", out + "/result.json"],
+                                       + local + ["--diagnose-directory", out + "/diagnose", "--output-file", out + "/result.json"],
                                        out + "/out", run.arms[0][1].path + "/src")], out + "/result.json")
 
     def finish(run, kept):
@@ -183,7 +332,7 @@ def browser(plan, copy=None):
         if len(run.arms) > 1:
             return last(run)
         return "".join("%s:\n%s" % (leg.name, run.m.read(leg.dir(run) + "/read.out") or "") for leg in run.legs)
-    return alternating(one), finish, result
+    return alternating(one), finish, result, False, ready(lambda run: synced(run, checkout(run, "Tools/Scripts"), *([staged(run, copy)] if copy else [])))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -197,24 +346,27 @@ class Suite:
     finish: Callable = None     # finish(run, kept): the steps after the legs, given {letter: [the kept legs' JSON files]}
     result: Callable = None     # result(run): the text of the result
     names: bool = False
+    ready: Callable = ready()   # ready(run): the steps before the first leg, on a board
 
 
+JS3, JS2 = (lambda run: staged(run, "jetstream3")), (lambda run: checkout(run, "PerformanceTests/JetStream2"))
 SUITES = (
-    Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release-pgo",
-          jetstream(lambda home, ws: "%s/cache/%s" % (home, pinned("jetstream3")), ["cli.js", "--", "--dump-json-results"]), compared,
-          scores(r"^Overall Score\s.*$")),
-    Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac"), JSC, "jsc-release-pgo",
-          jetstream(lambda home, ws: ws.path + "/src/PerformanceTests/JetStream2", ["-e", "dumpJSONResults = true", "cli.js"]), compared,
-          scores(r"^Total Score:.*$")),
-    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac"), JSC, "jsc-release-pgo", micro, nothing, report, names=True),
-    Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("speedometer2")),
-    Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("speedometer3", "speedometer3")),
-    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac",), PORT, "mac-release-pgo", *browser("motionmark")),
+    Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac", "board"), JSC, "jsc-release-pgo",
+          jetstream(JS3, ["cli.js", "--", "--dump-json-results"]), compared, scores(r"^Overall Score\s.*$"),
+          ready=ready(lambda run: synced(run, JS3(run)), listed(JS3))),
+    Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac", "board"), JSC, "jsc-release-pgo",
+          jetstream(JS2, ["-e", "dumpJSONResults = true", "cli.js"]), compared, scores(r"^Total Score:.*$"),
+          ready=ready(lambda run: synced(run, JS2(run)))),
+    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac", "board"), JSC, "jsc-release-pgo", micro, nothing, report,
+          names=True, ready=ready(benched)),
+    Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer2")),
+    Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer3", "speedometer3")),
+    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("motionmark")),
 )
 
 
 def get(name, conf):
-    """The suite `name`, which runs on a server of its kinds, and never on a shared machine (its conf names a gateway):
+    """The suite `name`, which runs on a machine of its kinds, and never on a shared machine (its conf names a gateway):
     the person, 2026-12-04, "Ab tasks won't happen on shared boxes"."""
     if conf.gateway:
         die("%s is a shared machine (its conf names a gateway), and no benchmark runs on one: its other users' work is the "
@@ -224,10 +376,12 @@ def get(name, conf):
         die("no suite named %s: the suites are %s" % (name, ", ".join(s.name for s in SUITES)))
     suite = found[0]
     if conf.kind not in suite.kinds:
-        die("%s runs on a %s server, and this one is %s" % (name, " or ".join(suite.kinds), conf.kind))
+        die("%s runs on %s, and %s is %s" % (name, " or ".join(THE[k] for k in suite.kinds), conf.name, THE[conf.kind]))
     return suite
 
 
 def help():
     width = max(len(s.name) for s in SUITES)
-    return ["suites:"] + ["  %-*s  %s; on %s, %s by default" % (width, s.name, s.about, " and ".join(s.kinds), s.preset) for s in SUITES]
+    kinds = lambda s: ", ".join(s.kinds[:-1]) + " and " + s.kinds[-1]
+    return (["suites:"] + ["  %-*s  %s; on %s, %s by default" % (width, s.name, s.about, kinds(s), s.preset) for s in SUITES]
+            + ["  on a bench board (`--on <board>`) every suite measures the slots of %s" % BOARD_PRESET])

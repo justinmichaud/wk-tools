@@ -340,7 +340,7 @@ class TestTheLinuxGuards(Guards):
     def test_a_linux_server_reads_the_load_the_tasks_and_tops_last_screen_and_nothing_of_a_macs(self):
         code, found = self.rows()
         self.assertEqual(code, 0)
-        self.assertEqual([name for name in found if name in [g.name for g in guards.GUARDS]], ["load", "rest", "other tasks", "cpu"])
+        self.assertEqual([name for name in found if name in [g.name for g in guards.GUARDS if "linux" in g.kinds]], ["load", "rest", "other tasks", "cpu"])
         self.m.on(tuple(guards.TOP), top(30.0))
         self.assertEqual(self.row("cpu"), ("missing", "node server takes 30% of a core", "end it on lin, or wait for it"))
         self.m.on(("cat", "/proc/loadavg"), "1,70 0,14 0,15 2/1713 3368127\n")

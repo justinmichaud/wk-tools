@@ -227,7 +227,7 @@ class TestTheSuites(Bench):
                             (("js3", "--preset", "mac-release-pgo"), "js3 measures a jsc preset, and mac-release-pgo is not one"),
                             (("sp3", "--preset", "jsc-release-pgo"), "sp3 measures a port's preset, and jsc-release-pgo is not one")):
             self.assertEqual(self.bench("bench", "x", *words).err, "error: %s\n" % said)
-        self.assertIn("  js3         JetStream 3 in jsc, the shell; on linux and mac, jsc-release-pgo by default\n",
+        self.assertIn("  js3         JetStream 3 in jsc, the shell; on linux, mac and board, jsc-release-pgo by default\n",
                       self.w.wk("bench", "--help").out)
 
 
@@ -237,7 +237,7 @@ class TestOnLinux(Bench):
     def test_a_linux_server_reads_its_own_guards_and_its_jsc_under_bin(self):
         r = self.bench("--dry-run", "bench", "x", "js3")
         self.assertEqual((r.code, r.plan), (0, ["[lin] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"]))
-        self.assertEqual(self.bench("bench", "x", "sp3").err, "error: sp3 runs on a mac server, and this one is linux\n")
+        self.assertEqual(self.bench("bench", "x", "sp3").err, "error: sp3 runs on a Mac server or a bench board, and lin is a Linux server\n")
 
 
 RUN = "/home/u/wk/ws/x/build/bench"
@@ -604,7 +604,7 @@ class TestUpstreamsRunJscBenchmarks(unittest.TestCase):
             with open(jsc, "w") as f:
                 f.write("#!/bin/sh\n")
             os.chmod(jsc, 0o755)
-        run = SimpleNamespace(preset=preset, arms=arms, rounds=2, base=self.tmp + "/out/1", names=["ArrayBuffer-DataView-alloc-long-lived"])
+        run = SimpleNamespace(preset=preset, arms=arms, rounds=2, base=self.tmp + "/out/1", names=["ArrayBuffer-DataView-alloc-long-lived"], board=None)
         leg, = suites.micro(run)
         step, = leg.steps
         r = subprocess.run(["ruby", self.tmp + "/" + step.argv[0], "--prepare-only"] + step.argv[1:], cwd=self.tmp,
@@ -657,7 +657,7 @@ class TestUpstreamsRunBenchmarkReading(unittest.TestCase):
         with open(tmp.name + "/1-A/result.json", "w") as f:
             json.dump({"Speedometer-3": {"metrics": {"Score": {"current": [[20.1], [20.5], [19.9]]}}}}, f)
         run = SimpleNamespace(preset=webkit.resolve("mac-release-pgo", "mac"), arms=[("A", SimpleNamespace(name="x", path=tmp.name))], rounds=1,
-                              base=tmp.name, home=tmp.name)
+                              base=tmp.name, home=tmp.name, board=None)
         suite = suites.get("sp3", parse("mac", "kind=mac"))
         run.legs = suite.legs(run)
         step = suite.finish(run, {"A": [run.legs[0].json]})[-1]

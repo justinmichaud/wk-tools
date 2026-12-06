@@ -21,10 +21,12 @@ from wk.core import seams
 from wk.core.act import die
 from wk.core.machine import TIMED_OUT, Result
 from wk.core.vars import VARS
-from wk.tasks import GROUP
 
 VERSION = VARS["wk_pueue_version"]
-LIMITS = {GROUP: 1}
+# pueue's own group, where `read` runs its one-shot tasks at once. Every other group is one of wk's, made by the first
+# task added to it, read back, and run one task at a time: the build group (builds, tests and the server's benchmarks),
+# and on a bench board's builder the board's (`wk bench --on <board>`, K21b-6).
+DEFAULT = "default"
 # pueue gives a task the environment `pueue add` ran in: a login's PATH, and on a Mac the SDKROOT, CPATH and
 # LIBRARY_PATH that Apple's /usr/bin/python3 exports to what it runs (measured: WebKit's Makefile turns SDKROOT into a
 # --sdk it refuses). A task starts from an empty environment with the system's PATH and these of the login's, and
@@ -95,9 +97,9 @@ class Pueue(seams.Tasks):
         elif have["parallel_tasks"] != parallel:
             self._act("parallel", str(parallel), "--group", group)
 
-    def add(self, argv, label, group="default", cwd=None):
-        if group in LIMITS:
-            self.limit(group, LIMITS[group])
+    def add(self, argv, label, group=DEFAULT, cwd=None):
+        if group != DEFAULT:
+            self.limit(group, 1)
         out = self._act("add", "--print-task-id", "--group", group, "--label", label, "--working-directory", cwd or self.m.home,
                         "--", CLEAN + " " + shlex.join(argv))
         return int(out) if out else None
@@ -144,7 +146,7 @@ class Pueue(seams.Tasks):
     def read(self, argv, timeout):
         """`pueue add --immediate` in pueue's own default group, wait, its log, `pueue remove`: each a read of wk's (a
         readonly command may make it), as the task is gone when it returns."""
-        r = self.m.run(self.argv("add", "--immediate", "--print-task-id", "--group", "default", "--label", "wk:read",
+        r = self.m.run(self.argv("add", "--immediate", "--print-task-id", "--group", DEFAULT, "--label", "wk:read",
                                  "--working-directory", self.m.home, "--", CLEAN + " " + shlex.join(argv)))
         if not r.ok or not r.out.strip().isdigit():
             die("pueue add failed on %s: %s\n    `wk doctor` says whether its daemon answers" % (self.m.name, r.err.strip()))

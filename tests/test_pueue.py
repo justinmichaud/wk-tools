@@ -112,9 +112,22 @@ class TestClient(unittest.TestCase):
             self.t.limit("build", 1)
         self.assertEqual(err.getvalue(), "would: [srv] %s group add build --parallel 1\n" % BIN)
 
+    def test_a_bench_boards_group_is_made_as_the_build_group_is_with_a_limit_of_one(self):
+        self.t.add(["wk"], "x:bench:sp3", group="rpi5")
+        self.t.add(["wk"], "x:bench:js3", group="rpi5")
+        self.t.add(["make"], "x:build:jsc-release", group="build")
+        self.assertEqual([e.split(" -- ")[0] for e in self.effects()],
+                         ["[srv] pueue group add rpi5 --parallel 1", "[srv] pueue add --print-task-id --group rpi5 --label x:bench:sp3 --working-directory /home/u",
+                          "[srv] pueue add --print-task-id --group rpi5 --label x:bench:js3 --working-directory /home/u",
+                          "[srv] pueue group add build --parallel 1", "[srv] pueue add --print-task-id --group build --label x:build:jsc-release --working-directory /home/u"])
+        self.assertEqual([(j.group, j.state) for j in self.t.status()], [("rpi5", "running"), ("rpi5", "queued"), ("build", "running")])
+
     def test_a_refused_add_is_refused_with_pueues_words(self):
-        with self.assertRaisesRegex(Refused, 'pueue add failed on srv: Group "nightly" does not exist'):
-            self.t.add(["make"], "x", group="nightly")
+        state = self.daemon.state
+        del state["groups"]["default"]
+        self.daemon.save(state)
+        with self.assertRaisesRegex(Refused, 'pueue add failed on srv: Group "default" does not exist'):
+            self.t.add(["make"], "x")
 
     def test_kill_kills_a_running_task_removes_a_queued_one_and_leaves_an_ended_one(self):
         a, b = self.t.add(["make"], "x"), self.t.add(["make"], "y")

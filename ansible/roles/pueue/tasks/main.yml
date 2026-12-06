@@ -148,8 +148,8 @@
   vars:
     wk_pueued_new: "{{ wk_pueued_plist is changed or wk_pueued_signed is changed }}"
 
-# The build group, one build at a time, is made by `wk build` itself whenever it is absent (wk.tasks.pueue): the role
-# only proves the daemon answers.
+# The build group, one build at a time, and a bench board's group on its builder, are made by wk itself by the first task
+# added to each (wk.tasks.pueue): the role only proves the daemon answers.
 - name: Wait for pueued to answer
   ansible.builtin.command:
     argv: "{{ wk_pueue + ['status', '--json'] }}"

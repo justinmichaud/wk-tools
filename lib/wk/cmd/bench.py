@@ -27,6 +27,13 @@ and reports what went wrong; it never runs a suite, a browser or a measurement i
 
 No benchmark runs on a shared machine (a conf with a gateway): it is refused there before anything is read.
 
+`wk bench <ws> <suite> --on <board>` measures on a bench board (PLAN.md K21b-6): typed anywhere, it runs on the board's
+builder, whose workspace built and deployed the slot it measures (`wk build <ws> wpe-release --on <board>`; every suite
+measures that preset there, its jsc and its MiniBrowser). The guards read are the board's, over ssh (`wk doctor --on
+<board>` shows them), and the task is in the builder's group named for the board, one at a time, so the boards run
+beside each other and beside the builder's own tasks. While it runs, the board is the task's: `wk doctor --on <board>`
+is refused, the builder's own commands are not.
+
 Exit code: 0 measured, 1 refused by a guard, two legs void, not run or failed, 4 an agent's --force."""
 
 import os
@@ -55,7 +62,7 @@ def more():
     return suites.help() + [""] + METHOD.splitlines()
 
 
-COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True,
+COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True, board=True,
                   opts=(Opt("--preset", "the build to measure, not the suite's", "preset"),
                         Opt("--rounds", "rounds of one upstream run per arm, alternated (wk_bench_rounds by default)", "n"),
                         Opt("--against", "an A/B: measure the workspace against this one, built with the same preset", "ws"),
@@ -64,7 +71,8 @@ COMMAND = Command(on=SERVERS, more=more, takes=("ws", "suite?"), tail=True,
 
 
 def main(args, inv):
-    here = inv.fleet.here
+    # The machine measured: this server, or the bench board this builder runs the benchmark for.
+    here = args.board or inv.fleet.here
     if args.last:
         return last(inv, args)
     if not args.suite:
@@ -80,11 +88,15 @@ def main(args, inv):
             "    say which guard refuses it, and its remedy, to the person" % inv.env["WK_AGENT"], NEEDS_PERSON)
     ws = launch.workspace(inv, args.ws, "bench")
     against = launch.workspace(inv, args.against, "bench") if args.against else None
-    preset = webkit.image(webkit.resolve(args.preset or suite.preset, here.kind), "bench")
-    if preset.jsc_only != (suite.build == suites.JSC):
-        die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
-    if inv.env.get("PUEUE_GROUP") == GROUP:
-        return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against).main()
+    if args.board:
+        preset = webkit.cross(webkit.image(webkit.resolve(args.preset or suites.BOARD_PRESET, inv.fleet.here.kind), "bench"), args.board)
+    else:
+        preset = webkit.image(webkit.resolve(args.preset or suite.preset, here.kind), "bench")
+        if preset.jsc_only != (suite.build == suites.JSC):
+            die("%s measures a %s preset, and %s is not one" % (suite.name, "jsc" if suite.build == suites.JSC else "port's", preset.name))
+    group = args.board.name if args.board else GROUP
+    if inv.env.get("PUEUE_GROUP") == group:
+        return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against, args.board).main()
     readings = guards.read(inv, here, ws, preset, against=against)
     for guard, row in readings:
         if row.status == WAITS:
@@ -98,10 +110,12 @@ def main(args, inv):
                                                row.remedy or "`wk doctor` on %s shows the reading" % here.name) for row in refused)))
     label = "%s:bench:%s" % (ws.name, suite.name)
     argv = ([os.path.join(inv.wk_home, "bin", "wk"), "bench", ws.name, suite.name, "--preset", preset.name, "--rounds", rounds]
-            + (["--against", against.name] if against else []) + ["--force"] * act.flags.force + (["--"] + args.tail if args.tail else []))
+            + (["--against", against.name] if against else []) + ["--force"] * act.flags.force + (["--on", here.name] if args.board else [])
+            + (["--"] + args.tail if args.tail else []))
     tasks = inv.tasks(inv.here)
-    info("%s: %s of %s%s, %s rounds" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds))
-    id = tasks.add(argv, label, group=GROUP)
+    info("%s: %s of %s%s, %s rounds%s" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds,
+                                        " on " + here.name if args.board else ""))
+    id = tasks.add(argv, label, group=group)
     if id is None:
         return 0
     if args.detach:

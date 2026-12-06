@@ -45,6 +45,12 @@ cd / && rm -rf "$s" && mv "$s.part" "$s"
 """
 
 
+# The compositor a browser of a slot draws on: the image's weston, as poky's weston-init runs it, as the user weston (the
+# image's first user, 1000) on its socket wayland-1 (the old tree's Yocto boards, origin/main claude/skills/rpi3). Root's
+# ssh session names neither.
+WESTON = {"XDG_RUNTIME_DIR": "/run/user/1000", "WAYLAND_DISPLAY": "wayland-1"}
+
+
 def path(ws, preset):
     """The slot of `preset` built in the workspace `ws`, on its board."""
     return "%s/%s-%s" % (ROOT, ws, preset)

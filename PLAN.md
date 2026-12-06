@@ -1243,7 +1243,7 @@ claim without a board (N16).
       `/var/wk/slots/<ws>-<preset>/`, `sha256sum -c` on the board, two slots on one image; the `binary` guard reads the
       running WPEWebProcess's executable and mapped libWPEWebKit against the manifest at every leg. Done: the
       commands and the refusal of a mismatched manifest against the fake world.
-- [ ] **K21b-6. `wk bench <ws> <suite> --on <board>`.** Where: `lib/wk/bench/suites.py`, `run.py`, `guards.py`,
+- [x] **K21b-6. `wk bench <ws> <suite> --on <board>`.** (2026-12-06: the task on the builder in the board's group, upstream's run-benchmark, cli.js and run-jsc-benchmarks --remote typed from there, the board's guards with fixes and restores, the lockout the board's; not run on a board, STATUS.) Where: `lib/wk/bench/suites.py`, `run.py`, `guards.py`,
       `lib/wk/cmd/bench.py`, the bench role. Do: a task in the builder's group `<board>` (one slot, made by the setup);
       a leg of sp2, sp3 and motionmark is `run-benchmark --browser minibrowser-wpe --plan <p> --local-copy <payload>
       --output-file <json>` run over ssh on the board from the workspace's `Tools/Scripts` synced there (rsync of

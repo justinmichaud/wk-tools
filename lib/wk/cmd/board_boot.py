@@ -34,7 +34,7 @@ from wk.core.machine import Ssh
 from wk.core.vars import VARS
 
 COMMAND = Command(on=("linux",), takes=("board",), board=True)
-HOLD = "/run/wk-keep-running"
+HOLD = guards.HOLD
 FLASH = "flash %s's image onto its medium (`wk build --help` says how)"
 # rpi-eeprom's set_reboot_order (v2025.01.22): the mailbox tag 0x0003808b, one word of order read from its lowest nibble
 # up: 4 USB, 6 NVMe, f restart. The old tree's value, which booted the Pi 5's USB SSD (2026-09).

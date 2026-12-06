@@ -127,6 +127,8 @@ def measured(preset, kind, pgo):
 
 
 class Build:
+    board = None        # the collection runs on this server: a board's is K21b-7's (suites.payload reads it)
+
     def __init__(self, inv, ws, preset):
         self.inv, self.m, self.ws, self.preset, self.conf = inv, inv.here, ws, preset, inv.fleet.here
         self.home, self.out, self.src = inv.wk_home, ws.path + "/build", ws.path + "/src"

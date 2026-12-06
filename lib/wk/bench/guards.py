@@ -14,7 +14,15 @@ once; the others it reads again. `bench`: read for a benchmark alone, which name
 and so the screen capture their images need, are read for every suite, a jsc preset's too: a banner's animation is
 WindowServer's and the cpu's, whatever runs. `fix`: wk puts it right itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
 task runs it at its start and then reads the guard, and `wk bench` does not refuse it bad before queuing; `wk doctor`
-reports it as it is. It returns the Result of the command it ran."""
+reports it as it is. It returns the Result of the command it ran. `restore`: what the task's end puts back of what its
+fix changed (K22: the machine is the task's for the run alone), returning a Result as `fix` does. `each`: a guard only
+time ends that is waited for before every leg, not only at the run's start (a board's temperature).
+
+A reading that compares with the one before it (a board's throttle bits, its kernel's log) reads `c.before`: {guard name:
+its detail} of the task's previous reading, None outside a task; its detail starts with what it compares.
+
+A bench board's rows (K21b-6) are read over ssh, as root, from its builder, by the same reader; a board that does not
+answer reads unknown on every row, naming `wk board boot`."""
 
 import dataclasses
 import os
@@ -37,6 +45,8 @@ SERVERS = MAC + LINUX
 # A bench board's image says what it is in upstream's own file (cross-toolchain-helper writes it into the image: "<target>
 # <hash>", the hash over the target's confs, the helper and the image extras; PLAN.md K21b-2).
 VERSION = "/usr/share/cross-target-info-version"
+# Held, the bench image stays up: without the file its watchdog reboots it (lib/wk/bench/yocto/wk-bench.bb, K21b-4).
+HOLD = "/run/wk-keep-running"
 # Each running WPEWebProcess of a bench board: its pid, its executable (readlink of /proc/<pid>/exe, which ends
 # " (deleted)" once the file is gone), the inode and path of the libWPEWebKit it maps (/proc/<pid>/maps' 5th and 6th
 # fields), and the inode that path names now; then `read`, so a reading cut short is told from no browser. POSIX sh and
@@ -135,6 +145,7 @@ class Context:
     preset: object = None
     task: bool = False
     against: object = None
+    before: dict = None
 
     @property
     def setup(self):
@@ -150,6 +161,8 @@ class Guard:
     bench: bool = False
     left: Callable = None
     fix: Callable = None
+    restore: Callable = None
+    each: bool = False
 
 
 def said(r, what):
@@ -475,12 +488,13 @@ def busiest(c):
 
 def processes(out):
     """[(pid, % of a core, the program's name)] of top's last screen: its last header line names the columns (procps'
-    PID ... %CPU ... COMMAND; a Mac's PID %CPU COMMAND, the name cut to 16 characters)."""
+    PID ... %CPU ... COMMAND; a Mac's PID %CPU COMMAND, the name cut to 16 characters; BusyBox's PID ... %CPU COMMAND, the
+    share printed with its %)."""
     lines = out.splitlines()
     head = max(i for i, line in enumerate(lines) if line.split()[:1] == ["PID"])
     columns = lines[head].split()
     pid, cpu, command = columns.index("PID"), columns.index("%CPU"), columns.index("COMMAND")
-    return [(int(words[pid]), float(words[cpu].replace(",", ".")), " ".join(words[command:]))
+    return [(int(words[pid]), float(words[cpu].rstrip("%").replace(",", ".")), " ".join(words[command:]))
             for words in (line.split() for line in lines[head + 1:]) if len(words) > command]
 
 
@@ -582,6 +596,330 @@ def running(board, under=None):
     return DoctorRow("binary", OK, "WPEWebProcess " + "; ".join(seen))
 
 
+# A bench board's guards (PLAN.md K21b-6; AB-STATUS.md K21b, "Noise on a board"). Each reading is one ssh command of POSIX
+# sh and tools BusyBox has, as the slot's (slot.py), and the Raspberry Pi's vcgencmd. Nothing is read during a leg.
+# The cpufreq policy of each core: its governor, its floor and its maximum (kHz); then the clock the firmware runs the
+# cores at, which is the real one: scaling_cur_freq is what Linux asked for, and the two have differed on a Pi 4.
+CPUFREQ = r"""for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+    echo "${c%/cpufreq} $(cat $c/scaling_governor) $(cat $c/scaling_min_freq) $(cat $c/cpuinfo_max_freq)"
+done
+vcgencmd measure_clock arm
+"""
+# The governor performance and the floor raised to the maximum, read back; the image boots at performance already
+# (bench.conf's cpufreq.default_governor), so the floor is what a run changes.
+CPUFREQ_FIX = r"""for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+    echo performance > $c/scaling_governor && cat $c/cpuinfo_max_freq > $c/scaling_min_freq || exit
+done
+echo "performance, the floor at $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq) kHz"
+"""
+CPUFREQ_RESTORE = r"""for c in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+    cat $c/cpuinfo_min_freq > $c/scaling_min_freq || exit
+done
+echo "the floor back at $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq) kHz"
+"""
+# The real clock may read a little off the policy's maximum (a Pi 4 at 1500 MHz reads 1500398464 Hz): within 1% is
+# pinned. A first guess: the first live reading of each board says.
+PINNED = 0.99
+THROTTLED = ["vcgencmd", "get_throttled"]
+# get_throttled's bits (the firmware's documentation): 0 to 3 what holds now (under-voltage, the arm clock capped,
+# throttled, the soft temperature limit), 16 to 19 the same "has occurred since boot", which stay set.
+NOW, SINCE = ("under-voltage", "the clock capped", "throttling", "the soft temperature limit"), 16
+TEMPERATURE = ["vcgencmd", "measure_temp"]
+# Every model throttles from 80 °C (85 with temp_limit's default; the Pi 3's soft limit is bench.conf's 70).
+HOT = 80.0
+CHRONYD = ["systemctl", "is-active", "chronyd"]
+# NTP slews CLOCK_MONOTONIC, which performance.now() and JSC's MonotonicTime read (chrony's maxslewrate is 83333 ppm): the
+# clock is synchronised first (up to 60 tries, 0.1 s), then chronyd stops for the run and starts at its end.
+CHRONYD_FIX = ["sh", "-c", "chronyc waitsync 60 0.1 && systemctl stop chronyd && echo synchronised, chronyd stopped"]
+CHRONYD_RESTORE = ["sh", "-c", "systemctl start chronyd && echo chronyd started"]
+# What else may run on a bench board is nothing: every process of another login (a terminal's: whatever holds a pts; a
+# task's ssh holds none), and any browser left (cog, the image's own; MiniBrowser and the WPE processes; netdata), the
+# old tree's clear.sh. Killed, then counted.
+PROCESSES_FIX = ["sh", "-c", r"""n=0
+for p in $(pgrep -x cog; pgrep -x MiniBrowser; pgrep '^WPE'; pgrep -x netdata; for t in /dev/pts/[0-9]*; do fuser "$t" 2>/dev/null; done); do
+    kill -9 $p 2>/dev/null && n=$((n+1))
+done
+echo "killed $n"
+"""]
+# procps' and BusyBox's top both take these, and both name their columns PID ... %CPU ... COMMAND.
+BOARD_TOP = ["top", "-b", "-n", "2", "-d", "1"]
+CACHE = ["sh", "-c", 'printf "%s\\n" "${XDG_CACHE_HOME-}"']
+# Each connector of the DRM cards: its status and its EDID in hex; then whether weston's socket is there, which a leg's
+# MiniBrowser draws on (slot.WESTON).
+SCREENS = r"""for d in /sys/class/drm/card*-*; do
+    echo "${d##*/} $(cat $d/status) $(od -An -v -tx1 $d/edid 2>/dev/null | tr -d ' \n')"
+done
+test -S "$0/$1" && echo socket
+"""
+SCREEN_MODE = (1920, 1080, 60)
+# The kernel's driver bound to each DRM card, and /dev/dri.
+CARDS = r"""for c in /sys/class/drm/card[0-9]*; do
+    case ${c##*/} in *-*) continue ;; esac
+    echo "${c##*/} $(basename "$(readlink $c/device/driver)")"
+done
+echo "dev $(ls /dev/dri | tr '\n' ' ')"
+"""
+# The Pi's GPU drivers: v3d renders on the Pi 4 and 5, vc4 displays (and renders on the Pi 3, whose v3d is vc4's).
+GPU = ("v3d", "vc4")
+# Below this a leg's end leaves no room for the next leg's payload in the page cache (Speedometer 3 is 119 MB), whose
+# loads would then read the medium, and the OOM killer is near on the Pi 3's 931 MB: so it is a void, and above it a
+# reading. A first number, as K18 says of every board number, for the first A/A to correct.
+MEMORY_FLOOR_MB = 100
+DMESG = ["sh", "-c", "cat /proc/uptime && dmesg"]
+# The kernel's lines that void a leg they appear in (Krun's rule, a line is a reading first: these are the ones the old
+# lab saw spoil a board's leg: under-voltage and throttling, the OOM killer, a USB reset of the SSD, brcmfmac's Wi-Fi
+# driver reassociating). A guess to be corrected by the measured list K22 asks for.
+VOIDING = re.compile(r"Under-voltage|throttl|\boom|Out of memory|usb .* reset|brcmfmac", re.I)
+
+
+def first(c, name, pattern):
+    """What the task's previous reading of the guard `name` began with, by `pattern`'s group 1, or None."""
+    found = re.match(pattern, (c.before or {}).get(name) or "")
+    return found.group(1) if found else None
+
+
+def governor(c):
+    """The governor performance and the real clock pinned at the maximum; in a benchmark's task, the floor raised to the
+    maximum too (its fix), which its end puts back."""
+    r = c.m.run(["sh", "-c", CPUFREQ])
+    lines = r.out.splitlines()
+    cores = [line.split() for line in lines[:-1]]
+    clock = re.fullmatch(r"frequency\(\d+\)=(\d+)", lines[-1].strip()) if lines else None
+    if not r.ok or not clock or not cores or any(len(words) != 4 or not words[2].isdigit() or not words[3].isdigit() for words in cores):
+        return DoctorRow("governor", UNKNOWN, said(r, "the cpufreq read"))
+    hz, top = int(clock.group(1)), max(int(words[3]) for words in cores)
+    wrong = sorted({"%s's governor is %s" % (words[0].rsplit("/", 1)[-1], words[1]) for words in cores if words[1] != "performance"})
+    if c.task:
+        wrong += ["%s's floor is %s kHz, not %s" % (words[0].rsplit("/", 1)[-1], words[2], words[3]) for words in cores if words[2] != words[3]]
+    if hz < PINNED * top * 1000:
+        wrong.append("the cores run at %d MHz, not %d" % (hz // 1000000, top // 1000))
+    if wrong:
+        return DoctorRow("governor", BAD, "; ".join(wrong), "a benchmark's task sets the governor and the floor at its start: "
+                         "a clock that does not follow is the firmware's (`vcgencmd get_throttled` on %s)" % c.conf.name)
+    return DoctorRow("governor", OK, "performance, the cores at %d MHz" % (hz // 1000000))
+
+
+def governor_fix(c):
+    return c.m.run(["sh", "-c", CPUFREQ_FIX])
+
+
+def governor_restore(c):
+    return c.m.run(["sh", "-c", CPUFREQ_RESTORE])
+
+
+def bits(value, at):
+    return [name for i, name in enumerate(NOW) if value >> (at + i) & 1]
+
+
+def throttled(c):
+    """Nothing caps the cores now, and in a benchmark's task the firmware's "has occurred" bits are those of the reading
+    before (a cap, an under-voltage or a soft limit inside a leg shows there without polling during it); the first
+    reading records them."""
+    r = c.m.run(THROTTLED)
+    found = re.fullmatch(r"throttled=(0x[0-9a-fA-F]+)", r.out.strip())
+    if not r.ok or not found:
+        return DoctorRow("throttled", UNKNOWN, said(r, "vcgencmd get_throttled"))
+    value, before = int(found.group(1), 16), first(c, "throttled", r"(0x[0-9a-f]+)")
+    since = ", since boot: " + ", ".join(bits(value, SINCE)) if bits(value, SINCE) else ""
+    now = bits(value, 0)
+    if now:
+        return DoctorRow("throttled", BAD, "%#x: now %s" % (value, ", ".join(now)), "power and cool %s: the firmware's own documentation "
+                         "names a 5 V 5 A supply for the Pi 5, 3 A for the Pi 4" % c.conf.name)
+    if before is not None and value >> SINCE & 0xF != int(before, 16) >> SINCE & 0xF:
+        return DoctorRow("throttled", BAD, "%#x: during the leg, %s" % (value, ", ".join(sorted(set(bits(value, SINCE)) - set(bits(int(before, 16), SINCE))))),
+                         "power and cool %s" % c.conf.name)
+    return DoctorRow("throttled", OK, "%#x%s" % (value, since))
+
+
+def temperature(c):
+    """Below 80 °C, where every model throttles: waited for, as the rest is, before each leg."""
+    r = c.m.run(TEMPERATURE)
+    found = re.fullmatch(r"temp=(\d+(?:\.\d+)?)'C", r.out.strip())
+    if not r.ok or not found:
+        return DoctorRow("temperature", UNKNOWN, said(r, "vcgencmd measure_temp"))
+    degrees = float(found.group(1))
+    if degrees >= HOT:
+        return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts below %.0f" % (degrees, HOT), "let %s cool" % c.conf.name)
+    return DoctorRow("temperature", OK, "%.1f °C" % degrees)
+
+
+def clock(c):
+    """In a benchmark's task chronyd is stopped (its fix waits for the sync first); outside one it runs, as the end of the
+    task leaves it."""
+    r = c.m.run(CHRONYD)
+    state = r.out.strip()
+    if state not in ("active", "inactive", "failed"):
+        return DoctorRow("clock", UNKNOWN, said(r, "systemctl is-active chronyd"))
+    if c.task and state == "active":
+        return DoctorRow("clock", BAD, "chronyd runs, and NTP slews the clock a leg measures with", "a benchmark's task stops it at its start")
+    if not c.task and state != "active":
+        return DoctorRow("clock", BAD, "chronyd is %s, and nothing keeps the clock" % state, "`systemctl start chronyd` on %s" % c.conf.name)
+    return DoctorRow("clock", OK, "chronyd stopped for the run" if c.task else "chronyd runs; a benchmark's task stops it, synchronised, for its run")
+
+
+def clock_fix(c):
+    return c.m.run(CHRONYD_FIX)
+
+
+def clock_restore(c):
+    return c.m.run(CHRONYD_RESTORE)
+
+
+def swap(c):
+    """No swap: a leg that swaps measures the medium. The Pi 3's zram is the exception, as its image's (bench.conf)."""
+    text = c.m.read("/proc/swaps")
+    if text is None:
+        return DoctorRow("swap", UNKNOWN, "%s has no /proc/swaps" % c.conf.name)
+    on = [line.split()[0] for line in text.splitlines()[1:] if line.strip()]
+    pi3 = (webkit.target(webkit.resolve(c.conf.get("image"), LINUX[0])) or "").startswith("rpi3")
+    wrong = [name for name in on if not (pi3 and name.startswith("/dev/zram"))]
+    if wrong:
+        return DoctorRow("swap", BAD, "swap on: " + ", ".join(wrong), "`swapoff %s` on %s; its image has none" % (" ".join(wrong), c.conf.name))
+    return DoctorRow("swap", OK, "zram alone: " + ", ".join(on) if on else "none")
+
+
+def quiet(c):
+    """No process takes more than a share of a core over a second but the reading's own top and the tailnet's (the cpu
+    guard's rule); its fix killed the foreign ones at the start."""
+    r = c.m.run(BOARD_TOP)
+    if not r.ok:
+        return DoctorRow("processes", UNKNOWN, said(r, "top"))
+    try:
+        found = processes(r.out)
+    except (ValueError, IndexError):
+        return DoctorRow("processes", UNKNOWN, "`top` is not read")
+    share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"]) | {"top"}
+    # BusyBox's top names a process by its whole command line, procps' by its name.
+    over = sorted(((cpu, name) for _, cpu, name in found if cpu > share and name.split()[0].rsplit("/", 1)[-1] not in excepted), reverse=True)
+    if over:
+        return DoctorRow("processes", BAD, ", ".join("%s takes %.0f%% of a core" % (name, cpu) for cpu, name in over),
+                         "a benchmark's task kills other logins' processes and any browser at its start; end the rest on %s" % c.conf.name)
+    return DoctorRow("processes", OK, "no process above %d%% of a core" % share)
+
+
+def processes_fix(c):
+    return c.m.run(PROCESSES_FIX)
+
+
+def cache(c):
+    """The browser starts on an empty cache each launch (a warm one never started the benchmark on the Pi 3 and failed 4 of
+    6 Pi 5 sp3 legs): run-benchmark's linux driver gives every iteration a HOME of its own (LinuxBrowserDriver.prepare_env,
+    at 13718b2e4da9), under which the cache is, unless XDG_CACHE_HOME names another place for every launch."""
+    r = c.m.run(CACHE)
+    if not r.ok:
+        return DoctorRow("cache", UNKNOWN, said(r, "the read of XDG_CACHE_HOME"))
+    if r.out.strip():
+        return DoctorRow("cache", BAD, "XDG_CACHE_HOME is %s for every launch" % r.out.strip(), "unset it in root's profile on %s" % c.conf.name)
+    return DoctorRow("cache", OK, "each launch's, under the HOME run-benchmark gives it")
+
+
+def mode(edid):
+    """The preferred mode an EDID names, its first detailed timing (bytes 54 to 71: the pixel clock in 10 kHz, then the
+    active and blanking pixels and lines, their high bits shared): (width, height, Hz), or None."""
+    if len(edid) < 72 or edid[:8] != b"\x00\xff\xff\xff\xff\xff\xff\x00" or not edid[54] | edid[55]:
+        return None
+    d = edid[54:72]
+    width, hblank = d[2] | (d[4] & 0xF0) << 4, d[3] | (d[4] & 0x0F) << 8
+    height, vblank = d[5] | (d[7] & 0xF0) << 4, d[6] | (d[7] & 0x0F) << 8
+    return width, height, (d[0] | d[1] << 8) * 10000 / ((width + hblank) * (height + vblank))
+
+
+def screen(c):
+    """A connected display whose preferred mode (the one weston takes) is 1920x1080 at 60 Hz, as every board's plug's EDID
+    is, and weston's socket there: what a browser leg draws on."""
+    r = c.m.run(["sh", "-c", SCREENS, slot.WESTON["XDG_RUNTIME_DIR"], slot.WESTON["WAYLAND_DISPLAY"]])
+    if not r.ok:
+        return DoctorRow("display", UNKNOWN, said(r, "the DRM connectors' read"))
+    lines = r.out.splitlines()
+    connected = [line.split() for line in lines if line.split()[1:2] == ["connected"]]
+    if not connected:
+        return DoctorRow("display", BAD, "no display is connected", "plug %s's display in, then `wk board boot %s`" % (c.conf.name, c.conf.name))
+    name, found = connected[0][0], mode(bytes.fromhex(connected[0][2]) if len(connected[0]) > 2 else b"")
+    if found is None:
+        return DoctorRow("display", UNKNOWN, "%s gives no EDID mode" % name)
+    width, height, hz = found
+    if (width, height, round(hz)) != SCREEN_MODE:
+        return DoctorRow("display", BAD, "%s is %dx%d at %.2f Hz, not %dx%d at %d" % ((name, width, height, hz) + SCREEN_MODE),
+                         "plug a %dx%d %d Hz display into %s" % (SCREEN_MODE + (c.conf.name,)))
+    if "socket" not in lines:
+        return DoctorRow("display", BAD, "%s, and weston has no socket at %s/%s" % (name, slot.WESTON["XDG_RUNTIME_DIR"], slot.WESTON["WAYLAND_DISPLAY"]),
+                         "`systemctl restart weston` on %s" % c.conf.name)
+    return DoctorRow("display", OK, "%s, %dx%d at %.2f Hz, weston's socket" % (name, width, height, hz))
+
+
+def gpu(c):
+    """The Pi's GPU drivers are bound and /dev/dri/card0 is there. Which driver a browser maps (v3d_dri or vc4_dri, not
+    pixman or swrast) is readable only while it runs (/proc/<pid>/maps), which nothing reads during a leg."""
+    r = c.m.run(["sh", "-c", CARDS])
+    lines = [line.split() for line in r.out.splitlines()]
+    dev = [words[1:] for words in lines if words[:1] == ["dev"]]
+    if not r.ok or not dev:
+        return DoctorRow("gpu", UNKNOWN, said(r, "the DRM cards' read"))
+    drivers = sorted({words[1] for words in lines if len(words) == 2 and words[0] != "dev"})
+    if "card0" not in dev[0] or not set(drivers) & set(GPU):
+        return DoctorRow("gpu", BAD, "the DRM cards' drivers are %s, /dev/dri holds %s" % (", ".join(drivers) or "none", " ".join(dev[0]) or "nothing"),
+                         "the image's kernel binds %s: reflash %s (`wk build --help` says how)" % (" or ".join(GPU), c.conf.name))
+    return DoctorRow("gpu", OK, "%s; /dev/dri/card0" % ", ".join(drivers))
+
+
+def memory(c):
+    """MemAvailable at a leg's end, a reading; a void below MEMORY_FLOOR_MB."""
+    found = re.search(r"^MemAvailable:\s+(\d+) kB", c.m.read("/proc/meminfo") or "", re.M)
+    if not found:
+        return DoctorRow("memory", UNKNOWN, "%s's /proc/meminfo has no MemAvailable" % c.conf.name)
+    mb = int(found.group(1)) // 1024
+    if mb < MEMORY_FLOOR_MB:
+        return DoctorRow("memory", BAD, "%d MB available, below %d" % (mb, MEMORY_FLOOR_MB), "`top` on %s says what holds it" % c.conf.name)
+    return DoctorRow("memory", OK, "%d MB available" % mb)
+
+
+def stamp(line):
+    """A kernel line's seconds since boot; 0 for a line that has none (a continuation)."""
+    found = re.match(r"\[\s*(\d+(?:\.\d+)?)\]", line)
+    return float(found.group(1)) if found else 0
+
+
+def dmesg(c):
+    """The kernel's lines since the task's previous reading (the leg's start), kept in guards.json: a reading first; a void
+    on a line VOIDING matches. Its stamps are seconds since boot, as /proc/uptime's first field (BusyBox's dmesg has no
+    -T, and the wall clock it would translate to is the one chronyd no longer keeps)."""
+    r = c.m.run(DMESG)
+    lines = r.out.splitlines()
+    up = re.match(r"(\d+(?:\.\d+)?) ", lines[0] if lines else "")
+    if not r.ok or not up:
+        return DoctorRow("dmesg", UNKNOWN, said(r, "dmesg"))
+    since = first(c, "dmesg", r"at (\d+(?:\.\d+)?) s")
+    if since is None:
+        return DoctorRow("dmesg", OK, "at %s s: %d lines since boot" % (up.group(1), len(lines) - 1))
+    new = [line for line in lines[1:] if stamp(line) > float(since)]
+    voiding = [line for line in new if VOIDING.search(line)]
+    detail = "at %s s: %d lines since %s s%s" % (up.group(1), len(new), since, "".join(" | " + line for line in new))
+    if voiding:
+        return DoctorRow("dmesg", BAD, detail, "the leg's lines are in guards.json; %d void it" % len(voiding))
+    return DoctorRow("dmesg", OK, detail)
+
+
+def slotted(c):
+    """Each arm's slot on the board is the build the workspace holds on the builder: the products guard of the builder
+    (the cross build there and of the checkout's commit, a build queued ahead waited for), then the slot's wk-built, which
+    its deploy copied beside the manifest it checked, the builder's wk-built to the byte."""
+    here = dataclasses.replace(c, m=c.inv.here, conf=c.inv.fleet.here)
+    found = []
+    for ws in (c.ws, c.against):
+        if ws is None:
+            continue
+        row = built(here, ws)
+        if row.status != OK:
+            return row
+        at = slot.path(ws.name, c.preset.name)
+        mine, theirs = c.inv.here.read(webkit.built(c.preset, ws.path + "/build")), c.m.read(at + "/" + webkit.BUILT)
+        if theirs != mine:
+            return DoctorRow("products", BAD, "%s on %s is %s, not %s's build" % (at, c.conf.name, "another build" if theirs else "no slot", ws.name),
+                             "wk build %s %s --on %s" % (ws.name, c.preset.name, c.conf.name))
+        found.append("%s, of %s" % (at, (webkit.record(theirs) or ("?",))[0][:12]))
+    return DoctorRow("products", OK, "; ".join(found))
+
+
 GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
@@ -602,37 +940,56 @@ GUARDS = (
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
     Guard("image", BOARD, image),
+    Guard("products", BOARD, slotted, bench=True),
     Guard("binary", BOARD, binary),
+    Guard("governor", BOARD, governor, fix=governor_fix, restore=governor_restore),
+    Guard("throttled", BOARD, throttled),
+    Guard("temperature", BOARD, temperature, waits=True, each=True),
+    Guard("clock", BOARD, clock, fix=clock_fix, restore=clock_restore),
+    Guard("swap", BOARD, swap),
+    Guard("processes", BOARD, quiet, fix=processes_fix),
+    Guard("cache", BOARD, cache),
+    Guard("display", BOARD, screen),
+    Guard("gpu", BOARD, gpu),
+    Guard("memory", BOARD, memory),
+    Guard("dmesg", BOARD, dmesg),
 )
 
 
-def fix(inv, conf):
+def fix(inv, conf, what="fix"):
     """[(guard name, what its fix said)] of each guard of this machine that has a fix, after running it: its last line,
-    or why it failed."""
+    or why it failed; with `what` "restore", of each that has a restore. A board that does not answer fails each."""
     c, done = context(inv, conf, task=True), []
     for guard in GUARDS:
-        if guard.fix and conf.kind in guard.kinds:
-            r = guard.fix(c)
+        if getattr(guard, what) and conf.kind in guard.kinds:
+            try:
+                r = getattr(guard, what)(c)
+            except Unreachable:
+                done.append((guard.name, "failed: %s does not answer ssh" % conf.name))
+                continue
             done.append((guard.name, (r.out.strip().splitlines() or [""])[-1] if r.ok else "failed: " + said(r, guard.name)))
     return done
 
 
-def context(inv, conf, ws=None, preset=None, task=False, against=None):
-    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against)
+def context(inv, conf, ws=None, preset=None, task=False, against=None, before=None):
+    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against, before)
 
 
-def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True):
+def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True, before=None):
     """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` (against the workspace `against`
     in an A/B) when they are given, by its own task when `task`; of the guards `which` takes. A read that wk itself
-    refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
-    c, found = context(inv, conf, ws, preset, task, against), []
+    refuses (pueue not answering) is unknown; a server that does not answer is that, for the caller. `before`: the task's
+    previous reading, {guard name: its detail}."""
+    c, found = context(inv, conf, ws, preset, task, against, before), []
     for guard in GUARDS:
         if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
             continue
         try:
             row = guard.read(c)
         except Unreachable:
-            raise
+            if conf.kind not in BOARD:
+                raise
+            row = DoctorRow(guard.name, UNKNOWN, "%s does not answer ssh" % conf.name, "wk board boot %s" % conf.name)
         except Refused as e:
             row = DoctorRow(guard.name, UNKNOWN, str(e).split("\n")[0])
         if row is not None:

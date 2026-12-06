@@ -17,15 +17,23 @@ all are read. One still bad or unread ends the task unrun, unless it was forced.
 (never during one: watching would be noise): one bad or unread, or another task that ran, voids that leg alone (the
 rest, the load and the uptime are then its own doing, and kept, not judged): its outputs move aside, the waits are
 waited out again, the fixes run, and the leg is run once more; a second void leg in the run ends it NOT MEASURED, naming both, and a void leg's numbers
-are never the result. Forced, nothing is void, and the summary says what it was forced past."""
+are never the result. Forced, nothing is void, and the summary says what it was forced past. At its end, whatever its
+outcome, what the fixes changed is put back (each guard's `restore`, K22), which the log says.
+
+On a bench board (PLAN.md K21b-6) the task is the board's builder's, in the board's own group (`--on <board>`), and the
+guards read are the board's, over ssh. Before anything else it holds the board (guards.HOLD, which keeps its watchdog
+from rebooting it) and runs the suite's `ready` steps (what the legs read, synced there); a guard only time ends that
+is waited for before every leg (`each`: the board's temperature) is waited for again before each leg after the first.
+At its end it releases the hold, unless another task waits in the board's group, which would find the board rebooting."""
 
 import json
 import re
 import sys
 
 from wk.bench import guards
-from wk.core import act
+from wk.core import act, seams
 from wk.core.act import logged
+from wk.core.errors import Unreachable
 from wk.core.hooks import OK
 from wk.core.vars import VARS
 
@@ -51,14 +59,15 @@ def minutes(seconds):
 
 
 class Run:
-    def __init__(self, inv, ws, suite, preset, rounds, names, against=None):
+    def __init__(self, inv, ws, suite, preset, rounds, names, against=None, board=None):
         self.inv, self.m, self.ws, self.suite, self.preset, self.rounds, self.names = inv, inv.here, ws, suite, preset, rounds, names
-        self.home, self.conf, self.against = inv.wk_home, inv.fleet.here, against
+        # The machine measured and its guards': this server, or the bench board it runs for.
+        self.home, self.board, self.conf, self.against = inv.wk_home, board, board or inv.fleet.here, against
         # The arms: (letter, workspace); one, or A and B.
         self.arms = [("A", ws), ("B", against)] if against else [("A", ws)]
         done = runs(self.m, ws)
         self.base = "%s/%d-%s" % (root(ws), (done[-1][0] if done else 0) + 1, suite.name)
-        self.legs, self.text, self.readings, self.forced = [], "", {}, []
+        self.legs, self.text, self.readings, self.forced, self.before, self.fixes = [], "", {}, [], {}, False
 
     def say(self, text):
         """A line of the task's output, kept in the run's log."""
@@ -68,16 +77,20 @@ class Run:
         self.m.write(self.base + "/log", self.text)
 
     def read(self, which=lambda guard: True):
-        return guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which)
+        """The guards `which` takes, each compared where it compares with the task's previous reading of it."""
+        found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which, before=self.before)
+        self.before.update((row.name, row.detail) for _, row in found)
+        return found
 
-    def settled(self):
+    def settled(self, between=False):
         """Returns once the load and the other tasks are ok and the rest and the uptime have been slept to their end, or
-        once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it."""
+        once wk_bench_wait has passed. The rest is computed once nothing runs, as a task ending starts it. `between` two
+        legs, only the guards waited for before each leg (`each`)."""
         c, clock = guards.context(self.inv, self.conf, task=True), self.inv.clock
-        timed = [g for g in guards.GUARDS if g.left and self.conf.kind in g.kinds]
+        timed = [g for g in guards.GUARDS if g.left and self.conf.kind in g.kinds and not between]
         start = clock.now()
         while clock.now() - start < VARS["wk_bench_wait"]:
-            waiting = [row for _, row in self.read(lambda g: g.waits and not g.left) if row.status != OK]
+            waiting = [row for _, row in self.read(lambda g: g.waits and not g.left and (g.each or not between)) if row.status != OK]
             if waiting:
                 self.say("waits for %s" % "; ".join("the %s: %s" % (row.name, row.detail) for row in waiting))
                 clock.sleep(VARS["wk_bench_poll"])
@@ -91,10 +104,39 @@ class Run:
 
     def fixed(self):
         """Each guard wk puts right itself, put right: {its name: what its fix said}, each said in the log."""
-        done = guards.fix(self.inv, self.conf)
+        done, self.fixes = guards.fix(self.inv, self.conf), True
         for name, said in done:
             self.say("sets the %s: %s" % (name, said))
         return dict(done)
+
+    def restored(self):
+        """What the fixes changed, put back, each said in the log; on a board, the hold released unless another task waits
+        in its group."""
+        for name, said in guards.fix(self.inv, self.conf, "restore") if self.fixes else []:
+            self.say("restores the %s: %s" % (name, said))
+        if not self.board:
+            return
+        waiting = [t.label for t in self.inv.tasks(self.m).status() if t.group == self.board.name and t.state == seams.QUEUED]
+        if waiting:
+            self.say("keeps %s held: %s waits" % (self.board.name, ", ".join(waiting)))
+            return
+        try:
+            self.inv.machine(self.board.name).remove(guards.HOLD)
+            self.say("releases %s (%s)" % (self.board.name, guards.HOLD))
+        except Unreachable:
+            self.say("cannot release %s, which does not answer ssh: its watchdog reboots it once the hold is gone" % self.board.name)
+
+    def held(self):
+        """On a board, the hold written and the suite's ready steps run; None, or why the run cannot start."""
+        if not self.board:
+            return None
+        try:
+            self.inv.machine(self.board.name).write(guards.HOLD, "")
+        except Unreachable:
+            return "NOT RUN: %s does not answer ssh: `wk board boot %s`" % (self.board.name, self.board.name)
+        self.say("holds %s (%s)" % (self.board.name, guards.HOLD))
+        failed = self.steps(self.suite.ready(self))
+        return "FAILED: " + failed if failed else None
 
     def kept(self, when, found):
         self.readings[when] = found if isinstance(found, dict) else {row.name: [row.status, row.detail] for _, row in found}
@@ -109,7 +151,7 @@ class Run:
         self.text += out if out.endswith("\n") or not out else out + "\n"
         sys.stdout.write(out)
         if r.rc:
-            return logged("%s exited %d; " % (step.argv[0] if step.cwd else " ".join(step.argv[:2]), r.rc), out, step.out)
+            return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out)
         if step.json:
             found = [line for line in out.splitlines() if line.startswith("{")]
             if not found:
@@ -142,6 +184,9 @@ class Run:
         self.head = self.title() + (": " + " ".join(self.names) if self.names else "")
         self.say(self.head)
         self.say("results in " + self.base)
+        unready = self.held()
+        if unready:
+            return self.end([unready], 1)
         self.settled()
         self.kept("fixed", self.fixed())
         found = self.read()
@@ -153,6 +198,8 @@ class Run:
         self.legs = self.suite.legs(self)
         void, kept = [], {letter: [] for letter, _ in self.arms}
         for leg in self.legs:
+            if leg is not self.legs[0]:
+                self.settled(between=True)
             while True:
                 self.say("leg " + leg.name)
                 failed = self.steps(leg.steps)
@@ -182,6 +229,7 @@ class Run:
         return self.end(void + self.suite.result(self).rstrip("\n").splitlines(), 0)
 
     def end(self, lines, code):
+        self.restored()
         forced = list(dict.fromkeys(self.forced))
         summary = "\n".join([self.head] + (["FORCED past: " + "; ".join(forced)] if forced else []) + lines + ["directory: " + self.base]) + "\n"
         self.m.write(self.base + "/summary.txt", summary)

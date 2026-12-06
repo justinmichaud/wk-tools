@@ -4697,3 +4697,99 @@ found: the earlier setup of 11:18 raised the Accessibility panel and nobody answ
 display was at brightness 0.0 (the panel was in the window list, invisible); raised to 0.6 by hand through the
 xcode role's brightness.py for the person, and the display guard's fix puts it back at a benchmark's start.
 
+
+## K21b-6, wk bench on a board: in code, 2026-12-06 (not run)
+
+**Dispatch and the group.** `wk bench` declares `board=True`: typed anywhere with `--on <board>` it runs on the board's
+builder, for the board. The task is the builder's, labelled `<ws>:bench:<suite>`, in a pueue group named for the board,
+one task at a time, re-entered when PUEUE_GROUP is the board's; its argv carries `--on <board>`. The group is made as the
+build group is, by wk at the first `pueue add` into it (`limit`, read back), not by the setup: the pueue role says the
+build group is wk's to make, and the setup has no list of a builder's boards (wk.tasks.pueue: every group but pueue's
+`default` runs one task at a time; LIMITS deleted). On a board every suite measures the slots of `wpe-release`
+(suites.BOARD_PRESET; K21b-7's PGO preset replaces it), `--preset` naming another board preset. **The lockout**
+(dispatch.owned): a running bench in the board's group refuses a `runs` command for that board (`wk doctor --on rpi5`),
+and nothing on the builder (a bench on rpi5 does not refuse `wk enter` on moose). The builder's own `other tasks` guard
+still counts the board's task (its rsync, ssh and compare-results run on moose), so moose's own bench waits for it.
+
+**The task (run.py).** Hold the board (`/run/wk-keep-running`, now guards.HOLD), then the suite's `ready` steps, then the
+settle, the fixes, the start reading, the legs with a reading after each, the voids as K12 (unchanged), compare-results
+on the builder, and at the end, whatever the outcome, each fix's `restore` (a new Guard field; K22's restore, none on a
+server yet) and the hold removed, unless another task is queued in the board's group (a chain would otherwise find the
+board rebooting by its watchdog: the Pi 5 into its workstation). A `waits` guard marked `each` (the temperature) is
+waited for before every leg, not only at the start; on a server nothing is `each`, so nothing changed there. A reading
+that compares with the one before it reads `Context.before`, the task's previous reading by guard name. Every step runs
+on the builder itself, not in the container (ssh to a board needs the tailnet's host keys, as the slot's deploy).
+
+**The legs (suites.py), the same upstream commands typed from the builder:**
+- ready: rsync over wk's own ssh options (`rsync -a --delete --mkpath --exclude=__pycache__
+  --exclude=/libraries/autoinstalled/ -e "ssh <wk's options>"`) of A's `Tools/Scripts` to `/var/wk/tools/<ws>/Tools/Scripts/`
+  (browser suites), of JetStream 2 from A's checkout beside it (js2), of the pinned payload to
+  `/var/wk/payloads/<name>-<commit>/` (sp3, js3; unchanged is rsync's no-op). webkitpy's autoinstalled packages are
+  excluded and so kept on the board: they are keyed by the machine's architecture, and `--delete` would remove the
+  board's own each sync.
+- sp2, sp3, motionmark: `ssh root@<board> env LD_LIBRARY_PATH=<slot>/lib PATH=<slot>/bin:<image PATH> WAYLAND_DISPLAY=wayland-1
+  WEBKIT_EXEC_PATH=<slot>/bin WEBKIT_INJECTED_BUNDLE_PATH=<slot>/lib XDG_RUNTIME_DIR=/run/user/1000 sh -c 'rm -rf "$0" &&
+  mkdir -p "$0" && cd "$0" && exec "$@"' /var/wk/bench/<ws>/<n>-<suite>/<leg> python3 /var/wk/tools/<ws>/Tools/Scripts/run-benchmark
+  --plan <plan> --browser minibrowser-wpe --platform linux --timeout <wk_bench_timeout> [--local-copy /var/wk/payloads/speedometer3-<c>]
+  --diagnose-directory <leg>/diagnose --output-file <leg>/result.json`, then `ssh ... cat <leg>/result.json` whose JSON line
+  becomes the leg's result.json on the builder. The leg's directory on the board is not a checkout: the linux driver
+  looks for `Tools/Scripts/run-minibrowser` from the current directory first (LinuxBrowserDriver, 13718b2e4da9), then
+  MiniBrowser on PATH, the slot's bin first. **Not through the K22 harness:** the linux driver keeps BrowserDriver's
+  `_save_screenshot_to_path`, which does nothing, so the board runs upstream's script alone. sp2's and motionmark's plans
+  fetch from GitHub at each leg on the board (sp2's local_git_archive needs a git checkout), before the browser starts,
+  as on the Mac; not changed.
+- js2, js3: `ssh root@<board> cd <payload> && sh -c '<the Linux jsc line>' <slot> --validateOptions=1 cli.js -- --dump-json-results`
+  (webkit.linux_jsc, now shared with `wk run`'s Linux jsc).
+- micro: on the builder, `<A>/Tools/Scripts/run-jsc-benchmarks --outer <n> --microbenchmarks --output-name ... --remote
+  root@<board> --dont-copy-vms --ssh-options=-o<each of wk's ssh options> A:LD_LIBRARY_PATH=<products>/lib:<products>/bin/jsc
+  [B:...]`. Two things upstream forced, measured by reading run-jsc-benchmarks at 13718b2e4da9: it resolves each VM path
+  on the machine it runs on (`Pathname#realpath`, even with --dont-copy-vms) and runs that path on the remote; and its
+  copy mode bundles the VM through the builder's `ldd`, the builder's libraries (its `--ldd` is parsed and unused). So
+  the VMs are each arm's cross products on the builder, and ready makes that path on the board a symlink to the arm's
+  slot, and writes `~/.bencher` `{"tempPath": "/var/wk/bencher"}`. It runs on the server, so the bench role now installs
+  `ruby` and `rsync` on a Linux server (a check, then apt, as scipy). The image gets `rsync` (bench.conf).
+- On a 32-bit board (arch=armhf), js3: cli.js has no exclusion flag (`--test=` and `--tag=` select; cli.js and
+  utils/params.js read at the pin 06785cf861ac), so ready runs `cli.js -- --dump-test-list` in A's slot and both arms are
+  given `--test=<that list but SIMD's>`. The four names, argon2-wasm, dotnet-aot-wasm, dotnet-interp-wasm and
+  transformersjs-bert-wasm, are default-tagged tests of the pinned JetStreamDriver.js (fetched from GitHub read-only);
+  transformersjs-whisper-wasm and tfjs-wasm-simd also use SIMD and are not default. JetStream 2 has no exclusion.
+
+**The board's guard rows** (all `wk doctor --on <board>` rows; a board that does not answer is unknown on every row):
+`image`, `products` (bench only: the builder's products guard for each arm, then the slot's wk-built equal to the
+builder's), `binary`, `governor` (fix: performance and scaling_min_freq = cpuinfo_max_freq; read: `vcgencmd
+measure_clock arm` within 1% of the maximum, in a task the floor too; restore: the floor back to cpuinfo_min_freq),
+`throttled` (bits 0-3 now bad; in a task bits 16-19 against the previous reading), `temperature` (below 80 °C, waits,
+each leg), `clock` (fix `chronyc waitsync 60 0.1 && systemctl stop chronyd`; read inactive in a task, active outside;
+restore `systemctl start chronyd`), `swap` (/proc/swaps empty, zram allowed on a Pi 3), `processes` (fix: kill cog,
+MiniBrowser, WPE*, netdata and whatever holds a pts; read: BusyBox or procps top, nothing above wk_bench_cpu_share but
+top and tailscaled; the shared top parser now strips BusyBox's `%`), `cache` (a reading, not the briefed fix: the linux
+driver gives each iteration a fresh HOME, so the cache is fresh unless XDG_CACHE_HOME is set: it reads that it is
+not), `display` (a connected connector whose EDID's first detailed timing is 1920x1080 at 60 Hz, and weston's socket;
+sysfs `modes` carries no refresh rate), `gpu` (a card bound to v3d or vc4, /dev/dri/card0; the driver a browser maps is
+readable only while it runs, and nothing reads during a leg), `memory` (MemAvailable, void below 100 MB: under the
+Speedometer 3 payload the next leg reads), `dmesg` (raw `dmesg` after `/proc/uptime`, the lines stamped after the previous
+reading kept in guards.json; void on Under-voltage, throttl, oom, Out of memory, `usb .* reset`, brcmfmac; BusyBox has no
+`dmesg -T`). **`binary` is read after each leg**, when the browser has closed: no hook of upstream's script runs code of
+wk's on the board without a harness there (`add_additional_results` is the one, as the old tree's driver used); so a
+leg's reading proves only that no other browser survived, and the products row is what ties the slot to the build.
+
+**What the tests prove** (tests/test_bench_board.py, a fake board in tests/world.py `Board`): a 3-round sp3 A/B on rpi5:
+the hold, the two rsyncs, the three fixes before the start reading, run-benchmark's ssh line per leg in the order 1-A
+1-B 2-B 2-A 3-A 3-B with the slot's environment, the JSON read back, a reading after each leg, compare-results on the
+builder, the restores and the hold released; the hold kept when a task waits in the group; js3's and micro's argv (the
+bencher file and the links); a board that does not answer runs nothing; a changed throttle reading voids a leg run once
+more, a second void NOT MEASURED, restored all the same; a usb reset line voids a leg and is kept; the rpi3's js3 legs
+both `--test=` without the SIMD tests; zram allowed on the Pi 3; the task queued in group rpi5 with `--on rpi5`, typed on
+desk forwarded to lin; a slot of another build refused; the lockout the board's; doctor rows ok on a quiet board and bad
+from each stubbed reading; the EDID parse. test_pueue: a board's group made with a limit of one.
+
+**Proven only live:** the image's tools (python3 and what webkitpy autoinstalls on the board over the network: requests,
+twisted for run-benchmark's server; vcgencmd, chronyc, fuser, od, rsync); run-benchmark on the board and the linux
+driver's launch of MiniBrowser from a slot (the RPATH, the environment, weston's socket at /run/user/1000/wayland-1, as
+the old tree's Yocto boards had it); `--timeout wk_bench_timeout` as the per-iteration bound; run-jsc-benchmarks' remote
+mode through the symlinks; the readings' exact outputs (measure_clock's tolerance, BusyBox top's columns, the EDID of the
+plugs); the sync sizes and times over Wi-Fi (JetStream 3 690 MB once). A deploy (`wk build --on <board>`, the build group)
+can still replace a slot while a bench of it runs; the binary or products reading voids that leg: ordering them is
+K21b-7/8's chain.
+`./wk selftest`: 1159 tests OK (2 skipped); `ansible-playbook --syntax-check ansible/site.yml` passes. (A first full run
+failed test_provision_setup's live screen-consent test once under load; it passed alone and in the second full run.)

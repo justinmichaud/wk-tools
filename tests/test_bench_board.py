@@ -1,0 +1,307 @@
+"""`wk bench <ws> <suite> --on <board>` (PLAN.md K21b-6): the task on the board's builder, in the board's group, its legs
+typed on the board over ssh, the board's guards read, fixed and restored, and the lockout the board's."""
+
+import json
+import shlex
+import unittest
+
+from tests.world import CONFS, Board, World
+from wk import webkit
+from wk.bench import guards, slot, suites
+from wk.core.machine import SSH, Result, Ssh
+from wk.core.vars import VARS
+
+BOARDS = dict(CONFS, rpi5="kind=board\nbuilder=lin\nimage=image-rpi5-64\narch=arm64", rpi3="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf")
+HEAD = "c0ffee" * 6 + "abcd"
+WS = "/home/u/wk/ws"
+TASK = {"PUEUE_GROUP": "rpi5"}
+SP3 = '{"Speedometer-3": {"metrics": {"Score": {"current": [[2.1], [2.2], [2.0], [2.1]]}}}}'
+JS3 = '{"JetStream3": {"metrics": {"Score": ["Geometric"]}}}'
+COMPARED = "a mean = 2.10000\nb mean = 2.20000\npValue = 0.0100000000\nResults ARE significant\n"
+JETSTREAM = "/var/wk/payloads/jetstream3-" + VARS["wk_jetstream3"]["commit"]
+SPEEDOMETER = "speedometer3-" + VARS["wk_speedometer3"]["commit"]
+
+
+def products(ws, target="rpi5-64bits-mesa"):
+    return "%s/%s/build/WPE/Release_%s" % (WS, ws, target)
+
+
+def remote(cmd):
+    """The words typed on the board by an ssh argv of wk's: (the directory it is typed in or None, its words)."""
+    line = shlex.split(cmd[-1])[-1]
+    cwd = None
+    if line.startswith("cd "):
+        where, _, line = line.partition(" && ")
+        cwd = shlex.split(where)[1]
+    return cwd, shlex.split(line)
+
+
+class OnABoard(unittest.TestCase):
+    board, target = "rpi5", "rpi5-64bits-mesa"
+
+    def setUp(self):
+        self.w = World(here="lin", confs=BOARDS)
+        self.m, self.b = self.w.machines["lin"], self.w.machines[self.board]
+        self.pi = Board(self.b, self.target, 1400000 if self.board == "rpi3" else 2400000)
+        for ws in ("x", "y"):
+            self.w.workspace(ws, on="lin")
+            built = "%s %s\n%s 0123\n" % (HEAD, "wpe-release", self.target)
+            self.m.files[products(ws, self.target) + "/wk-built"] = built
+            self.b.files[slot.path(ws, "wpe-release") + "/wk-built"] = built
+            self.m.on(("git", "-C", "%s/%s/src" % (WS, ws), "rev-parse", "HEAD"), HEAD + "\n")
+        self.ran, self.answer = [], self.upstream
+        self.m.on(("sh", "-c"), self.step)
+        self.m.on(("fake-exec",), self.step)
+
+    def step(self, call):
+        """A step of the task, on the builder: (its output file, its command) kept; the command answered by `answer`."""
+        argv = list(call.argv)
+        if argv[0] == "fake-exec":     # in the workspace's container
+            argv = argv[3:]
+        if argv[:2] != ["sh", "-c"] or not argv[2].startswith('mkdir -p "${0%/*}"'):
+            return None
+        out, cmd = argv[3], argv[4:]
+        self.ran.append(cmd)
+        said = self.answer(cmd)
+        rc, text = said if isinstance(said, tuple) else (0, said)
+        self.m.files[out] = text
+        return Result(rc)
+
+    def upstream(self, cmd):
+        if cmd[0] == "rsync":
+            return ""
+        if cmd[0] == "ssh":
+            cwd, words = remote(cmd)
+            if words[:1] == ["cat"]:
+                return SP3 + "\n"
+            if "--dump-test-list" in words:
+                return "Air\nargon2-wasm\nBox2D\ndotnet-aot-wasm\ndotnet-interp-wasm\ntransformersjs-bert-wasm\nzlib-wasm\n"
+            if "cli.js" in words:
+                return "Running...\n" + JS3 + "\n"
+            return "Running...\n"
+        if cmd[0].endswith("run-jsc-benchmarks"):
+            self.m.files[cmd[cmd.index("--output-name") + 1] + "_report.txt"] = "Benchmark report for Microbenchmarks on rpi5.\n"
+            return "Running...\n"
+        if cmd[0] == "python3":
+            return COMPARED
+        if cmd[0] == "Tools/Scripts/run-benchmark":
+            return "Speedometer-3: 2.1 runs/min\n"
+        raise AssertionError(cmd)
+
+    def task(self, *words):
+        return self.w.wk("bench", "x", *words, "--on", self.board, env={"PUEUE_GROUP": self.board})
+
+    def run_dir(self, n=1, suite="sp3"):
+        return "%s/x/build/bench/%d-%s" % (WS, n, suite)
+
+    def legs(self, what):
+        """The ssh'd commands among the steps run that `what` picks, as (cwd, words) on the board."""
+        return [remote(cmd) for cmd in self.ran if cmd[0] == "ssh" and what(remote(cmd)[1])]
+
+
+class TheSteps(OnABoard):
+    def test_a_3_round_sp3_ab_syncs_holds_fixes_alternates_reads_after_each_leg_compares_on_the_builder_and_restores(self):
+        r = self.task("sp3", "--against", "y", "--rounds", "3")
+        self.assertEqual(r.code, 0, r.out)
+        base = self.run_dir()
+        # Before anything: the hold, then what the legs read synced by rsync over wk's ssh.
+        self.assertEqual([e for e in r.effects if e.startswith("[rpi5]")], ["[rpi5] write %s" % guards.HOLD, "[rpi5] remove %s" % guards.HOLD])
+        ssh = shlex.join(["ssh"] + SSH)
+        self.assertEqual(self.ran[:2], [
+            ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", ssh,
+             WS + "/x/src/Tools/Scripts/", "root@rpi5:/var/wk/tools/x/Tools/Scripts/"],
+            ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", ssh,
+             "/home/u/wk/cache/%s/" % SPEEDOMETER, "root@rpi5:/var/wk/payloads/%s/" % SPEEDOMETER]])
+        # The fixes, on the board, before the start's reading.
+        board = [c.argv for c in self.b.calls]
+        fixes = [board.index(("sh", "-c", guards.CPUFREQ_FIX)), board.index(tuple(guards.CHRONYD_FIX)), board.index(tuple(guards.PROCESSES_FIX))]
+        self.assertEqual(fixes, sorted(fixes))
+        self.assertIn("sets the governor: performance, the floor at 2400000 kHz\nsets the clock: synchronised, chronyd stopped\nsets the processes: killed 0\n", r.out)
+        # The legs alternate A B, B A, A B: run-benchmark of the arm's slot on the board, then its JSON read back.
+        benchmarks = self.legs(lambda words: "--plan" in words)
+        self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        at = "/var/wk/bench/x/1-sp3/1-B"
+        slot_y = "/var/wk/slots/y-wpe-release"
+        env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "WAYLAND_DISPLAY=wayland-1",
+               "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
+        self.assertEqual(benchmarks[1], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3",
+                                                                 "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", "speedometer3", "--browser",
+                                                                 "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"]),
+                                                                 "--local-copy", "/var/wk/payloads/" + SPEEDOMETER, "--diagnose-directory", at + "/diagnose",
+                                                                 "--output-file", at + "/result.json"]))
+        self.assertEqual(self.legs(lambda words: words[:1] == ["cat"])[1], (None, ["cat", at + "/result.json"]))
+        self.assertEqual(self.m.files[base + "/1-B/result.json"], SP3 + "\n")
+        # A reading after every leg; compare-results on the builder over A's legs against B's.
+        self.assertEqual(list(json.loads(self.m.files[base + "/guards.json"])), ["fixed", "start", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        self.assertEqual(self.ran[-1], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"] + ["%s/%s/result.json" % (base, n) for n in ("1-A", "2-A", "3-A")]
+                         + ["-b"] + ["%s/%s/result.json" % (base, n) for n in ("1-B", "2-B", "3-B")])
+        self.assertIn(COMPARED, self.m.files[base + "/summary.txt"])
+        # At the end: what the fixes changed put back, and the hold released.
+        self.assertEqual([c.argv for c in self.b.calls][-2:], [("sh", "-c", guards.CPUFREQ_RESTORE), tuple(guards.CHRONYD_RESTORE)])
+        self.assertEqual((self.pi.floor, self.pi.chronyd), (1500000, "active"))
+        self.assertIn("restores the governor: the floor back at 1500000 kHz\nrestores the clock: chronyd started\nreleases rpi5 (%s)\n" % guards.HOLD, r.out)
+        self.assertIn("x:bench:sp3, Speedometer 3 in MiniBrowser through run-benchmark, of wpe-release on rpi5", r.out)
+
+    def test_the_hold_is_kept_while_another_task_waits_in_the_boards_group(self):
+        self.w.tasks("lin").add(["wk"], "x:bench:sp3", group="rpi5")
+        self.w.tasks("lin").add(["wk"], "x:bench:js3", group="rpi5")
+        self.w.tasks("lin")._set(1, state="queued")
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("keeps rpi5 held: x:bench:js3 waits\n", r.out)
+        self.assertEqual(self.b.files[guards.HOLD], "")
+
+    def test_js3_is_cli_js_in_the_slots_jsc_from_the_payload_on_the_board(self):
+        r = self.task("js3", "--against", "y", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5:%s/" % JETSTREAM]])
+        legs = self.legs(lambda words: "cli.js" in words)
+        self.assertEqual(legs, [(JETSTREAM, webkit.linux_jsc("/var/wk/slots/%s-wpe-release" % ws, ["cli.js", "--", "--dump-json-results"])) for ws in ("x", "y")])
+        self.assertEqual(self.m.files[self.run_dir(suite="js3") + "/1-A/result.json"], JS3 + "\n")
+        self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
+
+    def test_micro_is_run_jsc_benchmarks_remote_mode_on_the_builder_its_vms_the_products_linked_to_the_slots_on_the_board(self):
+        r = self.task("micro", "--against", "y", "--rounds", "2")
+        self.assertEqual(r.code, 0, r.out)
+        ready, = self.legs(lambda words: words[:2] == ["sh", "-c"])
+        self.assertEqual(ready, (None, ["sh", "-c", suites.BENCHED, suites.BENCHER, products("x"), "/var/wk/slots/x-wpe-release",
+                                        products("y"), "/var/wk/slots/y-wpe-release"]))
+        out = self.run_dir(suite="micro") + "/micro"
+        self.assertEqual(self.ran[-1], [WS + "/x/src/Tools/Scripts/run-jsc-benchmarks", "--outer", "2", "--microbenchmarks", "--output-name", out + "/micro",
+                                        "--remote", "root@rpi5", "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]]
+                         + ["%s:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (letter, products(ws), products(ws)) for letter, ws in (("A", "x"), ("B", "y"))])
+        self.assertIn("Benchmark report for Microbenchmarks on rpi5.", self.m.files[self.run_dir(suite="micro") + "/summary.txt"])
+
+    def test_a_board_that_does_not_answer_runs_nothing(self):
+        self.b.down = True
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual((r.code, self.ran), (1, []))
+        self.assertIn("NOT RUN: rpi5 does not answer ssh: `wk board boot rpi5`", self.m.files[self.run_dir() + "/summary.txt"])
+
+
+class TheVoids(OnABoard):
+    def throttling(self, legs):
+        """The run-benchmark runs numbered in `legs` (from 1) leave new "has occurred" bits."""
+        count = []
+
+        def answer(cmd):
+            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1]:
+                count.append(1)
+                if len(count) in legs:
+                    self.pi.throttled = self.pi.throttled << 1 | 0x10000
+            return self.upstream(cmd)
+        self.answer = answer
+        return count
+
+    def test_a_changed_throttle_reading_voids_the_leg_which_runs_once_more(self):
+        count = self.throttling({1})
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual((r.code, len(count)), (0, 2), r.out)
+        summary = self.m.files[self.run_dir() + "/summary.txt"]
+        self.assertIn("VOID: leg 1-A (%s/1-A), at its end: throttled: 0x10000: during the leg, under-voltage" % self.run_dir(), summary)
+        self.assertIn("[lin] mv %s/1-A %s/void-1-A" % (self.run_dir(), self.run_dir()), r.effects)
+        self.assertEqual(list(json.loads(self.m.files[self.run_dir() + "/guards.json"])), ["fixed", "start", "1-A void", "1-A fixed", "1-A"])
+
+    def test_a_second_void_ends_the_run_not_measured(self):
+        count = self.throttling({1, 2})
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual((r.code, len(count)), (1, 2))
+        summary = self.m.files[self.run_dir() + "/summary.txt"]
+        self.assertEqual([line.split(" (")[0] for line in summary.splitlines()[1:3]], ["VOID: leg 1-A", "VOID: leg 1-A"])
+        self.assertIn("NOT MEASURED: two legs were void", summary)
+        self.assertEqual(self.pi.chronyd, "active", "restored all the same")
+
+    def test_a_voiding_kernel_line_during_a_leg_voids_it_and_is_kept(self):
+        def answer(cmd):
+            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1] and "xhci-hcd" not in self.pi.dmesg[-1]:
+                self.pi.log(30, "usb 2-1: reset SuperSpeed USB device number 2 using xhci-hcd")
+            return self.upstream(cmd)
+        self.answer = answer
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        readings = json.loads(self.m.files[self.run_dir() + "/guards.json"])
+        self.assertEqual(readings["1-A void"]["dmesg"][0], "missing")
+        self.assertIn("using xhci-hcd", readings["1-A void"]["dmesg"][1])
+        self.assertEqual(readings["1-A"]["dmesg"], ["ok", "at 630.00 s: 0 lines since 630.00 s"])
+
+
+class The32BitBoard(OnABoard):
+    board, target = "rpi3", "rpi3-32bits-mesa"
+
+    def test_jetstream_3s_simd_subtests_are_left_out_on_both_arms(self):
+        r = self.task("js3", "--against", "y", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        listed, = self.legs(lambda words: "--dump-test-list" in words)
+        self.assertEqual(listed, (JETSTREAM, webkit.linux_jsc("/var/wk/slots/x-wpe-release", ["cli.js", "--", "--dump-test-list"])))
+        legs = self.legs(lambda words: "--dump-json-results" in words)
+        self.assertEqual([words[-1] for _, words in legs], ["--test=Air,Box2D,zlib-wasm"] * 2)
+        self.assertEqual([words[3] for _, words in legs], ["/var/wk/slots/x-wpe-release", "/var/wk/slots/y-wpe-release"])
+
+    def test_the_pi_3s_zram_is_no_swap_another_device_is(self):
+        self.b.files["/proc/swaps"] += "/dev/zram0  partition  476160  0  100\n"
+        self.assertIn("  ok       swap           zram alone: /dev/zram0\n", self.w.wk("doctor", "--on", "rpi3").out)
+        self.b.files["/proc/swaps"] += "/dev/sda3  partition  1000000  0  -2\n"
+        self.assertIn("  MISSING  swap           swap on: /dev/sda3\n", self.w.wk("doctor", "--on", "rpi3").out)
+
+
+class TheGroupAndTheLockout(OnABoard):
+    def test_it_queues_in_the_builders_group_named_for_the_board_and_typed_anywhere_it_is_typed_there(self):
+        r = self.w.wk("bench", "x", "sp3", "--against", "y", "--detach", "--on", "rpi5")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release --rounds 5 --against y --on rpi5"])
+        self.assertEqual([(t.label, t.group) for t in self.w.tasks("lin").status()], [("x:bench:sp3", "rpi5")])
+        r = self.w.wk("--dry-run", "bench", "x", "js3", "--on", "rpi5", on="desk")
+        self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk --dry-run bench x js3 --on rpi5"))
+
+    def test_a_slot_not_of_the_workspaces_build_refuses_naming_the_build(self):
+        self.b.files[slot.path("x", "wpe-release") + "/wk-built"] = "decade wpe-release\n"
+        r = self.w.wk("bench", "x", "sp3", "--on", "rpi5")
+        self.assertEqual(r.code, 1)
+        self.assertIn("    products: /var/wk/slots/x-wpe-release on rpi5 is another build, not x's build\n        fix: wk build x wpe-release --on rpi5\n", r.err)
+        self.assertEqual(self.w.tasks("lin").status(), [])
+
+    def test_a_benchmark_on_the_board_locks_the_board_out_and_not_its_builder(self):
+        id = self.w.tasks("lin").add(["wk"], "x:bench:sp3", group="rpi5")
+        r = self.w.wk("doctor", "--on", "rpi5")
+        self.assertEqual((r.code, r.err), (1, "error: a benchmark owns rpi5: x:bench:sp3 runs (task %d), and `wk doctor` would run beside it, in its "
+                                              "numbers; `wk status --wait` is its end\n    --force crosses this\n" % id))
+        self.assertNotIn("a benchmark owns", self.w.wk("--dry-run", "sync", "x").err)
+        Board(self.w.machines["rpi3"], "rpi3-32bits-mesa", 1400000)
+        self.assertNotIn("a benchmark owns", self.w.wk("doctor", "--on", "rpi3").err)
+
+
+class TheDoctor(OnABoard):
+    def rows(self):
+        r = self.w.wk("doctor", "--on", "rpi5")
+        return r.code, {line.split()[1]: line.split(None, 2)[0::2] for line in r.out.splitlines()[1:] if not line.strip().startswith("fix:")}
+
+    def test_every_reading_row_ok_on_a_quiet_board(self):
+        code, rows = self.rows()
+        self.assertEqual(code, 0)
+        self.assertEqual(list(rows), ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "dmesg"])
+        self.assertEqual({row[0] for row in rows.values()}, {"ok"})
+        self.assertEqual(rows["display"][1], "card1-HDMI-A-1, 1920x1080 at 60.00 Hz, weston's socket")
+
+    def test_each_row_bad_from_its_reading(self):
+        self.pi.set(throttled=0x50005, temp=83.5, hz=1500000000, socket=False, top="  900     1 root     R     9000   1%   2  97% /usr/bin/cog --webprocess\n")
+        self.b.files["/proc/meminfo"] = "MemAvailable:      51200 kB\n"
+        self.b.on(tuple(guards.CACHE), "/root/.cache\n")
+        self.b.on(("sh", "-c", guards.CARDS), "card0 simpledrm\ndev card0 \n")
+        code, rows = self.rows()
+        self.assertEqual(code, 1)
+        found = {name: row[0] for name, row in rows.items()}
+        self.assertEqual(found, dict(image="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
+                                     processes="MISSING", cache="MISSING", display="MISSING", gpu="MISSING", memory="MISSING", dmesg="ok"))
+        self.assertIn("the cores run at 1500 MHz, not 2400", rows["governor"][1])
+        self.assertIn("0x50005: now under-voltage, throttling", rows["throttled"][1])
+        self.assertIn("/usr/bin/cog --webprocess takes 97% of a core", rows["processes"][1])
+        self.assertIn("50 MB available, below 100", rows["memory"][1])
+
+    def test_the_edid_mode_is_read_from_its_first_detailed_timing(self):
+        from tests.world import EDID
+        self.assertEqual(guards.mode(EDID), (1920, 1080, 60.0))
+        self.assertIsNone(guards.mode(EDID[:60]))
+
+
+if __name__ == "__main__":
+    unittest.main()

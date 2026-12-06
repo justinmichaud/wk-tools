@@ -3,7 +3,7 @@ builder, and read back by `wk doctor --on <board>`."""
 
 import unittest
 
-from tests.world import CONFS, World
+from tests.world import CONFS, Board, World
 from wk.bench import guards
 from wk.cmd import board_boot
 from wk.core.machine import Result, Ssh
@@ -39,8 +39,10 @@ class Boards(unittest.TestCase):
 
     def up(self, name, line=LINE):
         self.w.machines[name].down = False
-        self.w.machines[name].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, "read\n"))
-        if line is not None:
+        Board(self.w.machines[name])
+        if line is None:
+            del self.w.machines[name].files[guards.VERSION]
+        else:
             self.w.machines[name].files[guards.VERSION] = line + "\n"
 
 
@@ -121,25 +123,32 @@ class Doctor(Boards):
     def test_the_image_row_is_ok_on_the_boards_target_read_from_the_builder(self):
         self.up("pi")
         r = self.doctor()
-        self.assertEqual((r.code, r.out), (0, "pi\n  ok       image          %s\n  ok       binary         no browser running\n" % LINE))
+        self.assertEqual(r.code, 0, r.out)
+        self.assertEqual(r.out.splitlines()[:3], ["pi", "  ok       image          %s" % LINE, "  ok       binary         no browser running"])
         self.assertEqual(self.w.wk("doctor", "--on", "pi", on="desk").calls[0], "[lin] wk doctor --on pi", "typed on the builder")
 
     def test_another_target_or_no_file_is_bad_naming_wk_board_boot(self):
         self.up("pi", "rpi4-64bits-mesa 0123")
         r = self.doctor()
-        self.assertEqual((r.code, r.out), (1, "pi\n  MISSING  image          rpi4-64bits-mesa 0123, and pi runs rpi5-64bits-mesa's\n"
-                                              "           fix: flash image-rpi5-64's image onto its medium (`wk build --help` says "
-                                              "how), then wk board boot pi\n  ok       binary         no browser running\n"))
+        self.assertEqual(r.code, 1)
+        self.assertEqual(r.out.splitlines()[:3], ["pi", "  MISSING  image          rpi4-64bits-mesa 0123, and pi runs rpi5-64bits-mesa's",
+                                                  "           fix: flash image-rpi5-64's image onto its medium (`wk build --help` says how), then wk board boot pi"])
         del self.w.machines["pi"].files[guards.VERSION]
         r = self.doctor()
-        self.assertEqual((r.code, r.out), (1, "pi\n  MISSING  image          pi has no %s: it is not the bench image\n"
-                                              "           fix: wk board boot pi\n  ok       binary         no browser running\n" % guards.VERSION))
+        self.assertEqual(r.code, 1)
+        self.assertEqual(r.out.splitlines()[1:3], ["  MISSING  image          pi has no %s: it is not the bench image" % guards.VERSION,
+                                                   "           fix: wk board boot pi"])
 
-    def test_a_board_that_does_not_answer_is_unknown(self):
+    def test_a_board_that_does_not_answer_is_unknown_on_every_row(self):
         r = self.doctor()
-        self.assertEqual((r.code, r.out), (4, "pi\n  unknown  image          pi does not answer ssh\n"
-                                              "           fix: wk board boot pi; if it still does not answer, check its power\n"
-                                              "  unknown  binary         pi does not answer ssh\n           fix: wk board boot pi\n"))
+        self.assertEqual(r.code, 4)
+        self.assertEqual(r.out.splitlines()[:5], ["pi", "  unknown  image          pi does not answer ssh",
+                                                  "           fix: wk board boot pi; if it still does not answer, check its power",
+                                                  "  unknown  binary         pi does not answer ssh", "           fix: wk board boot pi"])
+        rows = [line.split()[:2] for line in r.out.splitlines()[1:] if not line.strip().startswith("fix:")]
+        self.assertEqual({status for status, _ in rows}, {"unknown"})
+        self.assertEqual([name for _, name in rows], ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes",
+                                                      "cache", "display", "gpu", "memory", "dmesg"])
 
     def test_a_board_holds_no_workspace(self):
         self.up("pi")
