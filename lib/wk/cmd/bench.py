@@ -14,7 +14,8 @@ the p-value of Welch's t and "Results ARE (NOT) significant".
 Before anything is queued it reads the benchmark guards, the rows `wk doctor` begins with on this server: one that is
 bad, or that could not be read, refuses, naming each with its remedy; `--force` crosses that, and the run says what it
 was forced past. A guard only time ends (the rest after a build, the load, another task) does not refuse: the task
-waits for it. An agent's session (WK_AGENT) may not force a benchmark: it reports the guard to the person instead.
+waits for it. A build of the preset queued or running for either workspace does not refuse either: the task is queued
+after it (pueue's --after), and fails if the build does. An agent's session (WK_AGENT) may not force a benchmark: it reports the guard to the person instead.
 
 The benchmark is a task in the one group of builds and tests, which pueue runs one at a time, labelled
 <ws>:bench:<suite>. The task reads the guards again at its start, sleeping out the rest, and after every leg, never
@@ -33,7 +34,8 @@ measures that preset there, its jsc and its MiniBrowser: wpe-release-pgo on a 64
 `--preset` naming the other). The guards read are the board's, over ssh (`wk doctor --on
 <board>` shows them), and the task is in the builder's group named for the board, one at a time, so the boards run
 beside each other and beside the builder's own tasks. While it runs, the board is the task's: `wk doctor --on <board>`
-is refused, the builder's own commands are not.
+is refused, the builder's own commands are not. Queued behind a build for the board, it reads only the products before
+queuing (the build's collection and deploy change the board first, which may be off until then); its task reads the rest.
 
 Exit code: 0 measured, 1 refused by a guard, two legs void, not run or failed, 4 an agent's --force."""
 
@@ -98,7 +100,19 @@ def main(args, inv):
     group = args.board.name if args.board else GROUP
     if inv.env.get("PUEUE_GROUP") == group:
         return run.Run(inv, ws, suite, preset, int(rounds), args.tail, against, args.board).main()
-    readings = guards.read(inv, here, ws, preset, against=against)
+    # A build of the preset queued or running for either arm (K21a's chain): the benchmark is queued after its tasks
+    # (pueue's --after), and pueue fails it if one fails. On a Mac or a Linux server they are in the benchmark's own
+    # group, which runs them in order anyway. For a board (K21b-8, 2026-12-06) they are not: a PGO build's gen and use run
+    # in the build group and its collection in the board's, and pueue starts a task whose dependencies are met before an
+    # earlier one's that are not, so a benchmark queued in the board's group without them would start before `use` had
+    # deployed the slot, and its products guard would refuse. Its task cannot wait for them instead: it would hold the
+    # board's one slot, which the collection needs, and `use` comes after the collection.
+    after = [t.id for w in (ws, against) if w for t in guards.ahead(inv, inv.here, w, preset)]
+    # Behind a build for the board, the board's readings now say nothing of the benchmark's start: the collection and the
+    # deploy hold the board, fix and restore its guards and replace its slot first, and the board may be off until then
+    # (`wk board boot`). The products alone are read; the task reads every guard at its start (a board that does not
+    # answer then ends it NOT RUN).
+    readings = guards.read(inv, here, ws, preset, against=against, which=(lambda g: g.bench) if args.board and after else (lambda g: True))
     for guard, row in readings:
         if row.status == WAITS:
             info("the task waits for the %s: %s" % (row.name, row.detail))
@@ -116,7 +130,7 @@ def main(args, inv):
     tasks = inv.tasks(inv.here)
     info("%s: %s of %s%s, %s rounds%s" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds,
                                         " on " + here.name if args.board else ""))
-    id = tasks.add(argv, label, group=group)
+    id = tasks.add(argv, label, group=group, after=after)
     if id is None:
         return 0
     if args.detach:

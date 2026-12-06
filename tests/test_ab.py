@@ -4,6 +4,8 @@ exist, and its report composed from their results."""
 import json
 import unittest
 
+from tests.pueue import added, world
+from tests.test_bench_board import BOARDS
 from tests.world import World
 from wk.core.machine import Result
 
@@ -12,7 +14,7 @@ A, B = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 
 class Ab(unittest.TestCase):
     def setUp(self):
-        self.w = World()       # typed on the workstation; lin, mac and box are the servers
+        self.w = World(confs=BOARDS)       # typed on the workstation; lin, mac and box are the servers, lin the boards' builder
         self.typed, self.read, self.refs, self.heads, self.live = {}, [], {}, {}, []
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
@@ -109,11 +111,12 @@ class Ab(unittest.TestCase):
         r = self.w.wk("ab", "aa", A)
         self.assertEqual(r.err, "error: an A/B needs two refs: `wk ab aa <ref-a> <ref-b>`, or `wk ab aa --wait` / `--last` for its report\n")
         self.assertEqual(self.w.wk("ab", "aa", A, B, "--suites", "nope").err, "error: no suite named nope: the suites are js3, js2, micro, sp2, sp3, motionmark\n")
-        # With no --machines, every server: lin, mac and box.
+        # With no --machines, every server: lin, mac and box; never a board, which needs its person (its medium, a boot).
         self.said = {}
         self.typed.clear()
         self.assertEqual(self.w.wk("ab", "aa", A, B, "--suites", "js3").code, 0)
         self.assertEqual(sorted(self.typed), ["box", "lin", "mac"])
+        self.assertEqual([t for t in self.typed["lin"] if "rpi" in t], [])
 
     def test_a_build_of_the_preset_already_running_is_kept_and_the_chain_goes_on(self):
         # tolken, 2026-12-06: `wk ab ghf ...` typed again while a workspace's mac-release-pgo ran stopped at its `wk build`.
@@ -156,3 +159,55 @@ class Ab(unittest.TestCase):
         self.assertEqual(self.typed["lin"][-1], "bench aa-lin-a js3 --last")
         self.said[("lin", "bench", "aa-lin-a")] = Result(0, "aa-lin-a:bench:js3\nResults ARE significant\ndirectory: /y\n")
         self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin").code, 0)
+
+    # K21b-8: a bench board in --machines is measured from its builder (lin).
+    def test_a_boards_chain_is_on_its_builder_with_on_the_board_and_a_32_bit_boards_preset_is_the_plain_one(self):
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3,sp3", "--rounds", "3", "--machines", "rpi5,rpi3,lin")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertNotIn("rpi5", self.typed)
+        self.assertEqual(self.typed["lin"], [
+            "ls", "new aa-rpi5-a", "enter aa-rpi5-a -- git checkout --force --detach " + A, "new aa-rpi5-b", "enter aa-rpi5-b -- git checkout --force --detach " + B,
+            "build aa-rpi5-a wpe-release-pgo --detach --on rpi5", "build aa-rpi5-b wpe-release-pgo --detach --on rpi5",
+            "bench aa-rpi5-a js3 --against aa-rpi5-b --rounds 3 --detach --on rpi5", "bench aa-rpi5-a sp3 --against aa-rpi5-b --rounds 3 --detach --on rpi5",
+            "ls", "new aa-rpi3-a", "enter aa-rpi3-a -- git checkout --force --detach " + A, "new aa-rpi3-b", "enter aa-rpi3-b -- git checkout --force --detach " + B,
+            "build aa-rpi3-a wpe-release --detach --on rpi3", "build aa-rpi3-b wpe-release --detach --on rpi3",
+            "bench aa-rpi3-a js3 --against aa-rpi3-b --rounds 3 --detach --on rpi3", "bench aa-rpi3-a sp3 --against aa-rpi3-b --rounds 3 --detach --on rpi3",
+            "ls", "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,
+            "build aa-lin-a jsc-release-pgo --detach", "build aa-lin-b jsc-release-pgo --detach", "bench aa-lin-a js3 --against aa-lin-b --rounds 3 --detach"])
+        self.assertIn(("lin", "status aa-rpi5-a --json"), self.read)
+        self.assertIn("==> lin: wk build aa-rpi5-a wpe-release-pgo --detach --on rpi5\n", r.err)
+
+    def test_the_report_reads_a_boards_runs_on_its_builder(self):
+        self.said = {("lin", "bench", "aa-rpi5-a"): Result(0, "aa-rpi5-a:bench:js3, JetStream 3 in jsc, the shell, of wpe-release-pgo on rpi5\n"
+                                                             "Results ARE significant\ndirectory: /x\n"),
+                     ("lin", "status", "aa-rpi5-b"): Result(1, "aa-rpi5-b:build:wpe-release-pgo:collect failed 1m ago\n")}
+        self.heads = {"aa-rpi5-a": A, "aa-rpi5-b": B}
+        r = self.w.wk("ab", "aa", "--wait", "--suites", "js3", "--machines", "rpi5")
+        self.assertEqual(r.code, 1, r.out)
+        self.assertEqual(self.typed["lin"], ["status aa-rpi5-a --wait", "status aa-rpi5-b --wait", "bench aa-rpi5-a js3 --last --on rpi5"])
+        self.assertEqual(r.out, "== rpi5\nrpi5: the chain of aa-rpi5-b did not end measured (`wk status aa-rpi5-b --on lin` says how)\n"
+                                "a: aa-rpi5-a at %s\nb: aa-rpi5-b at %s\n-- js3\n" % (A, B) +
+                                "aa-rpi5-a:bench:js3, JetStream 3 in jsc, the shell, of wpe-release-pgo on rpi5\nResults ARE significant\ndirectory: /x\n")
+        self.said.pop(("lin", "status", "aa-rpi5-b"))
+        self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "rpi5").code, 0)
+
+
+class ABoardsChainThroughTheCommands(unittest.TestCase):
+    def test_typed_on_the_workstation_it_is_forwarded_to_the_builder_whose_queue_holds_the_three_task_builds_and_the_benches_after_them(self):
+        # The board is off: nothing of the chain reads it before its tasks run (the collection holds it first).
+        w = world(confs=BOARDS)
+        w.machines["rpi5"].down = True
+        for ws in ("aa-rpi5-a", "aa-rpi5-b"):
+            w.workspace(ws, on="lin")
+        w.machines["lin"].on(("wk", "enter"), lambda call: call.argv[-1][:40] + "\n" if "rev-parse" in call.argv else "")
+        r = w.wk("ab", "aa", A, B, "--machines", "rpi5", "--suites", "js3,sp3", "--rounds", "3")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("[lin] wk build aa-rpi5-a wpe-release-pgo --detach --on rpi5", r.calls)
+        self.assertEqual([(t["label"], t["group"], t["dependencies"]) for t in w.pueue["lin"].tasks.values()], [
+            ("aa-rpi5-a:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-a:build:wpe-release-pgo:collect", "rpi5", [0]),
+            ("aa-rpi5-a:build:wpe-release-pgo:use", "build", [1]),
+            ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [3]),
+            ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [4]),
+            ("aa-rpi5-a:bench:js3", "rpi5", [0, 1, 2, 3, 4, 5]), ("aa-rpi5-a:bench:sp3", "rpi5", [0, 1, 2, 3, 4, 5])])
+        self.assertEqual(added(w, "lin")[6:], [["/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite, "--preset", "wpe-release-pgo", "--rounds", "3",
+                                                "--against", "aa-rpi5-b", "--on", "rpi5"] for suite in ("js3", "sp3")])

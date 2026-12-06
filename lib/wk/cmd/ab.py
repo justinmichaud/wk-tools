@@ -1,7 +1,8 @@
 """An A/B of two refs across the fleet's servers, queued at once (PLAN.md, K21a): for each machine two workspaces,
 `<name>-<machine>-a` and `<name>-<machine>-b`, each checked out at its ref, the performance builds of both, and a
 benchmark of A against B for each suite the machine's kind has, as a chain in that machine's own task queue, which
-runs them in order; a benchmark queued behind a build of its preset waits for it (the products guard).
+runs them in order; a benchmark queued behind a build of its preset is queued after it (the products guard: `wk bench`
+gives pueue the build's tasks as its --after, and pueue fails the benchmark if the build fails).
 
     wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3] [--rounds N]
 
@@ -20,7 +21,16 @@ already building there, exit 2: that build is the one wanted, and is kept; and a
 --json` there lists as queued or running is kept, not queued again), and what was
 queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
 suites' own, the profile-guided ones. With no --machines, every server of the fleet that holds workspaces and is not
-shared. The command returns once everything is queued.
+shared; never a bench board, which needs its person: its medium flashed with its image and `wk board boot <board>`.
+
+A bench board named in --machines (K21b-8) is measured from its builder, a Linux server: its two workspaces are made there
+as `<name>-<board>-a` and `-b`, built with the preset every suite measures on the board (wpe-release-pgo on a 64-bit
+board, wpe-release on a 32-bit one) by `wk build <ws> <preset> --on <board>` (a PGO build's collection runs in the board's
+group, its other phases in the builder's build group; each build deploys its slot), and benchmarked by `wk bench <a>
+<suite> --against <b> --on <board>` in the board's group, after both builds. A board that is off does not stop `wk ab`:
+the builds and benchmarks queue, and the first task that needs the board ends unrun naming `wk board boot <board>` (the
+collection or the deploy, which pueue then fails the benchmarks after; a benchmark's task at its start, NOT RUN).
+The command returns once everything is queued.
 
 Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
 ready is not made again (`wk new` would refuse it), only checked out at its ref again; one half-made is given to `wk
@@ -34,7 +44,7 @@ they ended.
 machine the commit each workspace is at (its HEAD, read there, never a ref), then per suite the latest benchmark's
 summary (`wk bench <ws> <suite> --last` there: compare-results' lines under wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
 would be, and the others' results stand. `wk ab <name> --last` prints the report again without waiting. The report is
-composed from the machines' run directories each time: no file of wk's own. The workspaces stay (the results are in
+composed from the machines' run directories each time (a board's are on its builder): no file of wk's own. The workspaces stay (the results are in
 them): `wk rm` them when read.
 
 Exit code: 0 queued, or every machine measured; 1 a step failed, a machine failed, or a suite ended NOT MEASURED, NOT
@@ -50,7 +60,7 @@ from wk.core.errors import BUSY
 from wk.core.vars import VARS
 
 COMMAND = Command(on=CONTROLLER + WORKSTATION + SERVERS, takes=("name", "ref_a?", "ref_b?"),
-                  opts=(Opt("--machines", "the servers to run on, comma-separated (every unshared server by default)", "names"),
+                  opts=(Opt("--machines", "the servers and bench boards to run on, comma-separated (every unshared server by default)", "names"),
                         Opt("--suites", "the suites to run, comma-separated (every suite the machine has by default)", "names"),
                         Opt("--rounds", "rounds of one upstream run per arm, alternated (wk_bench_rounds by default)", "n"),
                         Opt("--wait", "wait for every machine's chain, then print the report"),
@@ -75,40 +85,55 @@ def chosen(conf, named):
     return have, [n for n in names if n not in [s.name for s in have]]
 
 
+def at(conf):
+    """(the server `conf`'s commands are typed on, the words that end its build's, bench's and report's): a server's
+    own, or for a bench board its builder's with `--on <board>` (K21b-8), which holds the workspaces and the tasks."""
+    return (conf.get("builder"), ["--on", conf.name]) if conf.kind == "board" else (conf.name, [])
+
+
+def run(inv, conf, argv, **how):
+    return inv.machine(at(conf)[0]).run(["wk"] + argv, **how)
+
+
+def presets(conf, have):
+    """The presets the suites `have` measure on `conf`: theirs, or on a board the one every suite measures there."""
+    return [suites.board_preset(conf)] if conf.kind == "board" else list(dict.fromkeys(s.preset for s in have))
+
+
 def made(inv, conf):
-    """The workspaces ready on `conf`, as its `wk ls` lists them (name, server, driver, state, origin)."""
-    r = inv.machine(conf.name).run(["wk", "ls"])
+    """The workspaces ready where `conf`'s are, as `wk ls` there lists them (name, server, driver, state, origin)."""
+    r = run(inv, conf, ["ls"])
     if not r.ok:
-        die("%s: `wk ls` exited %d: %s" % (conf.name, r.rc, r.err.strip()), r.rc)
+        die("%s: `wk ls` exited %d: %s" % (at(conf)[0], r.rc, r.err.strip()), r.rc)
     return {words[0] for words in (line.split() for line in r.out.splitlines()) if len(words) >= 4 and words[3] == "ready"}
 
 
 def typed(inv, conf, argv):
-    """`wk <argv>` typed on `conf`, printed first; its exit code."""
-    info("%s: wk %s" % (conf.name, " ".join(argv)))
-    return inv.machine(conf.name).run(["wk"] + argv, stream=True).rc
+    """`wk <argv>` typed where `conf`'s workspaces are, printed first; its exit code."""
+    info("%s: wk %s" % (at(conf)[0], " ".join(argv)))
+    return run(inv, conf, argv, stream=True).rc
 
 
 def benches(inv, conf, ws):
     """The labels of the workspace's tasks on `conf` that have not ended, as `wk status <ws> --json` there lists them."""
-    r = inv.machine(conf.name).run(["wk", "status", ws, "--json"])
+    r = run(inv, conf, ["status", ws, "--json"])
     try:
         rows = json.loads(r.out)["tasks"]
     except (ValueError, KeyError, TypeError):
-        die("%s: `wk status %s --json` exited %d and printed no tasks: %s" % (conf.name, ws, r.rc, r.err.strip()), r.rc or 1)
+        die("%s: `wk status %s --json` exited %d and printed no tasks: %s" % (at(conf)[0], ws, r.rc, r.err.strip()), r.rc or 1)
     return {row["label"] for row in rows if row["state"] in ("queued", "running", "stalled")}
 
 
 def resolve(inv, conf, ws, ref):
     """The commit `ref` names in the workspace `ws` on `conf`, or None where it names none."""
-    r = inv.machine(conf.name).run(["wk", "enter", ws, "--", "git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
+    r = run(inv, conf, ["enter", ws, "--", "git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
     sha = r.out.strip()
     return sha if r.ok and re.fullmatch(r"[0-9a-f]{40,64}", sha) else None
 
 
 def head(inv, conf, ws):
     """The commit the workspace `ws` on `conf` is at, read from its HEAD, or why it could not be read."""
-    r = inv.machine(conf.name).run(["wk", "enter", ws, "--", "git", "rev-parse", "HEAD"])
+    r = run(inv, conf, ["enter", ws, "--", "git", "rev-parse", "HEAD"])
     return r.out.strip() if r.ok and r.out.strip() else "unknown (%s)" % (r.err.strip() or "`git rev-parse HEAD` exited %d" % r.rc)
 
 
@@ -130,7 +155,7 @@ def pinned(inv, conf, ws, named):
         refs[arm] = resolve(inv, conf, ws, ref)
         if refs[arm] is None:
             die("%s: %s names no commit in %s on %s (`git rev-parse --verify %s^{commit}`): nothing is queued"
-                % (arm, ref, ws, conf.name, ref))
+                % (arm, ref, ws, at(conf)[0], ref))
         info("%s: %s = %s" % (arm, ref, refs[arm]))
     return refs
 
@@ -155,9 +180,10 @@ def queue(inv, args):
             if refs is None:
                 refs = pinned(inv, conf, ws, named)
             step(inv, conf, ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]])
-        for preset in dict.fromkeys(s.preset for s in have):
+        on = at(conf)[1]
+        for preset in presets(conf, have):
             for arm, ws in arms(args.name, conf):
-                rc = typed(inv, conf, ["build", ws, preset, "--detach"])
+                rc = typed(inv, conf, ["build", ws, preset, "--detach"] + on)
                 if rc == BUSY:
                     # `wk build` refuses the same preset twice (BUSY): the build already queued or running is the one
                     # this A/B wants (tolken, 2026-12-06: a second `wk ab` stopped here with the benches unqueued).
@@ -172,7 +198,7 @@ def queue(inv, args):
                 # An earlier `wk ab`'s bench, still queued or running: queued again it would run twice (tolken, 2026-12-06).
                 info("%s: bench %s is already queued: kept" % (a, suite.name))
                 continue
-            rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"])
+            rc = typed(inv, conf, ["bench", a, suite.name, "--against", b, "--rounds", rounds, "--detach"] + on)
             if rc:
                 die("%s: `wk bench %s %s --against %s` exited %d; what was queued before it stays queued" % (conf.name, a, suite.name, b, rc), rc)
     info("%s is queued: `wk ab %s --wait` waits for it and prints the report" % (args.name, args.name))
@@ -191,13 +217,13 @@ def report(inv, args, wait):
         if wait:
             failed = [ws for ws in (a, b) if typed(inv, conf, ["status", ws, "--wait"])]
             if failed:
-                print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], conf.name))
+                print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], at(conf)[0]))
                 bad = 1
         for arm, ws in arms(args.name, conf):
             print("%s: %s at %s" % (arm, ws, head(inv, conf, ws)))
         for suite in have:
             print("-- %s" % suite.name)
-            r = inv.machine(conf.name).run(["wk", "bench", a, suite.name, "--last"])
+            r = run(inv, conf, ["bench", a, suite.name, "--last"] + at(conf)[1])
             text = r.out if r.ok else "no result: %s" % (r.err.strip() or "`wk bench %s %s --last` exited %d" % (a, suite.name, r.rc))
             print(text.rstrip("\n"))
             if not r.ok or any(line.startswith(BAD) for line in text.splitlines()):

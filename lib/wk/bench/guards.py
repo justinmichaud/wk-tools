@@ -507,18 +507,22 @@ def products(c):
     return bad[0] if bad else DoctorRow("products", OK, "; ".join(row.detail for row in found))
 
 
+def ahead(inv, m, ws, preset):
+    """The tasks on `m` of a build of `preset` in `ws` that have not ended: `<ws>:build:<preset>`, or a PGO build's three,
+    `:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py). A benchmark is queued `--after` them (wk.cmd.bench)."""
+    return [t for t in inv.tasks(m).status() if t.label.split(":")[:3] == [ws.name, "build", preset.name] and not t.ended]
+
+
 def built(c, ws):
-    """A build of the preset queued or running ahead (K21a: a chain of builds and benches queued at once, which pueue runs
-    in order) is waited for: the benchmark's task reads the products again at its start, where the build has ended."""
+    """A build of the preset queued or running ahead (K21a: a chain of builds and benches queued at once) is waited for:
+    the benchmark's task is queued after it (pueue's --after, wk.cmd.bench), and reads the products at its start."""
     out = ws.path + "/build"
     path = webkit.products(c.preset, out)
     path += ("/jsc" if c.conf.kind == "mac" else "/bin/jsc") if c.preset.jsc_only else ""
     rebuild = "wk build %s %s" % (ws.name, c.preset.name)
-    label = "%s:build:%s" % (ws.name, c.preset.name)
-    # A PGO build's are three tasks, `<label>:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py).
-    ahead = [t for t in c.inv.tasks(c.m).status() if t.label.split(":")[:3] == label.split(":") and not t.ended] if not c.task else []
-    if ahead:
-        return DoctorRow("products", WAITS, "%s is %s, and the task reads its products at its start" % (label, ahead[0].state),
+    found = ahead(c.inv, c.m, ws, c.preset) if not c.task else []
+    if found:
+        return DoctorRow("products", WAITS, "%s:build:%s is %s, and the task is queued after it" % (ws.name, c.preset.name, found[0].state),
                          "wait for it: `wk status %s --wait`" % ws.name)
     if not c.m.exists(path):
         return DoctorRow("products", BAD, "%s has no %s" % (ws.name, path), rebuild)

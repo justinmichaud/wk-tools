@@ -4979,3 +4979,46 @@ the night. `wk ab` now reads `wk status <a> --json` on each machine once before 
 lists no tasks): a suite whose `<a>:bench:<suite>` is queued, running or stalled is said ("<a>: bench <suite> is
 already queued: kept") and not typed again; the rest are queued as before. A reading that is not JSON ends `wk ab`
 with its code. tests/test_ab.py: typed twice with js3's bench queued and sp3's done, the second types only sp3's bench.
+
+## K21b-8, `wk ab` with boards: in code, 2026-12-06 (not run)
+
+**What was built.** `wk ab <name> <a> <b> --machines tolken,moose,rpi5,...` takes boards. For a board every command is
+typed on its builder (`wk ls`, `wk new <name>-<board>-a/-b`, the forced checkout at the pinned shas, `wk status --json`),
+and the build, bench and report commands end with `--on <board>`: `wk build <ws> <preset> --detach --on <board>`
+with the board's preset (suites.board_preset: wpe-release-pgo on a 64-bit board, three tasks, the collection in the
+board's group; wpe-release on a 32-bit one), `wk bench <a> <suite> --against <b> --rounds N --detach --on <board>` for
+each suite of kind board, and `wk bench <a> <suite> --last --on <board>` for the report, read from the builder's run
+directories. With no `--machines`, boards are left out (fleet.servers() never lists them): a board needs its person,
+its medium flashed and `wk board boot`. No flag, conf key or command was added.
+
+**The dependency (the gap K21b-6 and 7 left).** pueue starts a task whose dependencies are met before an earlier one's
+that are not, so a bench queued in the board's group behind the builds would start at once (its group empty: each
+collection waits for its gen), before any `use` had deployed the slot, and its products guard refuses. Making the
+guard wait in the task, as the request preferred, cannot work: the waiting task would hold the board's one slot, which
+the collection needs, and `use` is after the collection, so it would wait out wk_bench_wait and refuse anyway. So
+`wk bench` itself gives pueue the dependency, one path on every machine: before queuing, the tasks of a build of its
+preset for either workspace that have not ended (guards.ahead: `<ws>:build:<preset>` and the PGO three, the reading
+the products guard already made) become the bench's `--after`; the products row says "the task is queued after it".
+On the Mac and Linux the bench shares the build group with them, which ordered them already; what changes there is
+that a failed build fails the bench (DependencyFailed) instead of the bench's task ending NOT RUN. `wk ab` passes
+nothing new.
+
+**A board that is off.** Behind a build for the board, `wk bench --on <board>` reads only the products before queuing
+(the build's collection and deploy hold the board, fix and restore its guards and replace its slot first), so it
+queues with the board off; with no build ahead it refuses as before (every row "does not answer ssh"). In the chain,
+the first task to need the board is the collection (`NOT BUILT: rpi5 does not answer ssh: wk board boot rpi5`) or, on a
+32-bit board, the build's deploy; pueue then fails the benches after it. A bench's task that starts with the board off
+ends NOT RUN at its hold, before any guard (the `image` guard does not wait: it is read at the start and refuses on a
+board that does not answer or runs another image). So `wk board boot <board>` belongs before the night starts.
+
+**Proven by the tests.** tests/test_ab.py: rpi5, rpi3 and lin in one `wk ab` (every command on lin, `--on` the board's,
+wpe-release-pgo for rpi5, wpe-release for rpi3); no `--machines` types nothing for a board; the report waits on the
+builder and reads `--last --on rpi5` there; typed on the workstation with the board off through the real pueue client,
+the builder's queue holds both arms' gen/collect/use (build, rpi5, build) and both benches in rpi5 after all six.
+tests/test_bench_board.py: with the board off and no build ahead the bench refuses; behind the builds it queues after
+them, reads nothing of the board, stays queued through gen, collect and gen, use and collect, and starts only when the
+last `use` succeeds; a failed gen fails it. tests/test_bench.py: the Mac's bench behind a build is `after` it.
+
+**Proven only live:** one night's A/A with the Pi 5, tolken and moose (PLAN's Done), and that pueue 4.0.5 orders a
+group's queued tasks by their dependencies as the fake does (its scheduler, read, not run here).
+`./wk selftest`: 1184 tests OK (2 skipped).

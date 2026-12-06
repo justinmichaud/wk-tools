@@ -202,8 +202,9 @@ class TestTheProductsGuard(Bench):
         self.w.tasks("mac").add(["wk"], "x:build:jsc-release-pgo", group="build")
         r = self.w.wk("--dry-run", "bench", "x", "js3")
         self.assertEqual(r.code, 0, r.err)
-        self.assertIn("==> the task waits for the products: x:build:jsc-release-pgo is running, and the task reads its products at its start\n", r.err)
-        self.assertEqual(r.plan, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"])
+        self.assertIn("==> the task waits for the products: x:build:jsc-release-pgo is running, and the task is queued after it\n", r.err)
+        # Queued after the build's task (pueue's --after: K21b-8, one path with a board's), which fails it if the build fails.
+        self.assertEqual(r.plan, ["[mac] task add x:bench:js3 after 0: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"])
 
     def products(self):
         r = self.bench("bench", "x", "js3")

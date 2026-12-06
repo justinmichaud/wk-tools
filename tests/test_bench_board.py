@@ -306,3 +306,51 @@ class TheDoctor(OnABoard):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheChain(unittest.TestCase):
+    """K21b-8: a benchmark typed behind the builds for its board (as `wk ab` types them) waits for them through pueue."""
+
+    def test_behind_a_build_for_the_board_it_is_queued_after_its_three_tasks_whatever_the_board_says(self):
+        from tests.pueue import world
+        w = world(here="lin", confs=BOARDS)
+        for ws in ("x", "y"):
+            w.workspace(ws, on="lin")
+            w.machines["lin"].on(("git", "-C", "%s/%s/src" % (WS, ws), "rev-parse", "HEAD"), HEAD + "\n")
+        w.machines["rpi5"].down = True      # off until `wk board boot rpi5`
+        bench = ("bench", "x", "sp3", "--against", "y", "--detach", "--on", "rpi5")
+        # With no build ahead, an off board refuses before anything is queued (K21b-6).
+        r = w.wk(*bench)
+        self.assertEqual(r.code, 1)
+        self.assertIn("    image: not read, rpi5 does not answer ssh\n", r.err)
+        for ws in ("x", "y"):
+            self.assertEqual(w.wk("build", ws, "wpe-release-pgo", "--on", "rpi5", "--detach").code, 0)
+        # Behind them it queues: the products wait, and the board is not read (its collection and deploy come first).
+        r = w.wk(*bench)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> the task waits for the products: x:build:wpe-release-pgo is running, and the task is queued after it\n", r.err)
+        self.assertNotIn("does not answer", r.err)
+        tasks = w.pueue["lin"].tasks
+        self.assertEqual((tasks[6]["label"], tasks[6]["group"], tasks[6]["dependencies"]), ("x:bench:sp3", "rpi5", [0, 1, 2, 3, 4, 5]))
+
+        def state(id):
+            return next(iter(w.pueue["lin"].tasks[id]["status"]))
+
+        # Its group is empty until a collection runs, and without --after pueue would start it now, before any slot is
+        # deployed; it starts only once both arms' `use` (each deploying its slot) has succeeded.
+        for id in (0, 1, 3, 2, 4):     # as the groups run them: gen x; collect x beside gen y; use x beside collect y
+            self.assertEqual((state(id), state(6)), ("Running", "Queued"))
+            w.pueue["lin"].finish(id)
+        self.assertEqual((state(5), state(6)), ("Running", "Queued"))
+        w.pueue["lin"].finish(5)
+        self.assertEqual(state(6), "Running")
+
+    def test_a_build_ahead_that_fails_fails_the_benchmark(self):
+        from tests.pueue import world
+        w = world(here="lin", confs=BOARDS)
+        w.workspace("x", on="lin")
+        self.assertEqual(w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach").code, 0)
+        self.assertEqual(w.wk("bench", "x", "js3", "--detach", "--on", "rpi5").code, 0)
+        w.pueue["lin"].finish(0, rc=1)
+        self.assertEqual(w.pueue["lin"].tasks[3]["status"]["Done"]["result"], "DependencyFailed")
+        self.assertEqual(w.wk("status", "x").code, 1)

@@ -1303,7 +1303,7 @@ claim without a board (N16).
       the gate as K20's plus the file count against the processes; a 32-bit board refuses the preset. Done: the three
       tasks' argv and dependencies for the Mac, moose and a board against the fake world; the existing PGO tests
       pass. Live: the Pi 5, PGO against plain measured once, then the build-level A/A.
-- [ ] **K21b-8. `wk ab` with boards.** Where: `lib/wk/cmd/ab.py`. Do: `--machines` takes boards; the chain per board
+- [x] **K21b-8. `wk ab` with boards.** (2026-12-06: a board's chain typed on its builder with `--on <board>`, boards only when named; a bench queued `--after` the builds of its preset it finds ahead, on every machine; the report from the builder; not run, STATUS.) Where: `lib/wk/cmd/ab.py`. Do: `--machines` takes boards; the chain per board
       on its builder with `--after`; the report reads the board's run directories on the builder. Done: the chain's
       argv for a board; one night's A/A with the Pi 5, tolken and moose.
 - [ ] **K21b-9. The rest of the matrix.** The Pi 5 32-bit: a target derived in the workspace's `Tools/yocto` as the old
