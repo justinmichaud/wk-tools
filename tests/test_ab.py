@@ -41,7 +41,7 @@ class Ab(unittest.TestCase):
         self.assertIn("==> aa is queued: `wk ab aa --wait` waits for it and prints the report\n", r.err)
 
     def test_the_machines_named_alone_every_suite_by_default_and_the_first_step_that_fails_ends_it(self):
-        self.said = {("mac", "build", "aa-mac-b"): Result(2, "", "error: aa-mac-b is already building\n")}
+        self.said = {("mac", "build", "aa-mac-b"): Result(2, "", "error: aa-mac-b is already building (aa-mac-b:build:jsc-release-pgo)\n")}
         r = self.w.wk("ab", "aa", A, B, "--machines", "mac")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (2, "error: mac: `wk build aa-mac-b jsc-release-pgo` exited 2; what was queued before it stays queued"))
         self.assertNotIn("lin", self.typed)

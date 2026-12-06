@@ -85,15 +85,29 @@ class TestBuild(unittest.TestCase):
             r = w.wk("build", "x", preset)
             self.assertEqual((r.code, r.err[:len(said)], r.effects, [c for c in r.calls if "fake-exec" in c]), (1, said, [], []))
 
-    def test_a_second_build_in_the_workspace_is_refused_as_busy(self):
+    def test_the_same_build_twice_in_the_workspace_is_refused_as_busy(self):
         w = held()
         w.wk("build", "x", "jsc-release", "--detach")
-        r = w.wk("build", "x", "jsc-debug")
+        r = w.wk("build", "x", "jsc-release")
         self.assertEqual((r.code, r.err, r.effects), (2, "error: x is already building (x:build:jsc-release)\n"
                                                          "    `wk status x --wait` waits for it, `wk build x --kill` ends it\n    --force crosses this\n", []))
-        r = w.wk("build", "x", "jsc-debug", "--detach", "--force")
-        self.assertEqual((r.code, [t["label"] for t in w.pueue["lin"].tasks.values()]), (0, ["x:build:jsc-release", "x:build:jsc-debug"]))
+        r = w.wk("build", "x", "jsc-release", "--detach", "--force")
+        self.assertEqual((r.code, [t["label"] for t in w.pueue["lin"].tasks.values()]), (0, ["x:build:jsc-release", "x:build:jsc-release"]))
         self.assertIn("warning: this command was forced past: x is already building", r.err)
+
+    def test_a_build_of_another_preset_is_queued_behind_the_workspaces_running_one(self):
+        # tolken, 2026-12-06: `wk ab` types jsc-release-pgo then mac-release-pgo in each workspace, and the second was
+        # refused as busy.
+        w = held("mac")
+        w.workspace("y", on="mac")
+        for ws in ("x", "y"):
+            w.wk("build", ws, "jsc-release-pgo", "--detach")
+        r = w.wk("build", "x", "mac-release-pgo", "--detach")
+        self.assertEqual((r.code, r.err.splitlines()[0]), (0, "==> x runs x:build:jsc-release-pgo: this build is queued behind it"))
+        self.assertEqual(w.wk("build", "y", "mac-release-pgo", "--detach").code, 0)
+        self.assertEqual([(t["label"], list(t["status"])) for t in w.pueue["mac"].tasks.values()],
+                         [("x:build:jsc-release-pgo", ["Running"]), ("y:build:jsc-release-pgo", ["Queued"]),
+                          ("x:build:mac-release-pgo", ["Queued"]), ("y:build:mac-release-pgo", ["Queued"])])
 
     def test_a_busy_server_queues_the_build_and_says_so(self):
         w = held()

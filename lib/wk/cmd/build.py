@@ -37,7 +37,9 @@ checked on the board with `sha256sum -c` before they replace the slot, so a buil
 board that does not answer fails the task after the build (`wk board boot <board>`, then the build again, which has
 nothing left to compile).
 
-Exit code: 0 built, 1 failed or killed, 2 this workspace is already building. With --detach it is 0
+A build of another preset than the workspace's running one is queued behind it.
+
+Exit code: 0 built, 1 failed or killed, 2 this workspace is already building this preset. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
 
 import os
@@ -73,16 +75,20 @@ def main(args, inv):
             tasks.kill(t.id)
         info("killed %s" % mine[0].label if mine else "%s is not building" % ws.name)
         return 0
-    if mine:
-        barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
-                % (ws.name, mine[0].label, ws.name, ws.name), BUSY)
     preset = launch.preset(inv, ws, args.preset, "build")
     if args.board:
         preset = webkit.cross(preset, args.board)
-    if building:
+    label = "%s:build:%s" % (ws.name, preset.name)
+    # The same build twice is refused; a build of another preset (`wk ab` queues jsc-release-pgo then mac-release-pgo
+    # in each workspace) waits its turn behind the workspace's running one, as it would behind another workspace's.
+    if any(t.label == label for t in mine):
+        barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
+                % (ws.name, label, ws.name, ws.name), BUSY)
+    if mine:
+        info("%s runs %s: this build is queued behind it" % (ws.name, ", ".join(t.label for t in mine)))
+    elif building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:
-        label = "%s:build:%s" % (ws.name, preset.name)
         info("%s: a profile-guided build, three builds and a collection in one task" % label)
         id = tasks.add([os.path.join(inv.wk_home, "bin", "wk"), "build", ws.name, preset.name], label, group=GROUP)
         if id is None:
