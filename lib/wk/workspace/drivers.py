@@ -11,6 +11,15 @@ from wk.workspace.place import sdk
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
 MADE = "wkdev.home-path"           # the label wkdev-create gives each container it makes
+# What upstream's SDK image lacks and its own tools need, installed into each container once it is made (PLAN.md N25,
+# the person's to report upstream; deleted here when the image has it). gpg-agent: cross-toolchain-helper's `repo init`
+# imports repo's signing keys with gpg, which starts gpg-agent (moose, 2026-12-06: "gpg: failed to start gpg-agent:
+# Configuration error", the 2.55-v6 image has gpg 2.4.8 and no gpg-agent). Here, after wkdev-create, because neither
+# better way exists at the pinned tag (read 2026-12-06): wkdev-create passes no packages to its .wkdev-init (whose
+# --packages it never sets), its .wkdev-firstrun hook is a file in the container's home, which is the login's own and
+# shared with the person's own containers, and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other
+# image, so a derived one would have to take upstream's name.
+PACKAGES = ("gpg-agent",)
 # Ends every process in the container whose environment holds the line $0 (NAME=value), in whatever group or session
 # (ninja gives each compile a group of its own); dash's kill takes no `--`. No single quote: it is quoted whole below.
 KILL = """for s in TERM TERM KILL; do
@@ -106,6 +115,8 @@ class Container(Driver):
         must(self.m, ["podman", "update", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "wk-" + ws.name], setup)
         self.initialised(ws)
+        must(self.m, self.exec_argv(ws, ["sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--yes", "--quiet",
+                                         "--no-install-recommends"] + list(PACKAGES)), setup)
 
     def initialised(self, ws):
         """Wait for upstream's initialisation (its apt update, the sudoers line) for as long as it makes progress, so it

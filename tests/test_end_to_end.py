@@ -122,7 +122,9 @@ TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's c
 RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-x --home /home/u --shared-dir {h} --shell /bin/bash "
                    "--no-pull").format(s=SDK, h=HOME),
                   "[%s] podman update --memory=120320m --memory-swap=120320m --cpus=80 wk-x",
-                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"])])
+                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"]),
+                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty"] + FLAGS + ["sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install",
+                                                                         "--yes", "--quiet", "--no-install-recommends", "gpg-agent"])])
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
 RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches()],

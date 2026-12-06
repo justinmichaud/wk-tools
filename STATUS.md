@@ -5317,3 +5317,26 @@ USB SSD). `wk build --help`: one whole-medium flash for every board, the Pi 5's 
 selection, PLAN.md K21b-4. Tests (tests/test_board_boot.py): the Pi 5 and the Pi 4 waited for, read back and held alike,
 nothing typed elsewhere; the doctor row's reflash. **Live:** the person flashes image-rpi5-64 to the Pi 5's SD card, then
 `wk board boot rpi5`.
+
+## gpg-agent in each workspace's container, for the image build's `repo init`: in code, 2026-12-06 (not run)
+
+Found live on moose, 2026-12-06 19:5x, the first image build (task 21, `wk build img image-rpi5-64`): upstream's
+cross-toolchain-helper (`python3 ./repo init -u <workdir> -m manifest.xml --depth 1`) failed:
+```
+gpg: error running '/usr/bin/gpg-agent': probably not installed
+gpg: failed to start gpg-agent: Configuration error
+cross-toolchain-helper ERROR: Error initializing repo
+```
+Read in the container (wkdev-sdk 2.55-v6-e170d4c, Ubuntu 26.04.1): gpg 2.4.8 installed, gpg-agent not (candidate
+2.4.8-4ubuntu3.1). The repo launcher imports its release keys with `gpg --homedir ~/.repoconfig/gnupg --import`, which
+starts gpg-agent. `--no-repo-verify` is not the fix (it drops repo's own verification). **Read in webkit-container-sdk at
+the pinned tag** (a scratch clone): wkdev-create has no package option (.wkdev-init takes `--packages`, which wkdev-create
+never passes); its `.wkdev-firstrun` hook is a file in the container's home, which is the login's own home, shared with
+the person's own containers; and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other image, so a
+derived image would have to take upstream's name. So the last of the three ways: the container driver
+(lib/wk/workspace/drivers.py, `Container.create`) installs `PACKAGES` (gpg-agent) with `sudo apt-get install` through
+wkdev-enter once the container's initialisation is done (its apt cache is fresh then); a failure ends the command with
+apt's words. PLAN.md N25 is the person's report upstream. Tests (tests/test_drivers.py, tests/test_end_to_end.py): the
+install after the wait, not again for a container made already, apt's refusal named. **Live:** a container made before
+this has no gpg-agent and is not changed by wk (no migration code): on moose, `podman rm --force wk-img` (its checkout
+and builds stay) and `wk enter img -- true` makes it again with gpg-agent; then `wk build img image-rpi5-64`.

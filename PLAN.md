@@ -362,6 +362,13 @@ These block the tracks named. Nothing in this file works around them.
       target (N18), so on the Cocoa CMake port upstream's PGO cannot build at all. The patch makes the two
       `target_compile_options` a generator expression, `$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:...>`; with it wk's
       SWIFT_OFF is gone on Linux too. Yours to send (a bug and the patch); delete the file here when it lands.
+- [ ] **N25. Upstream (webkit-container-sdk): the SDK image lacks gpg-agent** (2026-12-06). The first image build on
+      moose (`wk build img image-rpi5-64`) failed in cross-toolchain-helper's `repo init`: the repo launcher imports
+      its signing keys with gpg, "gpg: error running '/usr/bin/gpg-agent': probably not installed", then
+      "cross-toolchain-helper ERROR: Error initializing repo". The 2.55-v6-e170d4c image has gpg 2.4.8 and no
+      gpg-agent (Ubuntu's 2.4.8-4ubuntu3.1 is a candidate). Until the image has it, wk installs it into each container
+      once wkdev-create made it (lib/wk/workspace/drivers.py, PACKAGES): wkdev-create takes no package list. Yours to
+      report (a bug, or a PR adding gpg-agent to the image's packages); delete PACKAGES' entry when a pin has it.
 
 ## Track C: code, no machine needed
 

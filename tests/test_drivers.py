@@ -29,6 +29,9 @@ UPDATE = "[lin] podman update --memory=98304m --memory-swap=98304m --cpus=64 wk-
 ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
 FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
 WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "30", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
+# What the image lacks (drivers.PACKAGES, PLAN.md N25), installed once the container's initialisation is done.
+INSTALL = "[lin] " + " ".join(ENTER + ["--no-tty", "--additional-flags", "'%s'" % FLAGS, "--", "sudo", "env", "DEBIAN_FRONTEND=noninteractive",
+                                       "apt-get", "install", "--yes", "--quiet", "--no-install-recommends", "gpg-agent"])
 LOGS = ("sh", "-c", 'exec podman logs "$0" 2>&1', "wk-x")
 # A command on a terminal: its processes marked with wk's pid, and ended when the terminal goes.
 MARK = "WK_SESSION=%d" % os.getpid()
@@ -72,16 +75,26 @@ class TestContainer(unittest.TestCase):
     def lines(self):
         return [line for line, _ in self.w.journal.entries]
 
-    def test_create_is_wkdev_create_then_wks_share_then_wkdev_enter_waiting_for_its_initialisation(self):
+    def test_create_is_wkdev_create_then_wks_share_then_wkdev_enter_waiting_for_its_initialisation_then_what_the_image_lacks(self):
         podman(self.m, None)
         self.d.create(X)
-        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT], [CREATE, UPDATE, WAIT]))
+        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT, INSTALL], [CREATE, UPDATE, WAIT, INSTALL]))
+        # Made already: nothing again.
+        podman(self.m, True)
+        self.d.create(X)
+        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, INSTALL])
+
+    def test_a_package_apt_cannot_install_ends_the_command_naming_it(self):
+        podman(self.m, None)
+        self.m.on(tuple(ENTER), lambda call: Result(100, "", "E: Unable to locate package gpg-agent\n") if "apt-get" in call.argv else Result(0))
+        self.assertRaisesRegex(Refused, r"apt-get install .* gpg-agent` failed on lin \(exit 100\): E: Unable to locate package gpg-agent\n",
+                               self.d.create, X)
 
     def waits(self, logs, entered_at):
         """wkdev-enter's wait runs out until its `entered_at`th call; the container's log is each of `logs` in turn."""
         podman(self.m, None)
         calls = []
-        self.m.on(tuple(ENTER), lambda call: calls.append(call) or (Result(0) if len(calls) == entered_at else
+        self.m.on(tuple(ENTER), lambda call: Result(0) if "apt-get" in call.argv else calls.append(call) or (Result(0) if len(calls) == entered_at else
                   Result(1, "", "   Retry 29/30 in 20 seconds...\n[FATAL] Container does not start, please investigate using 'podman logs -f wk-x'\n")))
         self.m.on(LOGS, lambda call: logs.pop(0))
         return calls
@@ -91,7 +104,7 @@ class TestContainer(unittest.TestCase):
         calls = self.waits(["[1/14] hosts\n", "[1/14] hosts\n[13/14] /opt/rust\n"], 3)
         self.d.create(X)
         self.assertEqual(len(calls), 3)
-        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, WAIT, WAIT])
+        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, WAIT, WAIT, INSTALL])
 
     def test_a_log_that_did_not_grow_through_a_whole_wait_ends_the_command_with_its_last_30_lines(self):
         log = "".join("line %d\n" % n for n in range(40))
@@ -203,7 +216,7 @@ class TestContainer(unittest.TestCase):
         m.files[ENV_SH] = ""
         m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         podman(m, None)
-        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [CREATE, UPDATE, WAIT, MAKE[-1]])
+        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [CREATE, UPDATE, WAIT, INSTALL, MAKE[-1]])
         podman(m, True)
         self.assertEqual(w.wk("ls", on="lin").out.split()[:4], ["x", "lin", "container", "ready"])
         self.assertEqual(w.wk("rm", "x", "--yes", on="lin").effects[1], "[lin] podman rm --force --ignore wk-x")
