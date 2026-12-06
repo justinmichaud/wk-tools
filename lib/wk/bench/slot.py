@@ -1,0 +1,61 @@
+"""A slot: one cross build of WebKit on a bench board, beside others on the board's one image (PLAN.md K21b-5).
+
+A board's image holds WebKit's dependencies and no WebKit (AB-STATUS.md K21b), so a build runs from a slot:
+/var/wk/slots/<ws>-<preset>/ holds the build's `bin` and `lib`, its `manifest` and its `wk-built`. Two workspaces' builds
+are two slots on one image, and an A/B runs both with no reboot.
+
+The deploy is the last step of the build's own task (`wk build <ws> wpe-release --on <board>`, on the board's builder):
+a build that succeeded is a deployed slot, so nothing later has to decide whether the board holds what was built. It
+runs on the builder, not in the workspace's container, because ssh to a board needs the tailnet's host keys
+(lib/wk/core/known_hosts.py, through the tailscale CLI), which the container does not have. The products' regular files
+under bin/ and lib/ are hashed into `manifest`, then `bin`, `lib`, `manifest` and `wk-built` are tarred over ssh into
+`<slot>.part`, checked there with `sha256sum -c manifest`, and only then moved to `<slot>`: a copy cut short, or one
+whose files differ, is never a slot (the `.part` is left, and the next deploy removes it). Static archives (`*.a`: lib/
+holds WebCore's and the other static libraries the link consumed) are left out: nothing loads them, and they would be
+most of the bytes sent to the board.
+
+`manifest` is `sha256sum` lines alone (`<sha256>  bin/WPEWebProcess`), sorted by path. The build's commit, preset and the
+SDK's version line are `wk-built`, the build's own record (webkit.CROSS), copied beside it; K21b-7 adds the profile's sha
+there. They are not comment lines of the manifest: GNU coreutils' `sha256sum -c` skips a line that starts with `#`, but
+BusyBox's reads it as a file name and fails it (both measured 2026-12-06, coreutils 9.7 and BusyBox 1.37), and the board's
+image is not promised coreutils. Everything typed on the board is POSIX sh and tools BusyBox has.
+
+What a slot is run with is `env`: the old tree's (origin/main lib/wkslot.py, `wkslot env`): the libraries from the slot's
+lib/, the auxiliary processes (WPEWebProcess, WPENetworkProcess) from its bin/, the injected bundle from its lib/. A
+build-webkit tree's binaries carry the builder's lib/ as RPATH, which does not exist on the board, so LD_LIBRARY_PATH is
+what finds the slot's libraries."""
+
+from wk.core.machine import Ssh
+
+ROOT = "/var/wk/slots"
+MANIFEST = "manifest"
+# On the builder, in the products directory ($0): the manifest, then the tar to "$@", the board's ssh. The manifest is
+# written whole before the pipe starts, so a failed find stops it; the pipe's status is ssh's, and a tar cut short shows
+# on the board as files that fail the check.
+PUSH = r"""cd "$0" || exit
+find bin lib -type f ! -name '*.a' -exec sha256sum {} + > manifest.part && LC_ALL=C sort -k 2 manifest.part > manifest && rm manifest.part || exit
+tar -cf - --exclude='*.a' bin lib manifest wk-built | "$@"
+"""
+# On the board, as root, the slot $0: the whole copy into <slot>.part, checked, then moved into place. sha256sum's OK lines
+# are dropped and its failures kept.
+LAND = r"""s=$0
+rm -rf "$s.part" && mkdir -p "$s.part" && tar -xf - -C "$s.part" && cd "$s.part" || exit
+r=$(sha256sum -c manifest 2>&1) || { printf '%s\n' "$r" | grep -v ': OK$' >&2; echo "the copy into $s.part does not match its manifest: it is not made the slot" >&2; exit 1; }
+cd / && rm -rf "$s" && mv "$s.part" "$s"
+"""
+
+
+def path(ws, preset):
+    """The slot of `preset` built in the workspace `ws`, on its board."""
+    return "%s/%s-%s" % (ROOT, ws, preset)
+
+
+def env(slot):
+    """What a program of the slot runs with on the board (K21b-6's legs and K21b-7's collection)."""
+    return {"LD_LIBRARY_PATH": slot + "/lib", "WEBKIT_EXEC_PATH": slot + "/bin", "WEBKIT_INJECTED_BUNDLE_PATH": slot + "/lib"}
+
+
+def deploy(products, board, slot):
+    """The argv, on the board's builder, that makes the products directory `products` the slot `slot` on `board` (its
+    Conf), over ssh as the board's user."""
+    return ["sh", "-c", PUSH, products] + Ssh(board.name, board.get("user")).argv(["sh", "-c", LAND, slot])

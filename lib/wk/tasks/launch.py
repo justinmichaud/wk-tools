@@ -1,6 +1,8 @@
 """What `wk build`, `wk run` and `wk test` share: the workspace, which is WebKit's, choosing its preset, and starting a
 sized task and reporting how it ended."""
 
+import shlex
+
 from wk import webkit
 from wk.core import seams
 from wk.core.act import die, info, logged
@@ -39,14 +41,18 @@ def failed(tasks, task, label, more=""):
     die(logged("%s %s%s%s; " % (label, task.state, " (exit %d)" % task.rc if task.rc else "", more), tasks.log(task.id), tasks.path(task.id)))
 
 
-def start(inv, ws, preset, what, detach, line):
+def start(inv, ws, preset, what, detach, line, after=None):
     """Queue `line(jobs)` in the workspace, in the one group of wk's tasks; unless `detach`, follow it and return its exit
-    code."""
+    code. `after`: a command on the server, outside the workspace, that the same task runs once the line has succeeded
+    (a board's build deploys its slot: lib/wk/bench/slot.py)."""
     tasks, driver = inv.tasks(inv.here), inv.driver(ws.driver, inv.here)
     jobs = sizing.jobs(sizing.measure(inv.here, driver.exec_argv(ws, sizing.PROBE)), preset.mb_per_job)
     label = "%s:%s:%s" % (ws.name, what, preset.name)
     info("%s: %d jobs at %d MB each" % (label, jobs, preset.mb_per_job))
-    id = tasks.add(driver.exec_argv(ws, line(jobs), task=True), label, group=GROUP)
+    argv = driver.exec_argv(ws, line(jobs), task=True)
+    if after:
+        argv = ["sh", "-c", shlex.join(argv) + " && exec " + shlex.join(after)]
+    id = tasks.add(argv, label, group=GROUP)
     if id is None:
         return 0
     if detach:

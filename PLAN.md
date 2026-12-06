@@ -1235,7 +1235,7 @@ claim without a board (N16).
       before a bench and at every leg (K21b-6). `/run/wk-keep-running` is written by `wk board boot` and held by a bench
       or a collection task; the watchdog reboots without it. Done: the commands per board and the wait against the
       fake world; the doctor row ok, bad and unknown. (A bench refused on the wrong image is K21b-6's, with `--on <board>`.)
-- [ ] **K21b-5. The slot.** Where: `lib/wk/bench/` (a `slot.py`), `guards.py`. Do: a cross build's `bin` and `lib`
+- [x] **K21b-5. The slot.** (2026-12-06: the cross build's own task deploys it from the builder, `.part` checked by `sha256sum -c` then moved; `manifest` beside `wk-built`; slot.py's path and environment; the `binary` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: `lib/wk/bench/` (a `slot.py`), `guards.py`. Do: a cross build's `bin` and `lib`
       with a manifest (sha256 per file, the commit, the preset, the profile's sha) tarred over ssh to
       `/var/wk/slots/<ws>-<preset>/`, `sha256sum -c` on the board, two slots on one image; the `binary` guard reads the
       running WPEWebProcess's executable and mapped libWPEWebKit against the manifest at every leg. Done: the

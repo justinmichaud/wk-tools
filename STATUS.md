@@ -4580,3 +4580,48 @@ the bootloader version needed (2025.01.22) and what an older one does with the t
 workstation and Tailscale SSH from moose to it, the boot time against 300 s and the 10 s poll, and the watchdog's
 10-minute grace (a first guess of K21b-2's). The first live step: `wk board boot rpi5` on moose after the first image is
 flashed, then `wk doctor --on rpi5`.
+
+## K21b-5, the slot: in code, 2026-12-06 (not run)
+
+**Where the deploy lives: the last step of the cross build's own task** (`wk build <ws> wpe-release --on <board>`), so
+a build that succeeded is a deployed slot and nothing later decides whether the board holds what was built. It runs on
+the builder, not in the workspace's container: the task is one shell line, the build in the container (as before) `&&`
+the deploy on the server (`launch.start`'s `after`). The container cannot ssh to a board: wk's ssh trusts a node's host
+keys through `known_hosts.py`, which asks the tailscale CLI, and the container has none. lib/wk/bench/slot.py: on the
+builder, in the products directory, the regular files under bin/ and lib/ except static archives (`*.a`: WebCore's and
+the other static libraries the link consumed, which nothing loads and which would be most of the bytes) are hashed into
+`manifest` (`sha256sum` lines alone, sorted by path); `bin lib manifest wk-built` are tarred over ssh (wk's own ssh
+options, as root) into `/var/wk/slots/<ws>-<preset>.part`, checked there with `sha256sum -c manifest` (failures kept,
+OK lines dropped), and only then moved over `/var/wk/slots/<ws>-<preset>`; a mismatch or a cut copy leaves the old slot
+and the `.part`, which the next deploy removes. **The manifest's metadata is `wk-built`, copied beside it**, not comment
+lines: GNU coreutils' `sha256sum -c` (9.7) skips `#` lines, even with `--strict`, but BusyBox's (1.37) reads `# commit
+...` as a file name and fails it (both measured here), and the image is not promised coreutils (core-image based, the
+tools-sdk feature probably pulls it: unread). So the board side is POSIX sh and BusyBox tools. The profile's sha is a line
+K21b-7 adds to `wk-built`. **The slot's environment** (`slot.env`, for K21b-6 and 7): `LD_LIBRARY_PATH=<slot>/lib`,
+`WEBKIT_EXEC_PATH=<slot>/bin`, `WEBKIT_INJECTED_BUNDLE_PATH=<slot>/lib`, the old tree's (origin/main lib/wkslot.py).
+
+**The `binary` guard** (guards.py `running(board, slot)`, a row for boards): one ssh read of every `pgrep -x
+WPEWebProcess`'s `/proc/<pid>/exe` and the inode and path of the libWPEWebKit in its maps, and the inode that path names
+now. Ok when each runs `<slot>/bin/WPEWebProcess` and maps `<slot>/lib/`'s current file (with no slot named, as `wk doctor
+--on <board>` reads it, the slot its executable is in); bad naming another executable or library (the image's, another
+slot's, none) or a slot replaced under the running browser (`(deleted)`, or another inode); "no browser running" ok;
+unknown when ssh fails or the read is cut short. The mapped file's sha256 is not read: hashing tens of MB on the board
+during a leg is noise, and the inode ties the mapped file to the one the deploy checked. A leg's reading proves the binary
+only if it is taken while the browser runs, which K21b-6 must arrange (the old driver read it before closing the browser).
+The manifest compared with the board's (the products guard's board reading) is K21b-6's.
+
+Tests (tests/test_slot.py): the build task's line ends with the deploy on the builder, the ssh to root@<board> landing
+in `/var/wk/slots/x-wpe-release`, and a native build deploys nothing; PUSH and LAND run by a real sh, find, tar and
+sha256sum in a scratch directory (the ssh left out): the manifest equal to hashlib's lines, accepted by `sha256sum -c
+--strict` and by BusyBox's, no `.a`, the symlinks and wk-built carried; a tampered copy refused naming the file with the
+old slot kept, a cut copy never a slot, a second deploy replacing the slot whole; the guard ok, bad and unknown from
+stubbed output, `wk doctor --on pi` showing the row; and the guard's script run by a real sh against a real process (a
+copy of sleep as the slot's WPEWebProcess with a copy of libm preloaded as its libWPEWebKit, pgrep a stand-in): ok, bad
+against another slot, and bad once the slot is replaced under it. test_cross unwraps the task line; test_board_boot's
+doctor outputs gain the row.
+
+**Proven only live:** ssh from a pueue task on moose to a board as root (Tailscale SSH, the host keys from the tailnet),
+the size of bin/ and lib/ without the archives and the copy's time over the board's Wi-Fi, the image's tar, sha256sum,
+pgrep, readlink, awk and stat (procps or BusyBox), and that MiniBrowser runs from a slot with that environment (the RPATH
+to the builder's lib/ missing on the board). `./wk selftest`: 1139 tests OK (2 skipped). A deploy while a benchmark of the same slot runs replaces its files under it;
+the guard reads that as bad; ordering builds and legs so it does not happen is K21b-6's.

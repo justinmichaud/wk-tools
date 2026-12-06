@@ -39,6 +39,7 @@ class Boards(unittest.TestCase):
 
     def up(self, name, line=LINE):
         self.w.machines[name].down = False
+        self.w.machines[name].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, "read\n"))
         if line is not None:
             self.w.machines[name].files[guards.VERSION] = line + "\n"
 
@@ -120,7 +121,7 @@ class Doctor(Boards):
     def test_the_image_row_is_ok_on_the_boards_target_read_from_the_builder(self):
         self.up("pi")
         r = self.doctor()
-        self.assertEqual((r.code, r.out), (0, "pi\n  ok       image          %s\n" % LINE))
+        self.assertEqual((r.code, r.out), (0, "pi\n  ok       image          %s\n  ok       binary         no browser running\n" % LINE))
         self.assertEqual(self.w.wk("doctor", "--on", "pi", on="desk").calls[0], "[lin] wk doctor --on pi", "typed on the builder")
 
     def test_another_target_or_no_file_is_bad_naming_wk_board_boot(self):
@@ -128,16 +129,17 @@ class Doctor(Boards):
         r = self.doctor()
         self.assertEqual((r.code, r.out), (1, "pi\n  MISSING  image          rpi4-64bits-mesa 0123, and pi runs rpi5-64bits-mesa's\n"
                                               "           fix: flash image-rpi5-64's image onto its medium (`wk build --help` says "
-                                              "how), then wk board boot pi\n"))
+                                              "how), then wk board boot pi\n  ok       binary         no browser running\n"))
         del self.w.machines["pi"].files[guards.VERSION]
         r = self.doctor()
         self.assertEqual((r.code, r.out), (1, "pi\n  MISSING  image          pi has no %s: it is not the bench image\n"
-                                              "           fix: wk board boot pi\n" % guards.VERSION))
+                                              "           fix: wk board boot pi\n  ok       binary         no browser running\n" % guards.VERSION))
 
     def test_a_board_that_does_not_answer_is_unknown(self):
         r = self.doctor()
         self.assertEqual((r.code, r.out), (4, "pi\n  unknown  image          pi does not answer ssh\n"
-                                              "           fix: wk board boot pi; if it still does not answer, check its power\n"))
+                                              "           fix: wk board boot pi; if it still does not answer, check its power\n"
+                                              "  unknown  binary         pi does not answer ssh\n           fix: wk board boot pi\n"))
 
     def test_a_board_holds_no_workspace(self):
         self.up("pi")

@@ -31,6 +31,11 @@ extras placed as the image's build places them, the same Yocto caches: the SDK o
 comes from the shared state, not from nothing). Jobs are sized as a port's compile. The products are
 <ws>/build/WPE/Release_<target>/ (upstream's name for a cross configuration), and `wk-built` there names the commit, the
 preset and the SDK's version line. Only wpe-release is built for a board: gtk, jsc, mac and image presets are refused.
+The same task then deploys the build to the board as its slot, /var/wk/slots/<ws>-<preset>/ (K21b-5,
+lib/wk/bench/slot.py): bin/, lib/, a manifest of their files' sha256 and wk-built, tarred over ssh from the builder and
+checked on the board with `sha256sum -c` before they replace the slot, so a build that succeeded is on the board. A
+board that does not answer fails the task after the build (`wk board boot <board>`, then the build again, which has
+nothing left to compile).
 
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
@@ -38,7 +43,7 @@ once the build is queued, and `wk status <ws> --wait` is the outcome."""
 import os
 
 from wk import webkit
-from wk.bench import pgo
+from wk.bench import pgo, slot
 from wk.core.act import barrier, info
 from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
@@ -97,5 +102,6 @@ def main(args, inv):
         if not args.detach and not act.flags.dry_run:
             info(FLASH % {"out": webkit.output(preset, out)})
         return 0
+    after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
-                        lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)))
+                        lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)

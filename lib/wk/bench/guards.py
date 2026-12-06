@@ -24,6 +24,7 @@ import re
 from typing import Callable
 
 from wk import webkit
+from wk.bench import slot
 from wk.core import seams
 from wk.core.errors import Refused, Unreachable
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS, DoctorRow
@@ -37,6 +38,19 @@ SERVERS = MAC + LINUX
 # A bench board's image says what it is in upstream's own file (cross-toolchain-helper writes it into the image: "<target>
 # <hash>", the hash over the target's confs, the helper and the image extras; PLAN.md K21b-2).
 VERSION = "/usr/share/cross-target-info-version"
+# Each running WPEWebProcess of a bench board: its pid, its executable (readlink of /proc/<pid>/exe, which ends
+# " (deleted)" once the file is gone), the inode and path of the libWPEWebKit it maps (/proc/<pid>/maps' 5th and 6th
+# fields), and the inode that path names now; then `read`, so a reading cut short is told from no browser. POSIX sh and
+# tools BusyBox has (procps' pgrep or BusyBox's). The old tree's check (origin/main bench/wk_board_driver.py, _VERIFY_SH).
+RUNNING = r"""t=$(printf '\t')
+for p in $(pgrep -x WPEWebProcess); do
+    e=$(readlink /proc/$p/exe) || continue
+    l=$(awk '$6 ~ /\/libWPEWebKit[^\/]*$/ { print $5 "\t" $6; exit }' /proc/$p/maps 2>/dev/null)
+    printf 'process\t%s\t%s\t%s\t%s\n' "$p" "$e" "$l" "$(stat -L -c %i "${l#*"$t"}" 2>/dev/null)"
+done
+echo read
+"""
+DELETED = " (deleted)"
 LID = ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"]
 ROOT = ["ioreg", "-n", "Root", "-d1", "-a"]
 THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"]
@@ -519,6 +533,51 @@ def image(c):
     return DoctorRow("image", OK, line)
 
 
+def binary(c):
+    """The browser running on a bench board is a slot's whole: for a benchmark, the slot of the preset the workspace
+    built; for `wk doctor --on <board>`, the slot each process's executable is in."""
+    return running(c.m, slot.path(c.ws.name, c.preset.name) if c.ws and c.preset else None)
+
+
+def running(board, under=None):
+    """The `binary` reading of `board` (its Machine, as root): every WPEWebProcess runs `<under>/bin/WPEWebProcess` and
+    maps `<under>/lib/`'s libWPEWebKit, the file there now (the same inode: the slot's, which its deploy checked against
+    its manifest); with no `under`, each process against the slot its executable is in. Bad names the other executable
+    or library: the image's own, another slot's, or a slot's file replaced since the process started (a deploy moved a
+    new slot over it). The file's sha256 is not read here: hashing a library of tens of MB on the board while a benchmark
+    runs is noise in the leg, and the inode says the file mapped is the one the deploy checked.
+
+    No WPEWebProcess is ok ("no browser running"): `wk doctor` between benchmarks, and a leg's reading taken after its
+    browser closed. A leg's reading proves the binary only if it is taken while the browser runs, which K21b-6's legs must
+    arrange (the old tree's driver read it in add_additional_results, before closing the browser); otherwise this is a
+    check of each launch only where it is read during one."""
+    name = board.name
+    try:
+        r = board.run(["sh", "-c", RUNNING])
+    except Unreachable:
+        return DoctorRow("binary", UNKNOWN, "%s does not answer ssh" % name, "wk board boot %s" % name)
+    lines = r.out.splitlines()
+    if not r.ok or lines[-1:] != ["read"]:
+        return DoctorRow("binary", UNKNOWN, said(r, "the read of its WPEWebProcess"))
+    found = [(line.split("\t") + [""] * 6)[1:6] for line in lines if line.startswith("process\t")]
+    if not found:
+        return DoctorRow("binary", OK, "no browser running")
+    end = "end that browser on %s (`pkill -x WPEWebProcess` there), or `wk build <ws> wpe-release --on %s` to deploy the slot again" % (name, name)
+    seen = []
+    for pid, exe, inode, lib, now in found:
+        top = under or (exe.split("/bin/")[0] if exe.startswith(slot.ROOT + "/") else None)
+        if exe.endswith(DELETED):
+            return DoctorRow("binary", BAD, "WPEWebProcess %s runs %s, removed since it started: its slot was replaced under it" % (pid, exe[:-len(DELETED)]), end)
+        if top is None or exe != top + "/bin/WPEWebProcess":
+            return DoctorRow("binary", BAD, "WPEWebProcess %s runs %s, %s" % (pid, exe, "not %s/bin/WPEWebProcess" % top if top else "which is no slot's"), end)
+        if not lib.startswith(top + "/lib/"):
+            return DoctorRow("binary", BAD, "WPEWebProcess %s maps %s, not %s/lib's" % (pid, lib or "no libWPEWebKit", top), end)
+        if inode != now:
+            return DoctorRow("binary", BAD, "WPEWebProcess %s maps a %s replaced since it started" % (pid, lib), end)
+        seen.append("%s: %s with %s" % (pid, exe, lib))
+    return DoctorRow("binary", OK, "WPEWebProcess " + "; ".join(seen))
+
+
 GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
@@ -539,6 +598,7 @@ GUARDS = (
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
     Guard("image", BOARD, image),
+    Guard("binary", BOARD, binary),
 )
 
 

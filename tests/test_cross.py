@@ -2,6 +2,7 @@
 board's builder by upstream's build-webkit --cross-target in the SDK of the board's image."""
 
 import os
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -19,6 +20,16 @@ REFUSED = ("error: %s is not built for a board: `--on pi` builds wpe-release, cr
            "rpi5-64bits-mesa\n")
 
 
+def parts(argv):
+    """(the build, the deploy) of a board's build task: one shell line, the deploy once the build has succeeded
+    (lib/wk/bench/slot.py)."""
+    assert argv[:2] == ["sh", "-c"], argv
+    words = shlex.split(argv[2])
+    at = words.index("&&")
+    assert words[at + 1] == "exec", words
+    return words[:at], words[at + 2:]
+
+
 def held(here="lin"):
     w = world(here=here, confs=BOARDS)
     w.workspace("x", on="lin")
@@ -34,7 +45,7 @@ class TestTheBuild(unittest.TestCase):
         self.assertEqual(r.calls[0], "[lin] wk build x wpe-release --on pi")
         self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:wpe-release")
         self.assertEqual([c for c in r.calls if c.startswith("[pi]")], [], "nothing on the board")
-        self.assertEqual(added(w, "lin"), [[
+        self.assertEqual([parts(line)[0] for line in added(w, "lin")], [[
             "fake-exec", "x", SRC, "sh", "-c", webkit.CROSS, PRODUCTS + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
             "env", "CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + PRODUCTS] + webkit.linux_ccache(OUT) + [
             "NUMBER_OF_PROCESSORS=13", "WEBKIT_NINJA_LINK_MAX=1", "WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench",
@@ -47,7 +58,7 @@ class TestTheBuild(unittest.TestCase):
         w = held()
         r = w.wk("build", "x", "wpe-release", "--on", "old", "--detach")
         self.assertEqual(r.err.splitlines()[0], "==> x:build:wpe-release: 13 jobs at 4608 MB each", "sized as a port's compile")
-        line = added(w, "lin")[0]
+        line = parts(added(w, "lin")[0])[0]
         self.assertEqual(line[6:10], [OUT + "/WPE/Release_rpi3-32bits-mesa/wk-built", "wpe-release", "rpi3-32bits-mesa", webkit.YOCTO_EXTRAS])
         self.assertIn("--cross-target=rpi3-32bits-mesa", line)
 
@@ -58,7 +69,7 @@ class TestTheBuild(unittest.TestCase):
         self.assertEqual(w.wk("build", "x", "--on", "pi", "--detach").code, 0)
         native, cross = added(w, "lin")
         self.assertNotIn("--cross-target=rpi5-64bits-mesa", native)
-        self.assertIn("--cross-target=rpi5-64bits-mesa", cross)
+        self.assertIn("--cross-target=rpi5-64bits-mesa", parts(cross)[0])
 
     def test_what_a_board_does_not_run_is_refused_naming_what_it_builds_wherever_it_is_typed(self):
         for preset in ("jsc-release", "gtk-release", "image-rpi5-64", "jsc-release-pgo"):
