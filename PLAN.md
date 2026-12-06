@@ -366,8 +366,9 @@ These block the tracks named. Nothing in this file works around them.
       moose (`wk build img image-rpi5-64`) failed in cross-toolchain-helper's `repo init`: the repo launcher imports
       its signing keys with gpg, "gpg: error running '/usr/bin/gpg-agent': probably not installed", then
       "cross-toolchain-helper ERROR: Error initializing repo". The 2.55-v6-e170d4c image has gpg 2.4.8 and no
-      gpg-agent (Ubuntu's 2.4.8-4ubuntu3.1 is a candidate). Until the image has it, wk installs it into each container
-      once wkdev-create made it (lib/wk/workspace/drivers.py, PACKAGES): wkdev-create takes no package list. Yours to
+      gpg-agent (Ubuntu's 2.4.8-4ubuntu3.1 is a candidate). Until the image has it, every command wk runs in a
+      container checks for it first and installs it when missing (lib/wk/workspace/drivers.py, PACKAGED): wkdev-create
+      takes no package list. Yours to
       report (a bug, or a PR adding gpg-agent to the image's packages); delete PACKAGES' entry when a pin has it.
 
 ## Track C: code, no machine needed

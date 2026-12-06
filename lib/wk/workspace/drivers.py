@@ -11,15 +11,20 @@ from wk.workspace.place import sdk
 
 INSIDE = "/run/.containerenv"       # podman makes it in every container
 MADE = "wkdev.home-path"           # the label wkdev-create gives each container it makes
-# What upstream's SDK image lacks and its own tools need, installed into each container once it is made (PLAN.md N25,
-# the person's to report upstream; deleted here when the image has it). gpg-agent: cross-toolchain-helper's `repo init`
-# imports repo's signing keys with gpg, which starts gpg-agent (moose, 2026-12-06: "gpg: failed to start gpg-agent:
-# Configuration error", the 2.55-v6 image has gpg 2.4.8 and no gpg-agent). Here, after wkdev-create, because neither
-# better way exists at the pinned tag (read 2026-12-06): wkdev-create passes no packages to its .wkdev-init (whose
-# --packages it never sets), its .wkdev-firstrun hook is a file in the container's home, which is the login's own and
-# shared with the person's own containers, and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other
-# image, so a derived one would have to take upstream's name.
+# What upstream's SDK image lacks and its own tools need (PLAN.md N25, the person's to report upstream; deleted here when
+# a pin has it). gpg-agent: cross-toolchain-helper's `repo init` imports repo's signing keys with gpg, which starts
+# gpg-agent (moose, 2026-12-06: "gpg: failed to start gpg-agent: Configuration error"; the 2.55-v6 image has gpg 2.4.8
+# and no gpg-agent). Every command wk runs in a container goes through PACKAGED first: `dpkg -s` (a few ms) and, when one
+# is missing, apt-get installs it (waiting for another command's install to release dpkg's lock), so a container made
+# before this gets them at its next use as one made after does at its first. In the container, because no better way
+# exists at the pinned tag (read 2026-12-06): wkdev-create passes no packages to its .wkdev-init (whose --packages it
+# never sets), its .wkdev-firstrun hook is a file in the container's home, which is the login's own and shared with the
+# person's own containers, and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other image, so a derived
+# one would have to take upstream's name.
 PACKAGES = ("gpg-agent",)
+PACKAGED = ('dpkg -s {p} >/dev/null 2>&1 || sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet '
+            '--no-install-recommends -o DPkg::Lock::Timeout=600 {p} >&2 || {{ echo "wk: the container lacks {p}, which '
+            'apt-get did not install (PLAN.md N25)" >&2; exit 1; }}; exec "$@"').format(p=" ".join(PACKAGES))
 # Ends every process in the container whose environment holds the line $0 (NAME=value), in whatever group or session
 # (ninja gives each compile a group of its own); dash's kill takes no `--`. No single quote: it is quoted whole below.
 KILL = """for s in TERM TERM KILL; do
@@ -115,8 +120,6 @@ class Container(Driver):
         must(self.m, ["podman", "update", "--memory=%dm" % memory_mb, "--memory-swap=%dm" % memory_mb, "--cpus=%d" % cores,
                       "wk-" + ws.name], setup)
         self.initialised(ws)
-        must(self.m, self.exec_argv(ws, ["sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--yes", "--quiet",
-                                         "--no-install-recommends"] + list(PACKAGES)), setup)
 
     def initialised(self, ws):
         """Wait for upstream's initialisation (its apt update, the sudoers line) for as long as it makes progress, so it
@@ -183,9 +186,12 @@ class Container(Driver):
             mark = "WK_SESSION=%d" % os.getpid()
             flags += ["--env", mark]
             hangup = ["sh", "-c", HANGUP, "wk-" + ws.name, mark]
+        # The initialisation's wait (`tries`) enters with `true` alone: what the image lacks is installed by the first
+        # command after it, once upstream's initialisation has made sudo and apt's lists ready.
+        packaged = [] if tries else ["sh", "-c", PACKAGED, "wk-packages"]
         return hangup + (self.upstream("wkdev-enter", "--quiet", "--exec", "--name", "wk-" + ws.name) + ["--no-tty"] * (not tty)
                 + ["--max-retries", str(tries)] * bool(tries)
-                + ["--additional-flags", " ".join(flags), "--"] + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
+                + ["--additional-flags", " ".join(flags), "--"] + packaged + (["sh", "-c", GUARD, "wk-task"] if task else []) + list(argv))
 
     def enter_argv(self, ws, argv=(), tty=False, inherit=()):
         # podman exec sets no SHELL.

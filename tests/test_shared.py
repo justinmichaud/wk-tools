@@ -20,7 +20,7 @@ from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.core.machine import Result
 from wk.creds import hooks as creds_hooks, human, net
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER
+from wk.workspace.drivers import ENTER, PACKAGED
 
 SHARED = dict(CONFS, lin="kind=linux\ngateway=gate.example:6789\nmemory=96G\ncores=64")
 SRC = "/home/u/wk/ws/x/src"
@@ -62,8 +62,8 @@ class TestAPersonsSession(unittest.TestCase):
         r = w.wk("enter", "x", "--", "git", "push")
         names = " ".join(w for name in sorted(LOGINS) for w in ("--env", name))
         self.assertTrue(r.effects[-1].endswith(" --quiet --exec --name wk-x --no-tty --additional-flags '--workdir %s --env WK_WORKSPACE=x %s' "
-                                               "-- env SHELL=/bin/bash sh -c %s %s /home/u/wk/secrets/env.sh -c 'git push'"
-                                               % (SRC, names, shlex.quote(ENTER), SRC)), r.effects[-1])
+                                               "-- %s env SHELL=/bin/bash sh -c %s %s /home/u/wk/secrets/env.sh -c 'git push'"
+                                               % (SRC, names, shlex.join(["sh", "-c", PACKAGED, "wk-packages"]), shlex.quote(ENTER), SRC)), r.effects[-1])
         self.assertEqual(seen[-1].env, LOGINS)
         self.assertNotIn("ghp_t", " ".join(seen[-1].argv))
 

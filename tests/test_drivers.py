@@ -3,8 +3,8 @@ import os
 import shutil
 import signal
 import subprocess
-import time
 import tempfile
+import time
 import unittest
 
 from tests import REAL_PATH
@@ -15,7 +15,7 @@ from wk.core.errors import Refused
 from wk.core.machine import Local, Result
 from wk.core.vars import VARS
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER as WRAPPER, GUARD, HANGUP, INSIDE, KILL, Container, Plain
+from wk.workspace.drivers import ENTER as WRAPPER, GUARD, HANGUP, INSIDE, KILL, PACKAGED, Container, Plain
 from wk.workspace.place import place
 
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
@@ -29,9 +29,8 @@ UPDATE = "[lin] podman update --memory=98304m --memory-swap=98304m --cpus=64 wk-
 ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
 FLAGS = "--workdir %s/src --env WK_WORKSPACE=x" % X.path
 WAIT = "[lin] " + " ".join(ENTER + ["--no-tty", "--max-retries", "30", "--additional-flags", "'%s'" % FLAGS, "--", "true"])
-# What the image lacks (drivers.PACKAGES, PLAN.md N25), installed once the container's initialisation is done.
-INSTALL = "[lin] " + " ".join(ENTER + ["--no-tty", "--additional-flags", "'%s'" % FLAGS, "--", "sudo", "env", "DEBIAN_FRONTEND=noninteractive",
-                                       "apt-get", "install", "--yes", "--quiet", "--no-install-recommends", "gpg-agent"])
+# What the image lacks (drivers.PACKAGES, PLAN.md N25): every command in a container goes through it.
+PKG = ["sh", "-c", PACKAGED, "wk-packages"]
 LOGS = ("sh", "-c", 'exec podman logs "$0" 2>&1', "wk-x")
 # A command on a terminal: its processes marked with wk's pid, and ended when the terminal goes.
 MARK = "WK_SESSION=%d" % os.getpid()
@@ -75,26 +74,41 @@ class TestContainer(unittest.TestCase):
     def lines(self):
         return [line for line, _ in self.w.journal.entries]
 
-    def test_create_is_wkdev_create_then_wks_share_then_wkdev_enter_waiting_for_its_initialisation_then_what_the_image_lacks(self):
+    def test_create_is_wkdev_create_then_wks_share_then_wkdev_enter_waiting_for_its_initialisation(self):
         podman(self.m, None)
         self.d.create(X)
-        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT, INSTALL], [CREATE, UPDATE, WAIT, INSTALL]))
-        # Made already: nothing again.
-        podman(self.m, True)
-        self.d.create(X)
-        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, INSTALL])
+        self.assertEqual((self.lines(), self.w.journal.effects()), ([EXISTS, CREATE, UPDATE, WAIT], [CREATE, UPDATE, WAIT]))
 
-    def test_a_package_apt_cannot_install_ends_the_command_naming_it(self):
-        podman(self.m, None)
-        self.m.on(tuple(ENTER), lambda call: Result(100, "", "E: Unable to locate package gpg-agent\n") if "apt-get" in call.argv else Result(0))
-        self.assertRaisesRegex(Refused, r"apt-get install .* gpg-agent` failed on lin \(exit 100\): E: Unable to locate package gpg-agent\n",
-                               self.d.create, X)
+    def test_what_the_image_lacks_is_installed_by_the_next_command_in_a_container_and_only_checked_after(self):
+        """PACKAGED run by a real sh, with dpkg and sudo the container's as scripts that record their calls: a container
+        made before the fix (no gpg-agent) gets it at its next command, which then runs; one with it gets the check."""
+        with tempfile.TemporaryDirectory() as d:
+            log, have = os.path.join(d, "log"), os.path.join(d, "have")
+            for name, body in (("dpkg", 'echo "dpkg $*" >> %s; [ -e %s ]' % (log, have)),
+                               ("sudo", 'echo "sudo $*" >> %s; [ -z "$FAIL" ] && touch %s' % (log, have))):
+                with open(os.path.join(d, name), "w") as f:
+                    f.write("#!/bin/sh\n" + body + "\n")
+                os.chmod(os.path.join(d, name), 0o755)
+            env = dict(os.environ, PATH=d + ":" + os.environ["PATH"])
+            run = lambda **more: subprocess.run(PKG + ["echo", "built"], env=dict(env, **more), capture_output=True, text=True)
+            read = lambda: open(log).read().splitlines() if os.path.exists(log) else []
+            r = run(FAIL="1")
+            self.assertEqual((r.returncode, r.stdout), (1, ""))
+            self.assertIn("wk: the container lacks gpg-agent, which apt-get did not install (PLAN.md N25)\n", r.stderr)
+            os.remove(log)
+            r = run()
+            self.assertEqual((r.returncode, r.stdout), (0, "built\n"), r.stderr)
+            self.assertEqual(read(), ["dpkg -s gpg-agent", "sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet "
+                                      "--no-install-recommends -o DPkg::Lock::Timeout=600 gpg-agent"])
+            os.remove(log)
+            r = run()
+            self.assertEqual((r.returncode, r.stdout, read()), (0, "built\n", ["dpkg -s gpg-agent"]), "installed: the check alone")
 
     def waits(self, logs, entered_at):
         """wkdev-enter's wait runs out until its `entered_at`th call; the container's log is each of `logs` in turn."""
         podman(self.m, None)
         calls = []
-        self.m.on(tuple(ENTER), lambda call: Result(0) if "apt-get" in call.argv else calls.append(call) or (Result(0) if len(calls) == entered_at else
+        self.m.on(tuple(ENTER), lambda call: calls.append(call) or (Result(0) if len(calls) == entered_at else
                   Result(1, "", "   Retry 29/30 in 20 seconds...\n[FATAL] Container does not start, please investigate using 'podman logs -f wk-x'\n")))
         self.m.on(LOGS, lambda call: logs.pop(0))
         return calls
@@ -104,7 +118,7 @@ class TestContainer(unittest.TestCase):
         calls = self.waits(["[1/14] hosts\n", "[1/14] hosts\n[13/14] /opt/rust\n"], 3)
         self.d.create(X)
         self.assertEqual(len(calls), 3)
-        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, WAIT, WAIT, INSTALL])
+        self.assertEqual(self.w.journal.effects(), [CREATE, UPDATE, WAIT, WAIT, WAIT])
 
     def test_a_log_that_did_not_grow_through_a_whole_wait_ends_the_command_with_its_last_30_lines(self):
         log = "".join("line %d\n" % n for n in range(40))
@@ -176,19 +190,19 @@ class TestContainer(unittest.TestCase):
         self.assertRaisesRegex(Refused, r"podman did not answer on lin \(exit 125\): Error: cannot connect\n    `wk doctor`", self.d.state, X)
 
     def test_a_command_is_wkdev_enter_from_the_checkout_or_the_directory_named_with_the_logins_by_name(self):
-        self.assertEqual(self.d.exec_argv(X, ["make", "-j4"]), ENTER + ["--no-tty", "--additional-flags", FLAGS, "--", "make", "-j4"])
-        self.assertEqual(self.d.exec_argv(X, ["ls"], cwd=X.path + "/build")[-4:-2],
+        self.assertEqual(self.d.exec_argv(X, ["make", "-j4"]), ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + PKG + ["make", "-j4"])
+        self.assertEqual(self.d.exec_argv(X, ["ls"], cwd=X.path + "/build")[-8:-6],
                          ["--additional-flags", "--workdir %s/build --env WK_WORKSPACE=x" % X.path])
-        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--", "claude"])
+        self.assertEqual(self.d.exec_argv(X, ["claude"], tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--"] + PKG + ["claude"])
         argv = self.d.exec_argv(X, ["git", "push"], inherit={"GITHUB_TOKEN": "s3cret", "BUGZILLA_PASSWORD": "pw"})
-        self.assertEqual(argv[-5:-3], ["--additional-flags", FLAGS + " --env BUGZILLA_PASSWORD --env GITHUB_TOKEN"])
+        self.assertEqual(argv[-9:-7], ["--additional-flags", FLAGS + " --env BUGZILLA_PASSWORD --env GITHUB_TOKEN"])
         self.assertNotIn("s3cret", " ".join(argv))
 
     def test_the_persons_shell_is_the_one_wrapper_run_by_bash_in_the_container_on_the_terminal_when_there_is_one(self):
         inside = ["env", "SHELL=/bin/bash", "sh", "-c", WRAPPER, X.path + "/src", ENV_SH]
-        self.assertEqual(self.d.enter_argv(X, tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--"] + inside)
+        self.assertEqual(self.d.enter_argv(X, tty=True), HUNG + ENTER + ["--additional-flags", TTY_FLAGS, "--"] + PKG + inside)
         self.assertEqual(self.d.enter_argv(X, ["git", "push", "a b"]),
-                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + inside + ["-c", "git push 'a b'"])
+                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + PKG + inside + ["-c", "git push 'a b'"])
 
     def test_typed_inside_a_container_the_persons_shell_is_the_wrapper_with_no_podman(self):
         self.m.files[INSIDE] = ""
@@ -208,7 +222,7 @@ class TestContainer(unittest.TestCase):
         self.m.files[INSIDE] = ""
         self.assertEqual(self.d.exec_argv(X, ["make"]), ["sh", "-c", 'cd "$0" && exec "$@"', X.path + "/src", "make"])
         self.assertEqual(self.d.exec_argv(X, ["make"], task=True),
-                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--", "sh", "-c", GUARD, "wk-task", "make"])
+                         ENTER + ["--no-tty", "--additional-flags", FLAGS, "--"] + PKG + ["sh", "-c", GUARD, "wk-task", "make"])
 
     def test_wk_new_and_wk_rm_drive_the_real_driver(self):
         w = World(seams={"driver": driver})
@@ -216,7 +230,7 @@ class TestContainer(unittest.TestCase):
         m.files[ENV_SH] = ""
         m.files[LIMITS] = "memory_mb 98304\ncores 64\n"
         podman(m, None)
-        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [CREATE, UPDATE, WAIT, INSTALL, MAKE[-1]])
+        self.assertEqual(w.wk("new", "x", on="lin").effects, [RESERVE, LOCK] + FETCH + MAKE[:-2] + [CREATE, UPDATE, WAIT, MAKE[-1]])
         podman(m, True)
         self.assertEqual(w.wk("ls", on="lin").out.split()[:4], ["x", "lin", "container", "ready"])
         self.assertEqual(w.wk("rm", "x", "--yes", on="lin").effects[1], "[lin] podman rm --force --ignore wk-x")

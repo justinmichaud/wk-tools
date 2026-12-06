@@ -5333,10 +5333,14 @@ starts gpg-agent. `--no-repo-verify` is not the fix (it drops repo's own verific
 the pinned tag** (a scratch clone): wkdev-create has no package option (.wkdev-init takes `--packages`, which wkdev-create
 never passes); its `.wkdev-firstrun` hook is a file in the container's home, which is the login's own home, shared with
 the person's own containers; and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other image, so a
-derived image would have to take upstream's name. So the last of the three ways: the container driver
-(lib/wk/workspace/drivers.py, `Container.create`) installs `PACKAGES` (gpg-agent) with `sudo apt-get install` through
-wkdev-enter once the container's initialisation is done (its apt cache is fresh then); a failure ends the command with
-apt's words. PLAN.md N25 is the person's report upstream. Tests (tests/test_drivers.py, tests/test_end_to_end.py): the
-install after the wait, not again for a container made already, apt's refusal named. **Live:** a container made before
-this has no gpg-agent and is not changed by wk (no migration code): on moose, `podman rm --force wk-img` (its checkout
-and builds stay) and `wk enter img -- true` makes it again with gpg-agent; then `wk build img image-rpi5-64`.
+derived image would have to take upstream's name. So the last of the three ways, in the container driver
+(lib/wk/workspace/drivers.py): every command wk runs in a container through wkdev-enter (a task, `wk enter`, `wk run`,
+the sizing probe) goes through PACKAGED first, `dpkg -s gpg-agent` (a few ms) and, when it is missing, `sudo apt-get
+install` (dpkg's lock waited for, so two tasks entering at once do not fail each other); a failure ends the command
+with apt's words and "wk: the container lacks gpg-agent, which apt-get did not install (PLAN.md N25)". So a container
+made before this (moose's wk-img) gets it at its next command, with nothing typed by hand; the creation-time install of
+the first version of this entry is gone in favour of the one path (initialisation's wait alone enters without it).
+PLAN.md N25 is the person's report upstream. Tests: PACKAGED run by a real sh with recording dpkg and sudo stubs (no
+package: installed, then the command runs; installed: the check alone; apt failing: exit 1, the command not run); every
+command's argv in tests/test_drivers.py, test_end_to_end.py, test_enter.py, test_shared.py. **Live:** `wk build img
+image-rpi5-64` on moose again.

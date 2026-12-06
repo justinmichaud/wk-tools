@@ -7,7 +7,7 @@ from wk.core import seams
 from wk.core.machine import Result
 from wk.creds import human
 from wk.workspace import driver
-from wk.workspace.drivers import ENTER, HANGUP
+from wk.workspace.drivers import ENTER, HANGUP, PACKAGED
 IMAGE = __import__("wk.webkit", fromlist=["PROJECT"]).PROJECT["sdk_image"]     # the pin, wherever it moves
 
 SRC = "/home/u/wk/ws/x/src"
@@ -56,7 +56,8 @@ class TestEnter(unittest.TestCase):
     def test_on_each_real_driver_with_and_without_a_terminal_it_is_the_one_wrapper_that_sources_the_delivered_environment(self):
         sdk = "/home/u/wk/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
         upstream = ("env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-enter --quiet --exec --name wk-x%s --additional-flags "
-                    "'--workdir {src} --env WK_WORKSPACE=x' -- env SHELL=/bin/bash ")
+                    "'--workdir {src} --env WK_WORKSPACE=x' -- " + shlex.join(["sh", "-c", PACKAGED, "wk-packages"]).replace("{", "{{").replace("}", "}}").replace("%", "%%")
+                    + " env SHELL=/bin/bash ")
         hung = "sh -c %s wk-x WK_SESSION=%d " % (shlex.quote(HANGUP), os.getpid())
         for on, before in (("lin", upstream), ("mac", "%.0senv WK_WORKSPACE=x ")):
             w = World(here=on, seams={"driver": driver})

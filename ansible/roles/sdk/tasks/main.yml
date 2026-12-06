@@ -3,7 +3,8 @@
 # webkit-container-sdk at the image's own tag, whose wkdev-create makes each workspace's container and wkdev-enter
 # enters it (DESIGN.md, Workspaces).
 # The image's missing gpg-agent (PLAN.md N25, 2026-12-06) is not this role's: wkdev-create runs upstream's image by its
-# own name and no other, so wk installs it into each container once made (lib/wk/workspace/drivers.py, PACKAGES).
+# own name and no other, so every command wk runs in a container checks for it and installs it when missing
+# (lib/wk/workspace/drivers.py, PACKAGED).
 
 - name: Assert podman bounds a container whole
   ansible.builtin.import_tasks: podman.yml

@@ -17,7 +17,7 @@ from wk.creds import human
 from wk.core.machine import Result
 from wk.tasks import sizing
 from wk.workspace import mirror
-from wk.workspace.drivers import ENTER, GUARD, HANGUP, INSIDE
+from wk.workspace.drivers import ENTER, GUARD, HANGUP, INSIDE, PACKAGED
 
 HOME = "/home/u/wk"
 WS = HOME + "/ws/x"
@@ -91,7 +91,8 @@ def upstream(w, name, call):
     if script == "wkdev-create":
         w.machines[name].files["/podman/" + call.argv[call.argv.index("--name") + 1]] = call.argv[call.argv.index("--home") + 1] + "\n"
         return None
-    return inside(w, name, list(call.argv[call.argv.index("--") + 1:]))
+    inner = list(call.argv[call.argv.index("--") + 1:])
+    return inside(w, name, inner[4:] if inner[:4] == ["sh", "-c", PACKAGED, "wk-packages"] else inner)
 
 
 def world():
@@ -114,17 +115,16 @@ def world():
 SDK = HOME + "/cache/webkit-container-sdk-" + IMAGE.rsplit(":", 1)[1]
 WKDEV_ENTER = ["env", "WKDEV_SDK=" + SDK, SDK + "/scripts/host-only/wkdev-enter", "--quiet", "--exec", "--name", "wk-x"]
 FLAGS = ["--additional-flags", "--workdir %s --env WK_WORKSPACE=x" % SRC, "--"]
-PODMAN, PLAIN = WKDEV_ENTER + ["--no-tty"] + FLAGS, ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
+PKG = ["sh", "-c", PACKAGED, "wk-packages"]       # what the image lacks, checked before every command in a container
+PODMAN, PLAIN = WKDEV_ENTER + ["--no-tty"] + FLAGS + PKG, ["sh", "-c", 'cd "$0" && exec "$@"', SRC]
 EXEC = {"lin": PODMAN, "mac": PLAIN, "box": PLAIN}
 EXEC_TTY = dict(EXEC, lin=["sh", "-c", HANGUP, "wk-x", "WK_SESSION=%d" % os.getpid()] + WKDEV_ENTER
-                + [FLAGS[0], FLAGS[1] + " --env WK_SESSION=%d" % os.getpid(), FLAGS[2]])
+                + [FLAGS[0], FLAGS[1] + " --env WK_SESSION=%d" % os.getpid(), FLAGS[2]] + PKG)
 TASK = dict(EXEC, lin=PODMAN + ["sh", "-c", GUARD, "wk-task"])      # a task's command ends with its wkdev-enter
 RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --name wk-x --home /home/u --shared-dir {h} --shell /bin/bash "
                    "--no-pull").format(s=SDK, h=HOME),
                   "[%s] podman update --memory=120320m --memory-swap=120320m --cpus=80 wk-x",
-                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"]),
-                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty"] + FLAGS + ["sudo", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install",
-                                                                         "--yes", "--quiet", "--no-install-recommends", "gpg-agent"])])
+                  "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"])])
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
 RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches()],
