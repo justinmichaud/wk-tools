@@ -285,6 +285,20 @@ class TestTheMacsGuards(Guards):
         tasks.finish(0)
         self.assertEqual(self.row("cpu")[:2], ("missing", "sysmond takes 88% of a core"))
 
+    def test_a_pressure_above_nominal_while_a_task_of_wks_runs_waits_and_a_benchmarks_own_task_reads_it_bad(self):
+        # tolken, 2026-12-06 17:50: Heavy while a PGO build compiled refused `wk ab`'s first bench before it queued.
+        self.m.on(tuple(guards.THERMAL), THERMAL % "Heavy")
+        tasks = self.w.tasks(self.here)
+        tasks.add(["true"], "y:build:mac-release-pgo:gen", group="build")
+        code, found = self.rows()
+        self.assertEqual((code, found["thermal"]), (0, ("waits", "the pressure is Heavy, while y:build:mac-release-pgo:gen runs",
+                                                        "wait for it: the task rests and reads it again at its start")))
+        # At the benchmark's start (after the rest, run.start): still Heavy runs nothing.
+        readings = dict((row.name, row.status) for _, row in guards.read(self.w.inv("mac"), self.w.confs["mac"], task=True))
+        self.assertEqual(readings["thermal"], "missing")
+        tasks.finish(0)
+        self.assertEqual(self.row("thermal")[:2], ("missing", "the pressure is Heavy"))
+
     def test_a_mac_up_less_than_the_update_scan_waits_and_doctor_does_not_count_it_missing(self):
         self.w.clock.sleep(10000)
         self.m.on(("sysctl", "-n", "kern.boottime"), BOOT % 10800)

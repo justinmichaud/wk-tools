@@ -5265,3 +5265,18 @@ path now). The fake pueue (tests/pueue.py) refuses as the real one does. Tests: 
 chain: `pueue remove 1` alone refused by the fake; `wk stop --tasks` sends `remove 1 2` then `kill 0` and exits 0),
 tests/test_pgo.py (`--kill` the same). **Live:** the next `wk stop --tasks` on tolken with a chain queued.
 `./wk selftest`: 1207 tests OK (2 skipped).
+
+## The thermal guard waits, not refuses, while a task of wk's runs: in code, 2026-12-06 (not run)
+
+Found live on tolken, 2026-12-06 17:50: `wk ab aa ...` queued its twelve build tasks, then its first `wk bench ...
+--detach` was refused before queuing ("thermal: the pressure is Heavy; fix: let tolken cool until the pressure is
+Nominal"), read while aa-tolken-a:build:jsc-release-pgo:gen compiled. Now the thermal guard (lib/wk/bench/guards.py
+`thermal`) does what the cpu guard does (K10): read before queuing, a pressure above Nominal while a task of wk's runs
+(pueue's running tasks, the cpu guard's reading) is WAITS, "the pressure is Heavy, while <task> runs", fix "wait for it:
+the task rests and reads it again at its start"; `wk doctor` shows the row as waits with the task. The benchmark's task,
+queued behind the build, starts through run.start (shared with the PGO collection since the K20 fix): the rest slept
+out, then every guard read, thermal as before, so a pressure still above Nominal ends it NOT RUN. Tests:
+tests/test_bench_guards.py (Heavy while a build runs reads waits; read by the task, bad; with nothing running, bad),
+tests/test_bench.py (typed during a build, Heavy, the bench queues behind it). The task's start (the rest, then the
+reading) is run.start's, tested by test_pgo's collection cases. **Live:** the next `wk ab` on tolken.
+`./wk selftest`: 1209 tests OK (2 skipped).

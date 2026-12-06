@@ -312,12 +312,19 @@ def low_power(c):
 
 def thermal(c):
     """The thermal pressure is Nominal: a fanless Mac throttles above it, and `pmset -g therm` never says so (Track Q).
-    One sample of powermetrics, root's, at its shortest interval."""
+    One sample of powermetrics, root's, at its shortest interval. Read before queuing while a task of wk's runs, a pressure
+    above Nominal waits, as a busy process does (busiest): the task is the heat (tolken, 2026-12-06 17:50: Heavy while
+    a PGO build's gen compiled refused `wk ab`'s first bench), and the benchmark's task, queued behind it, sleeps out the
+    rest at its start (run.start) and then reads this guard again, where a pressure still above Nominal runs nothing."""
     r = c.m.run(THERMAL)
     level = re.findall(r"Current pressure level: (\w+)", r.out)
     if not r.ok or len(level) != 1:
         return DoctorRow("thermal", UNKNOWN, said(r, "powermetrics"))
     if level != ["Nominal"]:
+        running = [t.label or str(t.id) for t in c.inv.tasks(c.m).status() if t.state == seams.RUNNING] if not c.task else []
+        if running:
+            return DoctorRow("thermal", WAITS, "the pressure is %s, while %s runs" % (level[0], ", ".join(running)),
+                             "wait for it: the task rests and reads it again at its start")
         return DoctorRow("thermal", BAD, "the pressure is %s" % level[0], "let %s cool until the pressure is Nominal" % c.conf.name)
     return DoctorRow("thermal", OK, "Nominal")
 

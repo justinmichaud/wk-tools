@@ -1331,6 +1331,8 @@ claim without a board (N16).
       what depends on what?"; in code the same evening, STATUS): `after <label>, ...` from pueue's dependencies.
 - [x] **K21b-12. `wk stop --tasks` removes queued tasks with their dependants** (found live on tolken, 2026-12-06 17:45;
       in code the same evening, STATUS): every queued id in one `pueue remove`, as pueue 4.0.5 allows.
+- [x] **K21b-13. The thermal guard waits while a task of wk's runs** (found live on tolken, 2026-12-06 17:50; in code the
+      same evening, STATUS): as the cpu guard, WAITS before queuing; the task's start rests, then reads it as before.
 
 
 ## Track Q: the Mac's declared state

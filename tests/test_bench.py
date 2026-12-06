@@ -172,6 +172,14 @@ class TestTheGuardsBeforeQueuing(Bench):
         self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core, while y:build:mac-release-pgo runs\n", r.err)
         self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["y:build:mac-release-pgo", "x:bench:js3"])
 
+    def test_typed_during_a_build_a_pressure_above_nominal_is_waited_for_and_the_bench_queues(self):
+        self.m.on(tuple(guards.THERMAL), THERMAL % "Heavy")
+        self.w.tasks("mac").add(["true"], "aa-tolken-a:build:jsc-release-pgo:gen", group="build")
+        r = self.w.wk("bench", "x", "js3", "--detach")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> the task waits for the thermal: the pressure is Heavy, while aa-tolken-a:build:jsc-release-pgo:gen runs\n", r.err)
+        self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["aa-tolken-a:build:jsc-release-pgo:gen", "x:bench:js3"])
+
     def test_past_the_guards_it_queues_itself_in_the_one_group_of_builds_and_tests_and_detached_says_how_to_learn_the_outcome(self):
         r = self.w.wk("bench", "x", "js3", "--rounds", "3", "--detach")
         self.assertEqual((r.code, r.effects), (0, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 3"]))
