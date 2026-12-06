@@ -73,7 +73,8 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
 The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive use, quiescing confirmed), K20 on
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
-2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions); nothing is open.
+2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). **Q14 to Q22 (the boards, 2026-12-06) are
+open**; K21b is written on their recommendations.
 
 ### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
@@ -234,8 +235,11 @@ moves an A/A once a task owns the machine.
 **moose (Linux)**: after K22, transparent huge pages fixed at one setting (`madvise`) for both arms, read by
 `wk doctor`; then whatever the A/A still shows.
 
-**The boards** (K21b): after K22, the temperature at rest before a leg, swap read at each leg's end on the Pi 3,
-and the Wi-Fi's interrupt load measured by an A/A with the radio associated and idle (it cannot be off: the tailnet).
+**The boards** (K21b, rewritten 2026-12-06): after K22's board fixes (the clock pinned and read as the real
+clock, the throttle's sticky bits, chronyd stopped, Wi-Fi power save off, the cache cleared), what the first A/As
+still show: the first launch of a new slot (the Pi 5's round-1 effect), a clock pinned below the maximum against
+the Pi 5's fan steps, Bluetooth and Wi-Fi power save each measured by an A/A, `MemAvailable` on the Pi 3; never
+core isolation on four cores (below the floor).
 
 ### K19. Randomise what biases a measurement (decided shape, pending the person's answer: Q4)
 
@@ -447,104 +451,254 @@ the board edges, and those are one blocking `--on` command inside a board's task
 - Tests: the chain's argv per machine with `--after`; the report with one machine failed; fleet-unique names.
 - Live: an A/A `wk ab aa <sha> <sha> --on tolken,moose` overnight; then a real A/B with K12's deliberate slowdown.
 
-**K21b. The boards (Raspberry Pi 5, 4, 3): images, cross builds, and the chain.** The person, 2026-12-04 evening:
-the Pi 3, 4 and 5 exist and had handling in the old design, with both Yocto and Buildroot images (not every Pi
-supported both, but both must still work; the Pi 4 and 5 take 32- and 64-bit builds); every board runs the full
-browser and the jsc cli as options; all are on the tailnet over Wi-Fi. The old design's facts, read 2026-12-04 from
-origin/main and origin/python-core, and the person's rules then, are the base. The rules that stand: "no netboot, at
-all" (a network root sits inside the measurement); bench mode "always lives on media of its own"; "A/B testing is
-one image, two webkits. There should not be a reboot between them"; "Never write the overclock to the EEPROM";
-"stick runs are never compared with SSD runs"; "Every number from a 2.52 board is a profile-guided build's"; a
-profile per arm, never shared; the same code on both sides, verified in the running binary.
+**K21b. The boards (Raspberry Pi 5, 4, 3): the matrix, images, cross PGO builds, the chain (rewritten 2026-12-06; Q14 to Q22 open).**
 
-- **The images** (upstream's and a real project's, built on moose, each a workspace's `wk build <ws> <image preset>`
-  (the person, Q11): the image pins that workspace's WebKit, as `webkit-dev-ci-tools` does, and lands under the
-  workspace's `build/` like any preset's products. **Yocto rpi5-64 first**, then Yocto rpi3-32 and rpi4-64, then
-  Buildroot rpi3, then the Pi 4's and a Pi 5's Buildroot):
-  - **Yocto: WebKit's own `Tools/yocto` through `Tools/Scripts/cross-toolchain-helper`**, the image recipe
-    `webkit-dev-ci-tools` (`lib32-` for a 32-bit userland), targets `rpi3-32bits-mesa`, `rpi4-64bits-mesa`,
-    `rpi5-64bits-mesa` and the derived `rpi5-32bits-mesa` (a 32-bit userland on the 64-bit kernel; a 4K-page kernel,
-    `bcm2712d0.dtbo`, `os_check=0`). The image pins the commits of the WebKit that runs on it, and its toolchain
-    (`populate_sdk`) is the cross build's. The old tree's layers on top are kept as layers, not tools: meta-wk
-    (clang's link cap), meta-wk-tailnet (tailscale and a join unit), meta-wk-wifi, meta-wk-multilib. Yocto
-    scarthgap's supported host stops at Ubuntu 24.04 and the SDK image is 26.04, so the image builds in a second
-    container (`ubuntu:24.04`), as before; `YOC_CHROMIUM=0`. Hours per image stage; clang alone 146 min.
-  - **Buildroot: WebPlatformForEmbedded's `buildroot` fork, branch `wpe`** (pinned; the 2020.02 tag lacks the cog
-    defconfigs), the old tree's external defconfigs `raspberrypi3_wpe_2_46_cog` (and 2.38) and the derived
-    `raspberrypi4_wpe_2_38_cog`: wpa_supplicant, OpenSSH (dropbear refuses ed25519), TUN and netfilter for
-    tailscaled, iptables, python3. No Buildroot defconfig ever existed for the Pi 5, and the Pi 4's never booted (a
-    Pi 2/3 kernel config, an LZ4 zImage, 2020-01 firmware on a rev 1.4 board): both are work, after the Yocto images.
-    The Pi 3's graphics stack on Buildroot is wpebackend-rdk on dispmanx; the Pi 4's must be KMS (no vchiq GL on
-    VideoCore VI): wpebackend-fdo, mesa v3d, weston on DRM.
-  - Which image on which board: Pi 3 (armv7, 931 MB): Yocto 32 and Buildroot 32 (zram so Speedometer 3 fits;
-    Speedometer 3 did not complete in 10 min at 2.52: the web process held 74% of 623 MB; Speedometer 2 did, 11.27).
-    Pi 4 (4 GB): Yocto 64, Buildroot 32 (to be made to boot). Pi 5 (16 GB, D0): Yocto 64 and Yocto 32; Buildroot
-    none yet.
-  - Every image carries: sshd for root, tailscale with the join unit, Wi-Fi, python3 (run-benchmark, the seat shim),
-    weston or cage where the browser needs a compositor, cog and MiniBrowser, a watchdog that reboots unless a run
-    holds the board (`/run/wk-keep-running`), `/etc/wk-image` naming itself, the governor at `performance` with the
-    clock pinned, disk swap off, `perf_event_paranoid` -1. The Pi 4's config.txt: `arm_freq=1500 arm_freq_min=1500
-    arm_boost=0` (it throttles at boost without a heatsink); the overclock only in a per-image config.txt.
-- **Boot selection: the old tree's drivers, ported (Q12).** They worked without a smart plug (the person: "boot
-  selection was working just fine"): the Pi 3's `os_prefix` line in the rescue's config.txt, the Pi 4's tryboot
-  staging, the Pi 5's one-shot `vcmailbox` boot order and `boot_partition`; each armed system disarms itself after
-  one boot, so the boot after it is the rescue again whatever happened (origin/main README 567 to 591, `wk boot`,
-  `board_driver.py`). They come back as `wk board boot <machine> <image>`: one boot into the named image, waited
-  for over the tailnet, `/etc/wk-image` read back. An A/B still never reboots (the rule): selection is between runs,
-  queued as the first step of a board's chain when the run names an image the board is not on, and the `image`
-  guard refuses a board on the wrong image. No power control is needed; none is planned (N16).
-- **The cross build**, on moose, in the image's own toolchain: `build-webkit --wpe --release --cross-target=<target>`
-  through `cross-toolchain-helper` (upstream's; the target's `BUILD_WEBKIT_ARGS`, `-DENABLE_WPE_PLATFORM=ON`), as
-  preset `wpe-release` for a target and `wpe-release-pgo` (K20's three phases; the instrumented products run on the
-  board, its `.profraw` pulled back and merged with the cross SDK's `llvm-profdata`, upstream's `pgo-profile`; the
-  SDK's clang: GCC stops at `HAVE_CLANG_PROFILE_RUNTIME`; lld, bug 326282); jobs sized (the old tree: `-j8` at 2560
-  MB, unified sources OOM at `-j$(nproc)`). A Buildroot build is `WPEWEBKIT_OVERRIDE_SRCDIR` and `make
-  wpewebkit-rebuild` in the fork's tree. Products land in the workspace as a slot: `bin` and `lib` with a manifest
-  (sha256 per file, the commit, the preset), copied to the board as `<slot>.part`, checked with `sha256sum -c` on
-  the board, then moved into place: an A/B is two slots on one image, no reboot. Full LTO as everywhere (Q10; the
-  old tree's boards had none: if the cross link does not fit a job's memory on moose, STATUS records it and the
-  board's preset says so).
-- **A board is a device of its builder, as an iPhone is of its Mac** (the person, Q13: "adapt upstream's driver,
-  not make our own; it already supports iPhones internally"). run-benchmark runs on moose (`kind=board`,
-  `builder=moose`, `image=<name>`): its http server there, the board's browser loading from it over the tailnet
-  (Wi-Fi, always; the old tree's tunnel did the same), the plan's own count and timeouts, `--local-copy` of the
-  pinned payload. The driver is upstream's, adapted: upstream has, since 2026, `browser_driver_manual.py`
-  (Igalia: "testing a browser from another device (like an embedded board) than where the server runs"; it rewrites
-  `0.0.0.0` to the host's route address and prints the URL) and `linux_minibrowserwpe_driver.py` (MiniBrowser's
-  args, `--fullscreen`, the kill of the browser's tree). The adaptation is one subclass, `minibrowser-wpe-remote`,
-  registered with `BrowserDriverFactory` as every driver is: `launch_url` runs MiniBrowser on the board over ssh
-  (the slot's binary, the URL rewritten to the builder's tailnet address), `close_browsers` kills it over ssh,
-  `prepare_env` removes the cache directory, `collect_pgo_profile` pulls the board's `.profraw` (K20; the base class
-  declares the hooks). It goes upstream (the same bug as N15's hook), and until it lands it is a patch on the
-  workspace's Tools tree, never a file of wk's. Nothing runs on the board but sshd, tailscaled, the compositor and
-  the browser: no pueue, no wk, no python of wk's (the image's python3 serves run-jsc-benchmarks' `--remote` for
-  the jsc suites, upstream's, from moose). A board's chain is a group in moose's pueue (`pueue group add rpi5`,
-  one slot), so three boards run in parallel with moose's own group; `wk bench <ws> sp3 --on rpi5` is a task in
-  that group. One code path: the guards table gets the board's rows (clock pinned, `get_throttled`, image, swap,
-  display), read over ssh by the same reader, and the quiescing is K22's. The old tree's `board_driver.py`,
-  `wk_board_driver.py` and `bench/board.py` are the record, not the code.
-- **Suites on a board:** js2, js3 and micro in jsc (cli.js and run-jsc-benchmarks: Ruby on the image, or
-  run-jsc-benchmarks' own `--remote` from the builder), and sp2, sp3 and motionmark in the browser. On a 32-bit arm
-  JetStream 3's four wasm SIMD tests cannot run (argon2, dotnet-aot, dotnet-interp, transformersjs-bert: JSC enables
-  wasm SIMD on x86_64 and arm64 only), so the old tree's subtest exclusions apply to both arms when either is 32-bit
-  (`--subtests` is upstream's).
-- **What the old lab verified in the running binary, kept as guards:** the reporting WPEWebProcess's executable and
-  the mapped library against the slot's manifest, no other libWPEWebKit mapped (`binary`); the ELF class, the
-  `*_dri.so` mapped (v3d, not swrast), `/dev/dri` open (`gpu`); the JIT tiers reached, counted from
-  `JSC_reportFTLCompileTimes`/`DFG` lines of a warmup leg (FTL 1465/DFG 7317 on the Pi 5's 64-bit arm, DFG 40/FTL 0
-  on its 32-bit arm; a 64-bit arm with no FTL or a 32-bit arm with no DFG refused) but read from the warmup leg
-  only: the reporting crashed the web process (JITWorker sig=11, 2 of 2 legs); the cache directory removed before
-  every launch (4 of 6 Speedometer 3 failures on the Pi 5 were a warm cache; a cached load on the Pi 3 never
-  starts); `dmesg` saved on failure. A forced display or a software-composited run "proves the path", never a
-  number.
-- **A night on the boards, estimated** (the old lab's: sp3 153 s plain on the Pi 5, 7.3 min on the Pi 3; a Pi 5 PGO
-  collection of the three plans 15 min): the cross builds are moose's (an arm's three phases about 1 h with the
-  collection on the board); then at 5 rounds, the Pi 5 about 4 h for all suites, the Pi 4 about 6, the Pi 3 (jsc,
-  sp2, no sp3) about 5. Everything fits one night in parallel with the Mac's.
-- **What the person must provide (N16):** the three boards on the tailnet with their media (the Pi 5's NVMe
-  workstation install is never written; bench media of its own: SSD, not a stick, for comparable numbers), the
-  official supplies and cooling, and a monitor or dummy plug on each board that runs the browser suites (the Pi 4
-  was headless, forcing a mode hung its vc4 probe). No power control: the boot drivers never needed it (Q12).
+Rewritten 2026-12-06 after four readings (the research record, at the end): the old tree's board record on origin/main
+and origin/python-core, including the deleted `docs/HANDOFF-release-ab-2.46.md`, `HANDOFF-pi-deploy.md` and
+`HANDOFF-netboot.md`, read from history; upstream WebKit at c192da3a (2026-12-04: `Tools/yocto`,
+`cross-toolchain-helper`, the CMake options, the drivers, the perf bots' config, and the webkitglib/2.46 to 2.54
+branches); the WPE Buildroot fork, upstream Buildroot, meta-webkit, meta-clang and meta-raspberrypi; the Pi's own
+firmware documentation; and the noise literature as it applies to a four-core board. The person's rules of 2026-12-04
+stand: no netboot, bench media of its own, one image two WebKits and no reboot between them, no overclock in the
+EEPROM, stick runs never compared with SSD runs, a profile per arm, the running binary verified. Nothing here was run.
+
+**The old tree's record, corrected.** PGO ran end to end on a board once: the Pi 5, 64-bit, Yocto, 2.52, 2026-09-09
+(the collection of sp3, js3 and motionmark 15 min on the board; about 2 MB of profile a plan; the measured build
+without LTO). The Pi 3 and the Pi 4 never had a PGO build (their profiles existed as presets, "owed"); no
+PGO-against-plain score exists for any board; no board A/A was ever run; the jsc shell suites never ran on a board.
+What ran: sp2 on every board (the Pi 3 at 2.38, 2.46 and 2.52; the Pi 4 64-bit at 2.46, 2.48 and 2.52; the Pi 5
+64-bit at 2.46 and 2.52, 32-bit at 2.46), sp3 on the Pi 4 (22 min at 4 iterations, software-rendered, no display) and
+the Pi 5 (two legs of three failed on a warm cache), motionmark only inside the Pi 5's collection. The release A/Bs
+2.46 against 2.52 (two images, a reboot between arms): the Pi 3 13.6% slower at 2.52 (p 0.0000), the Pi 4 1.6%
+slower, the Pi 5 32-bit against 64-bit not significant. Spreads: sp2 about ±1 to 2% on the Pi 3, ±2.4% on the Pi 4,
+1.8% within a run on the Pi 5, with a first-round effect (51.0, then 45.8, 45.2, 45.6, 45.9) whose removal flipped
+the sign of a 0.8% result, and about 2% between sessions of one build. The Pi 3's sp3 never completed (the web
+process held 74% of 623 MB; a 10 min timeout), its js2 ran 34 min and OOMed without swap. The Pi 4 (rev 1.4, 4 GB)
+cannot run the dispmanx stack at all (every web process died registering vchiq on both kernels), its Buildroot
+image never reached userspace, its stick fell off the USB bus under write load, and it wedged after about 20
+reboots in one A/B (raspberrypi/firmware#1559). The Pi 5's 32-bit userland took four fixes of the old tree's own
+(a 4K-page kernel: meta-raspberrypi's 16K one segfaults every 32-bit binary; `bcm2712d0.dtbo`; `os_check=0`; a
+glibc multilib header).
+
+**The matrix (Q14).** Read 2026-12-06. "PGO" means upstream's CMake PGO (`ENABLE_LLVM_PROFILE_GENERATION`,
+`USE_PGO_PROFILE`, clang only), which exists on main and on 2.52 (94556bd2, 2026-04-10, cherry-picked) and on
+neither 2.46 (upstream's nor the WPE fork's wpe-2.46: the option is declared and not wired). ToT's 32-bit ARM is
+CLoop: the ARMv7 JIT was disabled at runtime on 2026-03-13 (in 2.54) and removed on 2026-08-01 (857bd433), and
+`ENABLE_C_LOOP` turns WebAssembly off; 2.52's is Baseline and DFG (no OMG, no YarrJIT). Every webkitglib branch
+from 2.46 to main pins the same Yocto scarthgap layers (poky 5.0.18, meta-raspberrypi, meta-webkit c2ff9fad,
+meta-clang's scarthgap-clang20: clang 20.1.1 and lld), the image installs the dependencies and not WebKit
+(`packagegroup-wpewebkit-depends`), and `build-webkit --cross-target` builds the checkout's WebKit in the SDK; so one
+image per board and width hosts 2.46, 2.52 and ToT alike, and a cross-version A/B is one image, two WebKits, no
+reboot (the old tree's `--ab-systems` reboot goes). What each cell costs:
+
+| Board, width | Yocto (`Tools/yocto`): 2.52, ToT, with PGO | Yocto: 2.46, plain | Buildroot |
+|---|---|---|---|
+| Pi 5, 64 | yes: `rpi5-64bits-mesa` (since 2026-05-19; no upstream CI); the one cell PGO ran in | with work: 2.46's tooling has no Pi 5 target, so 2.46 sources build in the ToT image's SDK (unverified) | none: no Pi 5 defconfig in the WPE fork (Buildroot 2020.02, kernels 5.10/5.15, before bcm2712); upstream Buildroot has the board, no WPE or graphics config, and wpewebkit 2.50.5 |
+| Pi 5, 32 | no: no upstream target; meta-raspberrypi's `raspberrypi5` is 64-bit only; the old tree's lib32 multilib took four fixes of its own; ToT is CLoop | same | impossible: a 64-bit kernel under a 32-bit userland is no Buildroot config |
+| Pi 4, 64 | yes: `rpi4-64bits-mesa`, **upstream's perf bots' own target** (`WPE-Linux-RPi4-64bits-Mesa-Release-Perf` for main, v252 and v254; 14 Pi 4 workers run run-benchmark on the board) | with work (no PGO wiring) | fork: 2.22-era `raspberrypi4_64_wpe_ml` only |
+| Pi 4, 32 | yes: `rpi4-32bits-mesa` (a 32-bit kernel and userland, cortex-a7 tune; 2.52's JIT is Baseline and DFG); ToT is CLoop, no wasm | with work | fork: none at 2.46; upstream `raspberrypi4_defconfig` is armv7 without WPE |
+| Pi 3, 32 | yes: `rpi3-32bits-mesa` (mesa vc4 on KMS); same JIT facts as the Pi 4's; 931 MB: sp3 does not fit, js2 needs zram, an instrumented build is several times larger (unmeasured) | with work: 2.46's armv7 LLInt fix for clang 20 (e2307d2a) is in the fork's wpe-2.46 and in 2.52, not in upstream 2.46.7 (EOL 2025-03) | yes, plain only: `raspberrypi3_wpe_2_46_cog` (GCC 11, Buildroot 2020.02, kernel 5.15, wpebackend-rdk on dispmanx, cog 0.18); 2.50 and "next" too; no 2.52; GCC only, so no PGO ever; ToT impossible (the fork caps at GCC 12, ToT needs 13.1); cog's run-benchmark driver was removed upstream on 2026-09-28, so its legs need the 2.46-era Tools |
+| Pi 3, 64 | target exists (`rpi3-64bits-mesa`); the old tree called 931 MB "deliberately marginal" and never booted it | with work | fork: `raspberrypi3_64_wpe_ml`, 2.22-era |
+
+**Recommended as the supported matrix (Q14):** Yocto on the Pi 5 (64), the Pi 4 (64 and 32) and the Pi 3 (32), each
+image hosting 2.52 and ToT as PGO builds and 2.46 as a plain build (`wpe-release`, compared only with plain); the Pi 4
+64-bit first after the Pi 5, since upstream's own perf bots run it. Buildroot: the Pi 3 at 2.46, plain, cog on
+dispmanx, as the product-like stack that must keep working; never PGO, never ToT, never the Pi 4 or 5. Dropped unless
+the person wants them back: the Pi 5 32-bit (four fixes of wk's own for a CLoop at ToT; the Pi 4 32-bit is the
+32-bit JIT at 2.52 on an upstream target), the Pi 3 64-bit, and 32-bit ToT altogether if CLoop numbers are not
+wanted (Q19).
+
+**Images: `wk build <ws> <image preset>` (Q11), one per board and width, upstream's helper and nothing else.**
+`image-rpi5-64`, `image-rpi4-64`, `image-rpi4-32`, `image-rpi3-32` are `Tools/Scripts/cross-toolchain-helper
+--cross-target=<target> --build-image --image-extras <wk's fragments>` run in the SDK container on moose (the helper
+special-cases `WEBKIT_CONTAINER_SDK=1`; 18a9a4ac fixed pseudo for the 26.04 SDK's glibc; hours per image, about 120
+GB a lane in the old tree), the SDK built the same way (`--build-toolchain`), the `.wic.xz` and `.tar.xz` under the
+workspace's `build/`; `image-rpi3-32-buildroot` is the fork's defconfig built in its own container as before. What
+the old tree added as layers of its own (meta-wk, meta-wk-tailnet, meta-wk-wifi, meta-wk-multilib) becomes
+**upstream's image-extras fragments** (`Tools/yocto/image_extras/<name>.conf`, chosen with `--image-extras a+b`,
+each a few lines of `IMAGE_INSTALL:append` or `PACKAGECONFIG`, as upstream's `netdata.conf` and `chromium.conf`
+are), in the workspace's tree and sent upstream (N22): `pgo` (compiler-rt's `profile` PACKAGECONFIG: today's
+`compiler-rt_git.bb` has `PACKAGECONFIG ??= ""` and builds `-DCOMPILER_RT_BUILD_PROFILE=OFF`, so the SDK lacks
+`libclang_rt.profile` and `HAVE_CLANG_PROFILE_RUNTIME` fails; the old tree got it through compiler-rt-sanitizers and
+`SDKIMAGE_FEATURES dev-pkgs`: which of the two it is, the first image build says), `tailscale` (the package and the
+join unit, the Wi-Fi credentials the wifi role already holds), `bench` (chrony, the watchdog unit that reboots unless
+`/run/wk-keep-running` exists, the governor at `performance`, swap off, zram only on the Pi 3,
+`perf_event_paranoid` -1, Wi-Fi power save off, Bluetooth off, and the board's `config.txt` pins below). The image's
+identity is upstream's own: `/usr/share/cross-target-info-version` ("<target> <hash>", the hash over the target's
+confs, the patch, the helper and the fragments' contents) and `/usr/share/cross-target-info-image-extras`, which
+`cross-toolchain-helper --check-if-image-is-updated running` reads on the board; the `image` guard reads those two
+files, not a marker of wk's. A fragment's change changes the hash, so an A/B's two arms are on one image by
+construction. The image also records what two arms must share and a result must name: the kernel's page size (the
+Pi 5's default `kernel_2712.img` is 16K, `kernel8.img` 4K), the firmware's and the EEPROM's versions (the Pi 5's
+2024-09 bootloader retuned SDRAM by 10 to 20%), and `config.txt`.
+
+`config.txt`, per image, the old tree's and the research's: the Pi 4 `arm_freq=1500 arm_freq_min=1500 arm_boost=0`
+(boost throttles without a heatsink: "a run that throttles partway is quietly two measurements"); the Pi 5 at its
+stock 2400 with the Active Cooler, `arm_freq_min=2400`; the Pi 3B+ `temp_soft_limit=70` (its default 60 °C soft
+limit drops 1400 to 1200 MHz; the old tree saw `0x80000` during sp3) with a heatsink; every board
+`core_freq_min=core_freq` (the core clock drives the L2 and the memory bus; a Pi 3 measurement lost 30% of memory
+throughput at the minimum); `temp_limit` left at 85; never `force_turbo` with `over_voltage` (the warranty bit) and
+never an overclock in the EEPROM; `dtoverlay=disable-bt`; no `video=` forcing (it hung the Pi 4's vc4 probe
+headless; a dummy plug's EDID gives the mode, and the `display` guard requires 1920x1080 at 60 Hz: MotionMark's
+score is its rAF rate's, and a 4K60 mode raises the Pi 4's core clock). The overclocked Pi 5 of the old tree's `-oc`
+preset is not kept.
+
+**Media (N16).** The Pi 5: its NVMe is the person's workstation and is never written; the bench image on a USB SSD
+(UASP), the workstation is what the board returns to. The Pi 4: the rescue (a plain image) on the SD card, the bench
+image's root on a USB SSD (the old tree's bootloader would not MSD-boot the stick, so the kernel is staged on the
+SD, below). The Pi 3: one SD card, the rescue and the bench image as partitions (no USB boot: it burns a one-way OTP
+bit; the Pi 3's numbers are its own anyway). Stick runs are never compared with SSD runs: the medium is in the
+image's record.
+
+**Boot selection: `wk board boot <board> <image>` by the firmware's own one-shots (Q12, Q21).** The Pi 3 and the Pi 4
+by **tryboot**: the image's kernel, dtb, overlays and cmdline under a directory of the rescue's boot partition, a
+`tryboot.txt` beside the rescue's `config.txt` naming it (`os_prefix=`), then `reboot "0 tryboot"`; the firmware
+clears the flag before start-up, so a panic, a hang or the watchdog is the rescue again, and nothing of wk's
+self-disarms (the docs say every model supports it; the old tree rewrote `config.txt`'s `os_prefix` on the Pi 3,
+persistent and disarmed by the bench system, and staged tryboot on the Pi 4 while doubting the flag was consumed:
+the first live step reads which it is on each). The Pi 5 by the **one-shot boot order** (`vcmailbox 0x0003808b 4 4
+<order>`, `set_reboot_order`, rpi-eeprom 2025.01.22 or later, cleared by the bootloader; the old tree's `0xf64`: USB,
+then NVMe), the EEPROM's `BOOT_ORDER` untouched: the workstation boots by default. Waited for over the tailnet, the
+image read back from upstream's version file; a board on another image is queued a boot as the chain's first step.
+An A/B never reboots: the bench image stays up for the chain, held by `/run/wk-keep-running`; any reboot returns to
+the rescue. No power control (N16); `labgrid` and LAVA were read (the record) and add daemons, a server, or both,
+for power, serial and bootloader control the boards do not have.
+
+**The cross build: `wpe-release` and `wpe-release-pgo` for a board, as upstream builds it.** A board is a machine
+of `kind=board` with `builder=moose` and `image=<preset>`; `wk build <ws> wpe-release --on rpi5` runs on the builder,
+in the SDK container, as `build-webkit --wpe --release --cross-target=<the image's target>` through
+`cross-toolchain-helper` in the image's own SDK (the helper exports the target's `BUILD_WEBKIT_ARGS`; clang 20 by
+default; `ENABLE_WPE_PLATFORM` is forced on at ToT and defaults on at 2.52, so no flag), jobs sized by memory as
+`sizing` does, the products under the helper's own `WebKitBuild/<target>/` layout. The measured phase: full LTO with
+lld and `-z now` (Q10, N19; Yocto's default LDFLAGS carry `-z relro -z now` already). The Buildroot build is the
+fork's `WPEWEBKIT_OVERRIDE_SRCDIR` and `make wpewebkit-rebuild`, GCC, plain. **Deployment is a slot**: `bin` and
+`lib` with a manifest (sha256 per file, the commit, the preset, the profile's sha) tarred over ssh to
+`/var/wk/slots/<ws>-<preset>/`, checked with `sha256sum -c` on the board, two slots on one image; the `binary`
+guard reads the running WPEWebProcess's executable and mapped library against the manifest at every leg, as the old
+lab did. A board's 2.46 build is the WPE fork's `wpe-2.46` fetched into the WebKit workspace (any commit is a ref;
+the workspace stays WebKit's).
+
+**PGO on a board: WPE's own procedure, the collection on the board.** `wpe-release-pgo --on rpi5` is K20's three
+phases, the Linux path's commands (STATUS.md 2026-12-05 evening, Lauro Moura's hackfest procedure): (1) the
+instrumented cross build (`-DENABLE_LLVM_PROFILE_GENERATION=ON`, the `pgo` fragment's runtime, `SWIFT_OFF` as on
+moose) into `<products>-gen`, deployed as the `-gen` slot; (2) **the collection**: the board's own suites' legs at
+count 1 (K12's `Leg`s, run where a bench's legs run, below) with `LLVM_PROFILE_FILE=/var/wk/pgo/%m_pid%p.profraw` in
+MiniBrowser's environment (the processes dump in their SIGTERM handlers since 315631@main; the driver's kill is a
+SIGTERM, then a wait, then SIGKILL: the old tree waited 1 s and never measured whether every process dumped, so the
+gate counts `.profraw` files against the processes the run had), bwrap sandboxing off, the directory cleared before
+and pulled back (`tar` over ssh) after each plan, `llvm-profdata merge` per plan and weighted across plans by the SDK
+container's own `llvm-profdata` (the toolchain that wrote them), `llvm-profdata show` read as K20's gate (functions
+above `wk_pgo_functions`, a non-zero top count, each plan's leg touching 25% of the whole: the 25% was calibrated on
+the Mac and is read, not trusted, on the first board collection); for jsc, JetStream 3's `cli.js` in the slot's jsc
+over ssh, as moose's is in the shell; (3) the measured cross build (`-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=`, full
+LTO, lld, `-z now`), deployed as the arm's slot. The collection is gated as every browser run is (the guards, the
+`gpu` row: v3d mapped, not swrast, since a software-rendered collection profiles the wrong code and writes every file
+the build expects). A profile per arm (Q3): a board A/B costs two collections. The Pi 3's collection is the suites
+it can run (sp2, not sp3); whether an instrumented 32-bit build fits 931 MB at all is the first Pi 3 live step, and
+if it does not, the Pi 3 measures plain builds and STATUS says so. Nothing reads a driver hook: `LLVM_PROFILE_FILE`
+is the whole mechanism, so N21's harness is the Mac's alone.
+
+**Driving the suites (Q15): run-benchmark on the board, as upstream's Pi 4 perf bots run it.** Upstream's
+`CrossTargetDownloadAndPerfTestFactory` (Tools/CISupport/build-webkit-org, read 2026-12-06) runs on a worker that
+*is* the Pi: it checks the running image with the helper, downloads the cross build, and runs
+`browserperfdash-benchmark` (run-benchmark's plans) on the board, its http server local; the open tree has no
+device, remote or iOS driver (`browser_driver/` at c192da3a: manual, the linux drivers, the osx drivers; the cog
+driver removed 2026-09-28), and `browser_driver_manual.py` only prints the URL. So the recommendation revises Q13:
+a board's leg is `run-benchmark --browser minibrowser-wpe --plan <p> --local-copy <payload> --output-file ...` typed
+over ssh on the board, from the workspace's `Tools/Scripts` synced to the board's medium (a sparse tree; the image
+has python3), the plan's own count, the payloads synced once (JetStream 3 690 MB, Speedometer 3 119 MB, pinned as
+the bench role pins them), the JSON pulled back; MiniBrowser from the slot (`run-minibrowser --wpe` or the binary,
+`--fullscreen`, on the image's weston on DRM, the uinput seat the old lab needed for cog checked for MiniBrowser);
+nothing of wk's on the board but upstream's scripts, and **the network out of the leg** (the old tree's reverse
+tunnel and Wi-Fi page loads are gone; the rule "nothing talks to a machine while a leg runs" holds). The jsc suites:
+`run-jsc-benchmarks --remote root@<board>` for micro (upstream's own remote mode: it tars the VMs and benchmarks,
+runs `runscript` over ssh, reads the output), JetStream's `cli.js` over ssh for js2 and js3, compare-results on
+moose as everywhere. The alternative is Q13 as decided (run-benchmark on moose, a driver adapted from the manual
+driver's URL rewrite and the WPE driver's launch, the browser launched over ssh and loading pages over Wi-Fi every
+iteration, a patch on the workspace's Tools until upstream takes it): a tool of wk's where upstream already runs on
+the board. On a 32-bit arm JetStream's wasm SIMD subtests are excluded on both arms (the old tree's list, `--subtests`
+upstream's); at ToT on 32-bit, every wasm subtest (CLoop has none).
+
+**The chain (K21, Q16).** A board's work is tasks in **moose's** pueue: its builds in the `build` group (one slot,
+sized), everything that touches the board in a group of its own (`pueue group add rpi5`, one slot), each `--after`
+the previous, so three boards run in parallel with each other, with moose's own chain and the Mac's:
+
+    [build] gen a → [rpi5] deploy a-gen, collect a → [build] use a → [rpi5] deploy a
+    [build] gen b → [rpi5] deploy b-gen, collect b → [build] use b → [rpi5] deploy b
+    [rpi5] bench js3 (a vs b) → bench sp3 → bench motionmark → ...
+
+A PGO build whose collection runs on another machine is three tasks, not K20's one (which would hold the build slot
+idle through a 15 to 30 min collection, three times over for three boards); the Mac's and moose's PGO builds keep
+K20's one task, or become the same three tasks in their one group (one shape everywhere; the person's call, Q16). A
+failed task fails its dependents at once (pueue 4.0.5). `wk ab ... --machines tolken,moose,rpi5,rpi4,rpi3` loops
+the boards as it loops the servers; the report reads a board's run directories on moose.
+
+**A night, estimated (Q17).** The old tree never timed a cross build; take 30 to 50 min for the instrumented build
+(ccache warm across arms), 15 to 30 min for the collection on the board (the Pi 5's measured 15; the Pi 3's several
+times longer), 40 to 60 min for the measured build (the full-LTO link on one core: moose's jsc link took 30), about
+2 h an arm and 4 h a board; three boards' six builds serialise on moose's one build slot (12 h) unless `sizing` lets
+the group run two where memory allows. The benches at 5 rounds, the old lab's per-leg numbers: the Pi 5 about 4 h,
+the Pi 4 about 6, the Pi 3 (jsc, sp2) about 5, in parallel. So one board's A/B with PGO fits a night typed at 18:00;
+three boards fit a night whose builds were typed in the afternoon, as K21a's Mac. Measured in the first live run,
+and the table under K21a gets the row.
+
+**Noise on a board: K22's fixes and readings, from the record and the research.** Each a guard with a `fix` the
+task runs at its start, reads back after every leg, and restores at its end; adopted into the image only where an
+A/A's spread falls (K18), except what the person already decided (a task owns the machine):
+- the governor `performance`, `scaling_min_freq` = max, read as `vcgencmd measure_clock arm` (the real clock;
+  `scaling_cur_freq` is the request, and they have differed on a Pi 4): a clock that will not pin refuses the run;
+- `get_throttled`'s "has occurred" bits 16 to 19 read before and after each leg and **unchanged**: a cap, an
+  undervoltage or a soft limit inside the leg shows there without polling during it; the temperature below 80 °C
+  (throttling begins there on every model) at each leg's start, waited for as a rest;
+- **the clock**: `chronyc waitsync` at the task's start, then chronyd stopped for the run and started at its end
+  (CLOCK_MONOTONIC, which `performance.now()` and JSC's MonotonicTime read, is slewed by NTP: chrony's default
+  `maxslewrate` is 83333 ppm, 8.3%; the Pi 3 and 4 have no RTC and start on a stale clock);
+- swap off (zram too, except the Pi 3's), foreign processes killed (every other ssh login's, the image's own browser,
+  netdata), the browser's cache directory removed before every launch (a warm cache never starts the benchmark on the
+  Pi 3 and failed 4 of 6 Pi 5 sp3 legs), the watchdog held, Wi-Fi power save off (brcmfmac's gives second-long
+  latencies; the radio stays associated: the tailnet) and no traffic of wk's during a leg;
+- the `display` row: a connected DRM connector at 1920x1080 at 60 Hz (the plug's EDID), the `gpu` row (`v3d_dri`
+  or `vc4_dri` mapped, `/dev/dri` open; pixman or swrast proves the path and is never a number), the `binary` row,
+  `MemAvailable` on the Pi 3 at each leg's end, and `dmesg` since the leg's start (Krun's rule: a line is a reading
+  first; USB resets, OOM kills, a Wi-Fi reassociation, brcmfmac and thermal lines become voids once a measured list
+  says so);
+- the JIT tiers reached (`JSC_reportDFG/FTLCompileTimes` from a warmup leg only: the reporting crashed the JITWorker
+  on 2 of 2 Pi 5 legs) as a one-time check of a slot, not a per-leg reading: a 64-bit arm with no FTL or a 2.52
+  32-bit arm with no DFG refused; at ToT a 32-bit arm has no JIT by design.
+Not done, on purpose, each below the floor on a four-core board: `isolcpus`, `nohz_full`, `rcu_nocbs` and cpuset
+shielding (pyperf's and Krun's are for hosts with cores to spare; here they take a core from the engine's own
+concurrent JIT and GC threads and the WPE processes, and change what is measured), ASLR off (K19), `drop_caches`
+before a leg (it puts cold I/O into the number), payloads on tmpfs (the Pi 3's 1 GB), `SIGSTOP` of anything. The
+first-round effect (the Pi 5's sp2 round 1 at 51.0 against 45.7 after) is K18's item 2: read from every leg's score
+in the first A/A, then one discarded launch per new slot if it shows, never a rule about the first N iterations.
+Fan steps on the Pi 5 (30% at 50 °C, 50% at 60, 70% at 67.5, 100% at 75, 5 °C hysteresis) are periodic; the order
+flipped each round (A B, B A) keeps a period from landing on one arm, and a pinned clock below the maximum
+(Chromium's device labs cap at about 7/8 of max for the same reason) is K18's measure if the A/A asks.
+
+**Statistics, said once.** compare-results pools every leg's iterations as independent samples (Welch's t); Kalibera
+and Jones say that where the variance between process executions dominates, that test calls differences significant
+that are not. Inside the rules (upstream's statistics, never wk's): every browser iteration is a fresh process
+already (run-benchmark restarts the browser), `--rounds` is the outer repeat, and **the per-board A/A at the rounds
+an A/B uses is read first**: its p-values are the false-positive rate at that size, the floor declared beside every
+board result (the Mac's 3-round js3 A/A read p 0.048 on 2026-12-05: the same lesson). The breakdown's
+Benjamini-Hochberg is upstream's, and only the suite's score is read uncorrected.
+
+**Perturbation (K19, unchanged by the research).** ASLR on everywhere (each process samples its stack, heap, library
+and JIT layout, which is what the t-test needs; Linux's `arch_align_stack` on arm64 varies the stack offset that
+Mytkowicz's environment padding varied, so no padding of wk's own); the order flipped each round; the build-level
+A/A (two separately built and profiled arms of one commit) declares the floor; and only if it shows what the
+same-build A/A does not, lld's `--randomize-section-padding=<seed>` per round (LLVM 20, in the SDK; ELF; a relink)
+makes each round a fresh layout of the same code. Nothing of it is built before that measurement asks.
+
+**Live, in order:** (1) `image-rpi5-64` built on moose with the fragments, flashed to the Pi 5's SSD by the person
+(N16), booted by the mailbox one-shot, read back; `wk doctor --on rpi5` shows the board's rows. (2) `wpe-release`
+cross-built and deployed as a slot; `wk bench <ws> js3 --on rpi5`, then sp3 and motionmark, alone; the cost of a
+leg per suite measured. (3) K22's board fixes read live; the same-build A/A per suite at 5 rounds: the floor. (4)
+`wpe-release-pgo`: the `pgo` fragment's runtime found, the collection's `.profraw` count read against the process
+count, the gate read, the measured build deployed; **PGO against plain measured once**, the record's first board
+number for it; then the build-level A/A. (5) `wk ab` with the Pi 5 beside tolken and moose overnight. (6) The Pi 4
+64-bit the same way (the tryboot flag's consumption read first), then the Pi 4 32-bit and the Pi 3 32-bit (the
+instrumented build's fit, zram, sp2 in place of sp3), then 2.46 refs on the same images, then the Buildroot Pi 3.
 
 ### K22. A benchmark task owns the machine: lockout, aggressive quiescing, confirmed between legs (design)
 
@@ -622,14 +776,56 @@ adapt upstream's driver, not make our own (note that it already supports iphones
 - **Q13 (K21b). run-benchmark on the builder with upstream's driver adapted** (the manual driver's URL rewrite,
   the WPE MiniBrowser driver's launch, over ssh), sent upstream; nothing of wk's on the board.
 
+Open since 2026-12-06 (the board plan, K21b; each has a recommendation, and the plan is written on it):
+
+- **Q14 (K21b). The matrix.** Recommended: Yocto on the Pi 5 (64-bit), the Pi 4 (64 and 32) and the Pi 3 (32), one
+  image per board and width hosting 2.52 and ToT as PGO builds and 2.46 as a plain build (no PGO exists on any 2.46,
+  upstream's or the fork's); Buildroot only the Pi 3 at 2.46, plain, cog on dispmanx (GCC only, so never PGO; the
+  fork's GCC 12 cap makes ToT impossible; no Pi 4 or 5 defconfig of this decade). Dropped: the Pi 5 32-bit (no
+  upstream target, four fixes of wk's own, CLoop at ToT), the Pi 3 64-bit (never booted, 931 MB), Buildroot
+  beyond that one cell. Yes, or which cells come back?
+- **Q15 (K21b). Where run-benchmark runs for a board.** Recommended, revising Q13 on what was read: on the board,
+  as upstream's own Pi 4 perf bots run it (a worker on the Pi runs `browserperfdash-benchmark`, the http server
+  local; the open tree has no device driver, and the manual driver only prints a URL), from the workspace's
+  Tools/Scripts synced to the board's SSD, the payloads synced once, the JSON pulled back; nothing of wk's on the
+  board, and no network inside a leg. The alternative is Q13 as decided: run-benchmark on moose with a driver of
+  wk's own adapted from upstream's two, the page loaded over Wi-Fi every iteration. Which?
+- **Q16 (K21b). The shape of a board's PGO build.** Recommended: three tasks chained with `--after` (the
+  instrumented build in `build`, the collection in the board's group, the measured build in `build`), so the build
+  slot is not held idle through three boards' collections; and whether the Mac's and moose's PGO builds become the
+  same three tasks (one shape everywhere) or keep K20's one task.
+- **Q17 (K21b). The night.** Three boards' six cross builds serialise on moose's one build slot (about 12 h
+  estimated, never measured). Accept "typed in the afternoon", or let `sizing` run two builds at once where moose's
+  memory allows?
+- **Q18 (K21b). The Pi 3.** Its suites js2, js3, micro and sp2 (sp3 never fits 931 MB; motionmark to try), zram in
+  its image for js2, and PGO only if an instrumented 32-bit build fits the board at all (the first Pi 3 live step;
+  plain builds and a line in STATUS otherwise). Yes?
+- **Q19 (K21b). 32-bit at ToT is CLoop** (the ARMv7 JIT removed 2026-08-01, 857bd433; no WebAssembly). Are CLoop
+  numbers wanted on the Pi 4 32-bit and the Pi 3 at ToT (every wasm subtest then excluded on both arms), or is
+  32-bit measured at 2.52 (Baseline and DFG) alone?
+- **Q20 (K21b). 2.46.** Plain builds only, from the WPE fork's `wpe-2.46` (still maintained, the clang 20 armv7 fix;
+  upstream's 2.46.7 is EOL) fetched into a WebKit workspace, compared only with plain builds (`--preset wpe-release`
+  on both arms of a release A/B). Yes, or is 2.46 out of the perf matrix?
+- **Q21 (K21b). Boot selection.** tryboot on the Pi 3 and the Pi 4 (one mechanism, the firmware's one-shot, no
+  self-disarm of wk's; the Pi 3's never tested, the Pi 4's doubted once), the mailbox one-shot on the Pi 5 (the
+  EEPROM untouched). The media: the Pi 5's bench image on a USB SSD beside the untouched NVMe, the Pi 4's rescue on SD
+  with the root on a USB SSD, the Pi 3's rescue and bench as partitions of its SD. Yes?
+- **Q22 (N16). The hardware the plan assumes:** the Pi 5 Active Cooler and the 27 W supply (a 3 A supply with a USB
+  SSD is an undervoltage source; `usb_max_current_enable` needs the 5 A negotiation), heatsinks on the Pi 3B+ and
+  the Pi 4, a dummy plug or display at 1920x1080 60 Hz on each board, UASP SSDs for the Pi 4 and 5, a rescue SD each.
+  Confirm what exists.
+
 ## For the person, not the agent
 
 - Answer pueued's Accessibility panel when K13's setup raises it (the agent says when).
 - **N15 (optional, blocks nothing):** send upstream the MiniBrowser driver's PGO hook (`pgo_profile_output_directories`
   on `OSXMiniDriver`, as `osx_safari_driver.py` has it), so `collect-pgo-profiles --browser minibrowser` works for
   everyone; and, if you care, the `echo -e` in `run-jsc-benchmarks`' runscript (K14).
-- **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each (K21b).
-  No smart plug: boot selection never needed one.
+- **N16:** the boards on the tailnet with their bench media, supplies, cooling, a display or dummy plug each (K21b;
+  Q22 lists what the plan assumes). No smart plug: boot selection never needed one.
+- **N22 (2026-12-06, K21b):** the image-extras fragments for `Tools/yocto` (compiler-rt's profile runtime for PGO,
+  tailscale, the bench settings) are upstream's shape and worth sending once the first image proves them; until then
+  they are files in the workspace's tree. Yours to send or not.
 - Optionally, switch off tailscaled's Screen Recording on tolken: an earlier agent's mistake caused it, and nothing of
   wk's reads the screen over ssh now.
 
@@ -667,3 +863,37 @@ adapt upstream's driver, not make our own (note that it already supports iphones
   `image/boards/rpi5/*`, `boot/*` (`pi-sd`, `pi-tryboot`, `rpi5-usb`, `rpi-eeprom.sh`), `bench/onboard/*.sh`,
   `bench/wk_board_driver.py`, python-core's `lib/wk/bench/board.py`, `boot/machines/rpi{3,4,5}.conf`,
   `docs/HANDOFF-boot.md`, `docs/HANDOFF-netboot.md`; the facts and rules quoted under K21b.
+
+**Added 2026-12-06 (the boards; four agents' reading, nothing run):**
+- **The old tree's boards** (origin/main and origin/python-core, including the deleted `docs/HANDOFF-release-ab-2.46.md`
+  at 15086348^, `HANDOFF-pi-deploy.md`, `TESTING.md`, `HANDOFF-netboot.md` at ce41b33a^; `image/pgo.sh`, `cmd/pi`,
+  `bench/wk_board_driver.py`, `boot/*`, python-core's `bench/onboard/*`, `boot/firstboot/*`, `lib/wk/bench/board.py`):
+  the matrix as it was, the one PGO run, the release A/Bs' numbers, the noise measures, the boot drivers, the timings:
+  all quoted under K21b.
+- **Upstream WebKit at c192da3a** (the local checkout `~/src/WebKit`): `Tools/yocto/targets.conf` (rpi3-32bits-mesa,
+  rpi3-32bits-userland, rpi4-32bits-mesa, rpi3-64bits-mesa, rpi4-64bits-mesa, rpi5-64bits-mesa, qemu-riscv64),
+  `rpi/manifest.xml` (scarthgap on every branch 2.46 to main; meta-clang scarthgap-clang20), `image_extras/*.conf`,
+  `deploy_image_scripts/*`, `cross-toolchain-helper` (`--image-extras`, `--deploy-image-with-script`,
+  `--check-if-image-is-updated running`, `/usr/share/cross-target-info-version`), `Tools/CISupport/build-webkit-org`
+  (`CrossTargetDownloadAndPerfTestFactory`: the Pi 4 workers run `browserperfdash-benchmark` on the board; 14 of them
+  for main, one each for v252 and v254), `browser_driver/` (no device driver; the cog driver removed in 2caf6d6e),
+  `run-jsc-benchmarks --remote`; the commits 857bd433 (ARMv7 JIT removed), 65307538, 99bba86e, ec34093d, 3923c00a,
+  e2307d2a, 94556bd2 (CMake PGO), 1fec4985 (GCC 13.1), 46991b93 (WPEPlatform forced), 18a9a4ac; the webkitglib/2.46,
+  2.48, 2.50, 2.52, 2.54 branches' `Source/cmake` and `Tools/yocto`; the fork's wpe-2.46.
+- **meta-clang f26bab34** (`compiler-rt_git.bb`: `PACKAGECONFIG ??= ""`, `profile` off), **meta-webkit** (scarthgap,
+  scarthgap-latest 2.54.3, wrynose 2.52.6), **meta-raspberrypi scarthgap** (`raspberrypi5.conf` 64-bit only,
+  `kernel_2712.img`), **WebPlatformForEmbedded/buildroot** `wpe` (Buildroot 2020.02, GCC 11/12, `raspberrypi3_wpe_2_46_cog`,
+  2_50, next; wpebackend-rdk; no Pi 5), **upstream Buildroot** 2025.02 to 2026.11 (wpewebkit 2.50.5, `raspberrypi5_defconfig`,
+  no clang target toolchain).
+- **The Pi's firmware:** `config.txt` (tryboot on every model, `os_prefix`, `autoboot.txt`, `tryboot_a_b`, `temp_limit`,
+  `temp_soft_limit`, `arm_boost`, `core_freq`, `force_turbo`), `get_throttled`'s bits, rpi-eeprom v2025.01.22
+  (`set_reboot_order`, mailbox 0x0003808b), the Pi 5 cooling and USB-PD notes (the fan curve, `usb_max_current_enable`),
+  the Pi 4 thermal test, the 2024-09 SDRAM retune.
+- **The noise literature for a board:** Kalibera and Jones 2013 (the level of the variance), Barrett et al. 2017,
+  Mytkowicz 2009, Stabilizer 2013, Georges 2007, Abedi and Brecht 2017 (interleaved trials), chrony.conf(5) and
+  clock_gettime(3) (CLOCK_MONOTONIC slewed), pyperf `system tune`, LLVM's guide, Krun, Chromium's `perf_control.py`
+  (devices capped at about 7/8 of max), Pinpoint's thresholds, PerfCompare, Mozilla's Talos write-up (Benjamini-Hochberg),
+  MotionMark's about page (60 Hz), lld `--randomize-section-padding` (2024-12).
+- **Board labs:** labgrid v26.0.1 (2026-10; drivers for power, serial, U-Boot and barebox; no fit for ssh-only
+  boards), LAVA 2026.06 (a server, a database, a worker; overkill), KernelCI, Fuego, Phoronix, BenchExec, Krun,
+  temci, hyperfine (none wraps run-benchmark's own statistics); pueue 4.0.5 (`--after`, groups, `wait`, no cross-host).

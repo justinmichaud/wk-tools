@@ -318,7 +318,16 @@ These block the tracks named. Nothing in this file works around them.
       -DENABLE_IPC_TESTING_SWIFT=OFF` (lib/wk/bench/pgo.py, SWIFT_OFF) in both builds alike; nothing is sent.
 - [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
-      each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps.
+      each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
+      what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
+      UASP SSDs for the Pi 4 and 5, a rescue SD each.
+- [ ] **N23. Answer AB-STATUS.md's Q14 to Q22** (2026-12-06, the boards: the supported matrix, where run-benchmark
+      runs for a board, the shape of a board's PGO build, the night, the Pi 3's suites, 32-bit at ToT, 2.46, boot
+      selection and media, the hardware). Each has a recommendation and K21b is written on it. Blocks K21b's code.
+- [ ] **N22. (Optional, blocks nothing.) The `Tools/yocto` image-extras fragments upstream** (the compiler-rt profile
+      runtime PGO needs, tailscale, the bench settings), once the first image proves them: upstream's own shape
+      (`image_extras/*.conf`), and Igalia's perf bots might want the first. Until then they are files in the
+      workspace's tree.
 
 ## Track C: code, no machine needed
 
@@ -1137,7 +1146,13 @@ results directory and the log. What follows is the design after that decision.
       (`wpe-release`, `wpe-release-pgo`), two slots on one image and no reboot in an A/B, run-benchmark on the
       builder driving the board through an adaptation of upstream's manual and WPE MiniBrowser drivers (sent
       upstream; nothing of wk's on the board), the old tree's boot drivers ported as `wk board boot`, an image a
-      workspace's `wk build` of an image preset (Yocto rpi5 first). Q5 to Q13 answered (N14); pending N16.
+      workspace's `wk build` of an image preset (Yocto rpi5 first). Q5 to Q13 answered (N14); pending N16. **K21b rewritten 2026-12-06** (AB-STATUS.md): the
+      matrix read from upstream's `Tools/yocto`, the WPE fork, upstream Buildroot and the 2.46 to 2.54 branches (PGO
+      exists on 2.52 and main only; 32-bit ToT is CLoop; Buildroot is GCC-only, so never PGO, and caps below ToT); the
+      old tree's record corrected (PGO ran once, on the Pi 5; no board A/A ever); the image's additions as upstream's
+      image-extras fragments and its identity upstream's version file; run-benchmark on the board as upstream's Pi 4
+      perf bots run it (revising Q13); a board's PGO build as three tasks across moose's groups; the board's noise fixes
+      and readings from the record and the literature. Q14 to Q22 for the person (N23).
 - [ ] **K21a (in code 2026-12-05 night): `wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3]
       [--rounds N]`** (`lib/wk/cmd/ab.py`): on each server two workspaces `<name>-<machine>-a/-b` made and checked out at
       their refs (`wk new`, `wk enter -- git checkout --detach`), the suites' PGO presets built for both arms (`wk build

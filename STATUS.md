@@ -4358,3 +4358,34 @@ FLAGS_1 PIE alone from clang), and Yocto's default LDFLAGS carry `-z relro -z no
 clang, LTO and arm64 Linux together: wk's measured build, and no release. The comment in pgo.py says so.
 
 **The MiniBrowser fix.** Kept as wk's harness (pgo_run_benchmark.py); nothing sent; N21 records the decision.
+
+## The board plan (K21b) researched and rewritten, 2026-12-06 (nothing run)
+
+The person asked for the rpi benchmarking plan with PGO finished, the supported matrix confirmed (Pi 3, 4, 5; 32 and
+64-bit; WPE 2.46, 2.52, ToT; Buildroot and Yocto), the noise driven as low as is honest, the cross-machine dependency
+graph managed, and upstream and real projects over tools of wk's own. Four agents read, nothing was run; the design
+is AB-STATUS.md's K21b, the questions Q14 to Q22 there (PLAN.md N23), the sources in its research record.
+
+- **The record corrected.** The old tree's board PGO ran end to end once: the Pi 5, 64-bit Yocto, 2.52, 2026-09-09
+  (collection 15 min). The Pi 3 and 4 never had one; no PGO-against-plain score and no board A/A exist. What the
+  old tree measured (sp2 on every board, the release A/Bs 2.46 against 2.52, the spreads, the Pi 5's first-round
+  effect, the Pi 4's vchiq and USB failures, the Pi 5's four fixes for a 32-bit userland) is quoted in K21b.
+- **Read in upstream at c192da3a** (`~/src/WebKit`): the yocto targets (no Pi 5 32-bit; the Pi 4 32-bit a full
+  32-bit image), scarthgap with clang 20 on every branch 2.46 to main, so one image per board and width hosts every
+  WebKit version; `cross-toolchain-helper`'s `--image-extras` fragments, deploy scripts and the image's version file
+  on the board; upstream's Pi 4 perf bots run `browserperfdash-benchmark` on the board itself, and the open tree has
+  no device driver (the cog driver removed 2026-09-28), which revises Q13 (Q15). CMake PGO is on 2.52 and main, on no
+  2.46; meta-clang builds compiler-rt without the profile runtime, which the `pgo` fragment turns on (N22). The ARMv7
+  JIT was removed on 2026-08-01, so 32-bit ToT is CLoop without WebAssembly (Q19).
+- **Buildroot:** the WPE fork is Buildroot 2020.02, GCC only (no PGO ever), capped at GCC 12 (no ToT), with the Pi 3's
+  2.46 and 2.50 cog defconfigs and no Pi 5; upstream Buildroot ships wpewebkit 2.50.5 and no clang target toolchain.
+  So Buildroot's cell is the Pi 3 at 2.46, plain (Q14).
+- **Noise on a board, new since 2026-12-04:** CLOCK_MONOTONIC is slewed by NTP (chrony up to 8.3%), so chronyd stops
+  for a run after `waitsync`; the real clock is `vcgencmd measure_clock arm`, not `scaling_cur_freq`; the throttle's
+  sticky bits read before and after a leg cover a cap inside it without polling; `core_freq_min=core_freq`; the
+  3B+'s 60 °C soft limit; the Pi 5's kernel page size (16K by default) and EEPROM in the image's record; no core
+  isolation on four cores (below the floor); compare-results' pooled iterations read against a per-board A/A first.
+- **Tooling:** labgrid, LAVA and the rest add daemons or a server for power, serial and bootloader control the
+  boards lack; the Pi's own one-shots (tryboot on every model, `set_reboot_order` on the Pi 5) are the boot
+  selection; pueue 4.0.5's `--after` across groups is the chain. No CI tool, as decided (Q5).
+
