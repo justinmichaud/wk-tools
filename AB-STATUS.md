@@ -21,8 +21,10 @@ on (newest last). When this work is done, its record goes in STATUS.md and PLAN.
 - **Logs.** Every failure prints the log's last 30 lines and its path.
 - **Everything reproducible through wk/Ansible**; nothing set by hand on a machine.
 - **The Mac's screen:** whatever reads windows or the screen runs as a pueue task (TCC attributes it to `pueued`,
-  which holds Screen Recording). Never read the screen over ssh: macOS asks the person on behalf of `tailscaled`.
-  Consent panels are always the person's to answer.
+  which holds Screen Recording, for the panels guard's window images, and Accessibility, for the dismissal). Never
+  read the screen over ssh: macOS asks the person on behalf of the ssh server. Consent panels are always the person's
+  to answer, once per Mac: since K22 (in code 2026-12-06) pueued is a copy at one path signed by wk's own identity,
+  so its grants outlive a pueue pin, and run-benchmark's screenshots are skipped by wk's harness.
 - **The machines:** tolken's `bench` workspace was wk's, and is gone (2026-12-04 evening: tolken holds `myamac` and
   `myastack`, both the person's). Make throwaway workspaces and `wk rm` them afterwards. `jspi` on tolken and every
   workspace on moose are the person's: don't touch them. Never run `wk machine install`. Do nothing on buildbox4.
@@ -131,6 +133,11 @@ run-benchmark run with a few iterations inside each.
 
 ### K13. Notifications are dismissed automatically, and a run stops when one appears (in code 2026-12-04 night; live pending the setup's consent panel)
 
+Since K22 (in code 2026-12-06, not run on a Mac): the consent panels (Accessibility, and Screen Recording, which
+the panels guard's window images keep needing) are asked for the signed pueued at `~/wk/pueue/pueued`, once per Mac
+and never again at a pueue pin; the first setup after K22 asks both once more. run-benchmark's screenshot no longer
+wants Screen Recording: wk's harness skips it.
+
 The person, 2026-12-04: "Notifications must be dismissed automatically, and we must stop runs when we detect them."
 This replaces K8's "dismiss each at the screen", which asked the person.
 
@@ -188,8 +195,8 @@ accessory prompt has no preference. Prevention is not the way; dismissal is.
 
 - K5 is unblocked by K13.
 - `run-benchmark` crashed on the first try (`4-sp3`) taking its success screenshot without a diagnose directory
-  (WebKit bug 292793). wk now always passes `--diagnose-directory`, and pueued holds Screen Recording. Neither is
-  proven in a full run yet.
+  (WebKit bug 292793). wk now always passes `--diagnose-directory`, and since K22 (in code 2026-12-06) its legs run
+  through wk's harness, which takes no screenshot. Neither is proven in a full run yet.
 - After K13, run sp3, then sp2 and motionmark, alone. Then an sp3 A/A through K12's stitching.
 
 ### K14. Loose ends found on the way

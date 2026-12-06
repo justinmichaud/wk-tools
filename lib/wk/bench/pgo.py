@@ -14,8 +14,8 @@ task `wk build` queued, is three phases of upstream commands, one task in the bu
      plan, `pgo-profile combine` of the plans (weights 0.6, 0.2, 0.2) and `pgo-profile compress` into the folder the
      build reads. wk hands it what a `wk bench` leg runs with, as `--benchmark-custom-options`: the pinned payloads
      (`local-copy`), `timeout` 7200 (an instrumented run is several times slower, and is not timed), the built-in
-     http server; and run-benchmark through lib/wk/bench/pgo_run_benchmark.py (upstream's harness hook: the
-     minibrowser driver does not name the profile directories, N21). For jsc, which upstream collects nothing for,
+     http server; and run-benchmark through lib/wk/bench/harness.py (upstream's harness hook: the minibrowser
+     driver does not name the profile directories, N21, and takes no screenshot, as every leg of `wk bench`, K22). For jsc, which upstream collects nothing for,
      JetStream 3's cli.js once in the shell with `LLVM_PROFILE_FILE`, merged by llvm-profdata. Then `llvm-profdata
      show` of each framework's profile is read back as the gate the previous tree kept: more than wk_pgo_functions
      functions counted, the top count above zero (a throttled or covered browser profiles the wrong code and writes
@@ -34,7 +34,6 @@ profile and the merged `JavaScriptCore.profdata`)."""
 
 import dataclasses
 import json
-import os
 import re
 import sys
 
@@ -46,9 +45,6 @@ from wk.core.vars import VARS
 from wk.tasks import sizing
 
 COLLECT = "Tools/Scripts/collect-pgo-profiles"
-# run-benchmark as collect-pgo-profiles runs it, through wk's own harness (its docstring: the minibrowser driver names
-# no profile directories, N21); the checkout is the step's working directory, which the harness reads.
-HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pgo_run_benchmark.py")
 TIMEOUT = "7200"
 # collect-pgo-profiles asks run-benchmark for the twisted http server, which the Mac's python has not (tolken,
 # 2026-12-05: "No module named 'twisted'"); a `wk bench` leg runs run-benchmark's built-in one, so a collection does too.
@@ -183,7 +179,7 @@ class Build:
         custom = [w for plan, copy in PLANS
                   for w in ["--benchmark-custom-options", plan, "timeout:" + TIMEOUT, SERVER] + (["local-copy:" + suites.payload(self, copy)] if copy else [])]
         return [suites.Step(["sh", "-c", 'rm -rf "$0"', profiles], self.base + "/clear.out"),
-                suites.Step([COLLECT, "--run-benchmark-harness", HARNESS, "--benchmarks"] + [plan for plan, _ in PLANS]
+                suites.Step([COLLECT, "--run-benchmark-harness", suites.HARNESS, "--benchmarks"] + [plan for plan, _ in PLANS]
                             + ["--output-directory", profiles, "--compressed-profile-sub-path", "compressed/" + ARCH] + custom
                             + ["--build-directory", gen, "--browser", "minibrowser", "--platform", "osx"], self.base + "/collect.out", self.src)]
 

@@ -2,7 +2,11 @@
 wk_pueue_bin: "{{ wk_home }}/cache/pueue-{{ wk_pueue_version }}"
 wk_pueue_dir: "{{ wk_home }}/pueue"
 wk_pueue: ["{{ wk_pueue_bin }}/pueue", "--config", "{{ wk_pueue_dir }}/pueue.yml"]
-wk_pueued: ["{{ wk_pueue_bin }}/pueued", "--config", "{{ wk_pueue_dir }}/pueue.yml"]
+# On a Mac the daemon is a copy of the pin's, at one path for every pin and signed by wk's own identity, so macOS's
+# consents to it outlive a pin (tasks/sign.yml, K22).
+wk_pueued_bin: "{{ (wk_pueue_dir ~ '/pueued') if 'mac' in group_names else (wk_pueue_bin ~ '/pueued') }}"
+wk_pueued: ["{{ wk_pueued_bin }}", "--config", "{{ wk_pueue_dir }}/pueue.yml"]
+wk_codesign_dir: "{{ wk_home }}/codesign"
 wk_pueue_platform: "{{ ansible_facts['system'] }} {{ ansible_facts['architecture'] }}"
 wk_pueue_agent: "{{ ansible_facts['env']['HOME'] }}/Library/LaunchAgents/wk.pueued.plist"
 wk_launchd_domain: "gui/{{ ansible_facts['user_uid'] }}"

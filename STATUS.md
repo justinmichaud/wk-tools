@@ -4625,3 +4625,63 @@ the size of bin/ and lib/ without the archives and the copy's time over the boar
 pgrep, readlink, awk and stat (procps or BusyBox), and that MiniBrowser runs from a slot with that environment (the RPATH
 to the builder's lib/ missing on the board). `./wk selftest`: 1139 tests OK (2 skipped). A deploy while a benchmark of the same slot runs replaces its files under it;
 the guard reads that as bad; ordering builds and legs so it does not happen is K21b-6's.
+
+## K22: pueued signed, the screenshot skipped: in code, 2026-12-06 (not run on a Mac)
+
+The person, 2026-12-06: "I expect this process to be automated as much as possible, I'm not going to manually fiddle
+with adding pueued every update."
+
+**pueued signed (the pueue role's tasks/sign.yml and files/identity.sh, Mac only).** Once per Mac, made only where
+`~/wk/codesign/cert.pem` is missing: an openssl self-signed certificate (CN "wk pueued", keyUsage digitalSignature,
+extendedKeyUsage codeSigning, 20 years, extensions from a config file so LibreSSL and OpenSSL 3 read them alike), its
+key in a PKCS#12 with SHA-1/3DES named (OpenSSL 3's AES default is refused by `security import`), imported into a
+keychain of wk's own, `~/wk/codesign/wk.keychain`, no password (the directory is 0700), no auto-lock, `-T
+/usr/bin/codesign` and `set-key-partition-list -S apple-tool:,apple:`; the key file and the PKCS#12 deleted. Then at
+every setup: `security verify-cert -c cert.pem -p codeSign`, and where it fails `security add-trusted-cert -d -r
+trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem` as root (become). The agent now runs a copy at
+one path for every pin, `~/wk/pueue/pueued` (wk_pueued_bin): TCC keeps a bare executable's grant under its path and
+its requirement, and the old path named the pin. The copy is made from the pin's when `pueued --version` does not say
+the pin's version (the pin's own file stays as get_url checked it), signed when `codesign -d -r -` does not print
+`designated => identifier pueued and certificate leaf = H"<the certificate's SHA-1, lowercase>"` (`codesign --force
+--sign <sha1> --identifier pueued --keychain ~/wk/codesign/wk.keychain`, after unlocking it), read back (the setup
+fails where the requirement is not that), and printed by the setup. A copied or re-signed binary boots the agent out
+and loads it again, as a changed plist does. `wk doctor`'s `screen capture` and `accessibility` remedies, the bench
+role's failure messages and `wk machine install`'s step 7 name `~/wk/pueue/pueued`.
+
+**The first setup after this change** moves pueued's path and requirement once: expect **two panels** at tolken's
+screen during it, Screen Recording then Accessibility, for the signed pueued, which the bench role's tasks wait for
+(wk_consent_wait, 600 s) as before. After that a pueue pin asks nothing. The old grants, to
+`~/wk/cache/pueue-4.0.5/pueued`, are harmless and may be switched off by the person in System Settings.
+
+**The screenshot skipped (lib/wk/bench/harness.py, was pgo_run_benchmark.py).** Both of upstream's runners call the
+driver's `_save_screenshot_to_path` after a successful iteration and `diagnose_test_failure` after a failed one; the
+harness gives OSXMiniDriver BrowserDriver's own, which does nothing (read at 13718b2e4da9; the harness exits naming it
+if BrowserDriver loses the method). `wk bench`'s browser legs now run `python3 <harness> --plan ...` instead of
+`Tools/Scripts/run-benchmark` (one code path with the PGO collection, whose `--run-benchmark-harness` it already was);
+`--diagnose-directory` stays (bug 292793: the runners list it after each iteration; it keeps the http log and the
+profiles). The failure screenshot goes too.
+
+**The screen consent stays: not deleted.** The `panels` guard reads each window's image (PANELS: Notification Center
+keeps one transparent window over the screen, so only a pixel tells a notification), and without Screen Recording it
+reads unknown, which `wk bench` refuses. So `screen capture`, screen.yml and screen_capture.py stay, with their reason
+now the panels guard's; the guard lost `browser=True` (and Guard lost the `browser` field, its only user), since the
+panels are read for every suite, a jsc preset's too. Removing the consent needs the panels guard to tell a
+notification without an image (Notification Center's AX tree, which dismiss.py already walks, is a candidate): a
+design for the person, not done.
+
+**What the tests prove.** A real Ansible plays the pueue role as on a Mac against openssl, security, codesign and sudo
+of the test's (test_provision_setup.py, TestAMacsTasksRunAsAPersonsWould): a dry run makes nothing; the first setup
+makes the identity (each command as written above), trusts it as root, copies and signs pueued and loads the agent on
+it, printing the requirement; a second changes nothing and asks no trust, no signature; a copy of another pin is
+replaced by the pin's, signed with the same identity, and the agent booted out and loaded again; a codesign whose
+requirement does not name the identity fails the setup before launchd is asked anything. The harness is loaded against
+the real webkitpy of `~/src/WebKit` (test_bench.py, TestTheHarnessTakesNoScreenshot): MiniBrowser's screenshot writes
+nothing, Safari's still reaches a `screencapture` of the test's. The legs' argv, the doctor rows' signed path, and the
+screen capture refusing a jsc suite too are in test_bench.py and test_bench_guards.py.
+
+**Proven only live:** that TCC honours the leaf requirement across a re-sign of a new pin (the lookup by path and
+requirement is my reading, to be read live); whether root may change the admin trust settings over ssh with nobody at
+the screen (macOS may refuse with "no user interaction was possible": then the setup fails at "Trust it for code
+signing", and since a leaf hash names no anchor the step may simply be deleted); the PKCS#12 import and the partition
+list on macOS 27; which openssl is first on the setup's PATH; `pueued --version`'s words; the two panels once.
+`./wk selftest`: 1142 tests OK (2 skipped); `ansible-playbook --syntax-check ansible/site.yml` passes.

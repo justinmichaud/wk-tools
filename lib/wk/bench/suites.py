@@ -21,15 +21,17 @@ each round (A B, B A, A B, ...) so drift cancels instead of landing on one arm; 
 - sp2, sp3, motionmark: a leg is `Tools/Scripts/run-benchmark --plan <plan> --browser minibrowser --platform osx` of
   the arm's products (MiniBrowser.app and its frameworks), from A's checkout, as a task of the logged-in session's
   pueued, at the plan's own count (its iterations restart the browser each; 4 for Speedometer, 3 for MotionMark), with
-  `--diagnose-directory <leg>/diagnose`, where upstream keeps a screenshot of each successful iteration (WebKit bug
-  292793; with no directory it crashes taking it) and a failure's diagnostics; the screenshot needs pueued's Screen
-  Recording, the `screen capture` guard. Speedometer 3's plan names a moving branch, so the leg is given
+  `--diagnose-directory <leg>/diagnose`, where upstream keeps a failure's diagnostics (and which it lists after each
+  iteration: with no directory it crashes, WebKit bug 292793). run-benchmark runs through wk's harness (HARNESS), as a
+  PGO collection's does, which takes no screenshot: upstream's wants pueued's Screen Recording (K22). Speedometer 3's
+  plan names a moving branch, so the leg is given
   `--local-copy` of the bench role's pinned copy (wk_speedometer3): every leg of both arms sees one revision, and no
   leg clones over the network; Speedometer 2's and MotionMark's plans pin their payloads themselves. Its JSON to
   `<leg>/result.json`. Alone, `run-benchmark --read-results-json` of each leg's is the result (upstream's own table of
   the plan's metrics); in an A/B, compare-results of A's legs and B's."""
 
 import dataclasses
+import os
 import re
 from typing import Callable
 
@@ -38,6 +40,10 @@ from wk.core.act import die
 from wk.core.vars import VARS
 
 JSC, PORT = "jsc", "port"
+# Upstream's run-benchmark through wk's own harness (its docstring: the minibrowser driver names its profile
+# directories and takes no screenshot), for a browser leg and a PGO collection alike; the checkout is the step's
+# working directory, which the harness reads.
+HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "harness.py")
 COMPARE = "Tools/Scripts/compare-results"
 
 
@@ -161,7 +167,7 @@ def browser(plan, copy=None):
     over A's and B's in an A/B."""
     def one(run, name, letter, ws):
         out = "%s/%s" % (run.base, name)
-        return Leg(name, letter, [Step(["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx",
+        return Leg(name, letter, [Step(["python3", HARNESS, "--plan", plan, "--browser", "minibrowser", "--platform", "osx",
                                         "--build-directory", webkit.products(run.preset, ws.path + "/build")]
                                        + (["--local-copy", payload(run, copy)] if copy else [])
                                        + ["--diagnose-directory", out + "/diagnose", "--output-file", out + "/result.json"],

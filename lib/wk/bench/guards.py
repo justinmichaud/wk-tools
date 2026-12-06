@@ -10,10 +10,9 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
 The cpu reads WAITS itself, before queuing, while a task of wk's runs (busiest).
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
-once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. `browser`: not
-read for a benchmark of a jsc preset (the shell's suites), which no browser's needs touch (the panels are read for every
-suite: a banner's animation is WindowServer's and the cpu's, whatever runs). `fix`: wk puts it right
-itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
+once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. The panels,
+and so the screen capture their images need, are read for every suite, a jsc preset's too: a banner's animation is
+WindowServer's and the cpu's, whatever runs. `fix`: wk puts it right itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
 task runs it at its start and then reads the guard, and `wk bench` does not refuse it bad before queuing; `wk doctor`
 reports it as it is. It returns the Result of the command it ran."""
 
@@ -150,7 +149,6 @@ class Guard:
     waits: bool = False
     bench: bool = False
     left: Callable = None
-    browser: bool = False
     fix: Callable = None
 
 
@@ -194,21 +192,27 @@ def session(c):
     return DoctorRow("session", OK, "%s, unlocked" % user)
 
 
+def signed(c):
+    """The pueued a Mac's launchd agent runs: a copy of the pin's at one path for every pin, signed by wk's own identity,
+    so macOS's consents to it outlive a pin (the pueue role's sign.yml, K22)."""
+    return "%s/pueue/pueued" % c.inv.wk_home_on(c.m)
+
+
 def screen_capture(c):
-    """The logged-in session's pueued may record the screen: run-benchmark screenshots every successful run with
-    `screencapture` into its diagnose directory (WebKit bug 292793), and macOS's TCC asks the consent of the process
-    responsible for it, which for a task is pueued itself (tccd's log on tolken, 2026-12-03: AUTHREQ_ATTRIBUTION
-    responsible=.../pueue-<version>/pueued; over ssh it is the ssh server, a Mac's sshd since 2026-12-04, tailscaled
-    before: a read over ssh says nothing of a task's). So it is read as a task, by a one-shot task's preflight, which raises no panel. Without it the screenshot's consent panel
-    sits over the browser. The setup's task asks for it where it is missing (the bench role's screen.yml), which raises
-    macOS's panel; answering it is a person's, at the Mac's screen, once for each pueue pin."""
-    pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
+    """The logged-in session's pueued may record the screen: the panels guard reads each window's image through it
+    (PANELS), and macOS's TCC asks the consent of the process responsible for it, which for a task is pueued itself
+    (tccd's log on tolken, 2026-12-03: AUTHREQ_ATTRIBUTION responsible=.../pueued; over ssh it is the ssh server, a
+    Mac's sshd since 2026-12-04, tailscaled before: a read over ssh says nothing of a task's). So it is read as a task,
+    by a one-shot task's preflight, which raises no panel. run-benchmark's screenshots, which wanted it too, are skipped
+    by wk's harness (harness.py, K22). The setup's task asks for it where it is missing (the bench role's screen.yml),
+    which raises macOS's panel; answering it is a person's, at the Mac's screen, once for the signed pueued."""
+    pueued = signed(c)
     r = c.inv.tasks(c.m).read(SCREEN, SCREEN_TIMEOUT)
     last = (r.out.splitlines() or [""])[-1].strip()
     if not r.ok or last not in ("0", "1"):
         return DoctorRow("screen capture", UNKNOWN, said(r, "a task's preflight") if not r.ok else "a task's preflight printed %r" % last)
     if last == "0":
-        return DoctorRow("screen capture", BAD, "pueued may not record the screen, and run-benchmark screenshots each run",
+        return DoctorRow("screen capture", BAD, "pueued may not record the screen, and the panels guard reads windows' images",
                          "at the screen of %s, answer the panel pueued raises during `wk machine setup %s` (typed on %s): Open System "
                          "Settings, and pueued switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, "
                          "shift-command-G %s, Open" % (c.conf.name, c.conf.name, c.inv.fleet.controller.name, pueued))
@@ -220,8 +224,8 @@ def accessibility(c):
     notifications through it (dismiss.py), and macOS's TCC asks the consent of the process responsible, pueued for a
     task, as for the screen capture. Read as a task; AXIsProcessTrusted raises no panel. The setup's task asks for it
     where it is missing (the bench role's accessibility.yml), which raises macOS's panel; answering it is a person's, at
-    the Mac's screen, once for each pueue pin."""
-    pueued = "%s/cache/pueue-%s/pueued" % (c.inv.wk_home_on(c.m), VARS["wk_pueue_version"])
+    the Mac's screen, once for the signed pueued."""
+    pueued = signed(c)
     r = c.inv.tasks(c.m).read(ACCESSIBILITY, SCREEN_TIMEOUT)
     last = (r.out.splitlines() or [""])[-1].strip()
     if not r.ok or last not in ("0", "1"):
@@ -581,7 +585,7 @@ def running(board, under=None):
 GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
-    Guard("screen capture", MAC, screen_capture, browser=True),
+    Guard("screen capture", MAC, screen_capture),
     Guard("accessibility", MAC, accessibility),
     Guard("panels", MAC, panels, fix=panels_fix),
     Guard("charger", MAC, charger),
@@ -623,8 +627,7 @@ def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda
     refuses (pueue not answering) is unknown; a machine that does not answer is that, for the caller."""
     c, found = context(inv, conf, ws, preset, task, against), []
     for guard in GUARDS:
-        if (conf.kind not in guard.kinds or (guard.bench and preset is None) or (guard.browser and preset is not None and preset.jsc_only)
-                or not which(guard)):
+        if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
             continue
         try:
             row = guard.read(c)

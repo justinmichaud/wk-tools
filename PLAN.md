@@ -267,8 +267,11 @@ These block the tracks named. Nothing in this file works around them.
       over ssh even as root; tccutil only resets), so the one answer per machine is a person's; after it nothing on
       tolken asks again until the pueue pin changes (K22 for keeping it across pins). Then the Mac chain: K13's 5.2
       to 5.5, K5, K12's checks, K20's `wk build k20mac mac-release-pgo` (phase 1 built, incremental).
-- [ ] **K22. The Mac's consents survive a pueue pin, and the screen consent goes** (2026-12-05 evening, designed, not
-      built). TCC keys a grant on the binary's designated requirement, and the pinned pueued is ad-hoc, linker-signed
+- [x] **K22. The Mac's consents survive a pueue pin, and the screen consent goes** (2026-12-05 evening, designed; in
+      code, 2026-12-06; live: the next setup of tolken after the A/B. The pueue role signs a copy of the pin's pueued
+      at one path, `~/wk/pueue/pueued`, with wk's own identity, and wk's harness skips run-benchmark's screenshot for
+      the collection and every browser leg; the screen consent stays, since the panels guard's window images need it.
+      STATUS.md, K22). TCC keys a grant on the binary's designated requirement, and the pinned pueued is ad-hoc, linker-signed
       (tolken: `cdhash H"..."`), so each new pin is a new consent. The setup can sign pueued with a code-signing
       identity of wk's own, made without anyone (tolken, 2026-12-05: an openssl self-signed certificate with the
       codeSigning EKU, imported into a keychain of its own, signs a copy of pueued at once, untrusted as it is;

@@ -284,6 +284,23 @@ class TestTheInventoryScript(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout.decode())
 
 
+# A Mac's code-signing tools as the pueue role's sign.yml and identity.sh call them: each writes who ran it and its words
+# to `signing`. openssl writes the files it is asked for and gives the certificate's fingerprint; security keeps the
+# keychain and, root's alone, the System keychain's trust; codesign appends its identity to the file it signs, as a
+# signature lives in the file (a copy of the pin's is unsigned again), and gives the requirement it makes.
+SIGNING_TOOL = '#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/signing\n'
+SIGNING_TOOLS = {
+    "openssl": 'case "$1" in\nx509) echo "SHA1 Fingerprint=0A:1B:2C:3D:4E" ;;\n'
+               '*) while [ $# -gt 0 ]; do case "$1" in -keyout|-out) echo made > "$2" ;; esac; shift; done ;;\nesac\n',
+    "security": 'case "$1" in\ncreate-keychain) touch "$4-db" ;;\nverify-cert) test -e $T/trusted || { echo "CSSMERR_TP_NOT_TRUSTED"; exit 1; } ;;\n'
+                'add-trusted-cert) [ -n "${WK_T_ROOT-}" ] || { echo "not root" >&2; exit 77; }; touch $T/trusted ;;\nesac\n',
+    "codesign": 'case "$1" in\n-d) f=$4; echo "Executable=$f" >&2\n'
+                '    id=$(sed -n "s/^# signed //p" "$f")\n'
+                '    if [ -n "$id" ]; then echo "designated => identifier pueued and certificate leaf = H\\"$id\\""; else echo \'designated => cdhash H"5f"\'; fi ;;\n'
+                '--force) eval f=\\${$#}; echo "# signed $3" >> "$f" ;;\nesac\n',
+}
+
+
 class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
     """pueued's launchd agent, as the pueue role run by a real Ansible on this machine as a Mac leaves it: the pinned
     binaries are scripts of the test's already in the cache, and `launchctl` is a script of the test's that holds an
@@ -301,8 +318,10 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
         self.addCleanup(shutil.rmtree, os.environ["HOME"] + "/Library")
         os.makedirs(self.agents)
         self.bin = "%s/wk/cache/pueue-%s" % (self.tmp, VARS["wk_pueue_version"])
+        self.signed, self.codesign = self.tmp + "/wk/pueue/pueued", self.tmp + "/wk/codesign"
         t = self.tmp
-        for path, text in ((self.bin + "/pueue", "#!/bin/sh\necho '{}'\n"), (self.bin + "/pueued", "#!/bin/sh\n"),
+        for path, text in ((self.bin + "/pueue", "#!/bin/sh\necho '{}'\n"), (self.bin + "/pueued", "#!/bin/sh\necho 'pueued %s'\n" % VARS["wk_pueue_version"]),
+                           *[(t + "/bin/" + name, SIGNING_TOOL % t + script) for name, script in SIGNING_TOOLS.items()], (t + "/bin/sudo", SUDO),
                            (t + "/bin/launchctl", '#!/bin/sh\necho "$*" >> %s/asked\ncase "$1" in\n'
                                                   'print) if [ -e %s/going ]; then rm %s/going; else [ -e %s/loaded ]; fi ;;\n'
                                                   'bootout) mv %s/loaded %s/going ;;\n'
@@ -323,24 +342,35 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
         with open(t + "/vars.json", "w") as f:
             json.dump({"wk_home": t + "/wk", "wk_pueue_platform": "toy", "wk_pueue_assets": assets}, f)
 
-    def play(self, *extra):
+    def play(self, *extra, code=0):
         """(what Ansible printed, what launchctl was asked since the last play)."""
         r = subprocess.run([self.ansible, "-i", self.tmp + "/hosts", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
                             "-e", "ansible_python_interpreter={{ ansible_playbook_python }}", *extra, self.tmp + "/play.yml"],
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.tmp,
                            env=dict(os.environ, PATH=self.tmp + "/bin" + os.pathsep + REAL_PATH, ANSIBLE_ROLES_PATH=ROOT + "/ansible/roles",
                                     ANSIBLE_LOCAL_TEMP=self.tmp + "/local", ANSIBLE_REMOTE_TEMP=self.tmp + "/remote"))
-        self.assertEqual(r.returncode, 0, r.stdout.decode())
-        with open(self.tmp + "/asked") as f:
-            asked = f.read().splitlines()
-        os.remove(self.tmp + "/asked")
+        self.assertEqual(r.returncode, code, r.stdout.decode())
+        asked = []
+        if os.path.exists(self.tmp + "/asked"):
+            with open(self.tmp + "/asked") as f:
+                asked = f.read().splitlines()
+            os.remove(self.tmp + "/asked")
         return r.stdout.decode(), asked
+
+    def signing(self):
+        """What openssl, security and codesign were asked since the last call, and by whom, the test's directory as T."""
+        if not os.path.exists(self.tmp + "/signing"):
+            return []
+        with open(self.tmp + "/signing") as f:
+            lines = [line.replace(self.tmp, "T") for line in f.read().splitlines()]
+        os.remove(self.tmp + "/signing")
+        return lines
 
     def test_live_the_agent_is_interactive_and_runs_pueued_under_wks_config_with_the_systems_path(self):
         self.play()
         with open(self.agents + "/wk.pueued.plist", "rb") as f:
             agent = plistlib.load(f)
-        self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": [self.bin + "/pueued", "--config", self.tmp + "/wk/pueue/pueue.yml"],
+        self.assertEqual(agent, {"Label": "wk.pueued", "ProgramArguments": [self.signed, "--config", self.tmp + "/wk/pueue/pueue.yml"],
                                  "EnvironmentVariables": {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}, "ProcessType": "Interactive",
                                  "RunAtLoad": True, "KeepAlive": True})
 
@@ -359,6 +389,49 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
             self.assertEqual(plistlib.load(f)["ProgramArguments"], ["/elsewhere/pueued"])
         out, asked = self.play(*moved)
         self.assertEqual(("changed=0" in out, asked), (True, ["print " + service]), out)
+
+
+    def test_live_pueued_is_a_copy_signed_by_an_identity_made_once_and_trusted_once_and_its_requirement_is_read_back(self):
+        service, plist = "gui/%d/wk.pueued" % os.getuid(), self.agents + "/wk.pueued.plist"
+        made = ["user openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config req.conf -keyout key.pem -out new.pem",
+                "user openssl pkcs12 -export -inkey key.pem -in new.pem -out id.p12 -passout pass:wk -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1",
+                "user security create-keychain -p  T/wk/codesign/wk.keychain", "user security set-keychain-settings T/wk/codesign/wk.keychain",
+                "user security unlock-keychain -p  T/wk/codesign/wk.keychain",
+                "user security import id.p12 -k T/wk/codesign/wk.keychain -P wk -T /usr/bin/codesign",
+                "user security set-key-partition-list -S apple-tool:,apple: -s -k  T/wk/codesign/wk.keychain"]
+        read = ["user openssl x509 -in T/wk/codesign/cert.pem -noout -fingerprint -sha1", "user security verify-cert -c T/wk/codesign/cert.pem -p codeSign"]
+        requirement = "user codesign -d -r - T/wk/pueue/pueued"
+        signs = [requirement, "user security unlock-keychain -p  T/wk/codesign/wk.keychain",
+                 "user codesign --force --sign 0a1b2c3d4e --identifier pueued --keychain T/wk/codesign/wk.keychain T/wk/pueue/pueued", requirement]
+        trusts = ["root security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain T/wk/codesign/cert.pem"]
+        # A dry run makes nothing.
+        out, asked = self.play("--check")
+        self.assertEqual((self.signing(), os.path.exists(self.codesign + "/cert.pem")), ([], False), out)
+        # The first setup: the identity made, trusted by root, the copy signed with it, and the agent loaded running it.
+        out, asked = self.play()
+        self.assertEqual(self.signing(), made + read + trusts + signs, out)
+        self.assertEqual(asked, ["print " + service, "bootstrap gui/%d %s" % (os.getuid(), plist)])
+        self.assertIn('"msg": "%s: designated => identifier pueued and certificate leaf = H\\"0a1b2c3d4e\\""' % self.signed, out)
+        self.assertEqual((sorted(os.listdir(self.codesign)), stat.S_IMODE(os.stat(self.codesign).st_mode)), (["cert.pem", "wk.keychain-db"], 0o700))
+        # Again: the identity, its trust and the signature read, nothing made, and the agent left alone.
+        out, asked = self.play()
+        self.assertEqual(("changed=0" in out, self.signing(), asked), (True, read + [requirement, requirement], ["print " + service]), out)
+        # A copy of another pin (as a new pin finds it): the pin's copied over it and signed with the same identity, so
+        # the requirement is the same, and the agent booted out and loaded again to run it.
+        with open(self.signed, "w") as f:
+            f.write("#!/bin/sh\necho 'pueued 0.0.1'\n# signed 0A:1B:2C:3D:4E\n")
+        out, asked = self.play()
+        self.assertEqual(self.signing(), read + signs, out)
+        self.assertEqual(asked, ["print " + service, "bootout " + service, "print " + service, "print " + service,
+                                 "bootstrap gui/%d %s" % (os.getuid(), plist)])
+        self.assertEqual(subprocess.run([self.signed, "--version"], stdout=subprocess.PIPE, text=True).stdout, "pueued %s\n" % VARS["wk_pueue_version"])
+
+    def test_live_a_signature_whose_requirement_does_not_name_the_identity_fails_the_setup(self):
+        with open(self.tmp + "/bin/codesign", "w") as f:
+            f.write(SIGNING_TOOL % self.tmp + 'echo \'designated => cdhash H"5f"\'\n')
+        out, asked = self.play(code=2)
+        self.assertIn("Read its designated requirement again", out)
+        self.assertEqual(asked, [])
 
 
 class TestAMacLetsOpenSSHIn(unittest.TestCase):
@@ -1293,7 +1366,7 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
                     "    - ansible.builtin.include_role:\n        name: bench\n        tasks_from: screen\n")
         with open(t + "/vars.json", "w") as f:
             json.dump({"wk_pueue": [t + "/pueue", "--config", t + "/pueue.yml"], "wk_mac_python": t + "/python3-mac",
-                       "wk_consent_wait": 4, "wk_pueue_bin": "/Users/u/wk/cache/pueue-x"}, f)
+                       "wk_consent_wait": 4, "wk_pueued_bin": "/Users/u/wk/pueue/pueued"}, f)
 
     def play(self, *extra):
         r = subprocess.run([self.ansible, "-i", "localhost,", "-e", "@" + ROOT + "/ansible/group_vars/all.json", "-e", "@" + self.tmp + "/vars.json",
@@ -1316,7 +1389,7 @@ class TestPueuedIsAskedForTheScreen(unittest.TestCase):
         code, out, calls = self.play()
         self.assertEqual((code, "failed=1" in out, calls), (2, True, asked), out)
         self.assertIn("answer the panel pueued raised (it stays up): Open System Settings, and pueued switched on in Privacy & Security, "
-                      "Screen & System Audio Recording; with no panel, there: +, shift-command-G /Users/u/wk/cache/pueue-x/pueued, Open. "
+                      "Screen & System Audio Recording; with no panel, there: +, shift-command-G /Users/u/wk/pueue/pueued, Open. "
                       "Nobody did within 4 s; then type the setup again.", out)
         self.assertEqual([n for n in os.listdir(self.tmp + "/state") if n.startswith("task-")], [])
         # Answered during the wait: changed, and nothing fails.

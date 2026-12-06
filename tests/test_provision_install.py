@@ -149,15 +149,15 @@ STEPS = """==> installing mac, in order (the line's key is good once, for 24 hou
     2. Setup Assistant: the account jm, an administrator, its password the one given to `wk key set mac/mac/password`;
        no Apple Account, FileVault off; Siri, analytics, Screen Time and Location Services declined.
     3. System Settings, Lock Screen: never require a password, never start the screen saver.
-       System Settings, Battery, Charging: Charge Limit 80%% (it is on its charger for good; macOS has no command for it).
+       System Settings, Battery, Charging: Charge Limit 80% (it is on its charger for good; macOS has no command for it).
     4. On its charger, lid open.
     5. In Terminal there: the line below (it asks for the password once).
     6. Here, twice (the second changes nothing): wk machine setup mac
     7. At mac's screen: answer the panel pueued raised during the setup, Open System Settings, and switch pueued on in
-       Privacy & Security, Screen & System Audio Recording (run-benchmark screenshots each run). With no panel there: +,
-       shift-command-G /Users/jm/wk/cache/pueue-%s/pueued, Open, and pueued switched on.
+       Privacy & Security, Screen & System Audio Recording (the panels guard reads windows' images). With no panel there: +,
+       shift-command-G /Users/jm/wk/pueue/pueued, Open, and pueued switched on.
     8. Here: wk machine check mac, and again with --from <a workstation>; on mac: wk doctor
-""" % VARS["wk_pueue_version"]
+"""
 LACKS = ("tailnet-api-key (the old node is retired and the join key made with it): `wk key set tailnet-api-key`",
          "mac/mac/password (the account's password, which the setup switches automatic login on with): `wk key set mac/mac/password`",
          "%s (the setup installs Xcode from it): download it from https://developer.apple.com/download/all/ into /home/u/wk/cache/"

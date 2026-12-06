@@ -1,8 +1,10 @@
 ---
-# A Mac's pueued may record the screen: run-benchmark screenshots every successful run of a browser suite (WebKit bug
-# 292793), and macOS's TCC asks the consent of the process responsible for the screenshot, which for a task is pueued
-# (tccd's log on tolken, 2026-12-03; over ssh it is the ssh server, sshd since 2026-12-04 and tailscaled before, so the
-# consent is asked from a task, not from Ansible's own session). Where pueued has none, a one-shot task of its asks
+# A Mac's pueued may record the screen: the `panels` guard reads each window's image to tell a notification from Notification
+# Center's empty window (lib/wk/bench/guards.py, PANELS), and macOS's TCC asks the consent of the process responsible,
+# which for a task is pueued (tccd's log on tolken, 2026-12-03; over ssh it is the ssh server, sshd since 2026-12-04 and
+# tailscaled before, so the consent is asked from a task, not from Ansible's own session). run-benchmark's screenshots
+# no longer want it: wk's harness skips them (lib/wk/bench/harness.py, K22). pueued is signed by wk's own identity, so
+# the answer outlives a pueue pin (the pueue role's sign.yml). Where pueued has none, a one-shot task of its asks
 # for it once (screen_capture.py), which raises macOS's panel at the Mac's screen; answering it is a person's (`wk
 # doctor`'s `screen capture` row). Where it has it, the task asks nothing. The task is removed whatever happens, as `wk doctor`'s own read of it is.
 - name: Ask for pueued's screen capture where it has none
@@ -36,7 +38,7 @@
         msg: >-
           at the screen of {{ inventory_hostname }}, answer the panel pueued raised (it stays up): Open System Settings, and pueued
           switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, shift-command-G
-          {{ wk_pueue_bin }}/pueued, Open. Nobody did within {{ wk_consent_wait }} s; then type the setup again.
+          {{ wk_pueued_bin }}, Open. Nobody did within {{ wk_consent_wait }} s; then type the setup again.
       when: wk_screen_said[-1:] != ['granted']
       vars:
         wk_screen_said: "{{ ((wk_screen_log.stdout | from_json)[wk_screen_task.stdout | trim].output | default('')).splitlines() }}"

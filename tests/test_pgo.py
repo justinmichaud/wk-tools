@@ -12,7 +12,7 @@ from tests.provision import CLAMSHELL, LID, mac, provisioned, server
 from tests.test_bench import HEAD, TASK
 from tests.world import World
 from wk import webkit
-from wk.bench import pgo
+from wk.bench import pgo, suites
 from wk.core.machine import Result
 from wk.core.vars import VARS
 
@@ -158,7 +158,7 @@ class TestAMacBuild(Pgo):
                                        "--benchmark-custom-options speedometer3 timeout:7200 http-server-type:builtin local-copy:%s "
                                        "--benchmark-custom-options jetstream3 timeout:7200 http-server-type:builtin local-copy:%s "
                                        "--benchmark-custom-options motionmark timeout:7200 http-server-type:builtin "
-                                       "--build-directory %s --browser minibrowser --platform osx" % (pgo.HARNESS, base, SP3, JS3, gen)))
+                                       "--build-directory %s --browser minibrowser --platform osx" % (suites.HARNESS, base, SP3, JS3, gen)))
         self.assertEqual([c[1] for c in ran[3:6]], ["sh -c %s %s/profiles/output/%s.profdata" % (pgo.SHOW, base, f) for f in ("JavaScriptCore", "WebCore", "WebKit")])
         self.assertIn("--release --lto-mode=full WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed "
                       "ENABLE_USER_SCRIPT_SANDBOXING=NO -jobs" % base, ran[6][1])
@@ -166,10 +166,10 @@ class TestAMacBuild(Pgo):
         self.assertEqual(self.outputs().splitlines()[1], "built: %s/Release-pgo/Release" % OUT)
 
     def test_the_harness_is_run_benchmark_from_the_checkout_and_says_so_elsewhere(self):
-        self.assertTrue(os.path.isfile(pgo.HARNESS) and pgo.HARNESS.endswith("/lib/wk/bench/pgo_run_benchmark.py"), pgo.HARNESS)
+        self.assertTrue(os.path.isfile(suites.HARNESS) and suites.HARNESS.endswith("/lib/wk/bench/harness.py"), suites.HARNESS)
         with tempfile.TemporaryDirectory() as empty:
-            r = subprocess.run([sys.executable, "-I", pgo.HARNESS, "--plan", "speedometer3"], cwd=empty, capture_output=True, text=True)
-        self.assertEqual((r.returncode, r.stderr), (1, "pgo_run_benchmark: not run from a WebKit checkout, there is no Tools/Scripts/run-benchmark under %s\n" % empty))
+            r = subprocess.run([sys.executable, "-I", suites.HARNESS, "--plan", "speedometer3"], cwd=empty, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (1, "harness: not run from a WebKit checkout, there is no Tools/Scripts/run-benchmark under %s\n" % empty))
 
 
 class TestAJscBuildOnLinux(Pgo):

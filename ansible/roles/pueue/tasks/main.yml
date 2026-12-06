@@ -96,6 +96,9 @@
     # The agent's ProcessType is Interactive: launchd starts any other agent, and so every build and test pueued
     # runs, as a daemon at the scheduler's priority 20, where a login shell's processes are at 31 (measured on tolken).
     # A fresh account has no LaunchAgents of its own until something of its session makes the directory.
+    - name: Sign pueued with wk's own identity
+      ansible.builtin.import_tasks: sign.yml
+
     - name: Make the user's LaunchAgents directory
       ansible.builtin.file:
         path: "{{ wk_pueue_agent | dirname }}"
@@ -117,18 +120,19 @@
       failed_when: false
       check_mode: false
 
-    # launchd reads a plist only at bootstrap, so a changed one is booted out first; a setup runs on an idle server.
-    - name: Unload the agent its plist changed under
+    # launchd reads a plist only at bootstrap, so a changed one is booted out first, as is an agent whose binary was
+    # copied or signed again under it (sign.yml); a setup runs on an idle server.
+    - name: Unload the agent its plist or binary changed under
       ansible.builtin.command:
         argv: [launchctl, bootout, "{{ wk_launchd_domain }}/wk.pueued"]
-      when: wk_pueued_loaded.rc == 0 and wk_pueued_plist is changed
+      when: wk_pueued_loaded.rc == 0 and wk_pueued_new
       changed_when: true
 
     # bootout returns before launchd has let go of the agent, and launchd refuses to bootstrap one it still holds.
     - name: Wait for launchd to have let go of it
       ansible.builtin.command:
         argv: [launchctl, print, "{{ wk_launchd_domain }}/wk.pueued"]
-      when: wk_pueued_loaded.rc == 0 and wk_pueued_plist is changed and not ansible_check_mode
+      when: wk_pueued_loaded.rc == 0 and wk_pueued_new and not ansible_check_mode
       register: wk_pueued_held
       changed_when: false
       failed_when: false
@@ -139,8 +143,10 @@
     - name: Load the agent
       ansible.builtin.command:
         argv: [launchctl, bootstrap, "{{ wk_launchd_domain }}", "{{ wk_pueue_agent }}"]
-      when: wk_pueued_loaded.rc != 0 or wk_pueued_plist is changed
+      when: wk_pueued_loaded.rc != 0 or wk_pueued_new
       changed_when: true
+  vars:
+    wk_pueued_new: "{{ wk_pueued_plist is changed or wk_pueued_signed is changed }}"
 
 # The build group, one build at a time, is made by `wk build` itself whenever it is absent (wk.tasks.pueue): the role
 # only proves the daemon answers.

@@ -7,6 +7,7 @@ import os
 import pwd
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -98,18 +99,17 @@ class TestTheGuardsBeforeQueuing(Bench):
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
 
-    def test_screen_recording_refuses_a_browser_suite_and_is_not_read_for_the_shells_which_read_the_accessibility_and_the_panels(self):
+    def test_screen_recording_which_the_panels_images_need_refuses_every_suite_a_browsers_and_the_shells(self):
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.m.files[PORT % "x"] = ""
         self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo\n" % HEAD
-        r = self.bench("bench", "x", "sp3")
-        self.assertEqual(r.code, 1)
-        self.assertIn("    screen capture: pueued may not record the screen, and run-benchmark screenshots each run\n"
-                      "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
-        self.w.tasks("mac").reads.clear()
-        self.assertEqual(self.bench("--dry-run", "bench", "x", "js3").code, 0)
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
+        for suite in ("sp3", "js3"):
+            r = self.bench("bench", "x", suite)
+            self.assertEqual(r.code, 1)
+            self.assertIn("    screen capture: pueued may not record the screen, and the panels guard reads windows' images\n"
+                          "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
+            self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
+            self.w.tasks("mac").reads.clear()
 
     def test_a_panel_on_screen_is_dismissed_at_the_start_for_every_suite_and_the_accessibility_it_needs_refuses(self):
         self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\nread 7\n")
@@ -536,16 +536,17 @@ class TestTheBrowserSuites(AB):
             self.m.files["/home/u/wk/ws/%s/build/Release-pgo/wk-built" % ws] = "%s mac-release-pgo\n" % head
 
     def run_benchmark(self, ws, plan, out, leg, copy=None):
-        return (["Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws]
+        return (["python3", suites.HARNESS, "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws]
                 + (["--local-copy", copy] if copy else []) + ["--diagnose-directory", out + leg + "/diagnose", "--output-file", out + leg + "/result.json"])
 
     def answer(self, cwd, argv):
         if "--read-results-json" in argv:
             return SP3
+        if argv[:2] == ["python3", suites.HARNESS]:
+            self.m.files[argv[-1]] = '{"Speedometer-3": {}}\n'
+            return "Starting the benchmark\n"
         if argv[0] == "python3":
             return COMPARED
-        self.m.files[argv[-1]] = '{"Speedometer-3": {}}\n'
-        return "Starting the benchmark\n"
 
     def test_sp3_alone_is_a_leg_a_round_of_run_benchmark_at_the_plans_count_of_the_pinned_payload_and_upstreams_reading_of_each_json_is_the_result(self):
         r = self.w.wk("--dry-run", "bench", "x", "sp3")
@@ -571,7 +572,7 @@ class TestTheBrowserSuites(AB):
         self.assertEqual(self.summary(suite="motionmark").splitlines()[1:-1], COMPARED.splitlines())
         self.upstream(self.answer)
         self.assertEqual(self.task("sp2", "--preset", "mac-release-pgo", "--rounds", "1").code, 0)
-        self.assertEqual(self.ran[0][1][2], "speedometer2")
+        self.assertEqual(self.ran[0][1][3], "speedometer2")
 
 
 WEBKIT = pwd.getpwuid(os.getuid()).pw_dir + "/src/WebKit"     # the login's own home: the suite's HOME is a scratch one
@@ -617,6 +618,30 @@ class TestUpstreamsRunJscBenchmarks(unittest.TestCase):
         built = [suites.jsc(preset, ws)[0] for _, ws in arms]
         self.assertEqual(set(runs), {("export LD_LIBRARY_PATH=%s/lib" % b, b + "/bin/jsc") for b in built})
         self.assertEqual(runs.count(runs[0]) * 2, len(runs))
+
+
+class TestTheHarnessTakesNoScreenshot(unittest.TestCase):
+    """wk's harness loaded as a leg loads it, in the WebKit checkout of the login's home: upstream's own driver classes,
+    with a `screencapture` of the test's on the PATH that leaves the file it is asked for. The minibrowser driver's
+    screenshot, which both runners take after a successful iteration (K22), leaves nothing; the safari driver's, which
+    the harness leaves alone, reaches screencapture."""
+
+    def test_live_the_minibrowser_drivers_screenshot_does_nothing_and_upstreams_still_runs_screencapture(self):
+        if not os.path.exists(WEBKIT + "/Tools/Scripts/run-benchmark"):
+            self.skipTest("live: no WebKit checkout at %s" % WEBKIT)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        os.mkdir(tmp.name + "/bin")
+        with open(tmp.name + "/bin/screencapture", "w") as f:
+            f.write('#!/bin/sh\necho shot > "$1"\n')
+        os.chmod(tmp.name + "/bin/screencapture", 0o755)
+        program = ("import runpy, sys\nns = runpy.run_path(sys.argv[1])\n"
+                   "for name in ('MINIBROWSER', 'SAFARI'):\n"
+                   "    ns[name]._save_screenshot_to_path(None, sys.argv[2], name + '.jpg')\n"
+                   "print(ns['MINIBROWSER'].pgo_profile_output_directories is ns['SAFARI'].pgo_profile_output_directories)\n")
+        r = subprocess.run([sys.executable, "-c", program, suites.HARNESS, tmp.name], cwd=WEBKIT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           env=dict(os.environ, PATH=tmp.name + "/bin" + os.pathsep + REAL_PATH))
+        self.assertEqual((r.returncode, r.stdout.decode().splitlines()[-1:], sorted(os.listdir(tmp.name))), (0, ["True"], ["SAFARI.jpg", "bin"]), r.stdout.decode())
 
 
 class TestUpstreamsRunBenchmarkReading(unittest.TestCase):

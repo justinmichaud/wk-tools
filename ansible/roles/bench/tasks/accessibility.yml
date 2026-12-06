@@ -36,7 +36,7 @@
         msg: >-
           at the screen of {{ inventory_hostname }}, answer the panel pueued raised (it stays up): Open System Settings, and pueued
           switched on in Privacy & Security, Accessibility; with no panel, there: +, shift-command-G
-          {{ wk_pueue_bin }}/pueued, Open. Nobody did within {{ wk_consent_wait }} s; then type the setup again.
+          {{ wk_pueued_bin }}, Open. Nobody did within {{ wk_consent_wait }} s; then type the setup again.
       when: wk_access_said[-1:] != ['granted']
       vars:
         wk_access_said: "{{ ((wk_access_log.stdout | from_json)[wk_access_task.stdout | trim].output | default('')).splitlines() }}"

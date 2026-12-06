@@ -1,0 +1,104 @@
+---
+# A Mac's pueued signed by a code-signing identity of wk's own (K22, 2026-12-06; the person: "I expect this process to
+# be automated as much as possible, I'm not going to manually fiddle with adding pueued every update"). macOS's TCC
+# keeps a consent (Accessibility, Screen Recording) to a bare executable under its path and its designated requirement
+# (a program of another requirement at the path is asked again; to be read live in Apple's own words). The pin's
+# pueued is ad-hoc, linker-signed, so its requirement is its cdhash (tolken, 2026-12-05: `designated => cdhash H"..."`)
+# and its path names the pin: every pin was a new consent. Here the agent runs a copy at one path for every pin
+# (wk_pueued_bin), signed with one identity, so its requirement is `identifier pueued and certificate leaf = H"<the
+# certificate's SHA-1>"` for every pin (the form codesign gave on tolken, 2026-12-05; Apple's TN2206 and the Code
+# Signing Requirement Language describe it): one answer per Mac, ever. The first setup after this change moves the
+# path and the requirement once, so it asks each consent once more, and the bench role's tasks wait for the answers.
+- name: Make the directory of wk's code-signing identity
+  ansible.builtin.file:
+    path: "{{ wk_codesign_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Make wk's code-signing identity where there is none
+  ansible.builtin.script:
+    cmd: identity.sh {{ wk_codesign_dir | quote }}
+    executable: /bin/sh
+    creates: "{{ wk_codesign_dir }}/cert.pem"
+
+- name: Sign pueued with it
+  when: not ansible_check_mode
+  block:
+    - name: Read the identity's SHA-1
+      ansible.builtin.command:
+        argv: [openssl, x509, -in, "{{ wk_codesign_dir }}/cert.pem", -noout, -fingerprint, -sha1]
+      register: wk_codesign_fingerprint
+      changed_when: false
+
+    # Trusted for code signing in the System keychain, as K22 was designed on 2026-12-05: a leaf's hash names no
+    # anchor, so the requirement may well hold untrusted, and the trust is there to make TCC's acceptance sure (whether
+    # it is needed is to be read live). Root's, by the passwordless sudo a Mac server has. Whether macOS lets root
+    # change the admin trust settings with nobody at the screen is to be read live: where it refuses, the setup fails
+    # here saying so.
+    - name: Ask whether the system trusts it for code signing
+      ansible.builtin.command:
+        argv: [security, verify-cert, -c, "{{ wk_codesign_dir }}/cert.pem", -p, codeSign]
+      register: wk_codesign_trusted
+      changed_when: false
+      failed_when: false
+
+    - name: Trust it for code signing in the System keychain
+      ansible.builtin.command:
+        argv: [security, add-trusted-cert, -d, -r, trustRoot, -p, codeSign, -k, /Library/Keychains/System.keychain,
+               "{{ wk_codesign_dir }}/cert.pem"]
+      become: true
+      when: wk_codesign_trusted.rc != 0
+      changed_when: true
+
+    # The pin's own file stays as get_url checked it; the copy is the pin's while it says the pin's version.
+    - name: Ask the signed copy's version
+      ansible.builtin.command:
+        argv: ["{{ wk_pueued_bin }}", --version]
+      register: wk_pueued_copy
+      changed_when: false
+      failed_when: false
+
+    - name: Copy the pin's pueued to the signed one's path
+      ansible.builtin.copy:
+        src: "{{ wk_pueue_bin }}/pueued"
+        dest: "{{ wk_pueued_bin }}"
+        remote_src: true
+        mode: "0755"
+      when: wk_pueued_copy.rc != 0 or wk_pueue_version not in wk_pueued_copy.stdout.split()
+
+    - name: Read its designated requirement
+      ansible.builtin.command:
+        argv: [codesign, -d, -r, "-", "{{ wk_pueued_bin }}"]
+      register: wk_pueued_requirement
+      changed_when: false
+      failed_when: false
+
+    - name: Unlock the identity's keychain
+      ansible.builtin.command:
+        argv: [security, unlock-keychain, -p, "", "{{ wk_codesign_dir }}/wk.keychain"]
+      when: wk_codesign_wanted not in wk_pueued_said
+      changed_when: false
+
+    - name: Sign it
+      ansible.builtin.command:
+        argv: [codesign, --force, --sign, "{{ wk_codesign_sha1 }}", --identifier, pueued, --keychain,
+               "{{ wk_codesign_dir }}/wk.keychain", "{{ wk_pueued_bin }}"]
+      register: wk_pueued_signed
+      when: wk_codesign_wanted not in wk_pueued_said
+      changed_when: true
+
+    - name: Read its designated requirement again
+      ansible.builtin.command:
+        argv: [codesign, -d, -r, "-", "{{ wk_pueued_bin }}"]
+      register: wk_pueued_requirement
+      changed_when: false
+      failed_when: wk_codesign_wanted not in wk_pueued_said
+
+    - name: Say pueued's designated requirement
+      ansible.builtin.debug:
+        msg: "{{ wk_pueued_bin }}: {{ wk_codesign_wanted }}"
+  vars:
+    wk_codesign_sha1: "{{ wk_codesign_fingerprint.stdout.split('=')[-1] | replace(':', '') | lower }}"
+    wk_codesign_wanted: 'designated => identifier pueued and certificate leaf = H"{{ wk_codesign_sha1 }}"'
+    # codesign prints the requirement on its standard output and `Executable=` on its standard error.
+    wk_pueued_said: "{{ wk_pueued_requirement.stdout_lines + wk_pueued_requirement.stderr_lines }}"

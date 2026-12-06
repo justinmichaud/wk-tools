@@ -172,22 +172,22 @@ class TestTheMacsGuards(Guards):
         self.m.on(tuple(guards.PANELS), Result(124, "", "the task did not end in 60 s"))
         self.assertEqual(self.row("panels")[:2], ("unknown", "the task did not end in 60 s"))
 
-    def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_pueued_where_system_settings_grants_it(self):
+    def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_the_signed_pueued_where_system_settings_grants_it(self):
         self.assertEqual(self.row("screen capture")[:2], ("ok", "pueued may record the screen"))
         self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
         self.assertNotIn(tuple(guards.SCREEN), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (
-            "missing", "pueued may not record the screen, and run-benchmark screenshots each run",
+            "missing", "pueued may not record the screen, and the panels guard reads windows' images",
             "at the screen of mac, answer the panel pueued raises during `wk machine setup mac` (typed on vault): Open System Settings, "
             "and pueued switched on in Privacy & Security, Screen & System Audio Recording; with no panel, there: +, shift-command-G "
-            "/home/u/wk/cache/pueue-%s/pueued, Open" % VARS["wk_pueue_version"])})))
+            "/home/u/wk/pueue/pueued, Open")})))
         self.m.on(tuple(guards.SCREEN), Result(124, "", "the task did not end in 60 s"))
         self.assertEqual(self.row("screen capture")[:2], ("unknown", "the task did not end in 60 s"))
         self.m.on(tuple(guards.SCREEN), "Traceback\n")
         self.assertEqual(self.row("screen capture")[:2], ("unknown", "a task's preflight printed 'Traceback'"))
 
-    def test_accessibility_is_read_by_a_task_and_missing_names_pueued_where_system_settings_grants_it(self):
+    def test_accessibility_is_read_by_a_task_and_missing_names_the_signed_pueued_where_system_settings_grants_it(self):
         self.assertEqual(self.row("accessibility")[:2], ("ok", "pueued may use the Accessibility API"))
         self.assertIn(tuple(guards.ACCESSIBILITY), self.w.tasks("mac").reads)
         self.assertNotIn(tuple(guards.ACCESSIBILITY), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
@@ -196,7 +196,7 @@ class TestTheMacsGuards(Guards):
             "missing", "pueued may not use the Accessibility API, and wk dismisses notifications through it",
             "at the screen of mac, answer the panel pueued raises during `wk machine setup mac` (typed on vault): Open System Settings, "
             "and pueued switched on in Privacy & Security, Accessibility; with no panel, there: +, shift-command-G "
-            "/home/u/wk/cache/pueue-%s/pueued, Open" % VARS["wk_pueue_version"]))))
+            "/home/u/wk/pueue/pueued, Open"))))
         self.m.on(tuple(guards.ACCESSIBILITY), Result(124, "", "the task did not end in 60 s"))
         self.assertEqual(self.row("accessibility")[:2], ("unknown", "the task did not end in 60 s"))
         self.m.on(tuple(guards.ACCESSIBILITY), "Traceback\n")
