@@ -286,14 +286,13 @@ class TestTheInventoryScript(unittest.TestCase):
 
 # A Mac's code-signing tools as the pueue role's sign.yml and identity.sh call them: each writes who ran it and its words
 # to `signing`. openssl writes the files it is asked for and gives the certificate's fingerprint; security keeps the
-# keychain and, root's alone, the System keychain's trust; codesign appends its identity to the file it signs, as a
+# keychain; codesign appends its identity to the file it signs, as a
 # signature lives in the file (a copy of the pin's is unsigned again), and gives the requirement it makes.
 SIGNING_TOOL = '#!/bin/sh\nT=%s\necho "${WK_T_ROOT:-user} ${0##*/} $*" >> $T/signing\n'
 SIGNING_TOOLS = {
     "openssl": 'case "$1" in\nx509) echo "SHA1 Fingerprint=0A:1B:2C:3D:4E" ;;\n'
                '*) while [ $# -gt 0 ]; do case "$1" in -keyout|-out) echo made > "$2" ;; esac; shift; done ;;\nesac\n',
-    "security": 'case "$1" in\ncreate-keychain) touch "$4-db" ;;\nverify-cert) test -e $T/trusted || { echo "CSSMERR_TP_NOT_TRUSTED"; exit 1; } ;;\n'
-                'add-trusted-cert) [ -n "${WK_T_ROOT-}" ] || { echo "not root" >&2; exit 77; }; touch $T/trusted ;;\nesac\n',
+    "security": 'case "$1" in\ncreate-keychain) touch "$4-db" ;;\nesac\n',
     "codesign": 'case "$1" in\n-d) f=$4; echo "Executable=$f" >&2\n'
                 '    id=$(sed -n "s/^# signed //p" "$f")\n'
                 '    if [ -n "$id" ]; then echo "designated => identifier pueued and certificate leaf = H\\"$id\\""; else echo \'designated => cdhash H"5f"\'; fi ;;\n'
@@ -391,7 +390,7 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
         self.assertEqual(("changed=0" in out, asked), (True, ["print " + service]), out)
 
 
-    def test_live_pueued_is_a_copy_signed_by_an_identity_made_once_and_trusted_once_and_its_requirement_is_read_back(self):
+    def test_live_pueued_is_a_copy_signed_by_an_identity_made_once_never_trusted_and_its_requirement_is_read_back(self):
         service, plist = "gui/%d/wk.pueued" % os.getuid(), self.agents + "/wk.pueued.plist"
         made = ["user openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config req.conf -keyout key.pem -out new.pem",
                 "user openssl pkcs12 -export -inkey key.pem -in new.pem -out id.p12 -passout pass:wk -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1",
@@ -399,21 +398,22 @@ class TestAMacsTasksRunAsAPersonsWould(unittest.TestCase):
                 "user security unlock-keychain -p  T/wk/codesign/wk.keychain",
                 "user security import id.p12 -k T/wk/codesign/wk.keychain -P wk -T /usr/bin/codesign",
                 "user security set-key-partition-list -S apple-tool:,apple: -s -k  T/wk/codesign/wk.keychain"]
-        read = ["user openssl x509 -in T/wk/codesign/cert.pem -noout -fingerprint -sha1", "user security verify-cert -c T/wk/codesign/cert.pem -p codeSign"]
+        # Never trusted: the leaf's hash names no anchor, and the System keychain's trust cannot be set with nobody at the
+        # screen (tolken, 2026-12-06; sign.yml says).
+        read = ["user openssl x509 -in T/wk/codesign/cert.pem -noout -fingerprint -sha1"]
         requirement = "user codesign -d -r - T/wk/pueue/pueued"
         signs = [requirement, "user security unlock-keychain -p  T/wk/codesign/wk.keychain",
                  "user codesign --force --sign 0a1b2c3d4e --identifier pueued --keychain T/wk/codesign/wk.keychain T/wk/pueue/pueued", requirement]
-        trusts = ["root security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain T/wk/codesign/cert.pem"]
         # A dry run makes nothing.
         out, asked = self.play("--check")
         self.assertEqual((self.signing(), os.path.exists(self.codesign + "/cert.pem")), ([], False), out)
-        # The first setup: the identity made, trusted by root, the copy signed with it, and the agent loaded running it.
+        # The first setup: the identity made, the copy signed with it, and the agent loaded running it.
         out, asked = self.play()
-        self.assertEqual(self.signing(), made + read + trusts + signs, out)
+        self.assertEqual(self.signing(), made + read + signs, out)
         self.assertEqual(asked, ["print " + service, "bootstrap gui/%d %s" % (os.getuid(), plist)])
         self.assertIn('"msg": "%s: designated => identifier pueued and certificate leaf = H\\"0a1b2c3d4e\\""' % self.signed, out)
         self.assertEqual((sorted(os.listdir(self.codesign)), stat.S_IMODE(os.stat(self.codesign).st_mode)), (["cert.pem", "wk.keychain-db"], 0o700))
-        # Again: the identity, its trust and the signature read, nothing made, and the agent left alone.
+        # Again: the identity and the signature read, nothing made, and the agent left alone.
         out, asked = self.play()
         self.assertEqual(("changed=0" in out, self.signing(), asked), (True, read + [requirement, requirement], ["print " + service]), out)
         # A copy of another pin (as a new pin finds it): the pin's copied over it and signed with the same identity, so

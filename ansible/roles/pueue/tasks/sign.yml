@@ -30,26 +30,11 @@
       register: wk_codesign_fingerprint
       changed_when: false
 
-    # Trusted for code signing in the System keychain, as K22 was designed on 2026-12-05: a leaf's hash names no
-    # anchor, so the requirement may well hold untrusted, and the trust is there to make TCC's acceptance sure (whether
-    # it is needed is to be read live). Root's, by the passwordless sudo a Mac server has. Whether macOS lets root
-    # change the admin trust settings with nobody at the screen is to be read live: where it refuses, the setup fails
-    # here saying so.
-    - name: Ask whether the system trusts it for code signing
-      ansible.builtin.command:
-        argv: [security, verify-cert, -c, "{{ wk_codesign_dir }}/cert.pem", -p, codeSign]
-      register: wk_codesign_trusted
-      changed_when: false
-      failed_when: false
-
-    - name: Trust it for code signing in the System keychain
-      ansible.builtin.command:
-        argv: [security, add-trusted-cert, -d, -r, trustRoot, -p, codeSign, -k, /Library/Keychains/System.keychain,
-               "{{ wk_codesign_dir }}/cert.pem"]
-      become: true
-      when: wk_codesign_trusted.rc != 0
-      changed_when: true
-
+    # Not trusted anywhere: the requirement names the leaf's hash, which names no anchor, so it holds for an untrusted
+    # certificate (codesign signed with it untrusted on 2026-12-05), and the trust step K22 designed "to make it sure"
+    # cannot run with nobody at the screen (tolken, 2026-12-06: `security add-trusted-cert -d ... -k
+    # /Library/Keychains/System.keychain` as root: "SecTrustSettingsSetTrustSettings: The authorization was denied since
+    # no user interaction was possible"). Whether TCC honours the untrusted leaf is read at the first consent.
     # The pin's own file stays as get_url checked it; the copy is the pin's while it says the pin's version.
     - name: Ask the signed copy's version
       ansible.builtin.command:

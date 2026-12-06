@@ -4685,3 +4685,15 @@ the screen (macOS may refuse with "no user interaction was possible": then the s
 signing", and since a leaf hash names no anchor the step may simply be deleted); the PKCS#12 import and the partition
 list on macOS 27; which openssl is first on the setup's PATH; `pueued --version`'s words; the two panels once.
 `./wk selftest`: 1142 tests OK (2 skipped); `ansible-playbook --syntax-check ansible/site.yml` passes.
+
+## K22 live on tolken, first try, 2026-12-06 12:53: the trust step refused; dropped
+
+The setup made the identity and the keychain, then `security add-trusted-cert -d -r trustRoot -p codeSign -k
+/Library/Keychains/System.keychain` as root failed: "SecTrustSettingsSetTrustSettings: The authorization was denied
+since no user interaction was possible". As K22's design said might be: a leaf's hash names no anchor, so the
+requirement holds for an untrusted certificate (2026-12-05's trial signed with one). The two trust tasks are deleted
+from sign.yml; whether TCC honours the untrusted leaf is read at the first consent for the signed pueued. Also
+found: the earlier setup of 11:18 raised the Accessibility panel and nobody answered within 600 s because tolken's
+display was at brightness 0.0 (the panel was in the window list, invisible); raised to 0.6 by hand through the
+xcode role's brightness.py for the person, and the display guard's fix puts it back at a benchmark's start.
+
