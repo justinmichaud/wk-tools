@@ -1,7 +1,10 @@
 """A board's image (PLAN.md K21b-2): `wk build <ws> image-<board>`, upstream's cross-toolchain-helper with wk's image
 extras, one task in the build group of a Linux server."""
 
+import ast
+import configparser
 import hashlib
+import logging
 import os
 import subprocess
 import tempfile
@@ -9,6 +12,7 @@ import unittest
 
 from tests import REAL_PATH
 from tests.pueue import added, world
+from tests.test_build import PATCHED_AT, UPSTREAM
 from wk import webkit
 from wk.core import conf
 
@@ -37,12 +41,22 @@ class TestTheTask(unittest.TestCase):
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
                                             "sh", "-c", webkit.IMAGE, OUT + "/image-rpi5-64", "image-rpi5-64", "rpi5-64bits-mesa",
-                                            webkit.YOCTO_EXTRAS]])
+                                            webkit.YOCTO_EXTRAS, webkit.PATCHES, webkit.patches()]])
 
     def test_each_image_names_its_upstream_target(self):
         self.assertEqual({p.name: webkit.target(p) for p in webkit.PRESETS if p.system == webkit.YOCTO},
                          {"image-rpi5-64": "rpi5-64bits-mesa", "image-rpi4-64": "rpi4-64bits-mesa", "image-rpi4-32": "rpi4-32bits-mesa",
-                          "image-rpi3-32": "rpi3-32bits-mesa"})
+                          "image-rpi3-32": "rpi3-32bits-mesa", "image-rpi5-32": "rpi5-32bits-mesa"})
+
+    def test_the_pi_5s_32_bit_image_is_one_task_of_the_target_wks_patch_adds(self):
+        w = held()
+        r = w.wk("build", "x", "image-rpi5-32", "--detach")
+        self.assertEqual((r.code, w.pueue["lin"].tasks[0]["label"]), (0, "x:build:image-rpi5-32"))
+        line = added(w, "lin")[0]
+        at = line.index(webkit.IMAGE)
+        self.assertEqual(line[at:], [webkit.IMAGE, OUT + "/image-rpi5-32", "image-rpi5-32", "rpi5-32bits-mesa", webkit.YOCTO_EXTRAS,
+                                     webkit.PATCHES, webkit.patches()])
+        self.assertIn("0002-yocto-rpi5-32bits-mesa-target.patch:", webkit.patches())
 
     def test_on_a_mac_it_is_refused_naming_where_it_builds(self):
         r = held("mac").wk("build", "x", "image-rpi5-64")
@@ -67,7 +81,7 @@ class TestTheTask(unittest.TestCase):
             with self.assertRaises(conf.ConfError) as caught:
                 conf.load(tmp)
         self.assertEqual(str(caught.exception), "%s/pi.conf: image=wpe-release is not an image preset: set image= to one of "
-                                                "image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32" % tmp)
+                                                "image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32, image-rpi5-32" % tmp)
 
 
 HELPER = """#!/bin/sh
@@ -82,10 +96,30 @@ exit ${HELPER_EXIT:-0}
 """
 
 
+def target_patch(src, env):
+    """(a directory, the words wk passes) of one patch made in `src` as `git format-patch` makes it, adding a target: the
+    checkout left at its commit."""
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    os.makedirs(src + "/Tools/yocto", exist_ok=True)
+    with open(src + "/Tools/yocto/targets.conf", "w") as f:
+        f.write("[rpi5-64bits-mesa]\n")
+    subprocess.run(git + ["add", "-A"], cwd=src, env=env, check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "target"], cwd=src, env=env, check=True)
+    directory = os.path.dirname(src) + "/patches"
+    subprocess.run(git + ["format-patch", "-q", "-1", "-o", directory], cwd=src, env=env, check=True)
+    subprocess.run(["git", "reset", "-q", "--hard", "HEAD~1"], cwd=src, env=env, check=True)
+    name = os.listdir(directory)[0]
+    os.rename(os.path.join(directory, name), os.path.join(directory, "0002-target.patch"))
+    with open(os.path.join(directory, "0002-target.patch"), "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+    target_patch.sha = sha
+    return directory, "0002-target.patch:" + sha
+
+
 class TestTheScript(unittest.TestCase):
     """webkit.IMAGE run by a real sh and git in a scratch checkout, the helper a stand-in."""
 
-    def run_it(self, exit=0):
+    def run_it(self, exit=0, patches=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         src, self.out = tmp.name + "/src", tmp.name + "/build/image-rpi5-64"
@@ -98,7 +132,8 @@ class TestTheScript(unittest.TestCase):
             subprocess.run(argv, cwd=src, env=env, check=True)
         self.sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, env=env, capture_output=True, text=True).stdout.strip()
         self.src, self.tmp = src, tmp.name
-        return subprocess.run(["sh", "-c", webkit.IMAGE, self.out, "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS],
+        d, l = patches(src, env) if patches else (tmp.name + "/no-patches", "")
+        return subprocess.run(["sh", "-c", webkit.IMAGE, self.out, "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS, d, l],
                               cwd=src, env=env, capture_output=True, text=True)
 
     def read(self, path):
@@ -127,7 +162,52 @@ class TestTheScript(unittest.TestCase):
                                 "webkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\n" % self.sha)
         self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64", ""))
 
+    def test_wks_patches_are_applied_before_the_helper_runs_and_named_in_wk_built(self):
+        r = self.run_it(patches=target_patch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], "wk's patch 0002-target.patch applied")
+        self.assertEqual(self.read(self.src + "/Tools/yocto/targets.conf"), "[rpi5-64bits-mesa]\n", "in the checkout before the helper")
+        self.assertEqual(webkit.record(self.read(self.out + "/wk-built"))[2], "0002-target.patch:" + target_patch.sha)
+
     def test_a_failed_helper_ends_it_before_the_image_and_writes_no_record(self):
         r = self.run_it(exit=1)
         self.assertEqual((r.returncode, self.read(self.tmp + "/helper.calls").count("\n")), (1, 1))
         self.assertFalse(os.path.exists(self.out + "/wk-built"))
+
+
+class TestThePi5s32BitTarget(unittest.TestCase):
+    """wk's patch 0002 against upstream at the commit it was made for, read by upstream's own parser of targets.conf
+    (cross-toolchain-helper's YoctoTargetsConfig, its class alone run here: the script imports requests): read-only, the
+    person's checkout untouched."""
+
+    def tree(self, top, patch=None):
+        """Tools/yocto of WebKit at PATCHED_AT, with `patch` applied, written under `top`."""
+        env = dict(os.environ, GIT_INDEX_FILE=top + ".index")
+        git = ["git", "-C", UPSTREAM]
+        subprocess.run(git + ["read-tree", PATCHED_AT], env=env, check=True)
+        if patch:
+            subprocess.run(git + ["apply", "--cached", patch], env=env, check=True)
+        files = subprocess.run(git + ["ls-files", "--", "Tools/yocto"], env=env, check=True, capture_output=True, text=True).stdout.split()
+        subprocess.run(git + ["checkout-index", "--prefix=%s/" % top, "--"] + files, env=env, check=True)
+        return top + "/Tools/yocto/targets.conf"
+
+    def test_live_upstreams_parser_offers_rpi5_32bits_mesa_and_every_other_targets_hash_is_unchanged(self):
+        if subprocess.run(["git", "-C", UPSTREAM, "cat-file", "-e", PATCHED_AT + "^{commit}"], capture_output=True).returncode:
+            self.skipTest("live: no checkout of WebKit holding %s at %s" % (PATCHED_AT, UPSTREAM))
+        helper = subprocess.run(["git", "-C", UPSTREAM, "show", PATCHED_AT + ":Tools/Scripts/cross-toolchain-helper"],
+                                check=True, capture_output=True, text=True).stdout
+        [cls] = [n for n in ast.parse(helper).body if isinstance(n, ast.ClassDef) and n.name == "YoctoTargetsConfig"]
+        space = {"configparser": configparser, "os": os, "hashlib": hashlib, "_log": logging.getLogger("cross-toolchain-helper")}
+        exec(compile(ast.Module([cls], []), "cross-toolchain-helper", "exec"), space)
+        patch = os.path.join(webkit.PATCHES, "0002-yocto-rpi5-32bits-mesa-target.patch")
+        with tempfile.TemporaryDirectory() as tmp:
+            before = space["YoctoTargetsConfig"](self.tree(tmp + "/before"), [])
+            after = space["YoctoTargetsConfig"](self.tree(tmp + "/after", patch), [])
+            self.assertEqual(sorted(after.list_target_configs_available()), sorted(before.list_target_configs_available() + ["rpi5-32bits-mesa"]))
+            self.assertEqual((after.get_image_basename("rpi5-32bits-mesa"), os.path.basename(after.get_conf_local("rpi5-32bits-mesa"))),
+                             ("lib32-webkit-dev-ci-tools", "local-rpi5-32bits-mesa.conf"))
+            self.assertEqual(after.get_environment("rpi5-32bits-mesa"), after.get_environment("rpi5-64bits-mesa"))
+            none = tmp + "/no-extras"
+            self.assertEqual({t: after.get_hash_for_target(t, none) for t in before.list_target_configs_available()},
+                             {t: before.get_hash_for_target(t, none) for t in before.list_target_configs_available()},
+                             "an image built before the patch is still of its hash")

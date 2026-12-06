@@ -84,6 +84,9 @@ PRESETS = (
     Preset("image-rpi4-64", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi4-64bits-mesa",), "image-rpi4-64"),
     Preset("image-rpi4-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi4-32bits-mesa",), "image-rpi4-32"),
     Preset("image-rpi3-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi3-32bits-mesa",), "image-rpi3-32"),
+    # The Pi 5's 32-bit userland (PLAN.md K21b-9): upstream has no such target, so wk's patch 0002 (patches/) adds
+    # rpi5-32bits-mesa to the checkout's Tools/yocto, applied by the image's task as by every build.
+    Preset("image-rpi5-32", LINUX, YOCTO, "cross-toolchain-helper", ("--cross-target=rpi5-32bits-mesa",), "image-rpi5-32"),
 )
 
 
@@ -230,34 +233,36 @@ def record(text):
     return (words[0], words[1], " ".join(words[2:])) if len(words) >= 2 else None
 
 
-# An image's build (PLAN.md K21b-2), in the checkout. wk's image extras (lib/wk/bench/yocto/) are copied into
+# An image's build (PLAN.md K21b-2), in the checkout. wk's patches are applied first, as for every build (APPLY): one
+# of them is a target (patches/0002, the Pi 5's 32-bit userland). wk's image extras (lib/wk/bench/yocto/) are copied into
 # Tools/yocto/image_extras/, upstream's place for them (untracked files there), each recipe beside them and its sha256
 # appended to the fragment that names it (`wk-<fragment>.bb`): upstream's version hash reads the fragments' text alone,
 # and the helper rebuilds nothing whose hash and images it already has. A cross build places them the same way first
 # (PLACE), so its SDK is the image's, of the same hash. Then the helper's own two actions; the images it leaves in its
 # workdir's build/image/ are copied to the preset's output, and `wk-built` is written: `<sha> <preset>`, upstream's
 # version line (`<target> <hash>`, the workdir's .target-info-version, which the image carries as
-# /usr/share/cross-target-info-version), then the files.
-PLACE = r"""d=Tools/yocto/image_extras
-mkdir -p "$d" || exit
+# /usr/share/cross-target-info-version), then the files. The extras' directory is $x and the workdir $wd: APPLY reads the
+# patches from $d and loops on $w.
+PLACE = r"""x=Tools/yocto/image_extras
+mkdir -p "$x" || exit
 for f in "$from"/*.conf; do
     n=${f##*/}
     r=$from/wk-${n%.conf}.bb
-    cp "$f" "$d/$n" || exit
+    cp "$f" "$x/$n" || exit
     if [ -e "$r" ]; then
-        cp "$r" "$d/" && printf '# %s sha256 %s\n' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$d/$n" || exit
+        cp "$r" "$x/" && printf '# %s sha256 %s\n' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$x/$n" || exit
     fi
 done
 """
 IMAGE = r"""c=$(git rev-parse HEAD) || exit
-out=$0 p=$1 t=$2 from=$3
-w=WebKitBuild/CrossToolChains/$t
-""" + PLACE + r"""for a in --build-toolchain --build-image; do
+out=$0 p=$1 t=$2 from=$3 d=$4 l=$5
+wd=WebKitBuild/CrossToolChains/$t
+""" + APPLY + PLACE + r"""for a in --build-toolchain --build-image; do
     Tools/Scripts/cross-toolchain-helper --cross-target="$t" $a || exit
 done
-rm -rf "$out" && mkdir -p "$out" && cp "$w"/build/image/* "$out"/ || exit
+rm -rf "$out" && mkdir -p "$out" && cp "$wd"/build/image/* "$out"/ || exit
 files=$(ls "$out") || exit
-printf '%s %s\n%s\n%s\n' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" > "$out/wk-built"
+printf '%s %s%s\n%s\n%s\n' "$c" "$p" "${l:+ $l}" "$(cat "$wd/.target-info-version")" "$files" > "$out/wk-built"
 """
 # A board's cross build (PLAN.md K21b-3): the extras placed as the image's were, then the build, then `wk-built`:
 # `<sha> <preset>` and the version line of the SDK it was built in, which K21b-4's guard compares with the running
@@ -266,7 +271,7 @@ printf '%s %s\n%s\n%s\n' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" >
 CROSS = r"""c=$(git rev-parse HEAD) || exit
 built=$0 p=$1 t=$2 from=$3 d=$4 l=$5
 shift 5
-""" + PLACE + APPLY + r""""$@" || exit
+""" + APPLY + PLACE + r""""$@" || exit
 v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
 printf '%s %s%s\n%s\n' "$c" "$p" "${l:+ $l}" "$v" > "$built"
 """
@@ -295,7 +300,8 @@ def yocto_env(home, jobs):
 
 def image_argv(preset, home, out, jobs):
     """An image's build, in the checkout."""
-    return ["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS]
+    return (["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS,
+                                               PATCHES, patches()])
 
 
 def board_presets(board):

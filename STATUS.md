@@ -5053,3 +5053,58 @@ wait: once the rest has passed, a pressure still above Nominal ends the collecti
 after its gen, then fixes, reads, and collects; Moderate throughout still ends it NOT BUILT naming thermal; a closed lid
 still ends it. **Live:** the next `wk build <ws> mac-release-pgo` on tolken.
 `./wk selftest`: 1186 tests OK (2 skipped).
+
+## K21b-9 (1 of 3), `image-rpi5-32`: in code, 2026-12-06 (not run)
+
+**What was built.** `image-rpi5-32`, a PRESETS row of the Yocto system for the target `rpi5-32bits-mesa`, which upstream
+does not have (meta-raspberrypi's raspberrypi5 is 64-bit only). As the old tree's port-target.py derived it into the
+checkout at build time, wk's **patch 0002** (`patches/0002-yocto-rpi5-32bits-mesa-target.patch`, upstream-shaped, to be
+sent upstream with N22) adds the section to `Tools/yocto/targets.conf` (rpi5-64bits-mesa's keys, the image
+`lib32-webkit-dev-ci-tools`, so the helper's SDK is the lib32 image's) and `rpi/local-rpi5-32bits-mesa.conf`
+(rpi5-64bits-mesa's with `require conf/multilib.conf`, `MULTILIBS = "multilib:lib32"`,
+`DEFAULTTUNE:virtclass-multilib-lib32 = "armv7vethf-neon-vfpv4"` and the four fixes). The image's task now applies wk's
+patches before the helper, as every build does (it did not before: an image was not a "build" of WebKit), and its
+`wk-built` names them on its first line. `git apply --check` passes against c192da3a; it does not apply to
+`webkitglib/2.46` (9beb1ac7, fetched read-only today), which has no Pi 5 target at all.
+
+**The four fixes, all in the target's local.conf** (each is a variable, so no layer and nothing outside the target's
+version hash): the 4K-page kernel `KBUILD_DEFCONFIG:raspberrypi5 = "bcm2711_defconfig"`, `bcm2712d0.dtbo` by
+`RPI_KERNEL_DEVICETREE_OVERLAYS:append`, `os_check=0` by `RPI_EXTRA_CONFIG:append`, and the glibc header: the old tree's
+was a bbappend (`do_install:append` deleting the lib32 copy of `math-vector-fortran.h`), which a local.conf cannot carry
+and which a file beside it would carry outside the helper's hash (it hashes the section's `*_path` files alone), so here
+it is `PACKAGES:prepend:pn-lib32-glibc = "lib32-glibc-fortran-headers "` with `FILES:` for it: the 32-bit header in a
+package nothing installs. The patch body says which is where, why, and what is unverified.
+
+**Found on the way (two bugs of K21b-2/3, fixed here).** (1) `webkit.CROSS` placed the extras with `PLACE`, which set
+`d=Tools/yocto/image_extras`, then `APPLY` read the patches from `$d`: every cross build with a patch in patches/ (0001
+is there since 36e58560) would have ended `NOT BUILT: wk's patch ... neither applies`. The extras' directory is `$x` now,
+and both scripts apply the patches first. (2) `APPLY` loops on `$w`, which `IMAGE` used for the helper's workdir: now
+`$wd`. The tests passed an empty patch list, so neither showed; each script is now run with a real patch.
+
+**A finding for the person: wk's patch 0001 does not apply to `webkitglib/2.46`** (`git apply --check` at 9beb1ac7:
+WebKitCommon.cmake:409 and WebKitMacros.cmake:991), so under the Patches rule every build in a 2.46 workspace ends NOT
+BUILT naming it, and patch 0002 the same. The matrix's 2.46 cells (plain, 32-bit) need the rule to say what a patch
+does on a branch it was not made for; not decided here.
+
+**Decisions the plan left open.** Derived from `rpi5-64bits-mesa` (in upstream since 2026-05-19), not the old tree's
+`rpi4-64bits-mesa` (2.46 had no Pi 5 target). `image-rpi5-64` keeps upstream's 16K-page kernel, so a 32-bit against
+64-bit comparison on the Pi 5 varies the kernel's page size too (the old tree gave both widths the 4K kernel); the
+person's to say if image-rpi5-64 should take it. `machines/rpi5.conf` is unchanged (`image=image-rpi5-64`, `arch=arm64`):
+one board runs one image at a time, so **a 32-bit Pi 5 run needs the Pi 5's SSD flashed with `image-rpi5-32` and its
+conf's `image=image-rpi5-32` and `arch=armhf` changed by the person**; no second conf was added.
+
+**Proven by the tests.** tests/test_image.py: the preset's task argv (the target, the extras, the patches); `IMAGE` run
+by a real sh and git applies a `git format-patch` patch before the helper runs and names it in `wk-built`; live, upstream's
+own `YoctoTargetsConfig` (the class of cross-toolchain-helper at c192da3a, run alone because the script imports
+requests) reads the patched Tools/yocto and offers `rpi5-32bits-mesa` with its image, conf and environment, and every
+other target's version hash is unchanged by the patch (an image built before it is still current). tests/test_cross.py:
+`CROSS` with a real patch applies it and records it. test_build's live check applies 0002 at c192da3a.
+
+**Unverified (the first image says):** the whole target under bitbake: the multilib tune at scarthgap, the PACKAGES form
+of the glibc fix, the kernel and overlay names in this meta-raspberrypi; that the lib32 image's SDK holds one
+`environment-setup-*` script (the helper sources the first it lists, and a multilib SDK with two would be a coin toss);
+that poky maps the image's `IMAGE_INSTALL` to lib32 packages itself (the old tree carried a bbappend that did, saying
+that without it the lib32 image was a 64-bit rootfs under the lib32 name: if the first image's userland is 64-bit,
+that is the fix); that wk's `bench` and `tailscale` fragments' recipes
+build as lib32 variants. Live: `wk build <ws> image-rpi5-32` on moose, then a boot of the Pi 5 from it.
+`./wk selftest`: 1190 tests OK (2 skipped).

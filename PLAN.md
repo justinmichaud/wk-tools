@@ -1311,6 +1311,10 @@ claim without a board (N16).
       then the Buildroot images for the Pi 3 and the Pi 4 (WebPlatformForEmbedded/buildroot, branch `wpe`, the old
       external's defconfigs, in its own container, Q24); then buildbox4 as a second cross builder (Q17: `SDKMACHINE`
       x86_64 through Yocto's sstate mirror from moose, measured). Each its own commit when reached.
+      - [x] 1. `image-rpi5-32` (2026-12-06: wk's patch 0002 adds the target `rpi5-32bits-mesa` to the checkout's
+        Tools/yocto, applied by the image's task as by every build; the four fixes in its local.conf; no image built, STATUS.)
+      - [ ] 2. `image-rpi3-32-buildroot` and `image-rpi4-32-buildroot`.
+      - [ ] 3. buildbox4 as a second cross builder.
 
 
 ## Track Q: the Mac's declared state

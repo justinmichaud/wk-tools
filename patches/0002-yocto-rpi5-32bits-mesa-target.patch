@@ -1,0 +1,167 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Justin Michaud <jmichaud@igalia.com>
+Date: Sun, 6 Dec 2026 18:00:00 +0000
+Subject: [PATCH] [Yocto] Add the rpi5-32bits-mesa target: a 32-bit userland on
+ the Raspberry Pi 5
+
+There is a 32-bit target for the Raspberry Pi 3 and 4 and none for the
+Pi 5: meta-raspberrypi's raspberrypi5 machine is 64-bit only, and there
+is no 32-bit BCM2712 kernel. The Cortex-A76 runs AArch32 at EL0, so a
+32-bit userland under the 64-bit kernel is poky's lib32 multilib. This
+adds that target, rpi5-32bits-mesa: rpi5-64bits-mesa's configuration
+with MACHINE raspberrypi5, `MULTILIBS = "multilib:lib32"`,
+`DEFAULTTUNE:virtclass-multilib-lib32 = "armv7vethf-neon-vfpv4"` (poky
+has no AArch32 Cortex-A76 tune) and the image lib32-webkit-dev-ci-tools,
+whose SDK is then the 32-bit one, plus four fixes, each in the target's
+local.conf because each is a variable (no function, so no layer):
+
+1. A 4K-page kernel (KBUILD_DEFCONFIG bcm2711_defconfig). The machine's
+   own bcm2712_defconfig has 16K pages, and every 32-bit binary
+   segfaults under it, init included: arm64's compat layer needs a
+   binary's segments aligned to the kernel's page size. Measured
+   2026-09-04 on a Pi 5 rev D0 (a chroot into the lib32 root: SIGSEGV
+   on `busybox echo`, and in its static-pie loader).
+2. overlays/bcm2712d0.dtbo, which meta-raspberrypi does not install:
+   without it a D0 board panics in bcm2712_pull_config_set before the
+   root mounts (an SError; measured 2026-09-04).
+3. os_check=0 in config.txt: the firmware's compatibility check refuses
+   an image it does not know as a Raspberry Pi OS release and boots the
+   next device instead.
+4. The glibc header conflict. math-vector-fortran.h is architecture
+   dependent and installed at one path by libc6-dev and lib32-libc6-dev,
+   so rpm refuses to assemble the multilib SDK's sysroot:
+
+     file /usr/include/finclude/math-vector-fortran.h from install of
+     libc6-dev...cortexa76 conflicts with file from package
+     lib32-libc6-dev...armv7vet2hf_neon_vfpv4
+
+   The 32-bit copy goes into a package of its own that nothing installs
+   (PACKAGES:prepend and FILES for lib32-glibc).
+
+Fixes 1 to 3 were measured on a board with the same variables at
+scarthgap, WPE 2.46, in September 2026, with a target derived from
+rpi4-64bits-mesa; fix 4 was a glibc bbappend there (do_install:append
+removing the 32-bit copy), which a local.conf cannot carry and whose
+text the target's version hash would not read. Not verified yet: the
+PACKAGES form of fix 4, the image built from this target, and the SDK:
+cross-toolchain-helper sources the first environment-setup-* script it
+finds, and a lib32 image's SDK is expected to carry the lib32 one alone.
+
+* Tools/yocto/rpi/local-rpi5-32bits-mesa.conf: Added.
+* Tools/yocto/targets.conf:
+---
+ Tools/yocto/rpi/local-rpi5-32bits-mesa.conf | 81 +++++++++++++++++++++
+ Tools/yocto/targets.conf                    |  9 +++
+ 2 files changed, 90 insertions(+)
+ create mode 100644 Tools/yocto/rpi/local-rpi5-32bits-mesa.conf
+
+diff --git a/Tools/yocto/rpi/local-rpi5-32bits-mesa.conf b/Tools/yocto/rpi/local-rpi5-32bits-mesa.conf
+new file mode 100644
+index 0000000..133f95b
+--- /dev/null
++++ b/Tools/yocto/rpi/local-rpi5-32bits-mesa.conf
+@@ -0,0 +1,81 @@
++## -------------------------------------
++## General distro settings below
++## -------------------------------------
++
++# Default help comments were removed to make this file shorter. If you are interested, check:
++# https://git.yoctoproject.org/poky/plain/meta-poky/conf/templates/default/local.conf.sample
++#
++# Check also the README.md file on this repository in the directory: Tools/yocto
++#
++
++# Distro and build base settings
++DISTRO = "webkitdevci"
++PACKAGE_CLASSES ?= "package_rpm"
++USER_CLASSES ?= "buildstats"
++PATCHRESOLVE = "noop"
++BB_DISKMON_DIRS ??= "\
++    STOPTASKS,${TMPDIR},1G,100K \
++    STOPTASKS,${DL_DIR},1G,100K \
++    STOPTASKS,${SSTATE_DIR},1G,100K \
++    STOPTASKS,/tmp,100M,100K \
++    HALT,${TMPDIR},100M,1K \
++    HALT,${DL_DIR},100M,1K \
++    HALT,${SSTATE_DIR},100M,1K \
++    HALT,/tmp,10M,1K"
++CONF_VERSION = "2"
++
++# Uncomment this to have debug symbols for libraries (-dbg packages) installed by default
++#EXTRA_IMAGE_FEATURES ?= "debug-tweaks"
++
++## -------------------------------------
++## Specific machine config options below
++## -------------------------------------
++
++## For documentation about this value and defaults suggested check:
++## https://github.com/Igalia/meta-webkit/wiki/RPi
++
++# Machine selection
++MACHINE = "raspberrypi5"
++
++# A 32-bit (ARMv7) userland under the Pi 5's 64-bit kernel: there is no 32-bit BCM2712
++# kernel, and the Cortex-A76 runs AArch32 at EL0. So the machine stays raspberrypi5 and
++# the image is poky's lib32 multilib (targets.conf names lib32-webkit-dev-ci-tools, so
++# the SDK is the lib32 image's). poky has no AArch32 Cortex-A76 tune: armv7vethf-neon-vfpv4
++# is the closest.
++require conf/multilib.conf
++MULTILIBS = "multilib:lib32"
++DEFAULTTUNE:virtclass-multilib-lib32 = "armv7vethf-neon-vfpv4"
++
++# A 4K-page kernel: meta-raspberrypi builds this machine's kernel with bcm2712_defconfig,
++# 16K pages, and arm64's compat layer runs an AArch32 binary only when its segments are
++# aligned to the kernel's page size: under 16K pages every 32-bit binary, init included,
++# segfaults. bcm2711_defconfig takes the 4K default and carries the BCM2712's drivers
++# (it is Raspberry Pi OS's kernel8.img); the file the firmware loads keeps its name.
++KBUILD_DEFCONFIG:raspberrypi5 = "bcm2711_defconfig"
++
++# The overlay the firmware applies to the base device tree on D0 silicon (the BCM2712's
++# second stepping). meta-raspberrypi installs a chosen subset of the overlays, without
++# this one, and a D0 board then panics in the pin controller's setup before the root
++# file system mounts.
++RPI_KERNEL_DEVICETREE_OVERLAYS:append = " overlays/bcm2712d0.dtbo"
++
++# The firmware's OS compatibility check refuses an image it does not know as a Raspberry Pi
++# OS release and goes on to the next boot device.
++RPI_EXTRA_CONFIG:append = "\nos_check=0"
++
++# glibc installs /usr/include/finclude/math-vector-fortran.h with content that depends on
++# the architecture, so the SDK's sysroot, which holds both widths, gets libc6-dev and
++# lib32-libc6-dev with two files at one path, and rpm refuses the transaction. The 32-bit
++# copy goes into a package of its own that nothing installs (nothing here uses Fortran).
++PACKAGES:prepend:pn-lib32-glibc = "lib32-glibc-fortran-headers "
++FILES:lib32-glibc-fortran-headers = "${includedir}/finclude"
++
++# WPE Backend selection
++PREFERRED_PROVIDER_virtual/wpebackend = "wpebackend-fdo"
++
++# Enable GStreamer plugin for accelerated video decoding with RPi opens source drivers.
++PACKAGECONFIG:append:pn-gstreamer1.0-plugins-bad = " v4l2codecs"
++
++# Enable opus codec support in GStreamer
++PACKAGECONFIG:append:pn-gstreamer1.0-plugins-base = " opus"
++PACKAGECONFIG:append:pn-gstreamer1.0-plugins-bad = " opusparse"
+diff --git a/Tools/yocto/targets.conf b/Tools/yocto/targets.conf
+index 2ce55ed..8b1597b 100644
+--- a/Tools/yocto/targets.conf
++++ b/Tools/yocto/targets.conf
+@@ -89,6 +89,15 @@ image_types = tar.xz wic.xz wic.bmap
+ patch_file_path = meta-openembedded_and_meta-webkit.patch
+ environment[BUILD_WEBKIT_ARGS] = --no-fatal-warnings --cmakeargs="-DENABLE_WPE_QT_API=OFF -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_SPEECH_SYNTHESIS=OFF -DBWRAP_EXECUTABLE=/usr/bin/bwrap -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy -DUSE_VULKAN=OFF -DENABLE_SPELLCHECK=OFF"
+ 
++[rpi5-32bits-mesa]
++repo_manifest_path = rpi/manifest.xml
++conf_bblayers_path = rpi/bblayers.conf
++conf_local_path = rpi/local-rpi5-32bits-mesa.conf
++image_basename = lib32-webkit-dev-ci-tools
++image_types = tar.xz wic.xz wic.bmap
++patch_file_path = meta-openembedded_and_meta-webkit.patch
++environment[BUILD_WEBKIT_ARGS] = --no-fatal-warnings --cmakeargs="-DENABLE_WPE_QT_API=OFF -DENABLE_DOCUMENTATION=OFF -DENABLE_INTROSPECTION=OFF -DENABLE_SPEECH_SYNTHESIS=OFF -DBWRAP_EXECUTABLE=/usr/bin/bwrap -DDBUS_PROXY_EXECUTABLE=/usr/bin/xdg-dbus-proxy -DUSE_VULKAN=OFF -DENABLE_SPELLCHECK=OFF"
++
+ [qemu-riscv64]
+ repo_manifest_path = riscv/manifest.xml
+ conf_bblayers_path = riscv/bblayers.conf
+-- 
+2.47.3
+

@@ -9,7 +9,7 @@ import unittest
 
 from tests import REAL_PATH
 from tests.pueue import added, world
-from tests.test_image import HELPER
+from tests.test_image import HELPER, target_patch
 from tests.world import CONFS
 from wk import webkit
 
@@ -116,12 +116,13 @@ class TestTheScript(unittest.TestCase):
         sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, env=env, capture_output=True, text=True).stdout.strip()
         return tmp.name, src, env, sha
 
-    def cross(self, exit=0):
+    def cross(self, exit=0, patches=None):
         self.tmp, src, env, self.sha = self.checkout(exit)
         self.out = self.tmp + "/build/WPE/Release_rpi5-64bits-mesa"
+        d, l = patches(src, env) if patches else (self.tmp + "/no-patches", "")
         argv = ["env", "WEBKIT_OUTPUTDIR=" + self.out, "Tools/Scripts/build-webkit", "--wpe", "--release", "--cross-target=rpi5-64bits-mesa"]
         r = subprocess.run(["sh", "-c", webkit.CROSS, self.out + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
-                            self.tmp + "/no-patches", ""] + argv,
+                            d, l] + argv,
                            cwd=src, env=env, capture_output=True, text=True)
         return r, src
 
@@ -136,7 +137,7 @@ class TestTheScript(unittest.TestCase):
         r, src = self.cross()
         self.assertEqual(r.returncode, 0, r.stderr)
         _, image, env, _ = self.checkout()
-        subprocess.run(["sh", "-c", webkit.IMAGE, image + "/../image", "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS],
+        subprocess.run(["sh", "-c", webkit.IMAGE, image + "/../image", "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS, "", ""],
                        cwd=image, env=env, check=True, capture_output=True)
         placed = self.tree(src + "/Tools/yocto/image_extras")
         self.assertEqual(placed, self.tree(image + "/Tools/yocto/image_extras"), "one SDK hash for the image and the build")
@@ -152,3 +153,13 @@ class TestTheScript(unittest.TestCase):
         r, _ = self.cross(exit=1)
         self.assertEqual(r.returncode, 1)
         self.assertFalse(os.path.exists(self.out + "/wk-built"))
+
+    def test_wks_patches_are_applied_from_their_own_directory_beside_the_extras_and_named_in_wk_built(self):
+        # The extras' directory was once $d too, which the patches' loop then read: every cross build with a patch ended
+        # NOT BUILT.
+        r, src = self.cross(patches=target_patch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[0], "wk's patch 0002-target.patch applied")
+        self.assertTrue(os.path.exists(src + "/Tools/yocto/targets.conf"))
+        with open(self.out + "/wk-built") as f:
+            self.assertEqual(webkit.record(f.read())[2], "0002-target.patch:" + target_patch.sha)

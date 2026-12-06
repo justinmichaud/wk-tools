@@ -12,8 +12,9 @@ the collection of its profile under the benchmark guards (on a board, in the boa
 the measured build with full LTO (on a board then deployed as the slot). A task that fails fails the ones after it;
 `wk build <ws> --kill` kills all three.
 
-A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2) builds on a Linux server,
-in the workspace's container, as one task: wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
+A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2; image-rpi5-32, the Pi 5's
+32-bit userland, a target wk's patch 0002 adds, K21b-9) builds on a Linux server, in the workspace's container, as one
+task: wk's patches applied, as before every build, then wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
 into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cross-toolchain-helper
 --cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench (upstream's variable for its
 --image-extras), builds the SDK (`--build-toolchain`) and the image
