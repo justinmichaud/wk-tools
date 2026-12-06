@@ -73,6 +73,7 @@
   "wk_bench_wait": 7200,
   "wk_bench_timeout": 14400,
   "wk_consent_wait": 600,
+  "wk_boot_wait": 300,
   "wk_pgo_frameworks": ["JavaScriptCore", "WebCore", "WebKit"],
   "wk_pgo_functions": 1000,
   "wk_jetstream3": {"commit": "06785cf861ac44855f168cbbe829278c2802e6de",

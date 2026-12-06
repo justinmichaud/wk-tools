@@ -22,7 +22,8 @@ tail     the words after `--` belong to another program: args.tail.
 readonly      it changes nothing; an `act` inside it is a Bug.
 destructive   it removes, overwrites or revokes; it calls `confirm` before its first `act`, or that is a Bug.
 board    `--on <board>` is typed on the board's builder, and args.board is the board's Conf (None without one): the
-         command does there what it does for that board. Another command is refused a board."""
+         command does there what it does for that board. Another command is refused a board. One that takes a
+         positional named `board` names the board there instead of by `--on`."""
 
 import dataclasses
 import types

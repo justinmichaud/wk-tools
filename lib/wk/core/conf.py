@@ -23,7 +23,9 @@ is its whole setup, built on its builder by `wk build <ws> <image>` and flashed 
     builder=moose         the Linux server its images and builds are made on, and whose tasks reach it      (required)
     image=image-rpi5-64   the image preset it runs      (required)
     arch=arm64            arm64 | armhf: its userland's      (optional)
-    user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)"""
+    user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)
+    workstation=me@desk   the person's system the board boots by default from a medium wk never writes (the Pi 5's
+                          NVMe), as ssh reaches it: `wk board boot` sets the one-shot boot order there      (optional)"""
 
 import dataclasses
 import os

@@ -72,7 +72,7 @@ class TestTheBuild(unittest.TestCase):
 
     def test_a_command_that_does_nothing_for_a_board_is_refused_as_before(self):
         w = held("desk")
-        for words in (("run", "x", "--on", "pi"), ("test", "x", "--on", "pi"), ("doctor", "--on", "pi"), ("--on", "pi", "--", "true")):
+        for words in (("run", "x", "--on", "pi"), ("test", "x", "--on", "pi"), ("status", "--on", "pi"), ("--on", "pi", "--", "true")):
             r = w.wk(*words)
             self.assertEqual((r.code, r.err, r.calls), (1, "error: pi is a bench board, which runs its image and no wk: its builder, lin, "
                                                            "reaches it\n", []), words)

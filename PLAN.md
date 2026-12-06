@@ -1225,15 +1225,16 @@ claim without a board (N16).
       (K21b-2's cache), jobs sized as `sizing` does, products under the helper's layout, `wk-built` naming the target;
       `gtk-*`, `jsc-*` and `mac-*` refused for a board. Done: the argv against the fake world; a board whose builder
       is not this server forwards as `--on` does. Live: on moose for the Pi 5, timed (STATUS, the K21a table).
-- [ ] **K21b-4. `wk board boot <board> <image>` and the `image` guard.** Where: a new `lib/wk/cmd/board_boot.py`,
-      `lib/wk/bench/guards.py`. Do: the Pi 5 by `vcmailbox 0x0003808b 4 4 0xf64` over ssh then `reboot`; the Pi 3
-      and the Pi 4 by `tryboot.txt` written beside the rescue's `config.txt` (the bench image's kernel, dtb, overlays
-      and cmdline under `os_prefix=<image>/` on the medium's boot partition, put there when the image was flashed:
-      the flash instruction in K21b-2's `--help`) then `reboot "0 tryboot"`; waited for over the tailnet up to
-      `wk_boot_wait`, then `/usr/share/cross-target-info-version` read back and compared with the image's `wk-built`:
-      the `image` guard, a `wk doctor --on <board>` row, read before a bench and at every leg. `/run/wk-keep-running`
-      is held by a bench or a collection task and the watchdog reboots without it. Done: the argv per board kind and
-      the wait against the fake world; a board on the wrong image refuses a bench naming `wk board boot`.
+- [x] **K21b-4. `wk board boot <board>` and the `image` guard.** (2026-12-06: the command on the builder, the Pi 5 by the mailbox on its workstation, the Pi 3 and 4 waited for; the `image` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: a new `lib/wk/cmd/board_boot.py`,
+      `lib/wk/bench/guards.py`. **Narrowed** (the session's lead agent, 2026-12-06, within the person's "either is
+      fine, you should decide"): each board's medium is its bench image whole, which hosts every WebKit version, so the
+      Pi 3 and the Pi 4 need no boot selection (any reboot is the same image; an image change is a bmaptool reflash), and
+      no tryboot, rescue or `os_prefix` is built. Do: the Pi 5 by `vcmailbox 0x0003808b 4 4 0xf64` over ssh on its
+      workstation, then `reboot`; the Pi 3 and the Pi 4 waited for; waited for over the tailnet up to `wk_boot_wait`,
+      then `/usr/share/cross-target-info-version` read back: the `image` guard, a `wk doctor --on <board>` row, read
+      before a bench and at every leg (K21b-6). `/run/wk-keep-running` is written by `wk board boot` and held by a bench
+      or a collection task; the watchdog reboots without it. Done: the commands per board and the wait against the
+      fake world; the doctor row ok, bad and unknown. (A bench refused on the wrong image is K21b-6's, with `--on <board>`.)
 - [ ] **K21b-5. The slot.** Where: `lib/wk/bench/` (a `slot.py`), `guards.py`. Do: a cross build's `bin` and `lib`
       with a manifest (sha256 per file, the commit, the preset, the profile's sha) tarred over ssh to
       `/var/wk/slots/<ws>-<preset>/`, `sha256sum -c` on the board, two slots on one image; the `binary` guard reads the

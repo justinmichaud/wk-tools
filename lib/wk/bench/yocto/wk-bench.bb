@@ -8,10 +8,11 @@ RDEPENDS:${PN} = "iw"
 
 do_install() {
     install -d ${D}${systemd_system_unitdir}
-    # The bench image stays up only while a task holds it: a bench or a collection holds /run/wk-keep-running (PLAN.md
-    # K21b-4), and without it the board reboots, which the firmware's one-shots make its rescue (the Pi 3 and 4, tryboot)
-    # or its workstation (the Pi 5, the one-shot boot order). Checked each minute from 10 minutes after boot, the time
-    # `wk board boot` has to see it up and hold it (a first guess; the first live boot measures it).
+    # The bench image stays up only while a task holds it: `wk board boot`, a bench or a collection holds
+    # /run/wk-keep-running (PLAN.md K21b-4), and without it the board reboots: the Pi 3 and 4 into the same image (their
+    # medium holds no other), the Pi 5 into its workstation (the one-shot boot order is spent). Checked each minute from
+    # 10 minutes after boot, the time `wk board boot` has to see it up and hold it (a first guess; the first live boot
+    # measures it).
     cat > ${D}${systemd_system_unitdir}/wk-watchdog.timer <<'UNIT'
 [Unit]
 Description=wk: reboot unless a task holds /run/wk-keep-running

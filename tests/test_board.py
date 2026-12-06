@@ -86,7 +86,7 @@ class TestCommands(unittest.TestCase):
         self.assertEqual(self.refused("machine", "check", "pi"), "error: pi holds no workspace: it is a bench board\n    servers: lin, mac\n")
 
     def test_no_wk_is_typed_there(self):
-        for words in (("doctor", "--on", "pi"), ("--on", "pi", "--", "true")):
+        for words in (("status", "--on", "pi"), ("--on", "pi", "--", "true")):
             self.assertEqual(self.refused(*words, on="desk"), "error: pi is a bench board, which runs its image and no wk: its builder, lin, reaches it\n")
 
     def test_it_is_no_host_of_ansibles(self):

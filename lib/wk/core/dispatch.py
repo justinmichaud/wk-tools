@@ -3,7 +3,8 @@
 `--on <machine>` types the command on that machine. A bench board runs no wk (PLAN.md K21b): `--on <board>` of a
 command that declares `board=True` is typed on the board's builder with `--on <board>` still in its words, so the wk there
 finds itself the builder and runs the command with args.board the board's Conf; every other command, and
-`wk --on <board> -- <argv>`, is refused naming the builder."""
+`wk --on <board> -- <argv>`, is refused naming the builder. A command whose object is a board (`wk board boot <board>`)
+names it as its positional <board> instead, which is read as `--on <board>` would be, and travels in its words."""
 
 import importlib
 import os
@@ -25,7 +26,7 @@ GLOBALS = {"--dry-run": "dry_run", "-n": "dry_run", "--yes": "yes", "-y": "yes",
 ON = "--on"
 GLOBAL_HELP = """global flags:
   --on <machine>  type the command on that machine, through ssh; `wk --on <machine> -- <argv>` types the argv;
-                  a bench board's command (`wk build`) is typed on its builder, for the board
+                  a bench board's command (`wk build`, `wk doctor`) is typed on its builder, for the board
   --dry-run, -n   print each state change and make none
   --yes, -y       answer yes to the one question a destructive command asks
   --force         cross a refusal that exists because of a rule
@@ -70,9 +71,16 @@ def elsewhere(words):
     return words[:at] + words[at + 2:], words[at + 1]
 
 
-def board(inv, cmd, on):
-    """The board `--on` names, when the command is one a board takes (`board=True`): it runs on the board's builder,
-    for the board. None otherwise, and `there` refuses a board."""
+def board(inv, cmd, args, on):
+    """The board a command is for, when it is one a board takes (`board=True`): its positional <board> when it has one,
+    else the board `--on` names; it runs on the board's builder, for the board. None otherwise, and `there` refuses a
+    board."""
+    if cmd.board and "board" in cmd.takes:
+        conf = inv.fleet.get(args.board)
+        if conf.kind != "board":
+            raise Refused("%s is %s, not a bench board: the boards are %s" % (conf.name, THE[conf.kind], ", ".join(
+                c.name for c in inv.fleet.machines() if c.kind == "board") or "none"))
+        return conf
     conf = inv.fleet.get(on) if on is not None else None
     return conf if conf is not None and conf.kind == "board" and cmd.board else None
 
@@ -153,12 +161,13 @@ def main(argv, inv):
             return 0
         args = decl.parse(cmd, rest, argv[cut + 1:] if cut < len(argv) else None)
         flags.readonly, flags.destructive = cmd.readonly, cmd.destructive
-        for_board = board(inv, cmd, on)
+        for_board = board(inv, cmd, args, on)
         if cmd.board:
             args.board = for_board
         target = there(inv, cmd, args, for_board.get("builder") if for_board else on)
         if target:
-            return forward(inv, target, head + ([ON, for_board.name] if for_board else []) + argv[cut:])
+            named = for_board and "board" not in cmd.takes
+            return forward(inv, target, head + ([ON, for_board.name] if named else []) + argv[cut:])
         if cmd.on is not None and inv.fleet.here.kind not in cmd.on:
             raise Refused("wk %s runs on %s, and this is %s, %s: `--on <machine>` types it there"
                           % (" ".join(key), where(inv.fleet, cmd.on), inv.fleet.hostname, THE[inv.fleet.here.kind]))

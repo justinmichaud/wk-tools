@@ -4527,3 +4527,56 @@ stand-in build-webkit: the extras' tree equal to the one `webkit.IMAGE` places, 
 two lines, and a failed build writing no record. (While writing it a first version of CROSS named its record `$f`,
 which PLACE's loop reuses, and the test overwrote lib/wk/bench/yocto/tailscale.conf; restored with git, the variable
 renamed.)
+
+## K21b-4, `wk board boot` and the `image` guard: in code, 2026-12-06 (not run)
+
+**The decision that narrowed it** (the session's lead agent, within the person's "either is fine, you should decide"):
+each board's medium is its bench image whole, and one image per board and width hosts every WebKit version, so the Pi 3
+and the Pi 4 need no boot selection: any reboot (a panic's, a hang's, the watchdog's) is the same image again, and an
+image change is a reflash with bmaptool as upstream documents. No tryboot, no rescue partition, no `os_prefix`, nothing
+of the old tree's drivers. `wk build --help` now says the whole medium for every board; `bench.conf` gives the Pi 4 the
+Pi 5's `root=/dev/sda2` (its USB SSD whole; the Pi 3's SD card keeps meta-raspberrypi's mmcblk0p2); the confs' comments,
+the watchdog's and AB-STATUS.md's Media and Boot selection follow. Only the Pi 5 needs a boot step: its default boot is
+the person's workstation on its NVMe, never written.
+
+**Built.** `wk board boot <board>` (lib/wk/cmd/board_boot.py) runs on the board's builder: the board is the positional,
+and dispatch reads a positional named `board` of a `board=True` command as it reads `--on <board>` (lib/wk/core/dispatch.py
+`board`; a name that is not a board is refused listing the boards), so typed anywhere it is typed on the builder. It
+reads the `image` guard: up on the bench image, it only holds it; answering without the version file or with another
+target, it exits 1 at once (no reboot changes the medium); not answering, for a board with `workstation=` (the Pi 5) it
+types on the workstation, by ssh from the builder as the conf's `<login>@<host>`, `sudo -n vcmailbox 0x0003808b 4 4
+0xf64` (a failure ends it before any reboot), then `sudo -n reboot` (ssh's 255, the session ended by the reboot, is
+taken as typed); for the Pi 3 and 4 there is nothing to type to, and it says to power the board on. Then it polls the
+board every 10 s up to `wk_boot_wait` (300 s, group_vars), prints the version line and writes `/run/wk-keep-running`.
+Exit 1 on the wait expiring, naming power, Wi-Fi and, for the Pi 5, the bootloader's version. The **`image` guard**
+(lib/wk/bench/guards.py, kinds `board`): ok when the board's `/usr/share/cross-target-info-version` names its image
+preset's target (the reading is the whole line, for K21b-5/6's comparison with a slot's SDK line), bad when another
+target (remedy: flash, then `wk board boot`) or no file (remedy `wk board boot`), unknown when ssh fails (remedy `wk
+board boot`, then the power). `wk doctor --on <board>` (`board=True`) prints the board's guards alone, read from the
+builder; `--all` or a workspace with a board is refused.
+
+**A conf key the item did not name: `workstation=`** (lib/wk/core/conf.py, a board's, optional). The workstation must be
+reached by a name, and no key held one; its presence is also how wk knows the board boots a workstation by default (the
+Pi 5), so no image target is tested by name. machines/rpi5.conf says `workstation=jmichaud@rpi5-workstation`, **a name
+the person must make true or correct**: the tailnet today has `rpi5` (the old tree's name for the workstation, offline
+61 days) and `rpi5-bench`, and the board's conf is named rpi5, the name its bench image joins as (K21b-2), so the
+workstation's node needs another name (`sudo tailscale set --hostname=rpi5-workstation` on it), and the old nodes
+(`rpi5`, `rpi*-bench`, `rpi*-rescue`) removed from the admin console before the first flash. **Assumed:** the workstation's
+login is the person's (jmichaud, as everywhere in the fleet), its `sudo -n` runs `vcmailbox` and `reboot` without a
+password (the old tree needed sudo for both: polkit refused a remote session's reboot, measured on rpi5), and the
+builder's tailnet identity may ssh to it.
+
+Tests (tests/test_board_boot.py): the Pi 5 down: the mailbox line then the reboot on the workstation, polled until the
+board answers 60 s later, the line printed, the hold written; a board already up only held, nothing typed; the Pi 4
+only waited for; the wait expiring exits 1 with the instruction (the Pi 5's naming the bootloader) and no hold; a board
+answering without the file exits 1 with nothing done; a sudo refusal ends it before the reboot; typed on the workstation
+it is typed on lin; a Linux server refused as no board; `wk doctor --on pi` ok, bad on another target and without the
+file (fix naming `wk board boot`), unknown when the board does not answer, `--all` refused. test_board's and test_cross's
+"refused a board" lists use `wk status` in place of `wk doctor`; test_crash_safety exempts `board boot` (its effects are
+on other machines, and typed again it finds the board up and holds it). `./wk selftest`: 1124 tests OK (2 skipped).
+
+**Proven only live:** the mailbox tag and value (0x0003808b, 0xf64: the old tree booted its USB SSD with them in 2026-09),
+the bootloader version needed (2025.01.22) and what an older one does with the tag, sudo without a password on the
+workstation and Tailscale SSH from moose to it, the boot time against 300 s and the 10 s poll, and the watchdog's
+10-minute grace (a first guess of K21b-2's). The first live step: `wk board boot rpi5` on moose after the first image is
+flashed, then `wk doctor --on rpi5`.

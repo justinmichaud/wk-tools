@@ -574,25 +574,26 @@ preset is not kept.
 
 **Media (N16).** The Pi 5: its NVMe is the person's workstation and is never written; the bench image on a USB SSD
 (UASP), the workstation is what the board returns to. The Pi 4 (Q23, decided by the agent at the person's word, 2026-12-06: "either is fine, the usb
-fuse should already be set"): one medium, the USB SSD, holding the rescue and the bench image as partitions, exactly
-the Pi 3's shape, no SD card; the EEPROM is USB-first already (the person's; wk never writes it), and if the first
-live boot finds it is not, that is the one line the person types. The Pi 3: one SD card, the rescue and the bench image as partitions (no USB boot: it burns a one-way OTP
-bit; the Pi 3's numbers are its own anyway). Stick runs are never compared with SSD runs: the medium is in the
-image's record.
+fuse should already be set"): its USB SSD alone, no SD card; the EEPROM is USB-first already (the person's; wk never
+writes it), and if the first live boot finds it is not, that is the one line the person types. The Pi 3: its SD card (no
+USB boot: it burns a one-way OTP bit; the Pi 3's numbers are its own anyway). **Each medium is the bench image whole**
+(the session's lead agent, 2026-12-06, within the person's "either is fine, you should decide"): one image per board
+and width hosts every WebKit version, so a rescue partition beside it buys nothing, and an image change is a reflash
+with bmaptool, as upstream documents (`wk build --help`). Stick runs are never compared with SSD runs: the medium is in
+the image's record.
 
-**Boot selection: `wk board boot <board> <image>` by the firmware's own one-shots (Q12, Q21).** The Pi 3 and the Pi 4
-by **tryboot**: the image's kernel, dtb, overlays and cmdline under a directory of the rescue's boot partition, a
-`tryboot.txt` beside the rescue's `config.txt` naming it (`os_prefix=`), then `reboot "0 tryboot"`; the firmware
-clears the flag before start-up, so a panic, a hang or the watchdog is the rescue again, and nothing of wk's
-self-disarms (the docs say every model supports it; the old tree rewrote `config.txt`'s `os_prefix` on the Pi 3,
-persistent and disarmed by the bench system, and staged tryboot on the Pi 4 while doubting the flag was consumed:
-the first live step reads which it is on each). The Pi 5 by the **one-shot boot order** (`vcmailbox 0x0003808b 4 4
-<order>`, `set_reboot_order`, rpi-eeprom 2025.01.22 or later, cleared by the bootloader; the old tree's `0xf64`: USB,
-then NVMe), the EEPROM's `BOOT_ORDER` untouched: the workstation boots by default. Waited for over the tailnet, the
-image read back from upstream's version file; a board on another image is queued a boot as the chain's first step.
-An A/B never reboots: the bench image stays up for the chain, held by `/run/wk-keep-running`; any reboot returns to
-the rescue. No power control (N16); `labgrid` and LAVA were read (the record) and add daemons, a server, or both,
-for power, serial and bootloader control the boards do not have.
+**Boot selection: `wk board boot <board>` (K21b-4), the Pi 5's one-shot boot order and nothing else.** The Pi 3 and the
+Pi 4 need none: their medium holds only the bench image, so any boot, a panic's, a hang's or the watchdog's included,
+is the bench image again; `wk board boot` waits for one that does not answer (a person powers it on) and holds one that
+does. No tryboot, no rescue, no `os_prefix`, nothing of the old tree's drivers for them. The Pi 5 by the **one-shot
+boot order** typed over ssh on its workstation (the conf's `workstation=`, the person's login, `sudo -n`):
+`vcmailbox 0x0003808b 4 4 0xf64` (`set_reboot_order`, rpi-eeprom 2025.01.22 or later: USB, then NVMe, then restart;
+cleared by the bootloader), then `reboot`; the EEPROM's `BOOT_ORDER` untouched, so the workstation boots by default.
+Waited for over the tailnet (`wk_boot_wait`, 300 s), the image read back from upstream's version file (the `image`
+guard, a `wk doctor --on <board>` row), then held by `/run/wk-keep-running`; a board on another image is queued a boot
+as the chain's first step. An A/B never reboots: the bench image stays up for the chain, held; with no hold the
+watchdog reboots it, the Pi 5 into its workstation. No power control (N16); `labgrid` and LAVA were read (the record)
+and add daemons, a server, or both, for power, serial and bootloader control the boards do not have.
 
 **The cross build: `wpe-release` and `wpe-release-pgo` for a board, as upstream builds it.** A board is a machine
 of `kind=board` with `builder=moose` and `image=<preset>`; `wk build <ws> wpe-release --on rpi5` runs on the builder,
@@ -733,7 +734,7 @@ leg per suite measured. (3) K22's board fixes read live; the same-build A/A per 
 `wpe-release-pgo`: the `pgo` fragment's runtime found, the collection's `.profraw` count read against the process
 count, the gate read, the measured build deployed; **PGO against plain measured once**, the record's first board
 number for it; then the build-level A/A. (5) `wk ab` with the Pi 5 beside tolken and moose overnight. (6) The Pi 4
-64-bit the same way (the tryboot flag's consumption read first); then the 32-bit plain builds: the Pi 4 32-bit, the
+64-bit the same way; then the 32-bit plain builds: the Pi 4 32-bit, the
 Pi 3 (zram sized until every suite completes), the Pi 5 32-bit (the derived target); then 2.46 refs on the same
 images; then the Buildroot images for the Pi 3 and the Pi 4; then buildbox4 as a builder.
 
@@ -842,7 +843,7 @@ them):
   the WPE project's tree, branch `wpe`.**
 - **Q23 (K21b). The Pi 4's boot path.** "Either is fine, the usb fuse should already be set, so you should decide":
   decided, the SSD alone with the rescue and the bench as partitions, the Pi 3's shape, tryboot; nothing written to
-  the EEPROM.
+  the EEPROM. Narrowed with K21b-4 (2026-12-06): the medium is the bench image whole, no rescue and no tryboot (Media).
 
 ## For the person, not the agent
 

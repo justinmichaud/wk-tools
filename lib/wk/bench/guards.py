@@ -1,9 +1,9 @@
 """The conditions a benchmark runs in, as one table (PLAN.md, Track K): `wk doctor`'s benchmark rows and what `wk bench`
 reads before it queues, so the two never disagree.
 
-A guard is a row: its name, the kinds of machine it applies to, how it is read, and whether only time ends it. Its
-reading is a DoctorRow: ok, bad (MISSING; WAITS for a guard that only time ends) or unknown, with the person's remedy;
-unknown is a reading that could not be taken and is never ok. A read that finds the guard does not apply to this
+A guard is a row: its name, the kinds of machine it applies to (a bench board's are read over ssh from its builder),
+how it is read, and whether only time ends it. Its reading is a DoctorRow: ok, bad (MISSING; WAITS for a guard that
+only time ends) or unknown, with the person's remedy; unknown is a reading that could not be taken and is never ok. A read that finds the guard does not apply to this
 machine (a Mac with no lid, no battery) gives None, and there is no row.
 
 `waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
@@ -32,8 +32,11 @@ from wk.provision import rows
 from wk.tasks import GROUP
 
 BAD = MISSING
-MAC, LINUX = ("mac",), ("linux",)
+MAC, LINUX, BOARD = ("mac",), ("linux",), ("board",)
 SERVERS = MAC + LINUX
+# A bench board's image says what it is in upstream's own file (cross-toolchain-helper writes it into the image: "<target>
+# <hash>", the hash over the target's confs, the helper and the image extras; PLAN.md K21b-2).
+VERSION = "/usr/share/cross-target-info-version"
 LID = ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"]
 ROOT = ["ioreg", "-n", "Root", "-d1", "-a"]
 THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"]
@@ -498,6 +501,24 @@ def built(c, ws):
     return DoctorRow("products", OK, "%s, of %s" % (path, head[:12]))
 
 
+def image(c):
+    """A bench board runs its bench image: upstream's version file is there and names the target of the board's image
+    preset. Read over ssh from the board's builder (c.m is the board, as root); a board that does not answer is unknown,
+    never absent. The reading is the whole line, hash and all, for K21b-5 and 6 to compare with the SDK's line a slot's
+    wk-built holds."""
+    want, boot = webkit.target(webkit.resolve(c.conf.get("image"), LINUX[0])), "wk board boot %s" % c.conf.name
+    try:
+        line = (c.m.read(VERSION) or "").strip()
+    except Unreachable:
+        return DoctorRow("image", UNKNOWN, "%s does not answer ssh" % c.conf.name, "%s; if it still does not answer, check its power" % boot)
+    if not line:
+        return DoctorRow("image", BAD, "%s has no %s: it is not the bench image" % (c.conf.name, VERSION), boot)
+    if line.split()[0] != want:
+        return DoctorRow("image", BAD, "%s, and %s runs %s's" % (line, c.conf.name, want),
+                         "flash %s's image onto its medium (`wk build --help` says how), then %s" % (c.conf.get("image"), boot))
+    return DoctorRow("image", OK, line)
+
+
 GUARDS = (
     Guard("lid", MAC, lid),
     Guard("session", MAC, session),
@@ -517,6 +538,7 @@ GUARDS = (
     Guard("other tasks", SERVERS, tasks, waits=True),
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
+    Guard("image", BOARD, image),
 )
 
 
