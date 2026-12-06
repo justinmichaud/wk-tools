@@ -5302,3 +5302,18 @@ HEAD only by the patches, whatever an earlier build, an older revision of a patc
 (tests/test_build.py): a patch applied again on the next build, the tree the same; a patch adding a file, applied
 twice, then a revision of it applied over the first, then after a forced checkout; a HEAD the patch does not fit ends
 NOT BUILT and keeps the record. **Live:** the next `wk ab` on tolken.
+
+## The Pi 5 is a board like the others: in code, 2026-12-06 (not run)
+
+The person, 2026-12-06 evening: "You can do whatever you want to rpi5, it has nothing of value and should look like the
+other pi's". Read live: its EEPROM's BOOT_ORDER is 0xf461 (SD first), bootloader 2025-12-08. So the bench image is its
+SD card whole, and its NVMe is wiped, used later as the medium if the A/A floor asks (K18). Deleted: the `workstation=`
+conf key (conf.py's documentation; nothing parsed it apart) and machines/rpi5.conf's line; `wk board boot`'s Pi 5
+branch (the `vcmailbox 0x0003808b 4 4 0xf64` one-shot boot order and the reboot over ssh on the workstation): for every
+board it waits on the tailnet up to wk_boot_wait, reads upstream's version file and holds it. The `image` guard's fix
+for a board with no version file is now the reflash, as for another target's. bench.conf: no
+`CMDLINE_ROOT_PARTITION:raspberrypi5` (meta-raspberrypi's root, mmcblk0p2, the SD card); the Pi 4's /dev/sda2 stays (its
+USB SSD). `wk build --help`: one whole-medium flash for every board, the Pi 5's SD card. AB-STATUS.md's Media and Boot
+selection, PLAN.md K21b-4. Tests (tests/test_board_boot.py): the Pi 5 and the Pi 4 waited for, read back and held alike,
+nothing typed elsewhere; the doctor row's reflash. **Live:** the person flashes image-rpi5-64 to the Pi 5's SD card, then
+`wk board boot rpi5`.

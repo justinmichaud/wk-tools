@@ -25,9 +25,7 @@ is its whole setup, built on its builder by `wk build <ws> <image>` and flashed 
                           workspace there builds (PLAN.md K21b-9); everything else is the first's
     image=image-rpi5-64   the image preset it runs      (required)
     arch=arm64            arm64 | armhf: its userland's      (optional)
-    user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)
-    workstation=me@desk   the person's system the board boots by default from a medium wk never writes (the Pi 5's
-                          NVMe), as ssh reaches it: `wk board boot` sets the one-shot boot order there      (optional)"""
+    user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)"""
 
 import dataclasses
 import os

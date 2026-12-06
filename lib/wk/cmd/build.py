@@ -24,9 +24,9 @@ Yocto's shared state are kept in the wk home's cache/yocto/). The images are cop
 `wk-built` there names the commit, upstream's version line (`<target> <hash>`, which the image carries as
 /usr/share/cross-target-info-version) and the files. A person flashes the image onto the board's medium with
 upstream's way, `bmaptool copy <ws>/build/<preset>/<image>.wic.xz /dev/<the medium>` (it reads the .wic.bmap beside
-it), the whole medium for every board (the Pi 5's USB SSD, the Pi 4's USB SSD, the Pi 3's SD card), so that every boot of
-it is the bench image (`wk board boot`, K21b-4), then puts two files on the medium's boot partition (vfat, labelled boot), which
-are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
+it), one whole-medium flash for every board (the Pi 5's SD card, the Pi 4's USB SSD, the Pi 3's SD card), so that every
+boot of it is the bench image (`wk board boot`, K21b-4) and an image change is a reflash, then puts two files on the
+medium's boot partition (vfat, labelled boot), which are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
 `wk-tailnet`, one line `<the board's name> <a one-off auth key tagged as the servers are>` (the tailnet's admin
 console makes it). The board's first boot spends both, removes them, and joins the tailnet with Tailscale SSH under
 that name.

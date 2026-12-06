@@ -32,7 +32,7 @@ COVERED = {
 # A command that is not readonly -> why killing it mid-way leaves no half-state of wk's.
 EXEMPT = {
     "ab": "each step is an existing command typed on a machine, each listed here; killed, what was queued stays queued, and wk ab writes no file of its own",
-    "board boot": "its effects are on other machines: the workstation's one-shot boot order and reboot, then the hold, one file the board's watchdog reads; killed at any point, typing it again finds the board up and holds it, or boots it again",
+    "board boot": "its one effect is on another machine: the hold, one file the board's watchdog reads; killed at any point, typing it again finds the board up and holds it, or waits for it again",
     "bench": "until K3 it reads the guards and queues nothing: wk writes nothing",
     "enter": "it starts a stopped container, runs git-webkit's own setup and opens a shell: wk writes no file of its own",
     "machine check": "its one effect is ansible-playbook of check.yml, whose steps are wk's own commands, each listed here",

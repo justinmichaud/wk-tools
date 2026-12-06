@@ -579,28 +579,28 @@ headless; a dummy plug's EDID gives the mode, and the `display` guard requires 1
 score is its rAF rate's, and a 4K60 mode raises the Pi 4's core clock). The overclocked Pi 5 of the old tree's `-oc`
 preset is not kept.
 
-**Media (N16).** The Pi 5: its NVMe is the person's workstation and is never written; the bench image on a USB SSD
-(UASP), the workstation is what the board returns to. The Pi 4 (Q23, decided by the agent at the person's word, 2026-12-06: "either is fine, the usb
-fuse should already be set"): its USB SSD alone, no SD card; the EEPROM is USB-first already (the person's; wk never
-writes it), and if the first live boot finds it is not, that is the one line the person types. The Pi 3: its SD card (no
-USB boot: it burns a one-way OTP bit; the Pi 3's numbers are its own anyway). **Each medium is the bench image whole**
-(the session's lead agent, 2026-12-06, within the person's "either is fine, you should decide"): one image per board
-and width hosts every WebKit version, so a rescue partition beside it buys nothing, and an image change is a reflash
-with bmaptool, as upstream documents (`wk build --help`). Stick runs are never compared with SSD runs: the medium is in
-the image's record.
+**Media (N16).** The Pi 5 (the person, 2026-12-06: "You can do whatever you want to rpi5, it has nothing of value and
+should look like the other pi's"): its SD card, which its EEPROM boots first (BOOT_ORDER 0xf461, read live 2026-12-06,
+bootloader 2025-12-08); its NVMe is wiped and used later as the medium if the A/A floor asks for one (K18). The Pi 4
+(Q23, decided by the agent at the person's word, 2026-12-06: "either is fine, the usb fuse should already be set"):
+its USB SSD alone, no SD card; the EEPROM is USB-first already (the person's; wk never writes it), and if the first
+live boot finds it is not, that is the one line the person types. The Pi 3: its SD card (no USB boot: it burns a
+one-way OTP bit; the Pi 3's numbers are its own anyway). **Each medium is the bench image whole** (the session's lead
+agent, 2026-12-06, within the person's "either is fine, you should decide"): one image per board and width hosts every
+WebKit version, so a rescue partition beside it buys nothing, and an image change is a reflash with bmaptool, as
+upstream documents (`wk build --help`). Stick runs are never compared with SSD runs: the medium is in the image's
+record.
 
-**Boot selection: `wk board boot <board>` (K21b-4), the Pi 5's one-shot boot order and nothing else.** The Pi 3 and the
-Pi 4 need none: their medium holds only the bench image, so any boot, a panic's, a hang's or the watchdog's included,
-is the bench image again; `wk board boot` waits for one that does not answer (a person powers it on) and holds one that
-does. No tryboot, no rescue, no `os_prefix`, nothing of the old tree's drivers for them. The Pi 5 by the **one-shot
-boot order** typed over ssh on its workstation (the conf's `workstation=`, the person's login, `sudo -n`):
-`vcmailbox 0x0003808b 4 4 0xf64` (`set_reboot_order`, rpi-eeprom 2025.01.22 or later: USB, then NVMe, then restart;
-cleared by the bootloader), then `reboot`; the EEPROM's `BOOT_ORDER` untouched, so the workstation boots by default.
-Waited for over the tailnet (`wk_boot_wait`, 300 s), the image read back from upstream's version file (the `image`
-guard, a `wk doctor --on <board>` row), then held by `/run/wk-keep-running`; a board on another image is queued a boot
-as the chain's first step. An A/B never reboots: the bench image stays up for the chain, held; with no hold the
-watchdog reboots it, the Pi 5 into its workstation. No power control (N16); `labgrid` and LAVA were read (the record)
-and add daemons, a server, or both, for power, serial and bootloader control the boards do not have.
+**Boot selection: `wk board boot <board>` (K21b-4), none.** No board needs one: each medium holds only the bench
+image, so any boot, a panic's, a hang's or the watchdog's included, is the bench image again; `wk board boot` waits
+for one that does not answer (a person powers it on) and holds one that does. No tryboot, no rescue, no `os_prefix`,
+no one-shot boot order (the Pi 5's, by `vcmailbox` on a workstation on its NVMe, is gone with that workstation,
+2026-12-06), nothing of the old tree's drivers. Waited for over the tailnet (`wk_boot_wait`, 300 s), the image read
+back from upstream's version file (the `image` guard, a `wk doctor --on <board>` row), then held by
+`/run/wk-keep-running`; a board on another image is queued a boot as the chain's first step. An A/B never reboots: the
+bench image stays up for the chain, held; with no hold the watchdog reboots it into the same image. No power control
+(N16); `labgrid` and LAVA were read (the record) and add daemons, a server, or both, for power, serial and bootloader
+control the boards do not have.
 
 **The cross build: `wpe-release` and `wpe-release-pgo` for a board, as upstream builds it.** A board is a machine
 of `kind=board` with `builder=moose` and `image=<preset>`; `wk build <ws> wpe-release --on rpi5` runs on the builder,
@@ -734,8 +734,8 @@ A/A (two separately built and profiled arms of one commit) declares the floor; a
 same-build A/A does not, lld's `--randomize-section-padding=<seed>` per round (LLVM 20, in the SDK; ELF; a relink)
 makes each round a fresh layout of the same code. Nothing of it is built before that measurement asks.
 
-**Live, in order:** (1) `image-rpi5-64` built on moose with the fragments, flashed to the Pi 5's SSD by the person
-(N16), booted by the mailbox one-shot, read back; `wk doctor --on rpi5` shows the board's rows. (2) `wpe-release`
+**Live, in order:** (1) `image-rpi5-64` built on moose with the fragments, flashed to the Pi 5's SD card by the person
+(N16), booted, read back; `wk doctor --on rpi5` shows the board's rows. (2) `wpe-release`
 cross-built and deployed as a slot; `wk bench <ws> js3 --on rpi5`, then sp3 and motionmark, alone; the cost of a
 leg per suite measured. (3) K22's board fixes read live; the same-build A/A per suite at 5 rounds: the floor. (4)
 `wpe-release-pgo`: the `pgo` fragment's runtime found, the collection's `.profraw` count read against the process

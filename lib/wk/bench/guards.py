@@ -558,11 +558,12 @@ def image(c):
         line = (c.m.read(VERSION) or "").strip()
     except Unreachable:
         return DoctorRow("image", UNKNOWN, "%s does not answer ssh" % c.conf.name, "%s; if it still does not answer, check its power" % boot)
+    # A board's medium is its bench image whole, so no reboot changes what it runs: an image change is a reflash.
+    flash = "flash %s's image onto its medium (`wk build --help` says how), then %s" % (c.conf.get("image"), boot)
     if not line:
-        return DoctorRow("image", BAD, "%s has no %s: it is not the bench image" % (c.conf.name, VERSION), boot)
+        return DoctorRow("image", BAD, "%s has no %s: it is not the bench image" % (c.conf.name, VERSION), flash)
     if line.split()[0] != want:
-        return DoctorRow("image", BAD, "%s, and %s runs %s's" % (line, c.conf.name, want),
-                         "flash %s's image onto its medium (`wk build --help` says how), then %s" % (c.conf.get("image"), boot))
+        return DoctorRow("image", BAD, "%s, and %s runs %s's" % (line, c.conf.name, want), flash)
     return DoctorRow("image", OK, line)
 
 

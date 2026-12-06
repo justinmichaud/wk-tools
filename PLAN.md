@@ -1275,12 +1275,12 @@ claim without a board (N16).
       (K21b-2's cache), jobs sized as `sizing` does, products under the helper's layout, `wk-built` naming the target;
       `gtk-*`, `jsc-*` and `mac-*` refused for a board. Done: the argv against the fake world; a board whose builder
       is not this server forwards as `--on` does. Live: on moose for the Pi 5, timed (STATUS, the K21a table).
-- [x] **K21b-4. `wk board boot <board>` and the `image` guard.** (2026-12-06: the command on the builder, the Pi 5 by the mailbox on its workstation, the Pi 3 and 4 waited for; the `image` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: a new `lib/wk/cmd/board_boot.py`,
+- [x] **K21b-4. `wk board boot <board>` and the `image` guard.** (2026-12-06: the command on the builder, every board waited for (the Pi 5 like the others since the evening: its SD card, no workstation, no mailbox); the `image` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: a new `lib/wk/cmd/board_boot.py`,
       `lib/wk/bench/guards.py`. **Narrowed** (the session's lead agent, 2026-12-06, within the person's "either is
       fine, you should decide"): each board's medium is its bench image whole, which hosts every WebKit version, so the
-      Pi 3 and the Pi 4 need no boot selection (any reboot is the same image; an image change is a bmaptool reflash), and
-      no tryboot, rescue or `os_prefix` is built. Do: the Pi 5 by `vcmailbox 0x0003808b 4 4 0xf64` over ssh on its
-      workstation, then `reboot`; the Pi 3 and the Pi 4 waited for; waited for over the tailnet up to `wk_boot_wait`,
+      boards need no boot selection (any reboot is the same image; an image change is a bmaptool reflash), and no
+      tryboot, rescue or `os_prefix` is built. Do: every board waited for (the Pi 5's mailbox one-shot to its workstation
+      deleted 2026-12-06, the person: it "should look like the other pi's"); waited for over the tailnet up to `wk_boot_wait`,
       then `/usr/share/cross-target-info-version` read back: the `image` guard, a `wk doctor --on <board>` row, read
       before a bench and at every leg (K21b-6). `/run/wk-keep-running` is written by `wk board boot` and held by a bench
       or a collection task; the watchdog reboots without it. Done: the commands per board and the wait against the
