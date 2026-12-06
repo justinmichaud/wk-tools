@@ -49,6 +49,8 @@ finds, and a lib32 image's SDK is expected to carry the lib32 one alone.
 
 * Tools/yocto/rpi/local-rpi5-32bits-mesa.conf: Added.
 * Tools/yocto/targets.conf:
+
+Since: fb1bf8cca1e44451b0c2ea692dff46eb4569a254 ([WPE][cross-toolchain-helper] Add rpi5-64bits, 2026-05-19)
 ---
  Tools/yocto/rpi/local-rpi5-32bits-mesa.conf | 81 +++++++++++++++++++++
  Tools/yocto/targets.conf                    |  9 +++

@@ -44,6 +44,8 @@ are global C-family flags already (WEBKIT_PREPEND_GLOBAL_COMPILER_FLAGS).
 
 * Source/cmake/WebKitCommon.cmake:
 * Source/cmake/WebKitMacros.cmake:
+
+Since: 94556bd2d2ae842db20073afba23f52412dc6d81 ([CMake][GLIB] Support PGO features in regular CMake builds with clang, 2026-04-10)
 ---
  Source/cmake/WebKitCommon.cmake | 12 ++++++------
  Source/cmake/WebKitMacros.cmake |  4 ++--

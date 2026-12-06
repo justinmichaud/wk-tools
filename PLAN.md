@@ -190,7 +190,12 @@ applies each to the workspace's checkout before every build, in the task, unless
 --check --reverse`); one that fits neither way ends the build NOT BUILT naming it. `wk-built` records the patches by
 name and sha256, and the products guard counts them as part of what was built. `tests/test_build.py` checks every
 patch against WebKit at the commit it was made for. Each patch is sent upstream by the person (an N item names it) and
-deleted here when it lands. N21's harness stays as it is for now (a later patch).
+deleted here when it lands. N21's harness stays as it is for now (a later patch). A patch that changes what an upstream commit introduced
+names it on a line of its own at the end of its message, `Since: <sha> (<that commit's subject, date>)` (the body, which
+`git apply` ignores): in a checkout whose HEAD does not contain the commit (`git merge-base --is-ancestor`) the patch is
+skipped and `wk-built` records it as `<name>:skipped`; where HEAD has it, it must apply or be applied as above. A patch
+with no Since line applies everywhere. (2026-12-06: so a `webkitglib/2.46` workspace, before CMake PGO and the Pi 5
+target, builds.)
 
 Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisioning), `tests/` (unittest),
 `machines/*.conf` (the fleet). `./wk selftest` runs the tests; `./wk selftest <pattern>` runs some.

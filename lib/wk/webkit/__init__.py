@@ -198,15 +198,22 @@ BUILT = "wk-built"
 PATCHES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "patches")
 # Each patch of the words after it (`<name>:<sha256>`, in $d) applied to the checkout, unless it is applied already (it
 # reverses); one that does neither ends the build before anything is built. Nothing else of the working tree is touched.
-APPLY = ('for w in $l; do n=${w%%:*}; '
+# A patch whose header has a `Since: <sha> (...)` line (PLAN.md, Patches) changes what that upstream commit introduced:
+# in a checkout whose HEAD does not contain the commit (git merge-base --is-ancestor; a commit not even in its objects
+# is not contained either) it is skipped, and recorded as `<name>:skipped`. $pr is the record: each patch as applied or
+# skipped ($r and $w are other scripts' and the loop's).
+APPLY = ('pr=; for w in $l; do n=${w%%:*}; '
+         's=$(sed -n "s/^Since: \\([0-9a-f]*\\).*/\\1/p" "$d/$n" | head -n 1); '
+         'if [ -n "$s" ] && ! git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then '
+         'echo "wk\'s patch $n is skipped: $c does not contain $s"; pr="$pr${pr:+ }$n:skipped"; continue; fi; '
          'if git apply --check --reverse "$d/$n" 2>/dev/null; then echo "wk\'s patch $n is applied already"; '
          'elif git apply --check "$d/$n" && git apply "$d/$n"; then echo "wk\'s patch $n applied"; '
          'else echo "NOT BUILT: wk\'s patch $n neither applies to $c nor is applied (git status shows what differs)" >&2; exit 1; fi; '
-         'done; ')
+         'pr="$pr${pr:+ }$w"; done; ')
 # The commit is read as the build starts, and written once it has built, with the patches it was built with: a
 # checkout changed under a running build is not what it built.
 RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 d=$2 l=$3; shift 3; ' + APPLY
-          + '"$@" || exit; printf "%s %s%s\\n" "$c" "$p" "${l:+ $l}" >"$f"')
+          + '"$@" || exit; printf "%s %s%s\\n" "$c" "$p" "${pr:+ $pr}" >"$f"')
 
 
 def patches():
@@ -216,6 +223,14 @@ def patches():
         with open(os.path.join(PATCHES, name), "rb") as f:
             return hashlib.sha256(f.read()).hexdigest()
     return " ".join("%s:%s" % (name, sha(name)) for name in names)
+
+
+def same_patches(recorded):
+    """Whether a build's record of wk's patches (`record`'s third) is of wk's patches as they are: each by name in order,
+    and each applied one at its sha256; a skipped one (`<name>:skipped`, its Since commit not in the checkout) by name,
+    since none of its text was built, and a checkout that came to contain the commit is another HEAD than the record's."""
+    now, then = patches().split(), recorded.split()
+    return len(now) == len(then) and all(a == b or b == a.split(":")[0] + ":skipped" for a, b in zip(now, then))
 
 
 def built(preset, out):
@@ -268,7 +283,7 @@ wd=WebKitBuild/CrossToolChains/$t
 done
 rm -rf "$out" && mkdir -p "$out" && cp "$wd"/build/image/* "$out"/ || exit
 files=$(ls "$out") || exit
-printf '%s %s%s\n%s\n%s\n' "$c" "$p" "${l:+ $l}" "$(cat "$wd/.target-info-version")" "$files" > "$out/wk-built"
+printf '%s %s%s\n%s\n%s\n' "$c" "$p" "${pr:+ $pr}" "$(cat "$wd/.target-info-version")" "$files" > "$out/wk-built"
 """
 # A board's cross build (PLAN.md K21b-3): the extras placed as the image's were, then the build, then `wk-built`:
 # `<sha> <preset>` and the version line of the SDK it was built in, which K21b-4's guard compares with the running
@@ -279,7 +294,7 @@ built=$0 p=$1 t=$2 from=$3 d=$4 l=$5
 shift 5
 """ + APPLY + PLACE + r""""$@" || exit
 v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
-printf '%s %s%s\n%s\n' "$c" "$p" "${l:+ $l}" "$v" > "$built"
+printf '%s %s%s\n%s\n' "$c" "$p" "${pr:+ $pr}" "$v" > "$built"
 """
 # A Buildroot image's build (PLAN.md K21b-9), in the checkout, wk's patches applied first. The build host is a container
 # of its own (lib/wk/bench/buildroot/Containerfile: Ubuntu 22.04 and the fork at its pin), made by the host's podman,
@@ -311,7 +326,7 @@ files=$(ls "$out") || exit
 printf '%s %s%s
 %s %s
 %s
-' "$c" "$p" "${l:+ $l}" "$(cat "$o/wk-fork")" "$cfg" "$files" > "$out/wk-built"
+' "$c" "$p" "${pr:+ $pr}" "$(cat "$o/wk-fork")" "$cfg" "$files" > "$out/wk-built"
 """
 EXTRAS = "pgo+tailscale+bench"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")

@@ -248,6 +248,44 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
                 self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
 
 
+    def test_a_patch_since_an_upstream_commit_is_skipped_and_recorded_where_head_lacks_it_and_applied_where_it_has_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, record, patches = os.path.join(d, "src"), os.path.join(d, "wk-built"), os.path.join(d, "patches")
+            git = ["git", "-C", src, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", src], check=True)
+            subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "before"], check=True)
+            before = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            # Upstream's commit that introduces the file, then wk's patch to it, which says it needs that commit.
+            with open(src + "/a.cmake", "w") as f:
+                f.write("one\ntwo\nthree\n")
+            subprocess.run(git + ["add", "a.cmake"], check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "Introduce a.cmake"], check=True)
+            since = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            with open(src + "/a.cmake", "w") as f:
+                f.write("one\nTWO\nthree\n")
+            subprocess.run(git + ["commit", "-q", "-am", "Make two loud\n\nSince: %s (Introduce a.cmake)" % since], check=True)
+            subprocess.run(git + ["format-patch", "-q", "-1", "-o", patches], check=True)
+            name = os.listdir(patches)[0]
+            with mock.patch.object(webkit, "PATCHES", patches):
+                words = webkit.patches()
+            # A tree before the commit (a release branch older than it): skipped, recorded so, and the build goes on.
+            subprocess.run(git + ["checkout", "-q", before], check=True)
+            r = self.run_in(src, record, "echo built", patches=patches)
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s is skipped: %s does not contain %s\nbuilt\n" % (name, before, since)), r.stderr)
+            with open(record) as f:
+                self.assertEqual(webkit.record(f.read()), (before, "jsc-release", name + ":skipped"))
+            with mock.patch.object(webkit, "PATCHES", patches):
+                self.assertTrue(webkit.same_patches(name + ":skipped"))
+                self.assertTrue(webkit.same_patches(words))
+                self.assertFalse(webkit.same_patches(""))
+            # A tree with it: the patch must apply, as one with no Since line does.
+            subprocess.run(git + ["checkout", "-q", since], check=True)
+            r = self.run_in(src, record, "grep -q TWO a.cmake && echo built", patches=patches)
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s applied\nbuilt\n" % name), r.stderr)
+            with open(record) as f:
+                self.assertEqual(webkit.record(f.read()), (since, "jsc-release", words))
+
+
 # The upstream commit wk's patches are made against (PLAN.md, Patches), in the person's checkout of WebKit.
 UPSTREAM, PATCHED_AT = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "src", "WebKit"), "c192da3a"
 

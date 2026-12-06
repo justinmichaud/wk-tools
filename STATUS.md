@@ -5208,3 +5208,20 @@ the first, nothing typed elsewhere (its SDK built by build-webkit from its own c
 the first builder, and a bench typed on the second goes to the first. `machine ls` shows the list as written.
 **Unverified:** everything on buildbox4 itself: the SDK build there, its time and disk, under its share.
 `./wk selftest`: 1201 tests OK (2 skipped).
+
+## A patch names the upstream commit it needs (`Since:`), and is skipped where the tree lacks it: in code, 2026-12-06 (not run)
+
+Found under K21b-9: patch 0001 does not apply to `webkitglib/2.46` (it has no CMake PGO: 94556bd2, 2026-04-10, introduced
+it) and 0002 neither (no Pi 5 target: fb1bf8cc, 2026-05-19), so under the Patches rule every 2.46 build ended NOT BUILT,
+blocking the matrix's 2.46 cells. Now each patch's message ends with `Since: <sha> (<subject, date>)` (0001: 94556bd2,
+0002: fb1bf8cc; PLAN.md's Patches rule documents it), and `APPLY` (lib/wk/webkit/__init__.py, every build's task: native,
+cross, Yocto and Buildroot images) reads it: where `git merge-base --is-ancestor <since> HEAD` fails (a commit not even in
+the checkout's objects fails it too) the patch is skipped ("wk's patch <n> is skipped: <head> does not contain <sha>") and
+the record names it `<n>:skipped`; otherwise it applies or is applied as before. The record is now built as the patches
+go (`$pr`), not copied from the list given. The products guard compares with `webkit.same_patches`: each patch by name in
+order, an applied one at its sha256, a skipped one by name (none of its text was built; a checkout that came to contain
+the commit is another HEAD, which the guard refuses first). Both patches still apply at c192da3a (`git apply --check` in a
+private index; the selftest's live check). Tests (tests/test_build.py, real git in a scratch checkout): a patch with a
+Since line skipped and recorded at a commit before it, applied at the commit; `same_patches` for both records.
+**Live:** a build in a `webkitglib/2.46` workspace (its first: K21b's 2.46 cells).
+`./wk selftest`: 1202 tests OK (2 skipped).
