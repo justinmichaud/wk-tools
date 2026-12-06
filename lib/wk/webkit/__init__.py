@@ -167,6 +167,11 @@ def build_argv(preset, home, out, jobs):
     env = (["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + output(preset, out)] + linux_ccache(out)
            + ["NUMBER_OF_PROCESSORS=%d" % jobs,
               "WEBKIT_NINJA_LINK_MAX=1"])   # a job is budgeted as a compile; two gtk-debug links measured 5.5 + 4.2 GB at -j3
+    # A cross build: build-webkit hands itself to the helper, which keeps this environment (WEBKIT_OUTPUTDIR included:
+    # the products are there whole, webkitdirs.pm usesPerConfigurationBuildDirectory), adds the target's
+    # BUILD_WEBKIT_ARGS (targets.conf; a second --cmakeargs, which build-webkit appends) and sources the SDK's
+    # environment, whose clang the CC above selects. No LTO: that is the PGO preset's measured phase (K21b-7).
+    env += yocto_env(home, jobs) if target(preset) else []
     # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes
     # cold silently. A jsc preset builds jsc alone, as a Mac's does: --makeargs is handed to ninja, which takes a target.
     jsc = ["--makeargs=jsc"] if preset.jsc_only else []
@@ -187,7 +192,10 @@ def built(preset, out):
 
 def recorded(preset, out, argv):
     """`argv`, a build run in the checkout, and once it has succeeded the commit it built and the preset in `built`:
-    `<sha> <preset>`. A failed build leaves the last one's record, which is of the products still there."""
+    `<sha> <preset>`, and for a cross build the SDK's version line after it (CROSS). A failed build leaves the last
+    one's record, which is of the products still there."""
+    if target(preset):
+        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS] + list(argv)
     return ["sh", "-c", RECORD, built(preset, out), preset.name] + list(argv)
 
 
@@ -200,51 +208,85 @@ def record(text):
 # An image's build (PLAN.md K21b-2), in the checkout. wk's image extras (lib/wk/bench/yocto/) are copied into
 # Tools/yocto/image_extras/, upstream's place for them (untracked files there), each recipe beside them and its sha256
 # appended to the fragment that names it (`wk-<fragment>.bb`): upstream's version hash reads the fragments' text alone,
-# and the helper rebuilds nothing whose hash and images it already has. Then the helper's own two actions; the images
-# it leaves in its workdir's build/image/ are copied to the preset's output, and `wk-built` is written: `<sha> <preset>`,
-# upstream's version line (`<target> <hash>`, the workdir's .target-info-version, which the image carries as
+# and the helper rebuilds nothing whose hash and images it already has. A cross build places them the same way first
+# (PLACE), so its SDK is the image's, of the same hash. Then the helper's own two actions; the images it leaves in its
+# workdir's build/image/ are copied to the preset's output, and `wk-built` is written: `<sha> <preset>`, upstream's
+# version line (`<target> <hash>`, the workdir's .target-info-version, which the image carries as
 # /usr/share/cross-target-info-version), then the files.
-IMAGE = r"""c=$(git rev-parse HEAD) || exit
-out=$0 p=$1 t=$2 x=$3 from=$4
-d=Tools/yocto/image_extras
-w=WebKitBuild/CrossToolChains/$t
+PLACE = r"""d=Tools/yocto/image_extras
 mkdir -p "$d" || exit
 for f in "$from"/*.conf; do
     n=${f##*/}
     r=$from/wk-${n%.conf}.bb
     cp "$f" "$d/$n" || exit
     if [ -e "$r" ]; then
-        cp "$r" "$d/" && printf '# %s sha256 %s
-' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$d/$n" || exit
+        cp "$r" "$d/" && printf '# %s sha256 %s\n' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$d/$n" || exit
     fi
 done
-for a in --build-toolchain --build-image; do
-    Tools/Scripts/cross-toolchain-helper --cross-target="$t" --image-extras "$x" $a || exit
+"""
+IMAGE = r"""c=$(git rev-parse HEAD) || exit
+out=$0 p=$1 t=$2 from=$3
+w=WebKitBuild/CrossToolChains/$t
+""" + PLACE + r"""for a in --build-toolchain --build-image; do
+    Tools/Scripts/cross-toolchain-helper --cross-target="$t" $a || exit
 done
 rm -rf "$out" && mkdir -p "$out" && cp "$w"/build/image/* "$out"/ || exit
 files=$(ls "$out") || exit
-printf '%s %s
-%s
-%s
-' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" > "$out/wk-built"
+printf '%s %s\n%s\n%s\n' "$c" "$p" "$(cat "$w/.target-info-version")" "$files" > "$out/wk-built"
+"""
+# A board's cross build (PLAN.md K21b-3): the extras placed as the image's were, then the build, then `wk-built`:
+# `<sha> <preset>` and the version line of the SDK it was built in, which K21b-4's guard compares with the running
+# image's. build-webkit builds the SDK itself when it is missing (webkitdirs.pm, determineArchitecture: the helper's
+# --build-toolchain before anything else), with the extras the environment names.
+CROSS = r"""c=$(git rev-parse HEAD) || exit
+built=$0 p=$1 t=$2 from=$3
+shift 3
+""" + PLACE + r""""$@" || exit
+v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
+printf '%s %s\n%s\n' "$c" "$p" "$v" > "$built"
 """
 EXTRAS = "pgo+tailscale+bench"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
+CROSS_TARGET = "--cross-target="
 
 
 def target(preset):
-    """An image preset's target in Tools/yocto/targets.conf."""
-    return preset.flags[0].split("=", 1)[1]
+    """The target in Tools/yocto/targets.conf an image or a cross build is for, or None."""
+    return next((f[len(CROSS_TARGET):] for f in preset.flags if f.startswith(CROSS_TARGET)), None)
+
+
+def yocto_env(home, jobs):
+    """What the helper is run with, by an image's build and by a cross build alike (one SDK of one hash for both): the
+    extras by upstream's WEBKIT_CROSS_IMAGE_EXTRAS, which reaches the helper build-webkit runs too (the flag would not);
+    the downloads and shared state in the wk home's cache, as upstream's README has a cache outside WebKitBuild (its
+    workdir, WebKitBuild/CrossToolChains/<target>/, is fixed by the helper, and a change of the hash wipes it), shared by
+    every workspace and target of the server, so a workspace that never built the image takes its SDK from there;
+    bitbake's threads and make's jobs the sized count."""
+    passed = ["DL_DIR=%s/cache/yocto/downloads" % home, "SSTATE_DIR=%s/cache/yocto/sstate" % home,
+              "BB_NUMBER_THREADS=%d" % jobs, "PARALLEL_MAKE=-j %d" % jobs]
+    return (["WEBKIT_CROSS_IMAGE_EXTRAS=" + EXTRAS] + passed
+            + ["BB_ENV_PASSTHROUGH_ADDITIONS=" + " ".join(v.split("=")[0] for v in passed)])
 
 
 def image_argv(preset, home, out, jobs):
-    """An image's build: the downloads and shared state in the wk home's cache, as upstream's README has a cache outside
-    WebKitBuild (its workdir, WebKitBuild/CrossToolChains/<target>/, is fixed by the helper, and a change of the hash wipes
-    it), shared by every workspace and target of the server; bitbake's threads and make's jobs the sized count."""
-    passed = ["DL_DIR=%s/cache/yocto/downloads" % home, "SSTATE_DIR=%s/cache/yocto/sstate" % home,
-              "BB_NUMBER_THREADS=%d" % jobs, "PARALLEL_MAKE=-j %d" % jobs]
-    return (["env"] + passed + ["BB_ENV_PASSTHROUGH_ADDITIONS=" + " ".join(v.split("=")[0] for v in passed)]
-            + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), EXTRAS, YOCTO_EXTRAS])
+    """An image's build, in the checkout."""
+    return ["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS]
+
+
+def board_presets():
+    """The presets `--on <board>` builds: WPE's, cross-compiled. A PGO preset for a 64-bit board is K21b-7's."""
+    return [p.name for p in PRESETS if "--wpe" in p.flags and not p.pgo]
+
+
+def cross(preset, board):
+    """`preset` built for `board` (PLAN.md K21b-3): build-webkit's own --cross-target=<its image's target>, its products
+    named as upstream names them (webkitdirs.pm, determinePassedConfiguration: `<configuration>_<target>`, so
+    WPE/Release_rpi5-64bits-mesa), beside the native ones under the workspace's build/."""
+    t = target(resolve(board.get("image"), LINUX[0]))
+    if preset.name not in board_presets():
+        die("%s is not built for a board: `--on %s` builds %s, cross-compiled on %s for its image's target, %s"
+            % (preset.name, board.name, ", ".join(board_presets()), board.get("builder"), t))
+    return dataclasses.replace(preset, flags=preset.flags + (CROSS_TARGET + t,), products="%s_%s" % (preset.products, t))
 
 
 def linux_ccache(out):

@@ -10,7 +10,8 @@ instrumented build, the collection of its profile under the benchmark guards, an
 A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2) builds on a Linux server,
 in the workspace's container, as one task: wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
 into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cross-toolchain-helper
---cross-target=<target> --image-extras pgo+tailscale+bench` builds the SDK (`--build-toolchain`) and the image
+--cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench (upstream's variable for its
+--image-extras), builds the SDK (`--build-toolchain`) and the image
 (`--build-image`) in its own workdir, WebKitBuild/CrossToolChains/<target>/ (hours the first time; the downloads and
 Yocto's shared state are kept in the wk home's cache/yocto/). The images are copied to <ws>/build/<preset>/, and
 `wk-built` there names the commit, upstream's version line (`<target> <hash>`, which the image carries as
@@ -23,6 +24,14 @@ console makes it). The board's first boot spends both, removes them, and joins t
 that name. The Pi 3 and the Pi 4 keep a rescue on the same medium: their image's root goes into the medium's bench
 partition and its boot partition's files under <preset>/ of the rescue's, where tryboot finds them (`wk board boot`,
 K21b-4).
+
+`wk build <ws> wpe-release --on <board>` builds WPE for a bench board (PLAN.md K21b-3): typed anywhere, it runs on the
+board's builder, in the workspace there, as upstream's cross build, `build-webkit --wpe --release
+--cross-target=<the target of the board's image>`, which builds through the helper in the SDK of the image's hash (the
+extras placed as the image's build places them, the same Yocto caches: the SDK of a workspace that never built the image
+comes from the shared state, not from nothing). Jobs are sized as a port's compile. The products are
+<ws>/build/WPE/Release_<target>/ (upstream's name for a cross configuration), and `wk-built` there names the commit, the
+preset and the SDK's version line. Only wpe-release is built for a board: gtk, jsc, mac and image presets are refused.
 
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
@@ -41,7 +50,7 @@ FLASH = """the image is in %(out)s (wk-built names its files)
     flash it: bmaptool copy %(out)s/<image>.wic.xz /dev/<the board's medium>
     then on the medium's boot partition: wk-wifi.conf (`wpa_passphrase <ssid> <password>` prints it) and wk-tailnet
     (one line: <the board's name> <a one-off auth key tagged as the servers are>); `wk build --help` says more"""
-COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"),
+COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"), board=True,
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
 
 
@@ -64,6 +73,8 @@ def main(args, inv):
         barrier("%s is already building (%s)\n    `wk status %s --wait` waits for it, `wk build %s --kill` ends it"
                 % (ws.name, mine[0].label, ws.name, ws.name), BUSY)
     preset = launch.preset(inv, ws, args.preset, "build")
+    if args.board:
+        preset = webkit.cross(preset, args.board)
     if building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
     if preset.pgo:

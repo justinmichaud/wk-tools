@@ -1219,7 +1219,7 @@ claim without a board (N16).
       N5), named in `wk build`'s last lines and `--help`. Done: the argv, the fragments' placement and `wk-built`
       against the fake world; the syntax of each fragment read back by a test that runs bitbake's parser is not
       available, so the fragments are proven by the first live image (STATUS). Live: `image-rpi5-64` on moose.
-- [ ] **K21b-3. The cross build.** Where: `lib/wk/cmd/build.py`, `lib/wk/webkit/__init__.py`, `lib/wk/tasks/sizing.py`.
+- [x] **K21b-3. The cross build.** (2026-12-06: `--on <board>` typed on the builder for a command that declares it, `wpe-release` built by build-webkit `--cross-target` into `build/WPE/Release_<target>/`, wk-built with the SDK's version line; not run, STATUS.) Where: `lib/wk/cmd/build.py`, `lib/wk/webkit/__init__.py`, `lib/wk/tasks/sizing.py`.
       Do: `wk build <ws> wpe-release --on <board>` runs on the board's builder as `build-webkit --wpe --release
       --cross-target=<the board's image's target>` through the helper in the SDK of the image the board runs
       (K21b-2's cache), jobs sized as `sizing` does, products under the helper's layout, `wk-built` naming the target;

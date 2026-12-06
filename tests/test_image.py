@@ -32,11 +32,12 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(r.err.splitlines()[2:4], ["==> the image is in %s/image-rpi5-64 (wk-built names its files)" % OUT,
                                                    "    flash it: bmaptool copy %s/image-rpi5-64/<image>.wic.xz /dev/<the board's medium>" % OUT])
         self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:image-rpi5-64")
-        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
+        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=pgo+tailscale+bench",
+                                            HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
                                             "sh", "-c", webkit.IMAGE, OUT + "/image-rpi5-64", "image-rpi5-64", "rpi5-64bits-mesa",
-                                            "pgo+tailscale+bench", webkit.YOCTO_EXTRAS]])
+                                            webkit.YOCTO_EXTRAS]])
 
     def test_each_image_names_its_upstream_target(self):
         self.assertEqual({p.name: webkit.target(p) for p in webkit.PRESETS if p.system == webkit.YOCTO},
@@ -70,8 +71,9 @@ class TestTheTask(unittest.TestCase):
 
 
 HELPER = """#!/bin/sh
-# A stand-in for upstream's cross-toolchain-helper: it records its arguments, and does what the real one leaves behind.
-echo "$*" >> ../helper.calls
+# A stand-in for upstream's cross-toolchain-helper: it records the extras it is given and its arguments, and does what the
+# real one leaves behind.
+echo "$WEBKIT_CROSS_IMAGE_EXTRAS $*" >> ../helper.calls
 w=WebKitBuild/CrossToolChains/rpi5-64bits-mesa
 mkdir -p $w/build/image
 echo "rpi5-64bits-mesa 0123456789abcdef0123456789abcdef" > $w/.target-info-version
@@ -91,13 +93,13 @@ class TestTheScript(unittest.TestCase):
         with open(src + "/Tools/Scripts/cross-toolchain-helper", "w") as f:
             f.write(HELPER)
         os.chmod(src + "/Tools/Scripts/cross-toolchain-helper", 0o755)
-        env = {"PATH": REAL_PATH, "HELPER_EXIT": str(exit), "GIT_CONFIG_GLOBAL": "/dev/null"}
+        env = {"PATH": REAL_PATH, "HELPER_EXIT": str(exit), "GIT_CONFIG_GLOBAL": "/dev/null", "WEBKIT_CROSS_IMAGE_EXTRAS": webkit.EXTRAS}
         for argv in (["git", "init", "-q"], ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"]):
             subprocess.run(argv, cwd=src, env=env, check=True)
         self.sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, env=env, capture_output=True, text=True).stdout.strip()
         self.src, self.tmp = src, tmp.name
-        return subprocess.run(["sh", "-c", webkit.IMAGE, self.out, "image-rpi5-64", "rpi5-64bits-mesa", "pgo+tailscale+bench",
-                               webkit.YOCTO_EXTRAS], cwd=src, env=env, capture_output=True, text=True)
+        return subprocess.run(["sh", "-c", webkit.IMAGE, self.out, "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS],
+                              cwd=src, env=env, capture_output=True, text=True)
 
     def read(self, path):
         with open(path) as f:
@@ -117,8 +119,8 @@ class TestTheScript(unittest.TestCase):
     def test_the_helper_builds_the_sdk_then_the_image_and_wk_built_names_the_commit_the_version_line_and_the_files(self):
         self.assertEqual(self.run_it().returncode, 0)
         self.assertEqual(self.read(self.tmp + "/helper.calls"),
-                         "--cross-target=rpi5-64bits-mesa --image-extras pgo+tailscale+bench --build-toolchain\n"
-                         "--cross-target=rpi5-64bits-mesa --image-extras pgo+tailscale+bench --build-image\n")
+                         "pgo+tailscale+bench --cross-target=rpi5-64bits-mesa --build-toolchain\n"
+                         "pgo+tailscale+bench --cross-target=rpi5-64bits-mesa --build-image\n")
         self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz", "wk-built"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"

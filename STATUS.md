@@ -4478,3 +4478,52 @@ and `webkit.IMAGE` run by a real sh and git with a stand-in helper: the extras' 
 helper's two calls, the images copied and `wk-built`'s content, a failed helper ending it with no record.
 `./wk selftest`: 1105 tests OK (2 skipped). The gc test's pins of a Linux server gain `yocto`, and test_webkit's preset
 list the four images.
+
+## K21b-3, the cross build: in code, 2026-12-06 (not run)
+
+`wk build <ws> wpe-release --on <board>`. `./wk selftest`: 1112 tests OK (2 skipped). **`--on <board>`** (lib/wk/core/dispatch.py): a command whose table says
+`board=True` (lib/wk/core/decl.py; `wk build` alone so far, `wk bench` and `wk doctor` next) is typed on the board's
+`builder=` with `--on <board>` kept in its words; the wk there finds itself the builder, runs the command locally and
+hands it `args.board`, the board's Conf. Every other command, and `wk --on <board> -- <argv>`, is refused as K21b-1
+refused it ("runs its image and no wk: its builder, lin, reaches it"). **The build** (lib/wk/webkit/__init__.py
+`cross`): the board's image preset names the target; `wpe-release` (`board_presets()`: WPE's presets without PGO, the
+hook for K21b-7's `wpe-release-pgo`) becomes the same row with `--cross-target=<target>` added and its products
+`WPE/Release_<target>`; any other preset (gtk, jsc, mac, an image, a PGO preset) is refused naming `wpe-release`, the
+builder and the target. The task is the native preset's build-webkit line (same flags, same sizing: a port's compile,
+4608 MB a job, which is also BB_NUMBER_THREADS and PARALLEL_MAKE should the SDK be missing) plus `yocto_env`, run by
+`webkit.CROSS`: the extras placed in Tools/yocto/image_extras/ by the image's own shell (`PLACE`, now shared by `IMAGE`
+and `CROSS`), then the build, then `wk-built`: `<sha> wpe-release` and the SDK's version line
+(`WebKitBuild/CrossToolChains/<target>/.target-info-version`). Nothing in sizing.py changed: a cross compile job is a
+port's.
+
+**What build-webkit does with --cross-target (WebKit a45b10fc, read):** it does not enter the SDK container itself for
+a cross build (`maybeEnterWebKitContainerSDK` returns early), so the workspace's container is where it runs, as every
+wk task does; `determineArchitecture` runs `cross-toolchain-helper --cross-target=<t> --build-toolchain` itself before
+anything (so the SDK is built, or taken from the shared state, by build-webkit's own call), then build-webkit re-execs
+itself under `cross-toolchain-helper --cross-toolchain-run-cmd`, which keeps the environment, adds the target's
+`BUILD_WEBKIT_ARGS` from targets.conf (build-webkit appends it: a second `--cmakeargs`, which accumulates) and sources
+the SDK's environment script, whose clang `CC=clang` selects. **Its output directory:** with no `WEBKIT_OUTPUTDIR` it is
+`WebKitBuild/WPE/Release_<target>` (determinePassedConfiguration appends `_<target>` to the configuration; README step
+2); with `WEBKIT_OUTPUTDIR` set it is that directory whole (usesPerConfigurationBuildDirectory), as for every wk build.
+wk sets it to `<ws>/build/WPE/Release_<target>`, upstream's name under wk's build directory, so `wk-built`, `bin` and
+`lib` are there for K21b-5's slot. **The extras reach every helper call through `WEBKIT_CROSS_IMAGE_EXTRAS`**, the
+helper's documented equivalent of `--image-extras`: build-webkit's own helper calls take no flag of ours, and a helper
+called with no extras in a workdir that does not exist yet would make an SDK without them, of another hash than the
+image's. The image's build now passes the extras the same way (`yocto_env`, one environment for both); test_image
+follows. `ENABLE_WPE_PLATFORM=ON` stays in the preset: on 2.52 it is the option's default (ON), at ToT the option is
+gone (46991b93, 2026-09-24) and OptionsWPE.cmake sets it ON itself, so the cache variable is at most unused; harmless on
+both, and the native and cross builds keep one row. No LTO: K21b-7's measured phase.
+
+**Open, for the first live build:** upstream clears a cross build's `CMakeCache.txt` when the SDK's hash changes, but
+only under `WebKitBuild/` (`_maybe_clean_webkit_build_caches`); wk's products are under `<ws>/build/`, so after a
+fragment or helper change the cross tree reconfigures from its old cache. The toolchain's paths do not move (the
+workdir is fixed), so this is expected to be harmless; if the first rebuild after an SDK change misbehaves, the way
+through is `rm <ws>/build/WPE/Release_<target>/CMakeCache.txt`, and whether wk should clear it is the person's.
+Tests (tests/test_cross.py): typed on the workstation it is typed on lin with `--on pi` and queues the cross build's
+whole argv, nothing run on the board; each board's own target (the Pi 3's 32-bit); with no preset the workspace's last
+is repeated for the board; jsc, gtk, an image and a PGO preset refused on the builder and through the workstation with
+nothing queued; run, test, doctor and `--on pi --` still refused; `webkit.CROSS` run by a real sh and git with a
+stand-in build-webkit: the extras' tree equal to the one `webkit.IMAGE` places, the build's arguments, `wk-built`'s
+two lines, and a failed build writing no record. (While writing it a first version of CROSS named its record `$f`,
+which PLACE's loop reuses, and the test overwrote lib/wk/bench/yocto/tailscale.conf; restored with git, the variable
+renamed.)

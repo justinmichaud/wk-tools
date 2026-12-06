@@ -1,4 +1,9 @@
-"""The dispatcher: the one place argv is parsed, usage is printed, global flags are read and exit codes are decided."""
+"""The dispatcher: the one place argv is parsed, usage is printed, global flags are read and exit codes are decided.
+
+`--on <machine>` types the command on that machine. A bench board runs no wk (PLAN.md K21b): `--on <board>` of a
+command that declares `board=True` is typed on the board's builder with `--on <board>` still in its words, so the wk there
+finds itself the builder and runs the command with args.board the board's Conf; every other command, and
+`wk --on <board> -- <argv>`, is refused naming the builder."""
 
 import importlib
 import os
@@ -19,7 +24,8 @@ BENCH = ("mac", "linux")     # the kinds a benchmark runs on (lib/wk/bench/guard
 GLOBALS = {"--dry-run": "dry_run", "-n": "dry_run", "--yes": "yes", "-y": "yes", "--force": "force", "--quiet": "quiet"}
 ON = "--on"
 GLOBAL_HELP = """global flags:
-  --on <machine>  type the command on that machine, through ssh; `wk --on <machine> -- <argv>` types the argv
+  --on <machine>  type the command on that machine, through ssh; `wk --on <machine> -- <argv>` types the argv;
+                  a bench board's command (`wk build`) is typed on its builder, for the board
   --dry-run, -n   print each state change and make none
   --yes, -y       answer yes to the one question a destructive command asks
   --force         cross a refusal that exists because of a rule
@@ -62,6 +68,13 @@ def elsewhere(words):
     if at + 1 == len(words):
         raise Usage("%s needs a machine: %s <machine>" % (ON, ON))
     return words[:at] + words[at + 2:], words[at + 1]
+
+
+def board(inv, cmd, on):
+    """The board `--on` names, when the command is one a board takes (`board=True`): it runs on the board's builder,
+    for the board. None otherwise, and `there` refuses a board."""
+    conf = inv.fleet.get(on) if on is not None else None
+    return conf if conf is not None and conf.kind == "board" and cmd.board else None
 
 
 def there(inv, cmd, args, on):
@@ -140,9 +153,12 @@ def main(argv, inv):
             return 0
         args = decl.parse(cmd, rest, argv[cut + 1:] if cut < len(argv) else None)
         flags.readonly, flags.destructive = cmd.readonly, cmd.destructive
-        target = there(inv, cmd, args, on)
+        for_board = board(inv, cmd, on)
+        if cmd.board:
+            args.board = for_board
+        target = there(inv, cmd, args, for_board.get("builder") if for_board else on)
         if target:
-            return forward(inv, target, head + argv[cut:])
+            return forward(inv, target, head + ([ON, for_board.name] if for_board else []) + argv[cut:])
         if cmd.on is not None and inv.fleet.here.kind not in cmd.on:
             raise Refused("wk %s runs on %s, and this is %s, %s: `--on <machine>` types it there"
                           % (" ".join(key), where(inv.fleet, cmd.on), inv.fleet.hostname, THE[inv.fleet.here.kind]))
