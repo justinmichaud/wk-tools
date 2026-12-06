@@ -5250,3 +5250,18 @@ reads gen, collect after gen, use after collect, and a bench after the builds it
 (tests/test_status.py): the line, the rows, and a PGO build's three tasks through the fake pueue's JSON. **Live:** the
 next `wk status` during a chain.
 `./wk selftest`: 1206 tests OK (2 skipped).
+
+## `wk stop --tasks` removes the queued tasks together: in code, 2026-12-06 (not run)
+
+Found live on tolken, 2026-12-06 17:45: `wk stop --tasks` removed the queued tasks one `pueue remove <id>` at a time, in
+ascending order, and pueue 4.0.5 refused the first ("pueue remove failed on here: The command failed for tasks: 44": 45
+and 46 were `--after` 44), so it ended 1 having removed nothing. **Read in pueue v4.0.5's source** (a blobless clone of
+Nukesor/pueue at the tag, read-only): the daemon's remove handler drops from the call each task that
+`State::is_task_removable` refuses, which is a task with a dependant not yet Done unless every such dependant (and
+theirs, recursively) is in the same call. So one `pueue remove` of every queued id is accepted, and that is what wk does
+now: `Tasks.kill(*ids)` (lib/wk/tasks/pueue.py) removes the queued ones in one call, then kills the running ones; `wk stop
+--tasks` and `wk build <ws> --kill` both pass all theirs (the latter removed the last first before, which worked; one
+path now). The fake pueue (tests/pueue.py) refuses as the real one does. Tests: tests/test_status.py (a PGO build's
+chain: `pueue remove 1` alone refused by the fake; `wk stop --tasks` sends `remove 1 2` then `kill 0` and exits 0),
+tests/test_pgo.py (`--kill` the same). **Live:** the next `wk stop --tasks` on tolken with a chain queued.
+`./wk selftest`: 1207 tests OK (2 skipped).

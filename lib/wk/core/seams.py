@@ -98,8 +98,9 @@ class Tasks:
         """The ended tasks `ids` and their logs removed."""
         raise NotImplementedError
 
-    def kill(self, id):
-        """End a queued or running task. Killing an ended one changes nothing."""
+    def kill(self, *ids):
+        """End queued or running tasks, the queued ones together (a queued task another depends on is removed only with
+        it). Killing an ended one changes nothing."""
         raise NotImplementedError
 
     def wait(self, id, timeout=None):

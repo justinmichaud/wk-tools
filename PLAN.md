@@ -1329,6 +1329,8 @@ claim without a board (N16).
       the plain preset; `wk ab` measures the plain presets on both arms where either lacks it.
 - [x] **K21b-11. `wk status` shows what a task waits for** (the person, 2026-12-06 evening: "How can I see in wk status
       what depends on what?"; in code the same evening, STATUS): `after <label>, ...` from pueue's dependencies.
+- [x] **K21b-12. `wk stop --tasks` removes queued tasks with their dependants** (found live on tolken, 2026-12-06 17:45;
+      in code the same evening, STATUS): every queued id in one `pueue remove`, as pueue 4.0.5 allows.
 
 
 ## Track Q: the Mac's declared state

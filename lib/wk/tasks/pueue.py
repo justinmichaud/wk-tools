@@ -120,12 +120,18 @@ class Pueue(seams.Tasks):
     def path(self, id):
         return "%s/task_logs/%d.log" % (self.dir, id)
 
-    def kill(self, id):
-        task = self._one(id)
-        if task.state == seams.QUEUED:
-            self._act("remove", str(id))    # pueue kills only what runs; a queued task is taken out of the queue
-        elif not task.ended:
-            self._act("kill", str(id))
+    def kill(self, *ids):
+        """pueue kills only what runs; a queued task is taken out of the queue, every queued one in one `pueue remove`:
+        pueue 4.0.5 refuses to remove a queued task that another not removed with it depends on ("The command failed
+        for tasks: 44", tolken 2026-12-06, where 45 and 46 were --after 44; is_task_removable in its daemon's state.rs
+        allows it when the dependants are in the same call). The queued go first, or one starts as the running dies."""
+        tasks = {t.id: t for t in self.status()}
+        queued = [str(i) for i in ids if tasks[i].state == seams.QUEUED]
+        if queued:
+            self._act("remove", *queued)
+        for i in ids:
+            if tasks[i].state != seams.QUEUED and not tasks[i].ended:
+                self._act("kill", str(i))
 
     def forget(self, ids):
         if ids:

@@ -211,6 +211,20 @@ class TestStop(unittest.TestCase):
         self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1", "[lin] pueue kill 0"])
         self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()], [("x:build:jsc-release", "Killed")])
 
+    def test_queued_tasks_another_depends_on_are_removed_with_their_dependants_in_one_call(self):
+        # tolken, 2026-12-06 17:45: `pueue remove 44` alone failed ("The command failed for tasks: 44": 45 and 46 were
+        # --after 44), and `wk stop` ended 1 having removed nothing.
+        w = world(here="lin")
+        w.workspace("x", on="lin")
+        self.assertEqual(w.wk("build", "x", "jsc-release-pgo", "--detach").code, 0)      # gen runs; collect after it, use after collect
+        client = w.pueue["lin"].client
+        self.assertEqual(w.machines["lin"].act(client.argv("remove", "1")).rc, 1, "the fake refuses as pueue 4.0.5 does")
+        r = w.wk("stop", "--tasks", "--yes")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1 2", "[lin] pueue kill 0"])
+        self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()],
+                         [("x:build:jsc-release-pgo:gen", "Killed")])
+
     def test_declined_or_without_a_terminal_nothing_is_killed(self):
         w = busy()
         self.assertEqual([(r.code, r.effects) for r in (w.wk("stop", "--tasks", stdin="n\n", tty=True), w.wk("stop", "--tasks"))], [(1, []), (4, [])])

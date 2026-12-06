@@ -245,9 +245,10 @@ class FakeTasks(seams.Tasks):
     def path(self, id):
         return "/home/u/wk/pueue/task_logs/%d.log" % id
 
-    def kill(self, id):
-        if not self.tasks[id].ended:
-            self.journal.gate(self.machine.name, "task kill %d" % id, lambda: (self._set(id, state=seams.KILLED), self._release()))
+    def kill(self, *ids):
+        for id in ids:
+            if not self.tasks[id].ended:
+                self.journal.gate(self.machine.name, "task kill %d" % id, lambda id=id: (self._set(id, state=seams.KILLED), self._release()))
 
     def wait(self, id, timeout=None):
         self.clock.wait_until(lambda: self.tasks[id].ended, timeout)

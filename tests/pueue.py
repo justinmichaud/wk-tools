@@ -129,7 +129,19 @@ class FakePueue:
             self.finish(int(words[1]), result="Killed")
             return None
         elif words[0] == "remove":
-            del state["tasks"][words[1]]
+            # As pueue 4.0.5 does (is_task_removable): a task another depends on that has not ended and is not removed
+            # with it stays, and the call fails naming it when nothing is removed.
+            ids = words[1:]
+            def removable(id):
+                dependants = [i for i, t in state["tasks"].items() if int(id) in t["dependencies"] and "Done" not in t["status"]]
+                return all(i in ids and removable(i) for i in dependants)
+            kept = [i for i in ids if not removable(i)]
+            for i in ids:
+                if i not in kept:
+                    del state["tasks"][i]
+            if kept:
+                self.save(state)
+                return Result(1 if len(kept) == len(ids) else 0, "", "The command failed for tasks: %s" % ", ".join(kept))
         elif words[0] == "log":
             return json.dumps({words[1]: {"task": state["tasks"][words[1]], "output": self.logs.get(int(words[1]), "")}})
         elif words[:2] == ["wait", "--quiet"]:

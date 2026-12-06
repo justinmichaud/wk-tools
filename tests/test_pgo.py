@@ -275,7 +275,7 @@ class TheThreeTasks(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[0]), (2, "error: x is already building (x:build:jsc-release-pgo)"))
         r = w.wk("build", "x", "--kill")
         self.assertEqual((r.code, r.err), (0, "==> killed x:build:jsc-release-pgo:gen, x:build:jsc-release-pgo:collect, x:build:jsc-release-pgo:use\n"))
-        self.assertEqual([e.split(" -- ")[0].rsplit(" ", 2)[-2:] for e in r.effects], [["remove", "2"], ["remove", "1"], ["kill", "0"]])
+        self.assertEqual([e.split(" -- ")[0].rsplit(" ", 3)[-3:] for e in r.effects], [["remove", "1", "2"], ["/home/u/wk/pueue/pueue.yml", "kill", "0"]])
         self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()], [("x:build:jsc-release-pgo:gen", "Killed")])
 
     def test_followed_each_in_turn_and_the_first_that_fails_ends_it_the_rest_failed_by_pueue(self):

@@ -91,9 +91,8 @@ def main(args, inv):
     building = [t for t in tasks.status() if t.group in (GROUP, args.board and args.board.name) and not t.ended]
     mine = launch.builds(building, ws.name)
     if args.kill:
-        # The last first: a PGO build's tasks wait for the one before, and pueue removes no task another waits for.
-        for t in reversed(mine):
-            tasks.kill(t.id)
+        # Together: a PGO build's tasks wait for the one before, and pueue removes a task another waits for only with it.
+        tasks.kill(*[t.id for t in mine])
         info("killed %s" % ", ".join(t.label for t in mine) if mine else "%s is not building" % ws.name)
         return 0
     preset = launch.preset(inv, ws, args.preset, "build")
