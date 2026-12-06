@@ -5280,3 +5280,25 @@ tests/test_bench_guards.py (Heavy while a build runs reads waits; read by the ta
 tests/test_bench.py (typed during a build, Heavy, the bench queues behind it). The task's start (the rest, then the
 reading) is run.start's, tested by test_pgo's collection cases. **Live:** the next `wk ab` on tolken.
 `./wk selftest`: 1209 tests OK (2 skipped).
+
+## wk's patches are applied fresh, every path they touch put back first: in code, 2026-12-06 (not run)
+
+Found live on tolken, 2026-12-06 19:3x: every task of the aa chain (each re-enters `wk build`, which applies the patches)
+ended
+```
+error: Tools/yocto/rpi/local-rpi5-32bits-mesa.conf: already exists in working directory
+NOT BUILT: wk's patch 0002-yocto-rpi5-32bits-mesa-target.patch neither applies to c192da3a... nor is applied (git status shows what differs)
+```
+**Reproduced** with git in a scratch repository holding WebKit's Tools/yocto/targets.conf at c192da3a: patch 0002 applied
+once, `git apply --check --reverse` passes (so the revision of the patch is not the cause: its diff is the same at
+bfa1f50f and f2ee752b, only the Since line, outside the diff, was added). Then `git checkout --force --detach HEAD`, as
+`wk ab` does: targets.conf is put back, the file the patch added stays, untracked. Now the reverse check fails
+("patch failed: Tools/yocto/targets.conf:89") and the forward one too ("already exists in working directory"): the
+log above. Fix (lib/wk/webkit/__init__.py APPLY): before applying, every path each patch touches (`git apply
+--numstat`) is put back as HEAD has it, `git checkout HEAD --` where HEAD has it and `rm -f` where it does not (a file
+the patch adds; never `git clean`); then each patch not skipped by its Since line must apply (`git apply --check`, `git
+apply`), else NOT BUILT "does not apply to <sha>". The "applied already" test is gone: the working tree differs from
+HEAD only by the patches, whatever an earlier build, an older revision of a patch or a forced checkout left. Tests
+(tests/test_build.py): a patch applied again on the next build, the tree the same; a patch adding a file, applied
+twice, then a revision of it applied over the first, then after a forced checkout; a HEAD the patch does not fit ends
+NOT BUILT and keeps the record. **Live:** the next `wk ab` on tolken.

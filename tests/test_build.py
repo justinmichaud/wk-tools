@@ -208,7 +208,7 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
             os.remove(record)
             self.assertEqual((self.run_in(d, record, "true").returncode, os.path.exists(record)), (128, False))    # no checkout
 
-    def test_wks_patches_are_applied_before_the_build_once_and_recorded_and_one_that_fits_neither_way_builds_nothing(self):
+    def test_wks_patches_are_applied_fresh_before_every_build_and_recorded_and_one_that_does_not_fit_builds_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             src, record, patches = os.path.join(d, "src"), os.path.join(d, "wk-built"), os.path.join(d, "patches")
             git = ["git", "-C", src, "-c", "user.name=t", "-c", "user.email=t@t"]
@@ -235,18 +235,63 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
             self.assertEqual(status, " M a.cmake\n")        # the patched file alone: the working tree otherwise untouched
             with open(record) as f:
                 self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
-            # Applied already: not again.
+            # Applied already: the file put back as HEAD has it, and the patch applied again, so the tree is the same.
             r = self.run_in(src, record, build, patches=patches)
-            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s is applied already\nbuilt\n" % name), r.stderr)
-            # A checkout where the patch fits neither way: nothing is built, and the record stays the last build's.
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s applied\nbuilt\n" % name), r.stderr)
+            status = subprocess.run(git + ["status", "--porcelain"], capture_output=True, text=True).stdout
+            self.assertEqual(status, " M a.cmake\n")
+            # A checkout whose HEAD the patch does not fit: nothing is built, and the record stays the last build's.
             with open(src + "/a.cmake", "w") as f:
                 f.write("one\nzwei\nthree\n")
+            subprocess.run(git + ["commit", "-q", "-am", "Upstream changes two"], check=True)
+            moved = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
             r = self.run_in(src, record, "echo built", patches=patches)
             self.assertEqual((r.returncode, r.stdout), (1, ""))
-            self.assertIn("NOT BUILT: wk's patch %s neither applies to %s nor is applied" % (name, head), r.stderr)
+            self.assertIn("NOT BUILT: wk's patch %s does not apply to %s" % (name, moved), r.stderr)
             with open(record) as f:
                 self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
 
+    def test_a_patch_that_adds_a_file_applies_again_after_a_forced_checkout_and_after_it_was_revised(self):
+        """tolken, 2026-12-06 (STATUS.md): patch 0002 adds a file; `wk ab`'s forced checkout put targets.conf back and
+        left the added file untracked, so the patch neither applied (the file exists) nor reversed (targets.conf)."""
+        with tempfile.TemporaryDirectory() as d:
+            src, record = os.path.join(d, "src"), os.path.join(d, "wk-built")
+            first, second = os.path.join(d, "first"), os.path.join(d, "second")
+            git = ["git", "-C", src, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "-q", src], check=True)
+            with open(src + "/targets.conf", "w") as f:
+                f.write("[a]\n")
+            subprocess.run(git + ["add", "targets.conf"], check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "one"], check=True)
+            head = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            # Two revisions of one patch (the same name): each adds rpi/new.conf and names it in targets.conf.
+            for out, text in ((first, "one\n"), (second, "two\n")):
+                os.makedirs(src + "/rpi", exist_ok=True)
+                with open(src + "/rpi/new.conf", "w") as f:
+                    f.write(text)
+                with open(src + "/targets.conf", "a") as f:
+                    f.write("[new]\n")
+                subprocess.run(git + ["add", "-A"], check=True)
+                subprocess.run(git + ["commit", "-q", "-m", "Add a target"], check=True)
+                subprocess.run(git + ["format-patch", "-q", "-1", "-o", out], check=True)
+                subprocess.run(git + ["reset", "-q", "--hard", head], check=True)
+            name = os.listdir(first)[0]
+            status = lambda: subprocess.run(git + ["status", "--porcelain"], capture_output=True, text=True).stdout
+            build = 'grep -q new targets.conf && cat rpi/new.conf'
+            for patches, why in ((first, "fresh"), (first, "applied already"), (second, "the first revision applied")):
+                r = self.run_in(src, record, build, patches=patches)
+                self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s applied\n%s" % (name, "two\n" if patches == second else "one\n")),
+                                 why + ": " + r.stderr)
+                self.assertEqual(status(), " M targets.conf\n?? rpi/\n", why)
+            # wk ab's checkout: the tracked file put back, the added one left untracked. The patch applies again.
+            subprocess.run(git + ["checkout", "-q", "--force", "--detach", head], check=True)
+            self.assertEqual(status(), "?? rpi/\n")
+            r = self.run_in(src, record, build, patches=second)
+            self.assertEqual((r.returncode, r.stdout), (0, "wk's patch %s applied\ntwo\n" % name), r.stderr)
+            with mock.patch.object(webkit, "PATCHES", second):
+                words = webkit.patches()
+            with open(record) as f:
+                self.assertEqual(webkit.record(f.read()), (head, "jsc-release", words))
 
     def test_a_patch_since_an_upstream_commit_is_skipped_and_recorded_where_head_lacks_it_and_applied_where_it_has_it(self):
         with tempfile.TemporaryDirectory() as d:

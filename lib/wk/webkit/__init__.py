@@ -196,19 +196,26 @@ BUILT = "wk-built"
 # wk's patches to upstream (PLAN.md, Patches): `git format-patch` files in wk's repository, in the order of their names,
 # each applied to the checkout before every build until it lands upstream, when it is deleted here.
 PATCHES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "patches")
-# Each patch of the words after it (`<name>:<sha256>`, in $d) applied to the checkout, unless it is applied already (it
-# reverses); one that does neither ends the build before anything is built. Nothing else of the working tree is touched.
+# Each patch of the words after it (`<name>:<sha256>`, in $d) applied fresh to the checkout. First every path a patch
+# touches (`git apply --numstat`) is put back as HEAD has it: checked out from HEAD where HEAD has the file, removed where
+# it does not (a file the patch adds). So the working tree differs from HEAD only by the patches, whatever was there
+# before: an earlier application, of this revision of a patch or another, or a half one, or the file a patch added left
+# untracked by `wk ab`'s forced checkout (STATUS.md, 2026-12-06: `git apply --check` refused a patch whose added file
+# was there, and `--check --reverse` one whose other hunks the checkout had undone). Nothing else of the working tree is
+# touched. Then each patch must apply; one that does not ends the build before anything is built.
 # A patch whose header has a `Since: <sha> (...)` line (PLAN.md, Patches) changes what that upstream commit introduced:
 # in a checkout whose HEAD does not contain the commit (git merge-base --is-ancestor; a commit not even in its objects
 # is not contained either) it is skipped, and recorded as `<name>:skipped`. $pr is the record: each patch as applied or
-# skipped ($r and $w are other scripts' and the loop's).
-APPLY = ('pr=; for w in $l; do n=${w%%:*}; '
+# skipped ($r and $w are other scripts' and the loop's, $q the restore's).
+APPLY = ('pr=; for w in $l; do git apply --numstat "$d/${w%%:*}" | cut -f3 | while IFS= read -r q; do '
+         'if git cat-file -e "HEAD:$q" 2>/dev/null; then git checkout -q HEAD -- "$q"; else rm -f "$q"; fi || exit; '
+         'done || exit; done; '
+         'for w in $l; do n=${w%%:*}; '
          's=$(sed -n "s/^Since: \\([0-9a-f]*\\).*/\\1/p" "$d/$n" | head -n 1); '
          'if [ -n "$s" ] && ! git merge-base --is-ancestor "$s" HEAD 2>/dev/null; then '
          'echo "wk\'s patch $n is skipped: $c does not contain $s"; pr="$pr${pr:+ }$n:skipped"; continue; fi; '
-         'if git apply --check --reverse "$d/$n" 2>/dev/null; then echo "wk\'s patch $n is applied already"; '
-         'elif git apply --check "$d/$n" && git apply "$d/$n"; then echo "wk\'s patch $n applied"; '
-         'else echo "NOT BUILT: wk\'s patch $n neither applies to $c nor is applied (git status shows what differs)" >&2; exit 1; fi; '
+         'if git apply --check "$d/$n" && git apply "$d/$n"; then echo "wk\'s patch $n applied"; '
+         'else echo "NOT BUILT: wk\'s patch $n does not apply to $c (git status shows what differs)" >&2; exit 1; fi; '
          'pr="$pr${pr:+ }$w"; done; ')
 # The commit is read as the build starts, and written once it has built, with the patches it was built with: a
 # checkout changed under a running build is not what it built.
