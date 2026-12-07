@@ -5664,3 +5664,12 @@ N28, for the person: on the machine with the card reader, with the three files c
 is found by name), then on the card's first partition (labelled `boot`) `wk-wifi.conf` (`wpa_passphrase <ssid>
 <password>` prints it) and `wk-tailnet` (one line: `rpi5 <a one-off auth key tagged as the servers are>`), the card
 into the Pi 5, power on; then `wk board boot rpi5` typed on alce reads it back (slot a, committed).
+
+## The Pi 4 image with the `ab` extra built on moose, 2026-12-07 15:42 (live)
+
+`img:build:image-rpi4-64` (task 29, queued behind the Pi 5's at priority 10, about 35 minutes from the warm sstate: 12392
+of 12435 tasks reused): `wk-built` `124742fbb931 image-rpi4-64`, the version line `rpi4-64bits-mesa e3f7ba49022f4de47424f82df50a9dd4`,
+`webkit-dev-ci-tools.wic.xz` 1.50 GB, `.wic.bmap`, `.tar.xz` 739 MB; the same two warnings as the Pi 5's (upstream's
+image's). Not flashed: the person, 2026-12-07 evening, "I'm not flashing the pi": the first install is wk's, from the
+rescue each board runs (rpi3-rescue and rpi4-rescue are on the tailnet; rpi5 refuses alce's ssh under the tailnet
+policy), and the A/B must take whole images, a boot per leg; the design is being rewritten on that (AB-STATUS.md).
