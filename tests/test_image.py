@@ -211,18 +211,18 @@ class TestTheSlotScript(unittest.TestCase):
         return r.returncode, r.stdout, r.stderr
 
     def test_slot_is_the_boot_partition_the_firmware_started_from(self):
-        for partition, name in ((1, "r"), (2, "a"), (3, "b")):
+        for partition, name in ((1, "r"), (3, "a"), (6, "b")):
             self.booted(partition)
             self.assertEqual(self.ab("slot"), (0, name + "\n", ""))
-        self.booted(4)
-        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: booted from partition 4, no system of wk's\n"))
+        self.booted(2)
+        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: booted from partition 2, no system of wk's\n"))
         os.remove(self.chosen + "/partition")
         self.assertEqual(self.ab("slot"), (1, "", "wk-ab: no %s/partition: not booted by the Pi firmware\n" % self.chosen))
 
     def test_version_reads_the_running_slots_file_and_refuses_what_it_cannot_name(self):
         with open(self.tmp + "/version", "w") as f:
             f.write("rpi5-64bits-mesa 0123\n")
-        env = dict(self.env, WK_AB_ROOT="/dev/mmcblk0p6", WK_AB_VERSION=self.tmp + "/version")
+        env = dict(self.env, WK_AB_ROOT="/dev/mmcblk0p5", WK_AB_VERSION=self.tmp + "/version")
         r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "a"], env=env, capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, "rpi5-64bits-mesa 0123\n"), "slot a is the running root: read directly")
         env["WK_AB_ROOT"] = "/dev/sda7"
@@ -234,12 +234,12 @@ class TestTheSlotScript(unittest.TestCase):
         self.assertEqual(self.ab("version", "x")[0], 2)
 
     def test_boot_reboots_once_into_the_arms_boot_partition(self):
-        self.assertEqual(self.ab("boot", "b"), (0, "booting slot b once (partition 3); the rescue is the next boot after it\n", ""))
+        self.assertEqual(self.ab("boot", "b"), (0, "booting slot b once (partition 6); the rescue is the next boot after it\n", ""))
         with open(self.tmp + "/systemctl.argv") as f:
-            self.assertEqual(f.read(), "reboot\n3\n")
+            self.assertEqual(f.read(), "reboot\n6\n")
         self.assertEqual(self.ab("boot", "a")[0], 0)
         with open(self.tmp + "/systemctl.argv") as f:
-            self.assertEqual(f.read(), "reboot\n2\n")
+            self.assertEqual(f.read(), "reboot\n3\n")
         self.assertEqual(self.ab("boot", "r")[0], 2, "the rescue is never booted by name: it is every unarmed boot")
         self.assertEqual(self.ab()[0], 2)
 

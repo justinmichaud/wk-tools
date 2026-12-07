@@ -603,16 +603,19 @@ slots are the two arms of an image A/B, and a first install is `wk board flash` 
   support NOOBS"); the Pi 3's bootcode.bin must sit on partition 1, which is the rescue's boot partition. The file-level
   `tryboot` and `os_prefix` of the morning's design go: a slot is a partition pair, and the firmware blobs are per
   slot, so a firmware change is fail-safe too.
-- **One layout, MBR, seven partitions** (wic makes the fourth extended and the rest logical; the firmware reads the
-  three boot partitions, which are primaries; the roots are the kernel's): p1 `boot-r` vfat, active, with
-  `autoboot.txt` (`[all] boot_partition=1`) and the rescue's firmware, kernel, device trees, overlays and cmdline;
-  p2 `boot-a`, p3 `boot-b`, the same files, each cmdline naming its own root (`IMAGE_BOOT_FILES_label-<label>`,
-  wic's per-partition list; `wk-ab.bb` deploys the three cmdlines from upstream's); p5 `root-r`, p6 `root-a`, p7
-  `root-b` ext4 of fixed size, all three the image's rootfs at build time; p8 `wkdata`, what no flash loses
-  (tailscale's state, the Wi-Fi network, the journal, `/var/wk`), shared by the three systems. The rescue system is
-  the bench image in a role: never benchmarked, rewritten only by a `wk board flash --rescue` typed from a bench slot,
-  rarely. Roots by device name, one medium per board as before (the Pi 4's SSD `sda`, the Pi 5's NVMe `nvme0n1p`, the
-  Pi 3's card `mmcblk0p`).
+- **One layout, MBR, seven partitions, the rescue first** (revised 2026-12-08 for the Pi 3's one card): p1 `boot-r`
+  vfat, active, with `autoboot.txt` (`[all] boot_partition=1`) and the rescue's firmware, kernel, device trees,
+  overlays and cmdline; p2 `root-r`; p3 `boot-a`; p4 the extended partition wic makes; p5 `root-a`; p6 `boot-b`; p7
+  `root-b`; p8 `wkdata`, what no flash loses (tailscale's state, the Wi-Fi network, the journal, `/var/wk`), shared by
+  the three systems. The boot partitions carry the same files, with `cmdline-r/a/b.txt` naming each system's root (2,
+  5, 7) and `config.txt` choosing one by the firmware's `[boot_partition=N]` filter (1, 3, 6); the roots are the
+  image's rootfs at build time, 6 GiB each. The firmware boots a partition by number whether primary or logical, which
+  is NOOBS's layout and `reboot "<n>"` on every model. The rescue first means a board whose one card carries an old
+  rescue on p1 and p2 (the Pi 3 today) takes p3 to p8 from the image and keeps that rescue; a board with its own
+  medium takes the whole image. The rescue slot is the bench image in a role: never benchmarked, rewritten only by a
+  `wk board flash --rescue` typed from a bench slot, rarely. Roots by device name, one medium per board as before (the
+  Pi 4's SSD `sda`, the Pi 5's NVMe `nvme0n1p`, the Pi 3's card `mmcblk0p`). The first layout of 2026-12-07 (three
+  boot primaries first, 8 GiB roots) was built once (16:33) and is superseded.
 - **The medium per board.** The Pi 4: its USB SSD (the EEPROM is USB-first, the person's), its rescue SD card left in
   as the last-ditch fallback behind it in the EEPROM order (a medium with no bootable partition at all falls through).
   The Pi 5: its NVMe, which wk puts first in the EEPROM order once (`rpi-eeprom-config`, `BOOT_ORDER=0xf416`: NVMe, SD,

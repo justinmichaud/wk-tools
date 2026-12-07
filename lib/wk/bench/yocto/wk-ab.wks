@@ -1,14 +1,17 @@
-# wk's layout of a bench board's medium (PLAN.md K21b-21; AB-STATUS.md "Media, remote flashing and recovery", 2026-12-07
-# evening), in place of meta-raspberrypi's sdimage-raspberrypi.wks: three systems, each a boot partition and a root, the
-# rescue (r, the default boot, never benchmarked), arm a and arm b; and wkdata, what no flash loses. The three boot
-# partitions are primaries (the firmware's boot_partition and `reboot "<n>"` name them: 1, 2, 3); wic makes the fourth
-# partition extended and the roots and wkdata logical (5 to 8), which the kernel reads. Every root is the image's rootfs
-# at build time. The device name is the SD card's as upstream's wks has it; the image's fstab is not updated (bench.conf);
-# each system's root is its own cmdline (wk-ab.bb's cmdline-r/a/b.txt, chosen by config.txt's [boot_partition=N] filter).
+# wk's layout of a bench board's medium (PLAN.md K21b-21, revised 2026-12-08; AB-STATUS.md "Media, remote flashing and
+# recovery"), in place of meta-raspberrypi's sdimage-raspberrypi.wks: three systems, each a boot partition and a root, the
+# rescue first (r: p1, p2; the default boot, never benchmarked), then arm a (p3, p5) and arm b (p6, p7), and wkdata (p8),
+# what no flash loses. wic makes the first three partitions primary, the fourth extended and the rest logical: so the
+# rescue's two are primaries, a's boot partition is primary 3, and a's root, b's two and wkdata are logical. The
+# firmware boots a partition by number, primary or logical (NOOBS's layout, which `reboot "<n>"` served on every model).
+# The rescue first means a board whose one card carries an old rescue on p1 and p2 (the Pi 3) takes everything from p3
+# on and keeps that rescue. Every root is the image's rootfs at build time; the image's fstab is not updated
+# (bench.conf); each system's root is its own cmdline (wk-ab.bb's cmdline-r/a/b.txt, chosen by config.txt's
+# [boot_partition=N] filter).
 part --source bootimg-partition --ondisk mmcblk0 --fstype=vfat --label boot-r --active --align 4096 --size 256
+part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-r --align 4096 --fixed-size 6G
 part --source bootimg-partition --ondisk mmcblk0 --fstype=vfat --label boot-a --align 4096 --size 256
+part --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-a --align 4096 --fixed-size 6G
 part --source bootimg-partition --ondisk mmcblk0 --fstype=vfat --label boot-b --align 4096 --size 256
-part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-r --align 4096 --fixed-size 8G
-part --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-a --align 4096 --fixed-size 8G
-part --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-b --align 4096 --fixed-size 8G
-part --ondisk mmcblk0 --fstype=ext4 --label wkdata --align 4096 --size 8G
+part --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-b --align 4096 --fixed-size 6G
+part --ondisk mmcblk0 --fstype=ext4 --label wkdata --align 4096 --size 6G

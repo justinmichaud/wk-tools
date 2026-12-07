@@ -48,14 +48,14 @@ IMAGES = "/var/wk/image"
 POLL = 10
 # On the board, as root: $0 the .wic.xz there, $1 the slot to write (a or b). POSIX sh and what BusyBox has, with xz and
 # sfdisk (ab.conf). A slot is two partitions of the medium the running system booted from (/proc/device-tree/chosen/
-# bootloader names the boot partition; the medium is the boot partition's device): a's are 2 and 6, b's 3 and 7. The
-# image's slot a (its partitions 2 and 6) is what every slot of it holds, so it is the source for either slot; wic
+# bootloader names the boot partition; the medium is the root's device): a's are 3 and 5, b's 6 and 7. The image's
+# slot a (its partitions 3 and 5) is what every slot of it holds, so it is the source for either slot; wic
 # aligns every partition to 4 MiB, so the copies are in MiB where the sizes allow and in sectors otherwise (a boot
 # partition wic sized to its files: 681574 sectors on the first image, moose, 2026-12-08). Each partition is read back
 # by sha256 over its length. dd's own chatter goes nowhere (BusyBox's dd has no status=).
 WRITE = r"""set -eu
 xz=$0 slot=$1
-case $slot in a) boot=2 root=6;; b) boot=3 root=7;; *) echo "no slot $slot" >&2; exit 1;; esac
+case $slot in a) boot=3 root=5;; b) boot=6 root=7;; *) echo "no slot $slot" >&2; exit 1;; esac
 chosen=/proc/device-tree/chosen/bootloader
 [ -e "$chosen/partition" ] || { echo "not booted by the Pi firmware: no $chosen/partition" >&2; exit 1; }
 mine=$(printf '%d' "0x$(od -An -tx1 "$chosen/partition" | tr -d ' \n')")
@@ -76,8 +76,8 @@ copy() {     # the image's partition $1 into the medium's partition $2, read bac
     [ "$want" = "$got" ] || { echo "$base$2 reads back $got, not the image's partition $1 $want" >&2; exit 1; }
     echo "$base$2 written from the image's partition $1 ($got)"
 }
-copy 2 $boot
-copy 6 $root
+copy 3 $boot
+copy 5 $root
 sync
 rm -f "$img"
 echo "slot $slot written: boot partition $boot, root $base$root"

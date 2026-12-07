@@ -12,7 +12,7 @@ SYSTEMD_SERVICE:${PN} = "data.mount wk-data.service var-lib-tailscale.mount etc-
 # The boot files wk adds beside upstream's (BOOTFILES_DIR_NAME, which the wks's bootimg-partition copies whole into each of
 # the three boot partitions): autoboot.txt, which the firmware reads from partition 1 alone (the rescue's boot partition
 # is the default; an arm is booted once by `reboot "<n>"`), and the three cmdlines, upstream's with each system's own
-# root (WK_DISK, ab.conf; the roots are partitions 5, 6 and 7), chosen by config.txt's [boot_partition=N] filter.
+# root (WK_DISK, ab.conf; the roots are partitions 2, 5 and 7), chosen by config.txt's [boot_partition=N] filter.
 DEPENDS += "rpi-cmdline"
 do_deploy[depends] += "rpi-cmdline:do_deploy"
 BOOTFILES_DIR_NAME ?= "bootfiles"
@@ -21,7 +21,7 @@ WK_DISK ?= "/dev/mmcblk0p"
 do_deploy() {
     install -d ${DEPLOYDIR}/${BOOTFILES_DIR_NAME}
     printf '[all]\nboot_partition=1\n' > ${DEPLOYDIR}/${BOOTFILES_DIR_NAME}/autoboot.txt
-    for s in r:5 a:6 b:7; do
+    for s in r:2 a:5 b:7; do
         sed "s|root=[^ ]*|root=${WK_DISK}${s#*:}|" ${DEPLOY_DIR_IMAGE}/${BOOTFILES_DIR_NAME}/cmdline.txt > ${DEPLOYDIR}/${BOOTFILES_DIR_NAME}/cmdline-${s%%:*}.txt
     done
 }

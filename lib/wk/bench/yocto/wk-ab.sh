@@ -1,7 +1,7 @@
 #!/bin/sh
 # wk-ab: which of a bench board's three systems runs, and a one-shot boot of an arm's (wk, PLAN.md K21b-21; AB-STATUS.md
-# "Media, remote flashing and recovery"). The medium holds the rescue (r: boot partition 1, the default) and the arms a
-# (2) and b (3), each a boot partition and a root; `autoboot.txt` on partition 1 names the rescue, and `reboot "<n>"`
+# "Media, remote flashing and recovery"). The medium holds the rescue (r: boot partition 1, root 2, the default) and the
+# arms a (boot 3, root 5) and b (boot 6, root 7); `autoboot.txt` on partition 1 names the rescue, and `reboot "<n>"`
 # boots partition n exactly once, in registers that survive the reset, so a panic, a hang's watchdog reset or a power
 # cut boots the rescue again. Nothing is ever committed.
 #   slot          prints r, a or b: the boot partition this system was started from (the firmware's device-tree property)
@@ -9,7 +9,7 @@
 #   version r|a|b prints the version line of the image in that slot (upstream's /usr/share/cross-target-info-version:
 #                 `<target> <hash>`), the running slot's read directly, another's root mounted read-only for the read;
 #                 nothing where the slot holds no image
-# The roots are partitions 5, 6, 7 of the medium the running root is on. The paths are variables so that a test runs it
+# The roots are partitions 2, 5, 7 of the medium the running root is on. The paths are variables so that a test runs it
 # on a scratch directory (WK_AB_CHOSEN; WK_AB_ROOT, the running root's device; WK_AB_VERSION, the file); nothing else
 # reads them.
 set -eu
@@ -26,20 +26,20 @@ slot)
     n=$(partition) || exit 1
     case $n in
     1) echo r;;
-    2) echo a;;
-    3) echo b;;
+    3) echo a;;
+    6) echo b;;
     *) echo "wk-ab: booted from partition $n, no system of wk's" >&2; exit 1;;
     esac;;
 boot)
     case ${2-} in
-    a) n=2;;
-    b) n=3;;
+    a) n=3;;
+    b) n=6;;
     *) echo "usage: wk-ab boot a|b" >&2; exit 2;;
     esac
     echo "booting slot $2 once (partition $n); the rescue is the next boot after it"
     exec systemctl reboot "$n";;
 version)
-    case ${2-} in r) n=5;; a) n=6;; b) n=7;; *) echo "usage: wk-ab version r|a|b" >&2; exit 2;; esac
+    case ${2-} in r) n=2;; a) n=5;; b) n=7;; *) echo "usage: wk-ab version r|a|b" >&2; exit 2;; esac
     dev=${WK_AB_ROOT:-$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)}
     case $dev in /dev/mmcblk*p[0-9]|/dev/nvme*p[0-9]) base=${dev%p[0-9]}p;; /dev/sd[a-z][0-9]) base=${dev%[0-9]};; *) echo "wk-ab: the root is $dev, not a partition of a medium wk knows" >&2; exit 1;; esac
     if [ "$base$n" = "$dev" ]; then cat "$version"; exit 0; fi

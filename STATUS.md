@@ -5767,3 +5767,14 @@ each arm's image line beside its commit ("image none" where the arm built none).
 twelve tasks and their dependencies, the typed lines for two boards), test_board_flash.py (a flash typed before its
 image's build is queued after it). Found: tests of a pueue world must queue tasks through wk (or the daemon), not the
 World's own tasks seam, which is another queue.
+
+## The layout revised, the rescue first: in code, 2026-12-08 early (not run)
+
+For the Pi 3, whose one card is the old rescue on p1 and p2, the layout puts the rescue first on every medium: p1 boot-r,
+p2 root-r, p3 boot-a, p4 extended, p5 root-a, p6 boot-b, p7 root-b, p8 wkdata (wic's own numbering: three primaries, the
+fourth extended, the rest logical); the roots 6 GiB and wkdata 6 GiB (a 32 GB card holds it; the rootfs is about 2.5
+GB). The firmware boots a logical partition by number as a primary (NOOBS's layout on every model; the first live boot of
+slot b, partition 6, reads it). `wk-ab` maps slot a to 3 and 5, slot b to 6 and 7; the cmdlines name roots 2, 5, 7;
+the filter sections name boot partitions 1, 3, 6; WRITE copies the image's 3 and 5 into the arm's pair. The image of
+16:33 (boot partitions first) is superseded and not flashed. Tests updated (the script's partitions). Not run: the
+image build with the revised wks, the firmware's boot of a logical partition.
