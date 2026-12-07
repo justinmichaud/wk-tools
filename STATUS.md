@@ -5912,3 +5912,10 @@ same way: wk's image build now cleans the recipes whose tasks the last bitbake r
 (webkit/__init__.py CLEAN; tests). Task 36, queued with the old script, is the confirmation: it should fail at the same
 link; the build after it, with the clean, is the reading of the fix. (Done on moose in reading it: openjpeg's
 configure re-run in its own build directory, which changed no cached value.)
+
+image-rpi4-64 rebuilt with the EEPROM files (moose task 34, ended 2026-12-07 19:59, version `rpi4-64bits-mesa
+73c136fb2fd2816553c8ff285dba7793`, 12474 tasks of which 24 ran): the deploy's bootfiles carry wk-pieeprom.upd (524288
+bytes, the 2711's size), wk-pieeprom.sig (the sha256 and `ts: 1796672946`, the build's minute), wk-recovery.bin (97752
+bytes) and wk-eeprom.txt: the firmware's own `[all] BOOT_UART=0 WAKE_ON_GPIO=1 POWER_OFF_ON_HALT=0`, then wk's `[all]
+BOOT_ORDER=0xf14 BOOT_WATCHDOG_TIMEOUT=60`. The rootfs has no rpi-eeprom. image-rpi5-64 (task 35) builds; the Pi 3's
+task 36 (the old script) waits behind it.
