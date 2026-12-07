@@ -219,6 +219,20 @@ class TestTheSlotScript(unittest.TestCase):
         os.remove(self.chosen + "/partition")
         self.assertEqual(self.ab("slot"), (1, "", "wk-ab: no %s/partition: not booted by the Pi firmware\n" % self.chosen))
 
+    def test_version_reads_the_running_slots_file_and_refuses_what_it_cannot_name(self):
+        with open(self.tmp + "/version", "w") as f:
+            f.write("rpi5-64bits-mesa 0123\n")
+        env = dict(self.env, WK_AB_ROOT="/dev/mmcblk0p6", WK_AB_VERSION=self.tmp + "/version")
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "a"], env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "rpi5-64bits-mesa 0123\n"), "slot a is the running root: read directly")
+        env["WK_AB_ROOT"] = "/dev/sda7"
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "b"], env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "rpi5-64bits-mesa 0123\n"), "sda7 is slot b's root")
+        env["WK_AB_ROOT"] = "/dev/loop0"
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "b"], env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (1, "wk-ab: the root is /dev/loop0, not a partition of a medium wk knows\n"))
+        self.assertEqual(self.ab("version", "x")[0], 2)
+
     def test_boot_reboots_once_into_the_arms_boot_partition(self):
         self.assertEqual(self.ab("boot", "b"), (0, "booting slot b once (partition 3); the rescue is the next boot after it\n", ""))
         with open(self.tmp + "/systemctl.argv") as f:

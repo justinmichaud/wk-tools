@@ -6,7 +6,9 @@ built the board's image (`wk build <ws> <the board's image preset>`), and runs a
 time there, so nothing else touches the board meanwhile; the command is re-entered inside the task. The steps:
   1. the image: the workspace's `wk-built` of the board's image preset names the .wic.xz and upstream's version line
      (`<target> <hash>`, which the image carries as /usr/share/cross-target-info-version);
-  2. which system the board runs (`wk-ab slot`, lib/wk/bench/yocto/wk-ab.sh: the rescue, a or b);
+  2. which system the board runs (`wk-ab slot`, lib/wk/bench/yocto/wk-ab.sh: the rescue, a or b) and what the slot to
+     write holds (`wk-ab version`): the slot named by --slot, else the other arm's (from the rescue, a), never the
+     running one's own; a slot that holds this image's hash already is left as it is;
   3. the .wic.xz is sent whole to the board's wkdata (rsync over wk's ssh options: the bytes a first install writes,
      nothing of wk's cut from them), and the board writes the other arm's slot from it with its own tools (WRITE, typed
      over ssh as the guards' scripts are): the image decompressed sparse beside it, its partition table read (sfdisk
@@ -38,7 +40,9 @@ from wk.core.machine import SSH, Ssh
 from wk.core.vars import VARS
 from wk.tasks import launch
 
-COMMAND = Command(on=("linux",), takes=("board", "ws"), board=True, opts=(Opt("--detach", "return once the flash is queued"),))
+COMMAND = Command(on=("linux",), takes=("board", "ws"), board=True,
+                  opts=(Opt("--slot", "the slot to write, a or b (the other arm's by default: from the rescue, a)", "slot"),
+                        Opt("--detach", "return once the flash is queued")))
 # On the board: where the image lands, under wkdata (wk-ab.bb binds /var/wk from it), beside the slots and the payloads.
 IMAGES = "/var/wk/image"
 POLL = 10
@@ -92,6 +96,8 @@ def slot_of(c):
 def main(args, inv):
     board = args.board
     ws = launch.workspace(inv, args.ws, "board flash")
+    if args.slot not in (None, "a", "b"):
+        die("--slot takes a or b: %s is neither" % args.slot)
     preset = webkit.resolve(board.get("image"), inv.fleet.here.kind)
     out = ws.path + "/build"
     record = inv.here.read(webkit.built(preset, out))
@@ -104,7 +110,8 @@ def main(args, inv):
     if inv.env.get("PUEUE_GROUP") != board.name:
         info("%s: %s (%s) onto %s's other slot, tried once, then committed" % (label, wic[0], version, board.name))
         tasks = inv.tasks(inv.here)
-        argv = launch.bounded([os.path.join(inv.wk_home, "bin", "wk"), "board", "flash", board.name, ws.name], VARS["wk_flash_wait"])
+        argv = launch.bounded([os.path.join(inv.wk_home, "bin", "wk"), "board", "flash", board.name, ws.name] + (["--slot", args.slot] if args.slot else []),
+                              VARS["wk_flash_wait"])
         id = tasks.add(argv, label, group=board.name)
         if id is None:
             return 0
@@ -123,9 +130,17 @@ def main(args, inv):
     if row.status != OK:
         die("%s does not run its bench image, which alone can write a slot: %s\n    %s" % (board.name, row.detail, row.remedy))
     now = slot_of(c)
-    # From the rescue the image goes to slot a; from an arm, to the other arm (K21b-22 reworks the write itself).
-    other = "b" if now == "a" else "a"
-    info("%s runs slot %s, %s; the image goes to slot %s" % (board.name, now, row.detail, other))
+    # The slot named, else from the rescue slot a and from an arm the other arm; never the running system's own.
+    other = args.slot or ("b" if now == "a" else "a")
+    if other == now:
+        die("%s runs slot %s, which cannot be written from itself: `--slot %s`, or from the rescue" % (board.name, now, "b" if now == "a" else "a"))
+    held = c.m.run(["wk-ab", "version", other])
+    if held.ok and held.out.strip() == version:
+        info("%s: slot %s holds %s already: nothing written" % (board.name, other, version))
+        c.m.write(guards.HOLD, "") if now == other else None
+        print("%s: slot %s holds %s already" % (board.name, other, version))
+        return 0
+    info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
     there = "%s/%s" % (IMAGES, wic[0])
     r = inv.here.act(["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + SSH), image, "%s:%s/" % (Ssh(board.name, board.get("user")).to, IMAGES)])
     if not r.ok:

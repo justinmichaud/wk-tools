@@ -1524,14 +1524,33 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       back, then `wk-ab boot <slot>`, the wait, the version file. `--rescue` writes the rescue's two partitions from a
       bench slot. Done: the three cases against the fake world (a rescue of the old tree's, a wk layout, the Pi 3).
       Live: AB-STATUS.md's steps 1 to 3.
-- [ ] **K21b-23. The A/B of whole images.** Needs K21b-22, Q35. Where: `lib/wk/cmd/ab.py` (each arm's image hash from
-      its `image-<board>` build's `wk-built`; equal hashes: the chain as built; different: a flash of each arm's image
-      into its slot queued first in the board's group, then the cross builds and the benches), `lib/wk/bench/suites.py`
-      and `run.py` (a leg on an image A/B begins with `wk-ab boot <arm>` from whatever runs, the tailnet waited for
-      (`wk_boot_wait`), the `image` guard reading the arm's version file, then the warm-up leg's role: every boot is a new
-      state, so the warm-up is per boot, not per run), `guards.py` (the `image` row names the slot and its hash),
-      `tests/`. Done: a two-image A/B's legs and boots against the fake world, whose board reboots into the slot named.
-      Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
+- [ ] **K21b-23. The A/B of whole images.** Needs K21b-22's slot write (done), Q35. The hash is known only once an arm's
+      image is built (upstream's helper computes it at build time and prints it nowhere else; wk does not recompute
+      upstream's md5), and a same-config build is minutes from the sstate, so the decision is the task's, not `wk ab`'s:
+      every board step makes sure the board runs the arm's image, and that is a reboot only where the arms' images
+      differ. Where and what, in order, one commit each:
+      1. `wk-ab version a|b|r` (lib/wk/bench/yocto/wk-ab.sh): the version line of a slot's root (the running one read
+         directly, another mounted read-only for the read), so the board says which image each slot holds.
+      2. `wk board flash <board> <ws> --slot a|b` (lib/wk/cmd/board_flash.py): the slot named (the other arm's by
+         default, as now); a slot that already holds the image's hash ends "holds it already", nothing written; the
+         running system's own slot refused.
+      3. `run.on_image(inv, board, hash)` (lib/wk/bench/run.py): the board runs the image whose hash is `hash`, or
+         the slot holding it is booted once (`wk-ab boot`, the waits of `wk board flash`, the `image` guard read
+         against the hash), or it is NOT RUN naming the slot to flash. A bench leg's arm is its workspace's image
+         (`image-<board>`'s `wk-built` line two) when that workspace built one, else the board's running image as
+         today; before a leg whose arm's image is not the running one, `on_image`, then the warm-up leg of that boot
+         (every boot is a new state), then the leg: the arms' images equal, no reboot ever; different, a boot per leg.
+         The collection (lib/wk/bench/pgo.py) begins with `on_image` of its workspace's image. The `image` guard
+         names the running slot and its hash.
+      4. `wk bench --on <board>` queues `--after` the arms' flash tasks too (lib/wk/cmd/bench.py, `guards.ahead`
+         reading `<ws>:flash:<board>` labels), so a bench never starts before its images are in place.
+      5. `wk ab` (lib/wk/cmd/ab.py): for a board, each arm's `wk build <ws> image-<board> --detach` first (the image
+         preset of the board's conf; priority 10 as every image build; nothing queued where its record stands), then
+         `wk board flash <board> <ws> --slot <a|b> --detach` for each arm, then the cross builds and the benches as
+         now. The report names each arm's image hash beside its commit.
+      Done: against the fake world, whose board reboots into the slot named and answers `wk-ab version` per slot: a
+      two-image A/B's legs (boot, warm-up, leg, alternating), a one-image A/B's (no boot), a collection's boot, the
+      chain's order. Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
 - [ ] **K21b-24. The EEPROM, once, read back** (Q36). Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's
       step on the Pi 4 and 5), `lib/wk/bench/guards.py` (an `eeprom` row: `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT`,
       `MAX_RESTARTS` as wk wants them, read by `vcgencmd bootloader_config`). Do: `rpi-eeprom-config --apply` of the

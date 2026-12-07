@@ -34,6 +34,8 @@ class Flash(unittest.TestCase):
         self.slot, self.written, self.boots = "a", [], 0
         self.lin.on(("rsync",), "")
         self.pi.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
+        self.holds = {"a": LINE, "b": None}      # what each slot holds (None: no image)
+        self.pi.on(("wk-ab", "version"), lambda call: Result(0, self.holds[call.argv[2]] + "\n") if self.holds.get(call.argv[2]) else Result(1, "", "no image\n"))
         self.pi.on(("sh", "-c", board_flash.WRITE), self.write)
         self.pi.on(("wk-ab", "boot"), self.boot)
         # What the board comes up with: the version line and the slot, 40 s after the reboot.
@@ -83,7 +85,7 @@ class Flash(unittest.TestCase):
         start = self.w.clock.now()
         r = self.flash()
         self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot b; held (%s)\n" % (NEW, guards.HOLD)), r.err)
-        self.assertIn("==> pi runs slot a, %s; the image goes to slot b\n" % LINE, r.err)
+        self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
         self.assertIn("==> slot b written: root /dev/mmcblk0p3 (abc), kernel8.img cmdline root=/dev/mmcblk0p3\n", r.err)
         self.assertIn("==> slot b booted once: waiting up to 300 s for pi to go down, then up to 300 s for it to answer\n", r.err)
         rsync = [c for c in self.lin.calls if c.argv[0] == "rsync"]
@@ -93,6 +95,25 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.pi.files[guards.HOLD], "")
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
         self.assertEqual([e for e in r.effects if "[pi]" in e][-2:], ["[pi] wk-ab boot b", "[pi] write /run/wk-keep-running"])
+
+    def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
+        self.holds["b"] = NEW
+        r = self.flash("--slot", "b")
+        self.assertEqual((r.code, r.out), (0, "pi: slot b holds %s already\n" % NEW), r.err)
+        self.assertEqual((self.written, self.boots), ([], 0))
+        self.setUp()
+        r = self.flash("--slot", "a")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi runs slot a, which cannot be written from itself: `--slot b`, or from the rescue"))
+        self.setUp()
+        self.slot, self.comes_up = "r", (NEW, "b")
+        r = self.flash("--slot", "b")
+        self.assertEqual((r.code, self.written, self.booted), (0, [(THERE, "b")], "b"), r.err)
+        r = self.flash("--slot", "c")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: --slot takes a or b: c is neither"))
+
+    def test_the_task_carries_the_slot(self):
+        self.flash("--slot", "b", "--detach", env={})
+        self.assertEqual(added(self.w, "lin")[0][3:], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--slot", "b"])
 
     def test_from_slot_b_or_the_rescue_the_image_goes_to_slot_a(self):
         for now in ("b", "r"):

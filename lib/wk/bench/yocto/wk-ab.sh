@@ -4,11 +4,17 @@
 # (2) and b (3), each a boot partition and a root; `autoboot.txt` on partition 1 names the rescue, and `reboot "<n>"`
 # boots partition n exactly once, in registers that survive the reset, so a panic, a hang's watchdog reset or a power
 # cut boots the rescue again. Nothing is ever committed.
-#   slot      prints r, a or b: the boot partition this system was started from (the firmware's device-tree property)
-#   boot a|b  reboots into that arm's boot partition, once
-# The property's path is a variable so that a test runs it on a scratch directory (WK_AB_CHOSEN); nothing else reads it.
+#   slot          prints r, a or b: the boot partition this system was started from (the firmware's device-tree property)
+#   boot a|b      reboots into that arm's boot partition, once
+#   version r|a|b prints the version line of the image in that slot (upstream's /usr/share/cross-target-info-version:
+#                 `<target> <hash>`), the running slot's read directly, another's root mounted read-only for the read;
+#                 nothing where the slot holds no image
+# The roots are partitions 5, 6, 7 of the medium the running root is on. The paths are variables so that a test runs it
+# on a scratch directory (WK_AB_CHOSEN; WK_AB_ROOT, the running root's device; WK_AB_VERSION, the file); nothing else
+# reads them.
 set -eu
 chosen=${WK_AB_CHOSEN:-/proc/device-tree/chosen/bootloader}
+version=${WK_AB_VERSION:-/usr/share/cross-target-info-version}
 
 partition() {
     [ -e "$chosen/partition" ] || { echo "wk-ab: no $chosen/partition: not booted by the Pi firmware" >&2; exit 1; }
@@ -32,5 +38,15 @@ boot)
     esac
     echo "booting slot $2 once (partition $n); the rescue is the next boot after it"
     exec systemctl reboot "$n";;
-*) echo "usage: wk-ab slot|boot a|b" >&2; exit 2;;
+version)
+    case ${2-} in r) n=5;; a) n=6;; b) n=7;; *) echo "usage: wk-ab version r|a|b" >&2; exit 2;; esac
+    dev=${WK_AB_ROOT:-$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)}
+    case $dev in /dev/mmcblk*p[0-9]|/dev/nvme*p[0-9]) base=${dev%p[0-9]}p;; /dev/sd[a-z][0-9]) base=${dev%[0-9]};; *) echo "wk-ab: the root is $dev, not a partition of a medium wk knows" >&2; exit 1;; esac
+    if [ "$base$n" = "$dev" ]; then cat "$version"; exit 0; fi
+    m=/run/wk/slot-$2
+    mkdir -p "$m"
+    mount -o ro "$base$n" "$m" 2>/dev/null || { echo "wk-ab: slot $2 ($base$n) mounts no filesystem: it holds no image" >&2; exit 1; }
+    trap 'umount "$m"' EXIT
+    [ -e "$m$version" ] && cat "$m$version" || { echo "wk-ab: slot $2 ($base$n) has no $version: not an image of wk's" >&2; exit 1; };;
+*) echo "usage: wk-ab slot|boot a|b|version r|a|b" >&2; exit 2;;
 esac
