@@ -350,9 +350,13 @@ These block the tracks named. Nothing in this file works around them.
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
       UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
+- [ ] **N29. Answer AB-STATUS.md's Q33 to Q36** (2026-12-07 evening: the Pi 5's node and the tailnet's SSH policy, the
+      rescues' host keys and root key, the image A/B rule, the EEPROM writes). Blocks K21b-21 (Q35), K21b-22 (Q33, Q34),
+      K21b-24 (Q36).
 - [x] **N27. Answer AB-STATUS.md's Q26 to Q32** (asked and answered 2026-12-07; the answers under Questions there;
       the one-shot `tryboot` form decided by the agent after the person's doubt about the Pi 3).
-- [ ] **N28. The first flash of each board with the A/B layout, once** (after K21b-14's first image): the whole
+- [x] **N28. Withdrawn 2026-12-07 evening** (the person: "I'm not flashing the pi"): the first install is wk's, from the
+      rescue each board runs (K21b-22). Was: the first flash of each board with the A/B layout, once (after K21b-14's first image): the whole
       `.wic.xz` onto the medium from a reader with bmaptool, the two files onto p1, power on; the Pi 4 with nothing in
       its SD slot, the Pi 5's NVMe wiped. After it no medium is carried (K21b-15). Blocks K21b-14's live steps.
 - [x] **N23. Answer AB-STATUS.md's Q23 and Q24** (answered 2026-12-06 evening: the WPE project's Buildroot, branch
@@ -1485,6 +1489,46 @@ live claim without a board.**
       through the gateway, then the deploy as from moose; moose's queue holds the whole graph. Done: the chain's argv
       with two builders against the fake world. Live: a two-board night, the builds' wall time against the serial one
       (STATUS.md's table).
+
+
+**K21b, corrected (2026-12-07 evening; the person: "I'm not flashing the pi, wtf? I told you, we need to be able to do this
+in an automated way! Our A/B testing needs to be able to test whole images, not just WebKit versions"; AB-STATUS.md's
+"Media, remote flashing and recovery" of that evening is the design; Q33 to Q36 are the person's). The morning's K21b-14
+and K21b-15 stand as code and are reworked by these, not rewritten from nothing.**
+
+- [ ] **K21b-21. The partition-level layout and the one-shot script.** Needs Q35 (the rule), nothing else. Where:
+      `lib/wk/bench/yocto/wk-ab.wks` (p1 `boot-r` active, p2 `boot-a`, p3 `boot-b`, each `--source bootimg-partition`;
+      the roots r, a, b of fixed size, all the rootfs; `wkdata`), `wk-ab.bb` (`autoboot.txt` with `boot_partition=1`
+      deployed to p1 alone and the three cmdlines, one root each, through `IMAGE_BOOT_FILES_label-boot-r/a/b`; the
+      units as they are), `ab.conf` (`panic=10`, `kernel_watchdog_timeout`, nothing of `os_prefix`), `wk-ab.sh` (`slot`
+      from `/proc/device-tree/chosen/bootloader/partition`: r, a or b; `boot a|b` is `systemctl reboot "<its boot
+      partition>"`; no commit), `tests/test_image.py`. Done: the script's verbs by sh; the fragment's placement. Live:
+      the image built on moose, its table read back (the three FATs primary, the roots logical, p1's autoboot.txt).
+- [ ] **K21b-22. `wk board flash` from the rescue: the first install, then each arm's slot.** Needs K21b-21, Q33, Q34.
+      Where: `lib/wk/cmd/board_flash.py`, `lib/wk/core/known_hosts.py` (a rescue's key, Q34), `machines/rpi*.conf`
+      (`rescue=` the rescue's tailnet name while it is the old tree's; gone once the rescue slot is wk's own and joins as
+      the board), `tests/test_board_flash.py`. Do: typed with no slot on the board (the `image` guard finds no wk layout),
+      the task reaches the rescue and streams the `.wic.xz` (`xz -dc | dd of=<medium> conv=fsync`, read back by sha256
+      over the written length), the Pi 3's variant writing p2 to p8 behind its rescue by offsets from `sfdisk -d` of the
+      image, the Pi 5's EEPROM order (Q36) once, then `wk-ab boot a` and the wait, the version file read back from slot
+      a, exit 0 with the board in slot a (held), or the board back in the rescue, said. With a wk layout on the board:
+      one arm's two partitions written from whatever runs (the rescue or the other slot), as the morning's WRITE, read
+      back, then `wk-ab boot <slot>`, the wait, the version file. `--rescue` writes the rescue's two partitions from a
+      bench slot. Done: the three cases against the fake world (a rescue of the old tree's, a wk layout, the Pi 3).
+      Live: AB-STATUS.md's steps 1 to 3.
+- [ ] **K21b-23. The A/B of whole images.** Needs K21b-22, Q35. Where: `lib/wk/cmd/ab.py` (each arm's image hash from
+      its `image-<board>` build's `wk-built`; equal hashes: the chain as built; different: a flash of each arm's image
+      into its slot queued first in the board's group, then the cross builds and the benches), `lib/wk/bench/suites.py`
+      and `run.py` (a leg on an image A/B begins with `wk-ab boot <arm>` from whatever runs, the tailnet waited for
+      (`wk_boot_wait`), the `image` guard reading the arm's version file, then the warm-up leg's role: every boot is a new
+      state, so the warm-up is per boot, not per run), `guards.py` (the `image` row names the slot and its hash),
+      `tests/`. Done: a two-image A/B's legs and boots against the fake world, whose board reboots into the slot named.
+      Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
+- [ ] **K21b-24. The EEPROM, once, read back** (Q36). Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's
+      step on the Pi 4 and 5), `lib/wk/bench/guards.py` (an `eeprom` row: `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT`,
+      `MAX_RESTARTS` as wk wants them, read by `vcgencmd bootloader_config`). Do: `rpi-eeprom-config --apply` of the
+      three settings where they differ, the reboot it needs folded into the first install's, read back. Done: the argv
+      and the row against the fake world. Live: the Pi 4's and 5's first install.
 
 
 ## Track Q: the Mac's declared state

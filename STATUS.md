@@ -5673,3 +5673,17 @@ of 12435 tasks reused): `wk-built` `124742fbb931 image-rpi4-64`, the version lin
 image's). Not flashed: the person, 2026-12-07 evening, "I'm not flashing the pi": the first install is wk's, from the
 rescue each board runs (rpi3-rescue and rpi4-rescue are on the tailnet; rpi5 refuses alce's ssh under the tailnet
 policy), and the A/B must take whole images, a boot per leg; the design is being rewritten on that (AB-STATUS.md).
+
+## The board design corrected, 2026-12-07 evening: the rescue is the writer and the default, the A/B takes whole images
+
+The person: "I'm not flashing the pi, wtf? I told you, we need to be able to do this in an automated way! Our A/B
+testing needs to be able to test whole images, not just WebKit versions." Read from alce: `rpi4-rescue` and
+`rpi3-rescue` on the tailnet (the old tree's rescues, plain sshd, no Tailscale SSH host key), the old `*-bench` nodes
+offline 60 to 86 days, `rpi5` on the tailnet refusing alce's ssh under the tailnet policy. AB-STATUS.md's "Media,
+remote flashing and recovery" is rewritten: the firmware's partition-level one-shot (`autoboot.txt` with the rescue's
+boot partition as the default, `reboot "<n>"` into an arm's slot once; NOOBS's mechanism, documented for the EEPROM
+boards and stated for the Pi 3's bootcode.bin), one layout of three systems (rescue, a, b, each a boot partition and a
+root) and wkdata, the first install streamed from the rescue the board runs today (the Pi 3's behind its rescue's
+partitions), the A/B of whole images by the image hash with a boot per leg. PLAN.md: K21b-21 to K21b-24, N29 (Q33 to
+Q36), N28 withdrawn. The morning's code stands and is reworked by those items; the two images built today are of the
+file-level layout and are not flashed.
