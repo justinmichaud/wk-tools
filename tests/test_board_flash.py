@@ -2,6 +2,8 @@
 workspace built, tried once, verified and committed, or the board left on its image."""
 
 import shlex
+import subprocess
+import tempfile
 import unittest
 
 from tests.test_board_boot import BOARDS, LINE
@@ -353,9 +355,53 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four did not answer within 300 s of the boot that writes its EEPROM: the boot order did "
                                                               "not take (four-rescue, its rescue, answers then, /dev/mmcblk0 still first) or its Wi-Fi did not"))
 
+    def test_a_rescue_whose_root_is_not_a_device_writes_nothing(self):
+        """Whether the image goes whole or behind the rescue depends on it: /dev/root unresolved would send the Pi 3's whole
+        image over the card it runs from."""
+        self.w.machines["three-rescue"].on(("sh", "-c", board_flash.ROOT), "/dev/root\n")
+        r = self.flash("three", "z")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: three-rescue does not say which device its root is on (/dev/root): nothing written, "
+                                                              "since whether the image goes whole to /dev/mmcblk0 or behind the rescue depends on it"))
+        self.assertEqual([e for e in r.effects if "xz" in e or "dd" in e], [])
+
     def test_an_update_that_cannot_be_copied_ends_before_any_boot(self):
         self.w.machines["four-rescue"].on(("sh", "-c", board_flash.EEPROM), Result(1, "", "mount: /dev/sda3: can't read superblock\n"))
         r = self.flash("four", "x")
         self.assertEqual(r.code, 1)
         self.assertIn("error: the image's EEPROM update was not read from /dev/sda3 or put on /dev/mmcblk0p1: ", r.err)
         self.assertEqual([e for e in r.effects if "reboot" in e], [])
+
+
+class TestTheStreamScripts(unittest.TestCase):
+    """STREAM on the builder and LAND on the rescue run by a real sh with a real xz: the bytes the medium gets are the image's
+    from the first byte asked, after the password's line where there is one (the stream never ran live before 2026-12-07
+    night: its `shift` had dropped the ssh word itself)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.image = bytes(range(256)) * 4096 + b"tail"
+        with open(self.tmp + "/img", "wb") as f:
+            f.write(self.image)
+        subprocess.run(["xz", "-k", self.tmp + "/img"], check=True)
+
+    def test_the_stream_sends_the_compressed_bytes_after_the_prefix_to_the_command_after_it(self):
+        r = subprocess.run(["sh", "-c", board_flash.STREAM, self.tmp + "/img.xz", "1\n", "sh", "-c", 'cat > "$0"', self.tmp + "/got"], capture_output=True)
+        self.assertEqual((r.returncode, r.stderr), (0, b""))
+        with open(self.tmp + "/img.xz", "rb") as f, open(self.tmp + "/got", "rb") as g:
+            self.assertEqual(g.read(), b"1\n" + f.read())
+
+    def test_the_landing_decompresses_from_the_first_byte_asked_into_the_medium_at_its_mib(self):
+        with open(self.tmp + "/img.xz", "rb") as f:
+            r = subprocess.run(["sh", "-c", board_flash.LAND, self.tmp + "/medium", "1", "0"], stdin=f, capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.tmp + "/medium", "rb") as g:
+            self.assertEqual(g.read(), self.image)
+        offset = 1024 * 1024
+        with open(self.tmp + "/img.xz", "rb") as f:
+            r = subprocess.run(["sh", "-c", board_flash.LAND, self.tmp + "/card", str(offset + 1), "1"], stdin=f, capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(self.tmp + "/card", "rb") as g:
+            got = g.read()
+        self.assertEqual((got[:offset], got[offset:]), (bytes(offset), self.image[offset:]), "the bytes from the offset land at the same offset")

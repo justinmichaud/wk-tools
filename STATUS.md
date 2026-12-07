@@ -5949,3 +5949,12 @@ list, the Mac install's preflight; read 2026-12-07 night by `wk key ls` on alce)
 `wifi-password` of its own invention. Renamed everywhere to `wifi-psk` (the passphrase: the Mac hands it to
 networksetup as one, wpa_passphrase takes it); the credentials role delivers both to every Linux server, so the Pi 4's
 first install needs no key typed, only moose's setup.
+
+The Pi 4's first install, live, first try (moose task 38, 2026-12-07 night): the keys were on moose (the credentials
+role), the rescue answered, and it ended before a byte was written, twice over. rpi4-rescue says its root is
+`/dev/root` (Yocto's name in /proc/mounts), which wk had taken as "not the medium, so the whole image to /dev/sda"
+(right by luck here; on the Pi 3 it would have sent the whole image over the card the rescue runs from): ROOT now
+resolves /dev/root through the root's block number and /sys/dev/block, and the install refuses a root that names no
+device. Then the stream: `exec: -o: not found`, STREAM's `shift` one too many, dropping the ssh word (the same slip
+was in the stream since it was written; the fake world does not run scripts). Both with real-sh tests now (the stream,
+the landing from an offset); the next try is the same command.

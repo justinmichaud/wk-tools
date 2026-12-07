@@ -109,13 +109,18 @@ rm -f "$0.mbr"
 # the Wi-Fi is the slow link; the rescue decompresses, xz being on every rescue), $1 what the rescue's ssh reads before
 # the bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh
 # and its LAND.
-STREAM = r"""{ printf '%s' "$1"; cat "$0"; } | { shift 2; exec "$@"; }"""
+STREAM = r"""{ printf '%s' "$1"; cat "$0"; } | { shift 1; exec "$@"; }"""
 # On the rescue: the .wic.xz on stdin; $0 the medium, $1 the first byte to write (1-based, tail's), $2 the MiB it lands at.
 LAND = r"""xz -dc | tail -c +"$1" | dd of="$0" bs=1M seek="$2" conv=fsync,notrunc"""
 SUM = r"""xz -dc "$0" | tail -c +"$1" | sha256sum | cut -d' ' -f1"""
 # On the rescue: $0 the medium, $1 the first MiB written, $2 the bytes written.
 READ = r"""dd if="$0" bs=1M skip="$1" 2>/dev/null | head -c "$2" | sha256sum | cut -d' ' -f1"""
-ROOT = r"""awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1"""
+# On the rescue: the device its root is on. A Yocto system mounts it as /dev/root (rpi4-rescue, 2026-12-07 night), which
+# names no device: then the root's block number (stat) read through /sys/dev/block to the partition's name.
+ROOT = r"""dev=$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)
+case $dev in /dev/sd*|/dev/mmcblk*|/dev/nvme*) ;; *) d=$(stat -c %d /) && n=$(readlink "/sys/dev/block/$((d / 256)):$((d % 256))") && dev=/dev/${n##*/};; esac
+echo "$dev"
+"""
 # On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type), then the partition table re-read.
 ENTRIES = r"""printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null && blockdev --rereadpt "$0"
 """
@@ -184,6 +189,9 @@ def first(inv, board, version, image):
         root = rescue.run(["sh", "-c", ROOT]).out.strip()
     except Unreachable:
         die("%s, %s's rescue, does not answer ssh: the first install needs it (its host key known to wk, root's login alce's)" % (name, board.name))
+    if not root.startswith(("/dev/sd", "/dev/mmcblk", "/dev/nvme")):
+        die("%s does not say which device its root is on (%s): nothing written, since whether the image goes whole to %s or behind the rescue "
+            "depends on it" % (name, root or "nothing", medium))
     partial = root.startswith(medium)
     offset = int(p3[0]) * 512 if partial else 0
     if partial:
