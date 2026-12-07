@@ -1,44 +1,36 @@
 #!/bin/sh
-# wk-ab: a bench board's two slots and the firmware's one-shot tryboot (wk, PLAN.md K21b-14; AB-STATUS.md "Media,
-# remote flashing and recovery"). Slot a is the boot partition's root (no os_prefix), slot b its b/ directory
-# (os_prefix=b/); a slot's OS files are its kernel, device trees, overlays and cmdline.txt, which names its root partition.
-#   slot    prints the booted slot and whether it is committed (config.txt's) or tried (tryboot.txt's, this boot only)
-#   try     boots the other slot once: tryboot.txt is config.txt with the other prefix, and `reboot "0 tryboot"` makes
-#           the firmware read it instead of config.txt exactly once (the flag is cleared before the firmware starts, so a
-#           panic, a hang's watchdog reset or a power cut boots config.txt's slot again)
-#   commit  makes the tried slot config.txt's: tryboot.txt copied over config.txt, synced
-# The tryboot flag is the firmware's /proc/device-tree/chosen/bootloader/tryboot. The two paths are variables so that
-# a test runs it on a scratch directory (WK_AB_BOOT, WK_AB_CHOSEN); nothing else reads them.
+# wk-ab: which of a bench board's three systems runs, and a one-shot boot of an arm's (wk, PLAN.md K21b-21; AB-STATUS.md
+# "Media, remote flashing and recovery"). The medium holds the rescue (r: boot partition 1, the default) and the arms a
+# (2) and b (3), each a boot partition and a root; `autoboot.txt` on partition 1 names the rescue, and `reboot "<n>"`
+# boots partition n exactly once, in registers that survive the reset, so a panic, a hang's watchdog reset or a power
+# cut boots the rescue again. Nothing is ever committed.
+#   slot      prints r, a or b: the boot partition this system was started from (the firmware's device-tree property)
+#   boot a|b  reboots into that arm's boot partition, once
+# The property's path is a variable so that a test runs it on a scratch directory (WK_AB_CHOSEN); nothing else reads it.
 set -eu
-boot=${WK_AB_BOOT:-/run/wk/boot}
 chosen=${WK_AB_CHOSEN:-/proc/device-tree/chosen/bootloader}
 
-prefix() { sed -n 's/^os_prefix=//p' "$boot/$1" | tail -n 1; }
-name() {
-    case "$1" in
-    "") echo a;;
-    b/) echo b;;
-    *) echo "wk-ab: os_prefix=$1 is no slot of wk's" >&2; return 1;;
-    esac
-}
-flag() {
-    if [ -e "$chosen/tryboot" ] && [ "$(od -An -tx1 "$chosen/tryboot" | tr -d ' \n')" != 00000000 ]; then echo 1; else echo 0; fi
+partition() {
+    [ -e "$chosen/partition" ] || { echo "wk-ab: no $chosen/partition: not booted by the Pi firmware" >&2; exit 1; }
+    printf '%d' "0x$(od -An -tx1 "$chosen/partition" | tr -d ' \n')"
 }
 
-[ -e "$boot/config.txt" ] || { echo "wk-ab: no config.txt in $boot: the boot partition is not mounted there" >&2; exit 1; }
 case ${1-} in
 slot)
-    if [ "$(flag)" = 1 ]; then n=$(name "$(prefix tryboot.txt)") && echo "$n tried"; else n=$(name "$(prefix config.txt)") && echo "$n committed"; fi;;
-try)
-    [ "$(flag)" = 0 ] || { echo "wk-ab: this boot is a tried slot: commit it, or reboot, first" >&2; exit 1; }
-    now=$(name "$(prefix config.txt)")
-    { sed '/^os_prefix=/d' "$boot/config.txt"; [ "$now" = b ] || echo os_prefix=b/; } > "$boot/tryboot.txt"
-    sync
-    echo "trying slot $([ "$now" = b ] && echo a || echo b) once"
-    exec systemctl reboot "0 tryboot";;
-commit)
-    [ "$(flag)" = 1 ] || { echo "wk-ab: this boot is config.txt's slot already: nothing to commit" >&2; exit 1; }
-    cp "$boot/tryboot.txt" "$boot/config.txt.new" && sync && mv "$boot/config.txt.new" "$boot/config.txt" && sync
-    n=$(name "$(prefix config.txt)") && echo "$n committed";;
-*) echo "usage: wk-ab slot|try|commit" >&2; exit 2;;
+    n=$(partition) || exit 1
+    case $n in
+    1) echo r;;
+    2) echo a;;
+    3) echo b;;
+    *) echo "wk-ab: booted from partition $n, no system of wk's" >&2; exit 1;;
+    esac;;
+boot)
+    case ${2-} in
+    a) n=2;;
+    b) n=3;;
+    *) echo "usage: wk-ab boot a|b" >&2; exit 2;;
+    esac
+    echo "booting slot $2 once (partition $n); the rescue is the next boot after it"
+    exec systemctl reboot "$n";;
+*) echo "usage: wk-ab slot|boot a|b" >&2; exit 2;;
 esac

@@ -182,87 +182,52 @@ class TestTheScript(unittest.TestCase):
         self.assertFalse(os.path.exists(self.out + "/wk-built"))
 
 
-CONFIG = "dtparam=audio=on\n[pi4]\narm_boost=0\n[all]\nkernel_watchdog_timeout=60\n"
 SYSTEMCTL = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../systemctl.argv\"\n"
 
 
 class TestTheSlotScript(unittest.TestCase):
-    """wk-ab (lib/wk/bench/yocto/wk-ab.sh, the board's three verbs) run by a real sh on a scratch boot partition and a
-    scratch /proc/device-tree/chosen/bootloader, systemctl a stub on PATH."""
+    """wk-ab (lib/wk/bench/yocto/wk-ab.sh, the board's two verbs) run by a real sh on a scratch
+    /proc/device-tree/chosen/bootloader, systemctl a stub on PATH."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
-        self.boot, chosen, stubs = tmp.name + "/boot", tmp.name + "/chosen", tmp.name + "/bin"
-        for d in (self.boot, chosen, stubs):
+        self.chosen, stubs = tmp.name + "/chosen", tmp.name + "/bin"
+        for d in (self.chosen, stubs):
             os.makedirs(d)
         with open(stubs + "/systemctl", "w") as f:
             f.write(SYSTEMCTL)
         os.chmod(stubs + "/systemctl", 0o755)
-        self.env = {"PATH": stubs + ":" + REAL_PATH, "WK_AB_BOOT": self.boot, "WK_AB_CHOSEN": chosen}
-        self.chosen = chosen
-        self.write("config.txt", CONFIG)
-        self.flag(0)
+        self.env = {"PATH": stubs + ":" + REAL_PATH, "WK_AB_CHOSEN": self.chosen}
+        self.booted(1)
 
-    def write(self, name, text):
-        with open(os.path.join(self.boot, name), "w") as f:
-            f.write(text)
-
-    def read(self, name):
-        with open(os.path.join(self.boot, name)) as f:
-            return f.read()
-
-    def flag(self, value):
-        with open(self.chosen + "/tryboot", "wb") as f:
-            f.write(value.to_bytes(4, "big"))
+    def booted(self, partition):
+        with open(self.chosen + "/partition", "wb") as f:
+            f.write(partition.to_bytes(4, "big"))
 
     def ab(self, *words):
         r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh")] + list(words), env=self.env, capture_output=True, text=True)
         return r.returncode, r.stdout, r.stderr
 
-    def test_slot_is_config_txts_when_the_flag_is_down_and_tryboot_txts_when_it_is_up(self):
-        self.assertEqual(self.ab("slot"), (0, "a committed\n", ""))
-        self.write("config.txt", CONFIG + "os_prefix=b/\n")
-        self.assertEqual(self.ab("slot"), (0, "b committed\n", ""))
-        self.write("tryboot.txt", CONFIG)
-        self.flag(1)
-        self.assertEqual(self.ab("slot"), (0, "a tried\n", ""))
+    def test_slot_is_the_boot_partition_the_firmware_started_from(self):
+        for partition, name in ((1, "r"), (2, "a"), (3, "b")):
+            self.booted(partition)
+            self.assertEqual(self.ab("slot"), (0, name + "\n", ""))
+        self.booted(4)
+        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: booted from partition 4, no system of wk's\n"))
+        os.remove(self.chosen + "/partition")
+        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: no %s/partition: not booted by the Pi firmware\n" % self.chosen))
 
-    def test_try_writes_tryboot_txt_with_the_other_prefix_and_reboots_once_with_the_flag(self):
-        self.assertEqual(self.ab("try"), (0, "trying slot b once\n", ""))
-        self.assertEqual(self.read("tryboot.txt"), CONFIG + "os_prefix=b/\n")
-        self.assertEqual(self.read("config.txt"), CONFIG, "untouched")
+    def test_boot_reboots_once_into_the_arms_boot_partition(self):
+        self.assertEqual(self.ab("boot", "b"), (0, "booting slot b once (partition 3); the rescue is the next boot after it\n", ""))
         with open(self.tmp + "/systemctl.argv") as f:
-            self.assertEqual(f.read(), "reboot\n0 tryboot\n")
-        self.write("config.txt", CONFIG + "os_prefix=b/\n")
-        self.assertEqual(self.ab("try"), (0, "trying slot a once\n", ""))
-        self.assertEqual(self.read("tryboot.txt"), CONFIG, "no prefix: slot a")
-
-    def test_try_is_refused_on_a_tried_boot(self):
-        self.write("tryboot.txt", CONFIG + "os_prefix=b/\n")
-        self.flag(1)
-        self.assertEqual(self.ab("try"), (1, "", "wk-ab: this boot is a tried slot: commit it, or reboot, first\n"))
-        self.assertFalse(os.path.exists(self.tmp + "/systemctl.argv"))
-
-    def test_commit_makes_tryboot_txt_config_txt_only_on_a_tried_boot(self):
-        self.assertEqual(self.ab("commit"), (1, "", "wk-ab: this boot is config.txt's slot already: nothing to commit\n"))
-        self.write("tryboot.txt", CONFIG + "os_prefix=b/\n")
-        self.flag(1)
-        self.assertEqual(self.ab("commit"), (0, "b committed\n", ""))
-        self.assertEqual(self.read("config.txt"), CONFIG + "os_prefix=b/\n")
-        self.assertEqual(sorted(os.listdir(self.boot)), ["config.txt", "tryboot.txt"], "no temporary left")
-
-    def test_a_prefix_of_nobodys_an_unmounted_boot_partition_and_no_verb_are_refused(self):
-        self.write("config.txt", CONFIG + "os_prefix=c/\n")
-        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: os_prefix=c/ is no slot of wk's\n"))
+            self.assertEqual(f.read(), "reboot\n3\n")
+        self.assertEqual(self.ab("boot", "a")[0], 0)
+        with open(self.tmp + "/systemctl.argv") as f:
+            self.assertEqual(f.read(), "reboot\n2\n")
+        self.assertEqual(self.ab("boot", "r")[0], 2, "the rescue is never booted by name: it is every unarmed boot")
         self.assertEqual(self.ab()[0], 2)
-        os.remove(self.boot + "/config.txt")
-        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: no config.txt in %s: the boot partition is not mounted there\n" % self.boot))
-
-    def test_without_the_firmwares_property_the_flag_reads_down(self):
-        os.remove(self.chosen + "/tryboot")
-        self.assertEqual(self.ab("slot"), (0, "a committed\n", ""))
 
 
 class TestThePi5s32BitTarget(unittest.TestCase):

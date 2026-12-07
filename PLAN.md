@@ -1496,7 +1496,10 @@ in an automated way! Our A/B testing needs to be able to test whole images, not 
 "Media, remote flashing and recovery" of that evening is the design; Q33 to Q36 are the person's). The morning's K21b-14
 and K21b-15 stand as code and are reworked by these, not rewritten from nothing.**
 
-- [ ] **K21b-21. The partition-level layout and the one-shot script.** Needs Q35 (the rule), nothing else. Where:
+- [x] **K21b-21. The partition-level layout and the one-shot script.** (2026-12-07 evening, in code: the wks of seven
+      partitions, autoboot.txt and the three cmdlines deployed with the boot files by wk-ab.bb (WK_DISK per machine), the
+      [boot_partition=N] filter in config.txt, `wk-ab slot|boot a|b`; `wk board flash` and `wk board boot` read the slot
+      with no state; tests; STATUS.md. Live: the image on moose, next.) Needs nothing. Where:
       `lib/wk/bench/yocto/wk-ab.wks` (p1 `boot-r` active, p2 `boot-a`, p3 `boot-b`, each `--source bootimg-partition`;
       the roots r, a, b of fixed size, all the rootfs; `wkdata`), `wk-ab.bb` (`autoboot.txt` with `boot_partition=1`
       deployed to p1 alone and the three cmdlines, one root each, through `IMAGE_BOOT_FILES_label-boot-r/a/b`; the

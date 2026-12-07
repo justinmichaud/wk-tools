@@ -5687,3 +5687,20 @@ root) and wkdata, the first install streamed from the rescue the board runs toda
 partitions), the A/B of whole images by the image hash with a boot per leg. PLAN.md: K21b-21 to K21b-24, N29 (Q33 to
 Q36), N28 withdrawn. The morning's code stands and is reworked by those items; the two images built today are of the
 file-level layout and are not flashed.
+
+## K21b-21, the partition-level layout and the one-shot script: in code, 2026-12-07 evening (not run)
+
+`wk-ab.wks` is seven partitions: boot-r (active), boot-a, boot-b, each `bootimg-partition` of 256 MB; root-r, root-a,
+root-b of 8 GiB, all the rootfs; wkdata 8 GiB (wic makes partition 4 extended; the roots and wkdata are logical, the
+kernel's to read). `wk-ab.bb` deploys into upstream's bootfiles, which every boot partition gets whole, `autoboot.txt`
+(`[all] boot_partition=1`: the rescue is the default; the firmware reads it from partition 1 alone) and `cmdline-r.txt`,
+`cmdline-a.txt`, `cmdline-b.txt`, upstream's cmdline with `root=` on partitions 5, 6, 7 of `WK_DISK` (ab.conf: the Pi 3's
+`/dev/mmcblk0p`, the Pi 4's `/dev/sda`, the Pi 5's `/dev/nvme0n1p`); config.txt chooses the cmdline by the firmware's
+`[boot_partition=N]` filter, the one inferred link (the Pi 5's EEPROM has it since 2025-03-10, the Pi 4's start4.elf
+since 2025-03; the pinned 20250430 firmware is read on the first boot; if a board lacks it, wic's per-label boot-file
+lists are the way). `wk-ab` is two verbs: `slot` (r, a or b from the firmware's `chosen/bootloader/partition`) and
+`boot a|b` (`systemctl reboot "2|3"`, once); nothing is committed, ever. `wk board flash` and `wk board boot` read the
+slot with no state (from the rescue the image goes to slot a; the write itself is K21b-22's). Tests: the script's verbs
+by sh on a scratch device tree (the exit through a `$(...)` again), the flash's cases, the boot's rescue case, the
+kill-point exemption reworded. Not run: the image build with the three boot partitions and the three rootfs copies
+(the .wic.xz about 2.2 GB), the filter in each board's firmware.

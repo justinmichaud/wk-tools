@@ -189,8 +189,8 @@ class Board:
         self.throttled, self.temp, self.chronyd, self.top, self.socket = 0, 45.0, "active", "", True
         self.uptime, self.dmesg = 600.0, ["[    1.000000] Booting Linux on physical CPU 0x0", "[    9.000000] brcmfmac: Firmware: BCM4345/6"]
         machine.files[g.VERSION] = target + " 0123456789abcdef0123456789abcdef\n"
-        # The slot the board runs (wk-ab.sh, K21b-14): a committed, unless a test says otherwise.
-        self.slot = "a committed"
+        # The system the board runs (wk-ab.sh, K21b-21): slot a, unless a test says otherwise.
+        self.slot = "a"
         machine.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
         machine.files["/proc/swaps"] = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
         machine.files["/proc/meminfo"] = "MemTotal:       16384000 kB\nMemFree:        15000000 kB\nMemAvailable:   15500000 kB\n"

@@ -97,12 +97,12 @@ echo "slot $slot written: root $dest ($got), $(cd "$to" && ls kernel*.img | tr '
 
 
 def slot_of(c):
-    """(the slot, "committed" or "tried") the board runs now, by its `wk-ab slot`."""
+    """The system the board runs now, by its `wk-ab slot`: r (the rescue), a or b."""
     r = c.m.run(["wk-ab", "slot"])
     words = r.out.split()
-    if not r.ok or len(words) != 2 or words[0] not in ("a", "b") or words[1] not in ("committed", "tried"):
+    if not r.ok or len(words) != 1 or words[0] not in ("r", "a", "b"):
         die("%s does not say which slot it runs: %s" % (c.conf.name, guards.said(r, "wk-ab slot")))
-    return words[0], words[1]
+    return words[0]
 
 
 def main(args, inv):
@@ -139,10 +139,8 @@ def main(args, inv):
         die("%s does not answer ssh: `wk board boot %s` first" % (board.name, board.name))
     if row.status != OK:
         die("%s does not run its bench image, which alone can write a slot: %s\n    %s" % (board.name, row.detail, row.remedy))
-    now, state = slot_of(c)
-    if state == "tried":
-        die("%s runs slot %s tried and not committed: a flash that did not finish; the image's watchdog reboots it into its committed "
-            "slot within minutes, then type this again" % (board.name, now))
+    now = slot_of(c)
+    # From the rescue the image goes to slot a; from an arm, to the other arm (K21b-22 reworks the write itself).
     other = "b" if now == "a" else "a"
     info("%s runs slot %s, %s; the image goes to slot %s" % (board.name, now, row.detail, other))
     there = "%s/%s" % (IMAGES, wic[0])
@@ -159,25 +157,22 @@ def main(args, inv):
     if act.flags.dry_run:
         return 0
     try:
-        c.m.act(["wk-ab", "try"])
+        c.m.act(["wk-ab", "boot", other])
     except Unreachable:
         pass     # the reboot cut the ssh session: expected
     wait = VARS["wk_boot_wait"]
-    info("slot %s tried: waiting up to %d s for %s to go down, then up to %d s for it to answer" % (other, wait, board.name, wait))
+    info("slot %s booted once: waiting up to %d s for %s to go down, then up to %d s for it to answer" % (other, wait, board.name, wait))
     if not inv.clock.wait_until(lambda: guards.image(c).status == UNKNOWN, wait, POLL):
         die("%s still answers on slot %s after %d s: it did not reboot (its log says why); it is on its old image" % (board.name, now, wait))
     read = []
     inv.clock.wait_until(lambda: read.append(guards.image(c)) or read[-1].status != UNKNOWN, wait, POLL)
     row = read[-1]
     if row.status == UNKNOWN:
-        die("%s did not answer within %d s of its reboot: its watchdog returns it to slot %s, on its old image, by itself (`wk board boot %s` "
-            "waits for it)" % (board.name, wait, now, board.name))
-    came, state = slot_of(c)
-    if (came, state) != (other, "tried") or row.detail != version:
-        die("%s came back on slot %s, %s, running %s, where slot %s tried with %s was expected: not committed; it is on its old image"
-            % (board.name, came, state, row.detail, other, version))
-    r = c.m.act(["wk-ab", "commit"])
-    if not r.ok:
-        die("slot %s of %s was not committed: %s" % (other, board.name, guards.said(r, "wk-ab commit")))
+        die("%s did not answer within %d s of its reboot: the one-shot expired, and its next boot is the rescue (`wk board boot %s` "
+            "waits for it)" % (board.name, wait, board.name))
+    came = slot_of(c)
+    if came != other or row.detail != version:
+        die("%s came back in slot %s running %s, where slot %s with %s was expected: it is on its old image"
+            % (board.name, came, row.detail, other, version))
     c.m.write(guards.HOLD, "")
-    print("%s runs its bench image, %s, slot %s, committed; held (%s)" % (board.name, version, other, guards.HOLD))
+    print("%s runs its bench image, %s, slot %s; held (%s)" % (board.name, version, other, guards.HOLD))
