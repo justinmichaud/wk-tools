@@ -126,6 +126,25 @@ class TestAJscBuild(Pgo):
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % ("0" * 40, webkit.patches())
         self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
 
+    def test_typed_again_the_chain_resumes_where_the_record_stands_at_the_collection_or_the_measured_build(self):
+        self.m.on(("fake-exec",), PROBE)
+        gen, base = OUT + "/cmake-mac/Release-gen", OUT + "/cmake-mac/Release.pgo"
+        record = "%s jsc-release-pgo-gen %s\n" % (HEAD, webkit.patches())
+        self.m.files[gen + "/wk-built"] = record
+        r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
+        self.assertEqual([line.split(": ")[0].split()[-1] for line in r.plan], ["x:build:jsc-release-pgo:collect", "x:build:jsc-release-pgo:use"])
+        self.assertIn("==> a profile-guided build whose instrumented products stand of this commit: it resumes at collect", r.err)
+        self.m.files[base + "/profile.sha256"] = "abc  %s/default.profdata\n" % base
+        self.m.files[base + "/collected"] = record
+        r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
+        self.assertEqual([line.split(": ")[0].split()[-1] for line in r.plan], ["x:build:jsc-release-pgo:use"])
+        # The profile of other instrumented products (another commit's): the collection again.
+        self.m.files[base + "/collected"] = "other\n"
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 2)
+        # Instrumented products of another commit: the whole chain.
+        self.m.files[gen + "/wk-built"] = "%s jsc-release-pgo-gen %s\n" % ("0" * 40, webkit.patches())
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+
     def test_the_three_phases_are_the_instrumented_build_one_jetstream_leg_merged_and_read_back_and_the_measured_build(self):
         r = self.build("jsc-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)

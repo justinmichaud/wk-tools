@@ -169,10 +169,16 @@ def chain(inv, tasks, ws, preset, args):
     phase: the collection in the board's group for a board, every other in the build group. Unless detached, each is
     followed in turn, and a task that fails ends the command with its log (pueue fails the ones after it)."""
     argv = [os.path.join(inv.wk_home, "bin", "wk"), "build", ws.name, preset.name] + (["--on", args.board.name] if args.board else [])
-    labels = [pgo.label(ws.name, preset, phase) for phase in pgo.PHASES]
-    info("a profile-guided build, three tasks each after the one before: %s" % ", ".join(labels))
+    first = pgo.Build(inv, ws, preset, args.board).resume()
+    phases = pgo.PHASES[pgo.PHASES.index(first):]
+    labels = [pgo.label(ws.name, preset, phase) for phase in phases]
+    if first == "gen":
+        info("a profile-guided build, three tasks each after the one before: %s" % ", ".join(labels))
+    else:
+        info("a profile-guided build whose %s of this commit: it resumes at %s, %s" % (
+            "instrumented products stand" if first == "collect" else "instrumented products and profile stand", first, ", ".join(labels)))
     ids = []
-    for phase, label in zip(pgo.PHASES, labels):
+    for phase, label in zip(phases, labels):
         group = args.board.name if args.board and phase == "collect" else GROUP
         ids.append(tasks.add(launch.bounded(argv, VARS["wk_board_task_wait"]) if group != GROUP else argv, label, group=group, after=ids[-1:]))
         if ids[-1] is None:

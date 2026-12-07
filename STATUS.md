@@ -5613,3 +5613,13 @@ fake Machine streams a Result's stdout to the world's stdout when `stream=True`,
 terminal or in the log, and the test stubs say what they printed. Two `wk ab` report tests gained the line `wk status
 --wait` streams for a failed task, which the real report had always shown. Not run: the pipeline on a Mac's sh and in
 the container (tee is coreutils' and macOS's alike).
+
+## K21c, the second half: a chain typed again resumes where its record stands: in code, 2026-12-08 early (not run)
+
+`Build.resume` (lib/wk/bench/pgo.py): `gen` where the instrumented products carry no record of this commit with wk's
+patches; `collect` where they do; `use` where, besides, `profile.sha256` names the profile and `collected`, which the
+collection now writes at its end, holds those instrumented products' record to the byte. `chain` (lib/wk/cmd/build.py)
+queues the phases from there, saying which stand. A phase that failed leaves no record of its own (gen's `wk-built` is
+written at its end, `collected` at the collection's), so nothing half-done is reused. Found on the way: `resume` must
+read the record before HEAD, since worlds with no products script no `git rev-parse` (four tests). Tests: the four
+cases of the Mac's jsc chain (test_pgo.py). Not run: anything on a machine.

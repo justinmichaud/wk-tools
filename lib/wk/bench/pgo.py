@@ -379,12 +379,30 @@ class Build:
             failed = self.step(suites.Step(["python3", "-I", "-c", SHA] + [path for _, path in self.profiles()], self.base + "/profile.sha256"))
             if failed:
                 return self.end(["NOT BUILT: " + failed], 1)
+            # What the profile is of: the instrumented products' record, so that a chain typed again resumes at the measured
+            # build only while those products stand (K21c).
+            self.m.write(self.base + "/collected", self.m.read(webkit.built(self.gen, self.out)) or "")
             return self.end(["collected: %s; the measured build follows (%s)" % (self.recorded(), label(self.ws.name, self.preset, "use"))], 0)
         finally:
             for name, said in guards.fix(self.inv, machine, "restore"):
                 self.say("restores the %s: %s" % (name, said))
             if self.board:
                 self.say(run.release(self.inv, self.board))
+
+    def resume(self):
+        """The phase a chain typed again starts at (PLAN.md K21c, the second half): `use` where the instrumented products
+        are of this commit with wk's patches as they are and the collection's profile is recorded of those products
+        (`collected`, written at its end); `collect` where the instrumented products alone are; else `gen`. A phase that
+        failed leaves no such record, so nothing of its own is reused."""
+        gen = self.m.read(webkit.built(self.gen, self.out))
+        if webkit.record(gen) is None:
+            return "gen"
+        head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
+        if not head.ok or not webkit.current(webkit.record(gen), head.out.strip()):
+            return "gen"
+        if self.recorded() and self.m.read(self.base + "/collected") == gen:
+            return "use"
+        return "collect"
 
     def recorded(self):
         """The profiles' line of `wk-built`, from what the collection kept: `profile <file>:<sha256> ...`, or None."""
