@@ -5971,3 +5971,16 @@ hostnamed, resolved, polkit and chronyd failed. Fixed in wk-ab.bb (wk-data.servi
 before local-fs.target; the hostname by hostname(1) into /etc/hostname). rpi4.conf names the address until the fixed
 image boots, so `wk board flash rpi4 img` reaches slot r and writes slot a with it. The SD rescue (rpi4-rescue) no
 longer boots: second in the order, it is the fallback behind the SSD now.
+
+Then (00:4x) the Pi 4 left the LAN: no ping, no neighbour entry, its SD rescue offline. Ten minutes after a boot the
+image's wk-watchdog timer reboots an unheld board every minute (the first install died before the hold), and a boot
+of that image can lose its Wi-Fi: the ordering cycle is broken by dropping jobs, and the bind of /etc/wpa_supplicant
+(where wk-wifi had put the network, deleting wkdata's copy) is among what a boot may not mount. So the board loops
+with no network, and wk cannot reach it: **a hand is needed once: unplug the Pi 4's USB SSD, power-cycle it (the SD
+rescue boots, on the tailnet), plug the SSD back in**; then `wk board flash rpi4 img` redoes the first install with
+the fixed image. Fixed for that image: wk-wifi installs the network from wkdata at every boot and deletes nothing, no
+bind of /etc/wpa_supplicant (wk-ab.bb). Also found by reading the board: wkdata (6 GiB) cannot hold the decompressed
+image an arm's write made on it (8.5 GB of real bytes), so `wk board flash` now streams the image to the board and
+LAND_SLOT lands the two partitions from the stream (the builder's TABLE, EBR and SUMS give their offsets and sha256s,
+read back on the board); nothing is stored on the board; a real-sh test on a miniature image of the layout.
+rpi4.conf's address line is gone (the next install is a first install, by name).

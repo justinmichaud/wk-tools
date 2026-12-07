@@ -8,7 +8,7 @@ SRC_URI = "file://wk-ab.sh"
 S = "${WORKDIR}"
 
 inherit systemd deploy
-SYSTEMD_SERVICE:${PN} = "data.mount wk-data.service etc-wpa_supplicant.mount var-log-journal.mount var-wk.mount wk-hostname.service wk-wifi.service"
+SYSTEMD_SERVICE:${PN} = "data.mount wk-data.service var-log-journal.mount var-wk.mount wk-hostname.service wk-wifi.service"
 RDEPENDS:${PN} += "wpa-supplicant avahi-daemon"
 # The boot files wk adds beside upstream's (BOOTFILES_DIR_NAME, which the wks's bootimg-partition copies whole into each of
 # the three boot partitions): autoboot.txt, which the firmware reads from partition 1 alone (the rescue's boot partition
@@ -55,11 +55,11 @@ do_deploy() {
     fi
 }
 addtask deploy before do_build after do_install
-# wkdata is bound over what an image change must not lose: the Wi-Fi network wk-wifi puts in /etc/wpa_supplicant once, the
-# journal (a directory there makes journald's storage persistent), and /var/wk (the slots, the payloads, the profiles).
+# wkdata is bound over what an image change must not lose: the journal (a directory there makes journald's storage
+# persistent) and /var/wk (the slots, the payloads, the profiles); the Wi-Fi network is wk-wifi's, read from wkdata itself.
 # The units that read those paths wait for the binds (RequiresMountsFor, the drop-ins).
 DATA = "/data"
-BINDS = "wpa_supplicant:/etc/wpa_supplicant journal:/var/log/journal wk:/var/wk"
+BINDS = "journal:/var/log/journal wk:/var/wk"
 
 do_install() {
     install -D -m 0755 ${S}/wk-ab.sh ${D}${sbindir}/wk-ab
@@ -87,7 +87,7 @@ Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/mkdir -p ${DATA}/wpa_supplicant ${DATA}/journal ${DATA}/wk
+ExecStart=/bin/mkdir -p ${DATA}/journal ${DATA}/wk
 
 [Install]
 WantedBy=local-fs.target
@@ -111,15 +111,13 @@ Options=bind
 WantedBy=local-fs.target
 UNIT
     done
-    for unit in wpa_supplicant@.service:/etc/wpa_supplicant avahi-daemon.service:${DATA}; do
-        install -d ${D}${systemd_system_unitdir}/${unit%%:*}.d
-        printf '[Unit]\nRequiresMountsFor=%s\n' "${unit#*:}" > ${D}${systemd_system_unitdir}/${unit%%:*}.d/wk-ab.conf
-    done
+    install -d ${D}${systemd_system_unitdir}/avahi-daemon.service.d
+    printf '[Unit]\nRequiresMountsFor=%s\n' "${DATA}" > ${D}${systemd_system_unitdir}/avahi-daemon.service.d/wk-ab.conf
     # The board's name (K21b-25): wkdata's hostname, which the first install writes (the conf's name), set before avahi
     # announces <name>.local: /etc/hostname and the kernel's, by hostname(1), not hostnamectl (which waits on dbus and
     # hostnamed, neither up this early: the Pi 4's first boot, 2026-12-08); and the Wi-Fi, the fleet's one network as
-    # wpa_passphrase prints it, put on wkdata by the first install and installed once into /etc/wpa_supplicant (bound from
-    # wkdata, so it stays), for wpa_supplicant@wlan0. wk-data.service above sits before local-fs.target without the
+    # wpa_passphrase prints it, put on wkdata by the first install and installed into /etc/wpa_supplicant at every boot
+    # (wk-wifi below), for wpa_supplicant@wlan0. wk-data.service above sits before local-fs.target without the
     # default dependencies, or sysinit.target, local-fs.target, the binds and it form a cycle that systemd breaks by
     # dropping tmpfiles-setup and local-fs from the boot (the same first boot: logind, hostnamed, resolved, polkit and
     # chronyd all failed for it).
@@ -137,17 +135,18 @@ ExecStart=/bin/sh -c 'cp ${DATA}/hostname /etc/hostname && hostname -F /etc/host
 [Install]
 WantedBy=multi-user.target
 UNIT
+    # The network stays on wkdata and is installed into the running root at every boot (no bind of /etc/wpa_supplicant to
+    # depend on, and nothing a boot can lose: the Pi 4's first image lost its Wi-Fi on its second boot, 2026-12-08).
     cat > ${D}${systemd_system_unitdir}/wk-wifi.service <<'UNIT'
 [Unit]
-Description=wk: the Wi-Fi network put on wkdata at the first install
-RequiresMountsFor=${DATA} /etc/wpa_supplicant
+Description=wk: the Wi-Fi network from wkdata, the fleet's one
+RequiresMountsFor=${DATA}
 ConditionPathExists=${DATA}/wk-wifi.conf
-Before=wpa_supplicant@wlan0.service
+Before=wpa_supplicant@wlan0.service network.target
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/install -D -m 0600 ${DATA}/wk-wifi.conf /etc/wpa_supplicant/wpa_supplicant-wlan0.conf
-ExecStart=/bin/rm ${DATA}/wk-wifi.conf
 
 [Install]
 WantedBy=multi-user.target

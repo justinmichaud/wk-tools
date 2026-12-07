@@ -9,11 +9,13 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
   2. which system the board runs (`wk-ab slot`, lib/wk/bench/yocto/wk-ab.sh: the rescue, a or b) and what the slot to
      write holds (`wk-ab version`): the slot named by --slot, else the other arm's (from the rescue, a), never the
      running one's own; a slot that holds this image's hash already is left as it is;
-  3. the .wic.xz is sent whole to the board's wkdata (rsync over wk's ssh options: the bytes a first install writes,
-     nothing of wk's cut from them), and the board writes the other arm's slot from it with its own tools (WRITE, typed
-     over ssh as the guards' scripts are): the image decompressed sparse beside it, its partition table read (sfdisk
-     -d), its slot a's boot partition and root copied with dd into the arm's two partitions and each read back by
-     sha256. A slot is whole: its own firmware, kernel, cmdline and root, so any change of the image is fail-safe;
+  3. the .wic.xz is streamed to the board over wk's ssh as it is (the bytes a first install writes, nothing of wk's
+     cut from them) and the board lands the other arm's slot from the stream with its own tools (LAND_SLOT, typed
+     over ssh as the guards' scripts are): the image's slot a boot partition and root (its partitions 3 and 5, which
+     every slot of it holds: the builder reads their offsets from the image's MBR and first EBR, TABLE and EBR, and
+     their sha256s from one pass over the bytes, SUMS) copied by dd into the arm's two partitions as the stream goes
+     by, each read back by sha256 against the builder's. Nothing is stored on the board (wkdata is smaller than the
+     image). A slot is whole: its own firmware, kernel, cmdline and root, so any change of the image is fail-safe;
      the running system's own slot is never written (from the rescue the image goes to slot a, from an arm to the
      other);
   4. `wk-ab boot <slot>`: the slot, once. The board is waited for as `wk board boot` waits it: until it stops
@@ -27,7 +29,6 @@ Exit code: 0 the board runs the image in that slot and is held, 1 otherwise (the
 failure). With --detach it is 0 once the task is queued, and `wk status --on <builder>` shows it."""
 
 import os
-import shlex
 
 from wk import webkit
 from wk.bench import guards, run
@@ -43,43 +44,36 @@ from wk.tasks import launch
 COMMAND = Command(on=("linux",), takes=("board", "ws"), board=True,
                   opts=(Opt("--slot", "the slot to write, a or b (the other arm's by default: from the rescue, a)", "slot"),
                         Opt("--detach", "return once the flash is queued")))
-# On the board: where the image lands, under wkdata (wk-ab.bb binds /var/wk from it), beside the slots and the payloads.
-IMAGES = "/var/wk/image"
 POLL = 10
-# On the board, as root: $0 the .wic.xz there, $1 the slot to write (a or b). POSIX sh and what BusyBox has, with xz and
-# sfdisk (ab.conf). A slot is two partitions of the medium the running system booted from (/proc/device-tree/chosen/
-# bootloader names the boot partition; the medium is the root's device): a's are 3 and 5, b's 6 and 7. The image's
-# slot a (its partitions 3 and 5) is what every slot of it holds, so it is the source for either slot; wic
-# aligns every partition to 4 MiB, so the copies are in MiB where the sizes allow and in sectors otherwise (a boot
-# partition wic sized to its files: 681574 sectors on the first image, moose, 2026-12-08). Each partition is read back
-# by sha256 over its length. dd's own chatter goes nowhere (BusyBox's dd has no status=).
-WRITE = r"""set -eu
-xz=$0 slot=$1
+# On the board, as root, the .wic.xz on stdin: $0 the slot to write (a or b), $1 and $2 the image's boot partition's start
+# and size, $3 and $4 its root's (sectors of 512 bytes, the builder's TABLE and EBR), $5 and $6 their sha256s (the
+# builder's SUMS). coreutils' dd (the image's): `iflag=fullblock` reads a count exactly from a pipe, and two dds share
+# the one stream in turn, each skipping to its partition. A slot is two partitions of the medium the running system
+# booted from (/proc/device-tree/chosen/bootloader names the boot partition; the medium is the root's device, read as
+# the first install's ROOT reads it, since a Yocto root says /dev/root): a's are 3 and 5, b's 6 and 7. Each written
+# partition is read back by sha256 over its length. WK_FLASH_CHOSEN and WK_FLASH_BASE are the tests' seams.
+LAND_SLOT = r"""set -eu
+slot=$0 s3=$1 n3=$2 s5=$3 n5=$4 want3=$5 want5=$6
 case $slot in a) boot=3 root=5;; b) boot=6 root=7;; *) echo "no slot $slot" >&2; exit 1;; esac
-chosen=/proc/device-tree/chosen/bootloader
+chosen=${WK_FLASH_CHOSEN:-/proc/device-tree/chosen/bootloader}
 [ -e "$chosen/partition" ] || { echo "not booted by the Pi firmware: no $chosen/partition" >&2; exit 1; }
 mine=$(printf '%d' "0x$(od -An -tx1 "$chosen/partition" | tr -d ' \n')")
 [ "$mine" != "$boot" ] || { echo "slot $slot is the running system (boot partition $boot): a slot is written from another" >&2; exit 1; }
-dev=$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)
-case $dev in /dev/mmcblk*p[0-9]|/dev/nvme*p[0-9]) base=${dev%p[0-9]}p;; /dev/sd[a-z][0-9]) base=${dev%[0-9]};; *) echo "the root is $dev, not a partition of a medium wk knows" >&2; exit 1;; esac
-img=${xz%.xz}
-rm -f "$img"
-xz -dc "$xz" | dd of="$img" bs=1M conv=sparse 2>/dev/null
-part() { sfdisk -d "$img" | awk -v p="$img$1" -v k="$2=" '$1 == p { for (i = 3; i < NF; i++) if ($i == k) { sub(",", "", $(i+1)); print $(i+1) } }'; }
-copy() {     # the image's partition $1 into the medium's partition $2, read back
-    s=$(part "$1" start) n=$(part "$1" size)
-    [ -n "$s" ] && [ -n "$n" ] || { echo "the image's partition table has no partition $1" >&2; exit 1; }
-    if [ $((s % 2048)) = 0 ] && [ $((n % 2048)) = 0 ]; then bs=1M s=$((s / 2048)) n=$((n / 2048)); else bs=512; fi
-    dd if="$img" of="$base$2" bs=$bs skip=$s count=$n conv=fsync 2>/dev/null
-    want=$(dd if="$img" bs=$bs skip=$s count=$n 2>/dev/null | sha256sum | cut -d' ' -f1)
-    got=$(dd if="$base$2" bs=$bs count=$n 2>/dev/null | sha256sum | cut -d' ' -f1)
-    [ "$want" = "$got" ] || { echo "$base$2 reads back $got, not the image's partition $1 $want" >&2; exit 1; }
-    echo "$base$2 written from the image's partition $1 ($got)"
+if [ -n "${WK_FLASH_BASE:-}" ]; then base=$WK_FLASH_BASE; else
+    dev=$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)
+    case $dev in /dev/sd*|/dev/mmcblk*|/dev/nvme*) ;; *) d=$(stat -c %d /) && n=$(readlink "/sys/dev/block/$((d / 256)):$((d % 256))") && dev=/dev/${n##*/};; esac
+    case $dev in /dev/mmcblk*p[0-9]|/dev/nvme*p[0-9]) base=${dev%p[0-9]}p;; /dev/sd[a-z][0-9]) base=${dev%[0-9]};; *) echo "the root is $dev, not a partition of a medium wk knows" >&2; exit 1;; esac
+fi
+xz -dc | {
+    dd ibs=512 obs=1M skip="$s3" count="$n3" iflag=fullblock of="$base$boot" conv=fsync status=none
+    dd ibs=512 obs=1M skip="$((s5 - s3 - n3))" count="$n5" iflag=fullblock of="$base$root" conv=fsync status=none
 }
-copy 3 $boot
-copy 5 $root
-sync
-rm -f "$img"
+for p in "$boot:$n3:$want3" "$root:$n5:$want5"; do
+    n=${p%%:*} rest=${p#*:} count=${rest%%:*} want=${rest#*:}
+    got=$(dd if="$base$n" bs=512 count="$count" status=none | sha256sum | cut -d' ' -f1)
+    [ "$want" = "$got" ] || { echo "$base$n reads back $got, not the image's $want" >&2; exit 1; }
+    echo "$base$n written ($got)"
+done
 echo "slot $slot written: boot partition $boot, root $base$root"
 """
 
@@ -105,6 +99,13 @@ sfdisk -d "$0.mbr" 2>/dev/null | awk '$1 ~ /mbr[34]$/ { for (i = 3; i < NF; i++)
     for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i == "type=") y = $(i+1) }; print n, s, z, y }'
 rm -f "$0.mbr"
 """
+# On the builder: $0 the .wic.xz, $1 the extended partition's start sector: the first logical partition's entry, from the
+# EBR there (its first entry: the start relative to the EBR, the size), as "start size" in absolute sectors.
+EBR = r"""xz -dc "$0" 2>/dev/null | tail -c +"$(($1 * 512 + 1))" | head -c 512 | od -An -tu4 -j454 -N8 | awk -v b="$1" '{ print b + $1, $2 }'"""
+# On the builder: $0 the .wic.xz, $1 and $2 the boot partition's start and size, $3 and $4 the root's: their sha256s, one
+# line each, from one pass over the bytes (the two dds take the stream in turn, as the board's do).
+SUMS = r"""xz -dc "$0" 2>/dev/null | { dd bs=512 skip="$1" count="$2" iflag=fullblock status=none | sha256sum | cut -d' ' -f1
+    dd bs=512 skip="$(($3 - $1 - $2))" count="$4" iflag=fullblock status=none | sha256sum | cut -d' ' -f1; }"""
 # On the builder: $0 the .wic.xz, sent as it is (a tenth of the bytes it holds: the image is mostly its empty roots, and
 # the Wi-Fi is the slow link; the rescue decompresses, xz being on every rescue), $1 what the rescue's ssh reads before
 # the bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh
@@ -157,6 +158,25 @@ def medium_of(part):
     /dev/sda's)."""
     m = part.rstrip("0123456789")
     return m[:-1] if m.endswith("p") and m[:-1][-1:].isdigit() else m
+
+
+def partitions(inv, image):
+    """(the boot partition's start, its size, the root's start, its size) of the image's slot a, in sectors, as strings: its
+    partitions 3 and 5, read on the builder from the image's MBR (TABLE) and its first EBR (EBR). Ends the task where
+    the image's table is not what the layout makes."""
+    r = inv.here.run(["sh", "-c", TABLE, image])
+    found = {}
+    for line in r.out.splitlines():
+        words = line.split()
+        if len(words) >= 2:
+            found[words[0]] = words[1:]
+    if not r.ok or "3" not in found or "4" not in found:
+        die("the image's table was not read on %s: %s" % (inv.fleet.hostname, guards.said(r, "sfdisk -d of the image")))
+    r = inv.here.run(["sh", "-c", EBR, image, found["4"][0]])
+    words = r.out.split()
+    if not r.ok or len(words) != 2 or not all(w.isdigit() for w in words):
+        die("the image's first logical partition was not read on %s: %s" % (inv.fleet.hostname, guards.said(r, "the EBR")))
+    return found["3"][0], found["3"][1], words[0], words[1]
 
 
 def first(inv, board, version, image):
@@ -335,12 +355,14 @@ def main(args, inv):
         print("%s: slot %s holds %s already" % (board.name, other, version))
         return 0
     info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
-    there = "%s/%s" % (IMAGES, wic[0])
+    s3, n3, s5, n5 = partitions(inv, image)
+    r = inv.here.run(["sh", "-c", SUMS, image, s3, n3, s5, n5])
+    sums = r.out.split()
+    if not r.ok or len(sums) != 2 or len(set(len(s) for s in sums)) != 1 or len(sums[0]) != 64:
+        die("the image's partitions were not summed on %s: %s" % (inv.fleet.hostname, guards.said(r, "the sums")))
     ssh = Ssh.of(board)
-    r = inv.here.act(["rsync", "-a", "--mkpath", "-e", shlex.join(ssh.command), image, "%s:%s/" % (ssh.to, IMAGES)], env=ssh.env or None)
-    if not r.ok:
-        die("the image did not reach %s: %s" % (board.name, guards.said(r, "rsync")))
-    r = c.m.act(["sh", "-c", WRITE, there, other])
+    to = ssh.argv(["sh", "-c", LAND_SLOT, other, s3, n3, s5, n5, sums[0], sums[1]])
+    r = inv.here.act(["sh", "-c", STREAM, image, ssh.stdin] + to, env=ssh.env or None)
     if not r.ok:
         die("slot %s of %s was not written: %s" % (other, board.name, guards.said(r, "the write")))
     info(r.out.strip())

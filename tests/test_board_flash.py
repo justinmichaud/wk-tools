@@ -1,7 +1,10 @@
 """`wk board flash <board> <ws>` (PLAN.md K21b-15): a board's other slot written from the builder with the image a
 workspace built, tried once, verified and committed, or the board left on its image."""
 
+import hashlib
+import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -18,9 +21,12 @@ OUT = "/home/u/wk/ws/x/build/image-rpi5-64"
 NEW = "rpi5-64bits-mesa fedcba9876543210fedcba9876543210"
 BUILT = "c0ffee image-rpi5-64\n%s\nwebkit-dev-ci-tools.tar.xz\nwebkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\n" % NEW
 WIC = OUT + "/webkit-dev-ci-tools.wic.xz"
-THERE = board_flash.IMAGES + "/webkit-dev-ci-tools.wic.xz"
+# The image's slot a partitions (sectors) and their sha256s, as the builder's TABLE, EBR and SUMS read them.
+TABLE = "size 27262976000\n3 13246464 524288 c\n4 13770752 39458816 f\n"
+LOGICAL = "13772800 12582912\n"
+SUMS = "3" * 64 + "\n" + "5" * 64 + "\n"
 TASK = {"PUEUE_GROUP": "pi"}
-WRITTEN = "slot b written: root /dev/mmcblk0p3 (abc), kernel8.img cmdline root=/dev/mmcblk0p3\n"
+WRITTEN = "slot b written: boot partition 6, root /dev/mmcblk0p7\n"
 
 
 class Flash(unittest.TestCase):
@@ -34,18 +40,27 @@ class Flash(unittest.TestCase):
         self.board = Board(self.pi)
         self.pi.files[guards.VERSION] = LINE + "\n"
         self.slot, self.written, self.boots = "a", [], 0
-        self.lin.on(("rsync",), "")
+        self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
+        self.lin.on(("sh", "-c", board_flash.EBR), LOGICAL)
+        self.lin.on(("sh", "-c", board_flash.SUMS), SUMS)
         self.pi.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
         self.holds = {"a": LINE, "b": None}      # what each slot holds (None: no image)
         self.pi.on(("wk-ab", "version"), lambda call: Result(0, self.holds[call.argv[2]] + "\n") if self.holds.get(call.argv[2]) else Result(1, "", "no image\n"))
-        self.pi.on(("sh", "-c", board_flash.WRITE), self.write)
+        # The write: the image streamed from the builder into the board's LAND_SLOT over ssh (its words in the ssh's last
+        # argument), recorded as (the image, the slot).
+        self.lin.on(("sh", "-c", board_flash.STREAM), self.write)
         self.pi.on(("wk-ab", "boot"), self.boot)
         # What the board comes up with: the version line and the slot, 40 s after the reboot.
         self.comes_up, self.after = (NEW, "b"), 40
 
     def write(self, call):
-        self.written.append(call.argv[3:])
-        self.holds[call.argv[4]] = NEW      # the slot now holds the image
+        remote = call.argv[-1]
+        self.assertIn("root@pi.local", call.argv)
+        words = remote[remote.index(" %s %s %s %s " % ("13246464", "524288", "13772800", "12582912")) - 1:].split()
+        slot = words[0]
+        self.assertEqual(words[1:], ["13246464", "524288", "13772800", "12582912", "3" * 64, "5" * 64 + "'"], "the offsets and the sums go with the slot")
+        self.written.append((call.argv[3], slot))
+        self.holds[slot] = NEW      # the slot now holds the image
         return Result(0, WRITTEN)
 
     def boot(self, call):
@@ -89,11 +104,14 @@ class Flash(unittest.TestCase):
         r = self.flash()
         self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot b; held (%s)\n" % (NEW, guards.HOLD)), r.err)
         self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
-        self.assertIn("==> slot b written: root /dev/mmcblk0p3 (abc), kernel8.img cmdline root=/dev/mmcblk0p3\n", r.err)
+        self.assertIn("==> slot b written: boot partition 6, root /dev/mmcblk0p7\n", r.err)
         self.assertIn("==> boots slot b of pi once (%s; it runs %s in slot ?)\n" % (NEW, LINE), r.err)
-        rsync = [c for c in self.lin.calls if c.argv[0] == "rsync"]
-        self.assertEqual([list(c.argv) for c in rsync], [["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + LAN), WIC, "root@pi.local:%s/" % board_flash.IMAGES]])
-        self.assertEqual(self.written, [(THERE, "b")])
+        stream = [list(c.argv) for c in self.lin.calls if list(c.argv[:3]) == ["sh", "-c", board_flash.STREAM]]
+        self.assertEqual(len(stream), 1)
+        self.assertEqual(stream[0][3:5], [WIC, ""], "the image as it is, nothing before it (the login is root)")
+        self.assertEqual(stream[0][5:5 + len(LAN) + 1], ["ssh"] + LAN)
+        self.assertEqual(self.written, [(WIC, "b")])
+        self.assertEqual([c for c in self.lin.calls if c.argv[0] == "rsync"], [], "nothing is stored on the board")
         self.assertEqual((self.boots, self.booted, self.slot), (1, "b", "b"))
         self.assertEqual(self.pi.files[guards.HOLD], "")
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
@@ -110,7 +128,7 @@ class Flash(unittest.TestCase):
         self.setUp()
         self.slot, self.comes_up = "r", (NEW, "b")
         r = self.flash("--slot", "b")
-        self.assertEqual((r.code, self.written, self.booted), (0, [(THERE, "b")], "b"), r.err)
+        self.assertEqual((r.code, self.written, self.booted), (0, [(WIC, "b")], "b"), r.err)
         r = self.flash("--slot", "c")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: --slot takes a or b: c is neither"))
 
@@ -124,7 +142,7 @@ class Flash(unittest.TestCase):
             self.slot, self.comes_up = now, (NEW, "a")
             r = self.flash()
             self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot a; held (%s)\n" % (NEW, guards.HOLD)), r.err)
-            self.assertEqual((self.written, self.booted), ([(THERE, "a")], "a"))
+            self.assertEqual((self.written, self.booted), ([(WIC, "a")], "a"))
 
     def test_a_workspace_that_has_not_built_the_boards_image_is_refused_unless_its_build_is_queued_which_the_flash_then_waits_for(self):
         del self.lin.files[OUT + "/wk-built"]
@@ -149,9 +167,9 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.written, [])
 
     def test_a_write_that_fails_ends_it_with_what_the_board_said(self):
-        self.pi.on(("sh", "-c", board_flash.WRITE), lambda call: Result(1, "", "/dev/mmcblk0p3 reads back 123, not the image's root abc\n"))
+        self.lin.on(("sh", "-c", board_flash.STREAM), lambda call: Result(1, "", "/dev/mmcblk0p7 reads back 123, not the image's 555\n"))
         r = self.flash()
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: slot b of pi was not written: /dev/mmcblk0p3 reads back 123, not the image's root abc"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: slot b of pi was not written: /dev/mmcblk0p7 reads back 123, not the image's 555"))
         self.assertEqual(self.boots, 0)
 
     def test_a_board_that_never_comes_back_is_left_to_its_watchdog(self):
@@ -405,3 +423,88 @@ class TestTheStreamScripts(unittest.TestCase):
         with open(self.tmp + "/card", "rb") as g:
             got = g.read()
         self.assertEqual((got[:offset], got[offset:]), (bytes(offset), self.image[offset:]), "the bytes from the offset land at the same offset")
+
+
+SFDISK = shutil.which("sfdisk") or shutil.which("sfdisk", path="/usr/sbin:/sbin")
+
+
+@unittest.skipUnless(SFDISK, "sfdisk is not on this machine")
+class TestTheSlotWrite(unittest.TestCase):
+    """The builder's TABLE, EBR and SUMS and the board's LAND_SLOT, run by a real sh, sfdisk, xz and dd on an image of wk's
+    layout made small (its partitions 3 and 5 filled with bytes of their own), the board's devices files (the seams
+    WK_FLASH_CHOSEN and WK_FLASH_BASE): slot b's two files get the image's partitions 3 and 5, read back."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.img = self.tmp + "/img"
+        mib = 1024 * 1024
+        with open(self.img, "wb") as f:
+            f.truncate(40 * mib)
+        # The layout in miniature: p1, p2 primaries, p3 primary, p4 extended with p5 (and p6, p7, p8) logical, 2 MiB each.
+        script = "".join("start=%d, size=4096, type=%s\n" % (2048 + 4096 * i, t) for i, t in enumerate(("c", "83", "c")))
+        script += "start=%d, size=%d, type=f\n" % (2048 + 4096 * 3, 4096 * 6 + 2048 * 4)
+        for i in range(4):
+            script += "start=%d, size=4096, type=%s\n" % (2048 + 4096 * 3 + 2048 + (4096 + 2048) * i, "83" if i % 2 == 0 else "c")
+        r = subprocess.run([SFDISK, "--no-reread", "--no-tell-kernel", "-q", self.img], input=script.encode(), capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        table = subprocess.run([SFDISK, "-d", self.img], capture_output=True, text=True).stdout
+        self.parts = {}
+        for line in table.splitlines():
+            if line.startswith(self.img):
+                words = line.replace(",", "").split()
+                self.parts[int(words[0][len(self.img):])] = (int(words[words.index("start=") + 1]), int(words[words.index("size=") + 1]))
+        self.assertEqual(sorted(self.parts), [1, 2, 3, 4, 5, 6, 7, 8])
+        self.bytes = {}
+        with open(self.img, "r+b") as f:
+            for n in (3, 5):
+                start, size = self.parts[n]
+                self.bytes[n] = bytes([n]) * (size * 512 - 7) + b"end%d..." % n
+                f.seek(start * 512)
+                f.write(self.bytes[n])
+        subprocess.run(["xz", "-0", self.img], check=True)
+        self.xz = self.img + ".xz"
+
+    def sh(self, script, *args, stdin=None, env=None):
+        env = dict(env or os.environ)
+        env["PATH"] = env.get("PATH", "") + ":/usr/sbin:/sbin"       # sfdisk, which a builder has on its PATH
+        return subprocess.run(["sh", "-c", script] + list(args), stdin=stdin, capture_output=True, text=True, env=env)
+
+    def test_the_builder_reads_the_slot_a_partitions_and_their_sums_and_the_board_lands_them_in_slot_b_and_reads_them_back(self):
+        r = self.sh(board_flash.TABLE, self.xz)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        found = {line.split()[0]: line.split()[1:] for line in r.stdout.splitlines()}
+        self.assertEqual((found["3"][:2], found["4"][:2]), ([str(v) for v in self.parts[3]], [str(v) for v in self.parts[4]]))
+        r = self.sh(board_flash.EBR, self.xz, found["4"][0])
+        self.assertEqual((r.returncode, r.stdout.split()), (0, [str(v) for v in self.parts[5]]), r.stderr)
+        s3, n3 = found["3"][:2]
+        s5, n5 = r.stdout.split()
+        r = self.sh(board_flash.SUMS, self.xz, s3, n3, s5, n5)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        want = [hashlib.sha256(self.bytes[3]).hexdigest(), hashlib.sha256(self.bytes[5]).hexdigest()]
+        self.assertEqual(r.stdout.split(), want)
+        # The board: booted from partition 1 (slot r), its medium's partitions the files base6 and base7.
+        chosen = self.tmp + "/chosen"
+        os.makedirs(chosen)
+        with open(chosen + "/partition", "wb") as f:
+            f.write(b"\0\0\0\1")
+        env = dict(os.environ, WK_FLASH_CHOSEN=chosen, WK_FLASH_BASE=self.tmp + "/dev")
+        with open(self.xz, "rb") as f:
+            r = self.sh(board_flash.LAND_SLOT, "b", s3, n3, s5, n5, want[0], want[1], stdin=f, env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines()[-1], "slot b written: boot partition 6, root %s/dev7" % self.tmp)
+        for n, dev in ((3, "dev6"), (5, "dev7")):
+            with open("%s/%s" % (self.tmp, dev), "rb") as g:
+                self.assertEqual(g.read(), self.bytes[n])
+        # The running system's own slot is refused, and a sum that differs ends it after the read-back.
+        with open(chosen + "/partition", "wb") as f:
+            f.write(b"\0\0\0\6")
+        with open(self.xz, "rb") as f:
+            r = self.sh(board_flash.LAND_SLOT, "b", s3, n3, s5, n5, want[0], want[1], stdin=f, env=env)
+        self.assertEqual((r.returncode, r.stderr.strip()), (1, "slot b is the running system (boot partition 6): a slot is written from another"))
+        with open(chosen + "/partition", "wb") as f:
+            f.write(b"\0\0\0\1")
+        with open(self.xz, "rb") as f:
+            r = self.sh(board_flash.LAND_SLOT, "a", s3, n3, s5, n5, want[0], "f" * 64, stdin=f, env=env)
+        self.assertEqual((r.returncode, r.stderr.strip()), (1, "%s/dev5 reads back %s, not the image's %s" % (self.tmp, want[1], "f" * 64)))
