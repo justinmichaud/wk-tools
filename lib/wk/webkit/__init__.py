@@ -289,10 +289,25 @@ for f in "$from"/*.conf; do
     done
 done
 """
+# Before the helper: the recipes whose tasks failed in the last bitbake run are cleaned, so the retry never reuses what
+# a failed run left (moose, 2026-12-07: openjpeg's configure for the Pi 3 took zlib-native's libz.so for the target's
+# while its sysroot was being extended, its compile failed, and a retry would skip the stamped configure and fail the
+# same way; the same configure, run again, finds the target's). bitbake's console log names the failed tasks
+# (`ERROR: Task (<recipe>.bb:do_<task>) failed`); the clean is the helper's own bitbake line (`_do_bitbake`: bash,
+# oe-init-build-env on the build directory, the command) in the checkout's poky. Loud where it fails.
+CLEAN = r"""log=$(ls -t "$wd"/build/tmp/log/cooker/*/console-latest.log 2>/dev/null | head -n 1)
+failed=$([ -n "$log" ] && sed -n 's/^ERROR: Task (\(.*\)\.bb:do_[a-z_]*) failed with exit code.*/\1/p' "$log" | while IFS= read -r r; do
+    n=${r##*/}; n=${n%%_*}; case $r in virtual:native:*) n=$n-native;; virtual:nativesdk:*) n=nativesdk-$n;; esac; echo "$n"; done | sort -u | tr '\n' ' ')
+if [ -n "${failed% }" ]; then
+    echo "==> cleans what failed in the last run: ${failed% }"
+    b=$(cd "$wd/build" && pwd) || exit
+    (cd "$wd/sources/poky" && bash -c ". oe-init-build-env \"$b\" > /dev/null && bitbake -c clean ${failed% }") || exit
+fi
+"""
 IMAGE = r"""c=$(git rev-parse HEAD) || exit
 out=$0 p=$1 t=$2 from=$3 d=$4 l=$5
 wd=WebKitBuild/CrossToolChains/$t
-""" + APPLY + PLACE + r"""for a in --build-toolchain --build-image; do
+""" + APPLY + PLACE + CLEAN + r"""for a in --build-toolchain --build-image; do
     Tools/Scripts/cross-toolchain-helper --cross-target="$t" $a || exit
 done
 rm -rf "$out" && mkdir -p "$out" && cp "$wd"/build/image/* "$out"/ || exit

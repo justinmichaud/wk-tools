@@ -121,10 +121,13 @@ def target_patch(src, env):
 class TestTheScript(unittest.TestCase):
     """webkit.IMAGE run by a real sh and git in a scratch checkout, the helper a stand-in."""
 
-    def run_it(self, exit=0, patches=None):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        src, self.out = tmp.name + "/src", tmp.name + "/build/image-rpi5-64"
+    def run_it(self, exit=0, patches=None, src=None):
+        if src is None:
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            src = tmp.name + "/src"
+        tmp_name = os.path.dirname(src)
+        self.out = tmp_name + "/build/image-rpi5-64"
         os.makedirs(src + "/Tools/Scripts")
         with open(src + "/Tools/Scripts/cross-toolchain-helper", "w") as f:
             f.write(HELPER)
@@ -133,8 +136,8 @@ class TestTheScript(unittest.TestCase):
         for argv in (["git", "init", "-q"], ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "c"]):
             subprocess.run(argv, cwd=src, env=env, check=True)
         self.sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src, env=env, capture_output=True, text=True).stdout.strip()
-        self.src, self.tmp = src, tmp.name
-        d, l = patches(src, env) if patches else (tmp.name + "/no-patches", "")
+        self.src, self.tmp = src, tmp_name
+        d, l = patches(src, env) if patches else (tmp_name + "/no-patches", "")
         return subprocess.run(["sh", "-c", webkit.IMAGE, self.out, "image-rpi5-64", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS, d, l],
                               cwd=src, env=env, capture_output=True, text=True)
 
@@ -181,6 +184,56 @@ class TestTheScript(unittest.TestCase):
         r = self.run_it(exit=1)
         self.assertEqual((r.returncode, self.read(self.tmp + "/helper.calls").count("\n")), (1, 1))
         self.assertFalse(os.path.exists(self.out + "/wk-built"))
+
+    def cooker(self, src, lines, env_script="bitbake() { echo \"$*\" >> \"$BUILDDIR/../bitbake.calls\"; }\nBUILDDIR=$1\n"):
+        """A last bitbake run's console log in the scratch checkout's Yocto workdir, and poky's oe-init-build-env a stub
+        that defines `bitbake` to record its words (the real one sets the environment the command then runs in)."""
+        wd = src + "/WebKitBuild/CrossToolChains/rpi5-64bits-mesa"
+        os.makedirs(wd + "/build/tmp/log/cooker/raspberrypi5")
+        os.makedirs(wd + "/sources/poky")
+        with open(wd + "/build/tmp/log/cooker/raspberrypi5/console-latest.log", "w") as f:
+            f.write(lines)
+        with open(wd + "/sources/poky/oe-init-build-env", "w") as f:
+            f.write(env_script)
+        return wd
+
+    def test_the_recipes_whose_tasks_failed_in_the_last_run_are_cleaned_before_the_helper(self):
+        """moose, 2026-12-07: a retry of openjpeg's failed compile would reuse the configure that took the native zlib."""
+        lines = ("NOTE: Running task 8238 of 13309 (/w/sources/meta-oe/recipes-graphics/openjpeg/openjpeg_2.5.4.bb:do_configure)\n"
+                 "ERROR: Task (/w/sources/meta-openembedded/meta-oe/recipes-graphics/openjpeg/openjpeg_2.5.4.bb:do_compile) failed with exit code '1'\n"
+                 "ERROR: Task (virtual:native:/w/sources/poky/meta/recipes-devtools/cmake/cmake_3.28.3.bb:do_compile) failed with exit code '1'\n"
+                 "ERROR: Task (virtual:nativesdk:/w/sources/poky/meta/recipes-core/glib-2.0/glib-2.0_2.78.bb:do_install) failed with exit code '1'\n"
+                 "ERROR: Task (/w/sources/meta-openembedded/meta-oe/recipes-graphics/openjpeg/openjpeg_2.5.4.bb:do_compile) failed with exit code '1'\n"
+                 "NOTE: Tasks Summary: Attempted 9643 tasks of which 3966 didn't need to be rerun and 3 failed.\n")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        src = tmp.name + "/src"
+        os.makedirs(src)
+        wd = self.cooker(src, lines)
+        r = self.run_it(src=src)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.read(wd + "/bitbake.calls"), "-c clean cmake-native nativesdk-glib-2.0 openjpeg\n")
+        self.assertIn("==> cleans what failed in the last run: cmake-native nativesdk-glib-2.0 openjpeg\n", r.stdout)
+        self.assertEqual(self.read(self.tmp + "/helper.calls").count("\n"), 2, "then the helper's two builds")
+
+    def test_a_last_run_without_failures_cleans_nothing_and_a_clean_that_fails_ends_the_build(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        src = tmp.name + "/src"
+        os.makedirs(src)
+        wd = self.cooker(src, "NOTE: Tasks Summary: Attempted 9643 tasks of which 3966 didn't need to be rerun and all succeeded.\n")
+        r = self.run_it(src=src)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(wd + "/bitbake.calls"))
+        tmp2 = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp2.cleanup)
+        src2 = tmp2.name + "/src"
+        os.makedirs(src2)
+        self.cooker(src2, "ERROR: Task (/w/x/openjpeg_2.5.4.bb:do_compile) failed with exit code '1'\n", "bitbake() { echo \"no such recipe: $*\" >&2; return 1; }\n")
+        r = self.run_it(src=src2)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no such recipe: -c clean openjpeg", r.stderr)
+        self.assertFalse(os.path.exists(self.tmp + "/helper.calls"), "nothing built after a clean that failed")
 
 
 SYSTEMCTL = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../systemctl.argv\"\n"

@@ -5900,3 +5900,15 @@ wpa_supplicant@wlan0.service, system.conf.d/wk-ab.conf; no tailscale; no EEPROM 
 night's wk-ab.bb): it is rebuilt with them, as is image-rpi5-64, once moose has the fragment. image-rpi3-32 (task 33)
 runs. moose has no mtools and no passwordless sudo: a partition's files are read from the deploy dir, the table from
 the image.
+
+image-rpi3-32 (moose task 33) failed at 19:26 in openjpeg's do_compile: its link took `recipe-sysroot-native/usr/lib/
+libz.so` ("file not recognized"), CMakeCache's ZLIB_LIBRARY_RELEASE the native one with the include dir the target's.
+Read afterwards: the target sysroot holds libz.so (zlib populated 19:20:40, the recipe sysroot prepared 19:26:16, the
+configure the same second); the same `find_package(ZLIB)` under the recipe's own environment and toolchain file, and
+the recipe's own run.do_configure into a scratch directory, both find the target's libz.so now. So the cache is a
+moment's reading of a sysroot being extended, not a rule, and a retry would skip the stamped configure and fail the
+same way: wk's image build now cleans the recipes whose tasks the last bitbake run failed (bitbake's console log's
+`ERROR: Task (...) failed` lines; `bitbake -c clean`, the helper's own bitbake line) before the helper runs
+(webkit/__init__.py CLEAN; tests). Task 36, queued with the old script, is the confirmation: it should fail at the same
+link; the build after it, with the clean, is the reading of the fix. (Done on moose in reading it: openjpeg's
+configure re-run in its own build directory, which changed no cached value.)
