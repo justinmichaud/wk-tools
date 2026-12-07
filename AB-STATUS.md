@@ -581,100 +581,108 @@ preset is not kept.
 **Media, remote flashing and recovery (rewritten 2026-12-07; the person: "the whole point of the dual medium was so that
 images could be flashed remotely and were easy to recover in the event of an issue", "completely automated", "simplify
 the dual boot / flashing mechanism to be simple, reliable, and to use existing tools before making something yourself",
-"the same mechanism for all boards", "the boards are all wifi only").** The narrowing of 2026-12-06 (one bench image
-per medium, a reflash by a person with bmaptool, no tryboot, no rescue) is undone: it left a bad image a person's to
-recover and every image change a trip to the board. What replaces it is the Raspberry Pi firmware's own A/B boot, which
-its documentation prescribes for fail-safe updates, on every board alike, and nothing else: no RAUC, Mender, SWUpdate,
-U-Boot or server (the research record, 2026-12-07, has what each would cost and why none fits). The old tree's record
-(2026-08/09, read 2026-12-07) is the evidence for the shape: its rescue system was the remote writer (the image streamed
-over ssh, written by the board itself, read back and compared), its one-shot arming meant "undo is a command rather
-than a trip to the device", and its boards were lost when a mechanism depended on a person (first contact, a power
-cycle after a wedge, an armed `os_prefix` after a panic before self-disarm).
+"the same mechanism for all boards", "the boards are all wifi only"; revised the same evening after the person's
+"tryboot does not work on rpi3 right?" and the answers to Q27 to Q32 and Q25).** The narrowing of 2026-12-06 (one bench
+image per medium, a reflash by a person with bmaptool, no tryboot, no rescue) is undone: it left a bad image a person's
+to recover and every image change a trip to the board. What replaces it is the Raspberry Pi firmware's own one-shot
+`tryboot`, in the file-level form its documentation states for every model, on every board alike, and nothing else: no
+RAUC, Mender, SWUpdate, U-Boot or server (the research record, 2026-12-07, has what each would cost and why none fits).
+The old tree's record (2026-08/09, read 2026-12-07) is the evidence for the shape: its rescue system was the remote
+writer (the image streamed over ssh, written by the board itself, read back and compared), its one-shot arming meant
+"undo is a command rather than a trip to the device", its Pi 4 lane ran exactly this form (`tryboot.txt` with
+`os_prefix`, proven 2026-08-31), and its boards were lost when a mechanism depended on a person (first contact, a
+power cycle after a wedge, an armed `os_prefix` after a panic before self-disarm, which the one-shot flag closes).
 
-- **The mechanism: the firmware's `autoboot.txt` A/B with one-shot `tryboot`, on every board.** The medium holds two
-  complete systems, A and B. `autoboot.txt` on the first partition says which boot partition is current and which is
-  tried (`tryboot_a_b=1`, `boot_partition=2`, `[tryboot] boot_partition=3`); `reboot "0 tryboot"` boots the other slot
-  exactly once, the flag cleared by the firmware before it starts, so a panic, a hang's watchdog reset or a power cut
-  boots the committed slot again; committing is rewriting `autoboot.txt` with the two numbers swapped. Documented for
-  every model ("all Raspberry Pi models support tryboot"; `autoboot.txt` is read by the Pi 4's and 5's EEPROM and, on
-  the Pi 3, by `bootcode.bin`), used by Raspberry Pi's own Connect A/B updates and `rpi-image-gen`'s image-rota layer
-  (Pi 4 and later), by Ubuntu's piboot on every model. The one link the documentation does not state is `[tryboot]`
-  inside `autoboot.txt` on a Pi 3B+ (a Pi engineer: `autoboot.txt` "is loaded by bootcode.bin on Pi3"; a forum test on
-  a Zero 2 W needed `bootcode.bin` and a 0-byte `start.elf` on the first partition): the Pi 3's first live step (below)
-  decides it, and its failure is harmless (it boots A). Old-tree lesson kept: "firmware that finds a boot medium and
-  then cannot complete from it halts": the tried slot's boot partition is written whole and read back before it is
-  tried, from the same firmware files the running slot boots, so a slot that halts in the firmware stage is a broken
-  card, not a bad image; on the Pi 4 and 5 the firmware's `kernel_watchdog_timeout` covers the kernel's start, and the
-  EEPROM's `BOOT_WATCHDOG_TIMEOUT` would cover the stage before it (Q27: wk never writes an EEPROM).
-- **One layout, MBR (the Pi 3 cannot boot GPT), one medium per board** (the Pi 5's SD card, the Pi 4's USB SSD with
-  no SD card in the slot, the Pi 3's SD card; the Pi 5's NVMe later with the same layout if K18 asks): p1 `boot` vfat
-  (`autoboot.txt`, `bootcode.bin`, the empty `start.elf`, and the two files a person puts there at flash time, as
-  today); p2 `boot-a` and p3 `boot-b` vfat (the firmware, kernel, dtbs, overlays, `config.txt`, `cmdline-a.txt` and
-  `cmdline-b.txt`, byte-identical); p5 `root-a` and p6 `root-b` ext4, fixed size; p7 `wkdata` ext4, the rest. The
-  slots pick their own root through the firmware's `[boot_partition=N]` filter in `config.txt` (`cmdline=cmdline-a.txt`
-  under `[boot_partition=2]`, `-b` under 3; EEPROM 2025-03-10 on the Pi 5, `start4.elf` since 2025-03 on the Pi 4;
-  the pinned firmware 20250430 is read on the first boot, and if its `start.elf` lacks the filter, the flash step
-  rewrites one `root=` line in the slot's `cmdline.txt` instead). The root stays a device name as today
-  (`/dev/mmcblk0p5` and `p6`; the Pi 4's `/dev/sda5` and `sda6`), which is why a board has one medium: the kernel
-  resolves no `LABEL=` without an initramfs, and a PARTUUID written by wic is the same on every card of one image.
-  `wkdata` holds what an image change must not lose: tailscale's state (the node's identity), the Wi-Fi network,
-  the hostname, the persistent journal (the old tree: "the persistent journal is what actually diagnosed the boot
-  failures"; the Yocto image's volatile one left the 2026-09-03 wedge unreadable), and `/var/wk` (the slots, the
-  payloads, the profiles: 800 MB that is not sent over Wi-Fi again after every image). The first-boot units read p1's
-  two files and spend them as today; a slot booted later finds tailscale's state on `wkdata` and rejoins as itself.
-  Both slots hold the same system after the first flash, so a fallback exists from the first boot.
-- **The image is unchanged but for one extras fragment, `ab`** (K21b-14): `WKS_FILE` set to wk's `wk-ab.wks` (the six
+- **The mechanism: the firmware's one-shot `tryboot` with `os_prefix`, on every board.** The medium holds two complete
+  systems, A and B: two root partitions, and two directories `a/` and `b/` on the one boot partition, each with its
+  kernel, device trees, overlays and `cmdline.txt` (which names its root). `config.txt` says `os_prefix=a/`;
+  `tryboot.txt` is the same file with `os_prefix=b/`; `reboot "0 tryboot"` makes the firmware read `tryboot.txt`
+  exactly once, the flag cleared before the firmware starts, so a panic, a hang's watchdog reset or a power cut boots
+  `config.txt`'s slot again; committing is rewriting `config.txt` with the other prefix. Documented for every model
+  ("All Raspberry Pi models support tryboot"; timg236, 2021-01-04: "bootcode.bin for Pi3 and older support a
+  one-shot boot flag", in registers that survive the chip reset), what Ubuntu's piboot ships on every Pi. Not taken:
+  the partition-level form (`autoboot.txt`, `tryboot_a_b`, a boot partition per slot), which the EEPROM boards
+  document and the Pi 3's bootcode.bin supports only on an engineer's "should" (2026-08-06: "we've not spent much
+  time looking at A/B booting on Pi3 and earlier"; a 0-byte `start.elf` trick; a `[boot_partition=N]` filter whose
+  presence in the pinned firmware is inferred). The file-level form has one mechanism, one layout and no inferred
+  link on any board; its one cost is that the firmware blobs (`bootcode.bin`, `start*.elf`, `fixup*.dat`) are shared
+  by both slots, so the one update that is not fail-safe is a firmware pin change, which the first live steps make
+  once with the card at hand. Old-tree lesson kept: "firmware that finds a boot medium and then cannot complete from
+  it halts": the firmware stage never changes in an update, so a slot that halts there is a broken card, not a bad
+  image. The old tree's note that one Pi 4 "did not consume the flag on warm or cold boots" contradicts the
+  documentation and is measured in step 2 (no commit, the watchdog's reboot must land on A).
+- **One layout, MBR, four primary partitions, one medium per board** (the Pi 5's SD card, the Pi 4's USB SSD with no
+  SD card in the slot, the Pi 3's SD card; the Pi 5's NVMe later with the same layout if K18 asks): p1 `boot` vfat
+  (the firmware blobs, `config.txt`, `tryboot.txt`, `a/`, `b/`, and the two files a person puts there at flash time, as
+  today); p2 `root-a` and p3 `root-b` ext4, fixed size; p4 `wkdata` ext4, the rest. A slot's `cmdline.txt` names its
+  root by device name as today (`/dev/mmcblk0p2` and `p3`; the Pi 4's `/dev/sda2` and `sda3`), which is why a board has
+  one medium: the kernel resolves no `LABEL=` without an initramfs, and a PARTUUID written by wic is the same on every
+  card of one image. `wkdata` holds what an image change must not lose: tailscale's state (the node's identity), the
+  Wi-Fi network, the hostname, the persistent journal (the old tree: "the persistent journal is what actually
+  diagnosed the boot failures"; the Yocto image's volatile one left the 2026-09-03 wedge unreadable), and `/var/wk`
+  (the slots, the payloads, the profiles: 800 MB that is not sent over Wi-Fi again after every image). The first-boot
+  units read p1's two files and spend them as today; a slot booted later finds tailscale's state on `wkdata` and
+  rejoins as itself. Both slots hold the same system after the first flash, so a fallback exists from the first boot.
+- **The image is unchanged but for one extras fragment, `ab`** (K21b-14): `WKS_FILE` set to wk's `wk-ab.wks` (the four
   `part` lines above; meta-raspberrypi's `rpi-base.inc` sets it with `?=`, so a fragment overrides it, and
-  `wks_search` takes an absolute path), p1's files through `IMAGE_BOOT_FILES_label-boot`, `cmdline-a/b.txt` deployed
-  beside upstream's `cmdline.txt` (a recipe, `wk-ab.bb`, that also installs the `wk-ab` script, systemd's
-  `RuntimeWatchdogSec=30s` and the `wkdata` mount), `panic=10` on the command line, the `config.txt` lines above and
-  `kernel_watchdog_timeout=60` through `RPI_EXTRA_CONFIG`, `bmaptool` in the image. Every board, 32- and 64-bit, Yocto
-  or Buildroot, is the same layout and the same three verbs; what differs per board sits inside its slot (the Pi 5
-  32-bit's `kernel8.img`, `os_check=0` and `bcm2712d0.dtbo`; the Pi 4's `arm_64bit`), so switching a board's width is
-  an image update like any other. The helper hashes a fragment's `.conf` and not its companions, so `ab.conf` names
-  its `.wks` and `.bb` by sha256 at its end, as tailscale.conf does. A Buildroot image (K21b-9) gets the same layout
-  through its `genimage.cfg` and the same files in `post-image.sh`, and needs an rpi-firmware newer than the fork's
-  2020 one (which never booted the rev 1.4 Pi 4 anyway) for `tryboot_a_b` and the filter: Q29.
+  `wks_search` takes an absolute path), the boot files placed under `a/` and `b/` through `IMAGE_BOOT_FILES` (wic's
+  `src;dst` form; read whether rpi-base.inc's list is `?=` and override it, else the fragment appends the `a/` and
+  `b/` copies), `os_prefix=a/` through `RPI_EXTRA_CONFIG`, `panic=10` on the command line, `kernel_watchdog_timeout=60`
+  on the Pi 4 and 5, a recipe `wk-ab.bb` (the `wk-ab` script, systemd's `RuntimeWatchdogSec=30s`, the `wkdata` mount),
+  `bmaptool` and `rsync` in the image. Every board, 32- and 64-bit, Yocto or Buildroot, is the same layout and the same
+  three verbs; what differs per board sits inside its slot (the Pi 5 32-bit's `kernel8.img`, `os_check=0` and
+  `bcm2712d0.dtbo`; the Pi 4's `arm_64bit`), so switching a board's width is an image update like any other. The helper
+  hashes a fragment's `.conf` and not its companions, so `ab.conf` names its `.wks` and `.bb` by sha256 at its end, as
+  tailscale.conf does. A Buildroot image (K21b-9; kept, Q29) gets the same layout through its `genimage.cfg` and the
+  same files in `post-image.sh`, with an rpi-firmware newer than the fork's 2020 one for the one-shot flag (which never
+  booted the rev 1.4 Pi 4 anyway; the bump lives in wk's external tree, the person's "yes").
 - **On the board, one script, `wk-ab`, about thirty lines of POSIX sh and the only code of wk's on a board:** `slot`
-  prints the booted partition and the tryboot flag from `/proc/device-tree/chosen/bootloader/`; `try` is `systemctl
-  reboot "0 tryboot"`; `commit` swaps the numbers in `autoboot.txt` (written to a temporary name, synced, renamed,
-  synced) and only when the flag is set and the booted partition is the tried one. If `rpi-image-gen`'s
-  `rpi-slot-tryboot` turns out to be a standalone script with these verbs, it is used instead (K21b-14 reads it first).
-- **Remote flashing: `wk board flash <board> <ws>` (K21b-15), a task on the builder in the board's group.** The
-  image is the workspace's `wk build <ws> image-<board>` (unchanged; `wk-built` names the files). The task extracts the
-  slot's two partitions from the `.wic` (the offsets from `sfdisk --json`; `bmaptool create` for each), asks the board
-  which slot it runs, sends the two images and their block maps to `wkdata` over the tailnet (rsync, as the payloads
-  go), writes them into the other slot's two partitions with `bmaptool copy` on the board and reads each back
-  (`sha256sum` over the partition's used length against the image's: the old tree's read-back), runs `wk-ab try`, waits
-  for the board on the tailnet (`wk_boot_wait`, as `wk board boot` does), reads back the booted slot (the tried one),
-  the flag (set) and upstream's `/usr/share/cross-target-info-version` (the image's own hash, the `image` guard), then
-  `wk-ab commit` and the hold (`/run/wk-keep-running`). A board that does not answer in time or answers on the old slot
-  ends the task failed with the log's last lines, and is on its old image: nothing to recover. The health signal is end
-  to end (the builder reached the new system over Wi-Fi and the tailnet, and it is the image that was sent); no
-  heuristic runs on the board. The whole task is under `timeout --kill-after` (the orchestration record, 2026-12-07),
-  so a board that vanishes cannot hold its group. Typed by a person or an agent when an image changes (the first boot
-  of a new fragment, a new upstream Yocto pin), never by `wk ab`, which runs on the image the board has: an A/B still
-  never reboots a board.
+  prints the booted prefix and the tryboot flag from `/proc/device-tree/chosen/bootloader/` (`tryboot`, and the
+  `os_prefix` the firmware recorded; read which property names it on the first boot); `try` writes `tryboot.txt` from
+  `config.txt` with the other prefix, syncs, and runs `systemctl reboot "0 tryboot"`; `commit` rewrites `config.txt`
+  with the booted prefix (a temporary name, synced, renamed, synced) and only when the flag is set and the booted
+  prefix is the tried one.
+- **Remote flashing: `wk board flash <board> <ws>` (K21b-15), a task on the builder in the board's group.** The image
+  is the workspace's `wk build <ws> image-<board>` (unchanged; `wk-built` names the files). The task extracts from the
+  `.wic` the root partition (`sfdisk --json` offsets, `bmaptool create`) and the boot partition's `a/` directory (mtools'
+  `mcopy` on the builder, no mount), asks the board which slot it runs, sends the root image and its map to `wkdata`
+  and the boot files to the other slot's directory over the tailnet (rsync, as the payloads go), writes the root
+  image into the other slot's partition with `bmaptool copy` on the board and reads it back (`sha256sum` over the
+  used length against the image's; the boot files by rsync's checksum: the old tree's read-back), runs `wk-ab try`,
+  waits for the board on the tailnet (`wk_boot_wait`, as `wk board boot` does), reads back the booted slot (the tried
+  one), the flag (set) and upstream's `/usr/share/cross-target-info-version` (the image's own hash, the `image`
+  guard), then `wk-ab commit` and the hold (`/run/wk-keep-running`). A board that does not answer in time or answers
+  on the old slot ends the task failed with the log's last lines, and is on its old image: nothing to recover. The
+  health signal is end to end (the builder reached the new system over Wi-Fi and the tailnet, and it is the image that
+  was sent); no heuristic runs on the board. The whole task is under `timeout --kill-after` (the orchestration record,
+  2026-12-07), so a board that vanishes cannot hold its group. Typed by a person or an agent when an image changes
+  (the first boot of a new fragment, a new upstream Yocto pin), never by `wk ab`, which runs on the image the board
+  has: an A/B still never reboots a board. A firmware pin change (the shared blobs) is the one update the task
+  refuses, naming the files: that one is a card at hand (N28's way), rare by construction.
 - **Recovery, with nothing of wk's added:** an uncommitted slot that nobody holds is rebooted by the image's existing
   watchdog timer ten minutes after boot, and that reboot lands on the committed slot, since tryboot was one-shot; a
   kernel panic (`panic=10`) and a userspace hang (systemd's runtime watchdog on the Pi kernels' `bcm2835-wdt`) reset
   the same way; a power cut clears the flag. A committed slot that later breaks (a card failure, a lost Wi-Fi network)
   is still the person's, as before: nothing on this fleet powers a board on, and a network failure cannot be told
-  apart over the network (the old tree's rule). The Pi 4's wedge after about twenty reboots in one A/B
-  (raspberrypi/firmware#1559) is designed around rather than fixed: a board reboots only for a flash or a watchdog
-  return, never per leg.
+  apart over the network (the old tree's rule). The EEPROM's `BOOT_WATCHDOG_TIMEOUT` (the Pi 4 and 5), which the
+  person allows "if it is simpler" (Q27), is not simpler: it covers only the firmware stage, which an update never
+  changes, and would add rpi-eeprom's tools and a reboot to the setup of two boards; it stays unset, the permission
+  recorded for the day a card's firmware stage is seen to hang. The Pi 4's wedge after about twenty reboots in one
+  A/B (raspberrypi/firmware#1559) is designed around rather than fixed: a board reboots only for a flash or a
+  watchdog return, never per leg.
 - **First flash, once per board, by a person:** `bmaptool copy` of the `.wic.xz` onto the medium from a reader (as
   `wk build --help` says today), the two files onto p1, the medium into the board, power on. After that no medium is
   carried: every later image is `wk board flash`. (The Pi 4: nothing in its SD slot; the EEPROM USB-first as it is.
   The Pi 5: the NVMe wiped, as decided. The Pi 3: its SD card.)
 - **Boot: `wk board boot <board>` (K21b-4) keeps its shape**: wait for the board on the tailnet, read the version file,
-  hold it; it gains the slot in its line ("rpi5 runs its bench image, rpi5-64bits-mesa <hash>, slot A, committed") and
-  refuses to hold an uncommitted slot (a flash that did not commit is a flash task's to finish or fail). No tryboot,
-  rescue, `os_prefix`, `vcmailbox` or EEPROM write of the old tree's drivers returns: the firmware's A/B is the one
-  mechanism, the same on the three boards, and the EEPROM is never written (Q27 for the one setting that would help).
-- **Transfer cost, estimated** (published iperf figures; measured in K21b-15's first live run): a slot's two
-  partitions after bmap are the used blocks, about 1.5 GB; the Pi 5 on 5 GHz about a minute, the Pi 4 two to three,
-  the Pi 3B+ four to ten (its CPU runs WireGuard in userspace), any board on 2.4 GHz about ten; plus the card's write.
+  hold it; it gains the slot in its line ("rpi5 runs its bench image, rpi5-64bits-mesa <hash>, slot a, committed") and
+  refuses to hold an uncommitted slot (a flash that did not commit is a flash task's to finish or fail). No rescue
+  system, `vcmailbox`, EEPROM write or SD-staged kernel of the old tree's drivers returns: the one-shot flag is the
+  one mechanism, the same on the three boards.
+- **Transfer cost, estimated** (published iperf figures; measured in K21b-15's first live run): a root partition after
+  bmap is the used blocks, about 1.5 GB, the boot files about 50 MB; the Pi 5 on 5 GHz about a minute, the Pi 4 two to
+  three, the Pi 3B+ four to ten (its CPU runs WireGuard in userspace), any board on 2.4 GHz about ten; plus the card's
+  write.
 
 **The cross build: `wpe-release` and `wpe-release-pgo` for a board, as upstream builds it.** A board is a machine
 of `kind=board` with `builder=moose` and `image=<preset>`; `wk build <ws> wpe-release --on rpi5` runs on the builder,
@@ -832,7 +840,8 @@ counts, JIT tiers, since a memory regression would void its own evidence). Measu
 row with a `fix` where it is the task's and a line in the image where it is the image's (K21b-16, K21b-17):
 1. **The clock, per model, and read across the whole leg.** The governor and the floor as above; the Pi 3B+ capped at
    `arm_freq=1200`, the clock a warm 3B+ runs at under its 60 °C soft limit, instead of a raised soft limit that needs
-   cooling and that the documentation warns "might cause instability" (Q30); the Pi 4 at its rated 1500 with boost
+   cooling and that the documentation warns "might cause instability" (Q30, the agent's decision at the person's "you
+   tell me": one clock for every leg; K18 revisits it only if bit 19 never trips at 1400 with the heatsink); the Pi 4 at its rated 1500 with boost
    off as above, boost kept only if a leg stays under 80 °C with its heatsink (read, not assumed); the Pi 5 stock.
    Each leg wrapped in `perf stat -e cycles,task-clock` in counting mode (no sampling, nothing polls): cycles over
    task-clock is the effective clock over the leg, which catches a firmware cap that `scaling_cur_freq` hides and the
@@ -849,7 +858,7 @@ row with a `fix` where it is the task's and a line in the image where it is the 
    into its band. One leg per new machine state, never a rule about the first N iterations.
 4. **The arms' environments identical in length**: the slot's path a fixed-length name (a hash of workspace and
    preset, K21b-5's `/var/wk/slots/<12 chars>/`), the environment the same but for that name; on a 32-bit kernel one
-   environment variable of random length per leg (hyperfine's and LLVM's lld benchmark script's measure) is Q28.
+   environment variable of random length per leg (hyperfine's and LLVM's lld benchmark script's measure; Q28: yes).
 5. **The order of a pair of rounds drawn at random, ABBA or BAAB, R even**: linear drift still cancels exactly, and a
    periodic disturbance (the Pi 5's fan steps, tailscaled's timers) no longer aliases with the arm (Abedi and Brecht's
    randomised multiple interleaved trials). A change in `suites.alternating` alone.
@@ -857,8 +866,9 @@ row with a `fix` where it is the task's and a line in the image where it is the 
    run-benchmark run with a few iterations"), and the first per-board A/A reads Kalibera and Jones' variance components
    from the legs' JSON (the within-leg and the between-leg): if the between-leg component is near zero, pooled
    iterations are the right unit and nothing changes; if it dominates, compare-results' pooled Welch's t is inflated by
-   about the square root of 1+(m−1)ρ (8.6% false positives at ρ 0.1 and m 4, 21.5% at ρ 0.5), and the fix inside the
-   rules is count 1 with legs as rounds (upstream's tool, the right unit): Q31 then, with the numbers.
+   about the square root of 1+(m−1)ρ (8.6% false positives at ρ 0.1 and m 4, 21.5% at ρ 0.5), and the remedy is more
+   rounds, never a count below 2 (the person, Q31: "never count 1, at least 2"): the A/A's p-values, kept as the
+   calibration below, say whether the rounds suffice.
 7. **Readings that describe, not void**, per leg and per arm, kept in `guards.json` and printed in the summary:
    `/proc/interrupts` deltas (brcmfmac, xhci on the Pi 4), `pswpout`, `pgmajfault`, `allocstall` and PSI memory on the
    Pi 3 (zram makes its legs bimodal: compression runs in direct reclaim on the faulting thread), the journal since the
@@ -886,22 +896,23 @@ row with a `fix` where it is the task's and a line in the image where it is the 
     even R with R ≥ 2(t_{1−α/2,2R−2} + t_{1−β,2R−2})²(s/δ)². At α 0.05 and power 0.8: s 0.19% (tolken's js3) needs R 3 for
     δ 1% and 8 for 0.3%; s 0.5% (moose's js3) R 6 and 45; s 1% (tolken's sp3 per iteration) R 17 and 176. About 30
     tests a night (six suites, five machines) make 1.5 "significant" A/As a night by design, Mozilla's thirteen
-    regressions on identical pushes: a change is called only at p < 0.01 and |Δ| above the declared floor (the larger
-    of δ and the layout bound), both printed beside upstream's line by the report (Q32); never stop on p (optional
-    stopping inflates), only on an interval's width; and the A/As' p-values are kept as a running calibration (four or
-    more of twenty under 0.05 has probability 0.016 under a correct test).
+    regressions on identical pushes: the report is WebKit's compare tooling's output and nothing of wk's (the person, Q32), with the
+    floor's own compare-results output beside it as K21a has it; the reader's rule, in `wk bench --help`'s method for
+    agents: read a difference as a change only at p well below 0.05 and above the declared floor (the larger of δ and
+    the layout bound); never stop on p (optional stopping inflates), only on an interval's width; and the A/As'
+    p-values are kept as a running calibration (four or more of twenty under 0.05 has probability 0.016 under a
+    correct test).
 Also, outside the boards: moose at `performance` (it runs ondemand, 1.0 to 3.0 GHz), the same `perf stat` reading;
 tolken's leg-to-leg gaps fixed and the warm-up leg, `powermetrics` sampled between legs if a reading is wanted (no new
 public frequency or thermal API in macOS 26 was found).
 
 **Live, in order (2026-12-07):** (1) `image-rpi5-64` rebuilt with the `ab` fragment, flashed once by the person, up on
-the tailnet: `wk-ab slot` reads partition 2, flag 0; `wk doctor --on rpi5` shows the board's rows. (2) The fallback with
-no image change: `wk-ab try` (slot B identical to A) reads 3 and the flag; nobody commits; the watchdog's reboot lands
-on 2. Then a panic on B (`sysrq c`, `panic=10`) and a hang on B (tailscaled stopped, ten minutes): both land on 2. (3)
-A real update: an image whose fragment carries a marker, `wk board flash rpi5 <ws>` end to end, `autoboot.txt` swapped,
-`--check-if-image-is-updated running` 0, a plain reboot staying on B. (4) The same three steps on the Pi 4 (USB) and the
-Pi 3 (its step 2 decides `[tryboot]` in `autoboot.txt`; a failure boots A and the Pi 3 gets the file-level fallback,
-`tryboot.txt` with `os_prefix`, as Ubuntu's piboot does). (5) `wpe-release` cross-built and deployed as a slot; `wk
+the tailnet: `wk-ab slot` reads prefix a, flag 0; `wk doctor --on rpi5` shows the board's rows. (2) The fallback with
+no image change: `wk-ab try` (slot b identical to a) reads b and the flag; nobody commits; the watchdog's reboot lands
+on a. Then a panic on b (`sysrq c`, `panic=10`) and a hang on b (tailscaled stopped, ten minutes): both land on a. (3)
+A real update: an image whose fragment carries a marker, `wk board flash rpi5 <ws>` end to end, `config.txt`'s prefix swapped,
+`--check-if-image-is-updated running` 0, a plain reboot staying on B. (4) The same three steps on the Pi 4 (USB; its step 2 also answers the old tree's note that one
+Pi 4 kept the flag) and the Pi 3 (its step 2 is the Pi 3's one-shot flag under bootcode.bin, measured). (5) `wpe-release` cross-built and deployed as a slot; `wk
 bench <ws> js3 --on rpi5`, then sp3 and motionmark, alone; the cost of a leg per suite. (6) K22's board fixes read live
 and the revised readings; the same-build A/A per suite at R 6 (even, the warm-up leg discarded): the floor, and the
 variance components read from the legs' JSON (Q31). (7) `wpe-release-pgo`: the SDK's profile runtime found, the
@@ -909,8 +920,8 @@ collection's `.profraw` count against the processes, the gate, the measured buil
 then two build-level A/As. (8) `wk ab` with the Pi 5 beside tolken and moose overnight, the A/A, then K12's deliberate
 slowdown. (9) The Pi 4 64-bit the same way; then the 32-bit plain builds: the Pi 4 32-bit (a width change is `wk board
 flash` of the 32-bit image), the Pi 3 (zram sized until every suite completes; its 1200 MHz cap read in the sticky
-bits), the Pi 5 32-bit (the derived target); then 2.46 refs on the same images; then, if Q29 says so, the Buildroot
-images; buildbox4 as a builder only if Q25 says so.
+bits), the Pi 5 32-bit (the derived target); then 2.46 refs on the same images; then the Buildroot images (Q29: kept);
+buildbox4 as a second builder after the first cross build on moose is timed (Q25).
 
 ### K22. A benchmark task owns the machine: lockout, aggressive quiescing, confirmed between legs (design)
 
@@ -1027,42 +1038,53 @@ them):
   (moose reaches buildbox4 through the gateway) before the deploy: a new step of wk's. Build it, or drop the second
   builder? (STATUS.md, K21b-9 part 3.)
 
-Asked 2026-12-07 (the boards' media, flashing and noise; the research record of the same day; the person's answers go
-here):
+Asked 2026-12-07 (the boards' media, flashing and noise; the research record of the same day) and answered the same
+evening (the person's words in quotes; Q26 by the agent's recommendation after "tryboot does not work on rpi3 right?":
+the file-level one-shot `tryboot` with `os_prefix` on every board, the form documented for every model, in place of
+the partition-level `autoboot.txt` form first proposed; "Media" above is rewritten on it):
 
 - **Q26 (K21b-14, -15). The mechanism: the firmware's A/B (`autoboot.txt`, one-shot `tryboot`) on every board, the slot
   written by the board itself with bmaptool from an image the builder sends over the tailnet, committed only after the
   builder reaches the new system and reads its hash, the watchdog's reboot the fallback; no RAUC, Mender, SWUpdate or
   U-Boot** (each adds a daemon or a bootloader stage, and RAUC's tryboot backend is an open upstream PR since 2025-01
-  with a 500-line bash script of someone else's). One layout on the Pi 3, 4 and 5 (MBR, p1 boot, A and B as p2/p5 and
-  p3/p6, `wkdata` p7), one script of about thirty lines on the board. Accept?
+  with a 500-line bash script of someone else's). One layout on the Pi 3, 4 and 5, one script of about thirty lines on the board. **Not answered as asked; the
+  person's doubt about the Pi 3 ("tryboot does not work on rpi3 right?") answered by the file-level form, which the
+  Pi 3 is documented to support, the layout now four primary partitions (p1 boot with `a/` and `b/`, p2/p3 roots, p4
+  `wkdata`).**
 - **Q27 (K21b-14). The EEPROM's `BOOT_WATCHDOG_TIMEOUT` on the Pi 4 and the Pi 5**: the one setting that would also
   return a board whose firmware stage hangs on a tried slot (before the kernel's own watchdog). wk never writes an
   EEPROM (your rule, and the old tree's "no Pi bench board arms the bootloader's own watchdog"). The plan leaves it
   unset: a tried slot's firmware files are the running slot's, written and read back, so the stage that would hang is
-  the card's, not the image's. Leave it, or set it once by hand (`rpi-eeprom-config`), yours?
+  the card's, not the image's. Leave it, or set it once by hand (`rpi-eeprom-config`), yours? **"You may write eprom if it is simpler": it is
+  not (it covers only the firmware stage, which an update never changes, and adds rpi-eeprom's tools and a reboot to
+  two boards' setup); it stays unset, the permission recorded.**
 - **Q28 (noise 4). On the 32-bit kernels (the Pi 3, the Pi 4 32-bit), where ASLR moves the stack by whole pages only:
   one environment variable of random length per leg** (hyperfine's and LLVM's lld benchmark measure; nothing of wk's
   computes anything from it), or accept a fixed stack offset once the slot paths are of equal length? The plan says
-  the equal-length paths everywhere and the padding on 32-bit only.
+  the equal-length paths everywhere and the padding on 32-bit only. **"Yes."**
 - **Q29 (K21b-9). Buildroot.** The same A/B layout is possible (genimage, the same files) but needs an rpi-firmware newer
   than the WPE fork's 2020 one, which never booted the rev 1.4 Pi 4 anyway; PGO is Yocto-only; every target the matrix
   needs exists in Yocto. The plan puts the Buildroot images last, after the five Yocto images are live. Keep them in
-  the matrix at all, and if so is the firmware bump in wk's external tree acceptable?
+  the matrix at all, and if so is the firmware bump in wk's external tree acceptable? **"Yes": kept, last, with the
+  bump.**
 - **Q30 (noise 1). The Pi 3B+: `arm_freq=1200`** (what a warm 3B+ runs at under its default 60 °C soft limit, one clock
   for every leg), instead of `temp_soft_limit=70` with the heatsink (the documentation warns of instability, and the
-  leg still runs at 1400 until the limit trips). The plan says 1200. Accept?
+  leg still runs at 1400 until the limit trips). The plan says 1200. Accept? **"Not sure, you tell me": 1200, decided above (noise item 1).**
 - **Q31 (noise 6). The browser suites' unit.** The plan's count stays per leg (your words) and the first A/A reads the
   between-leg variance component; if it dominates, the right unit inside upstream's tools is `--count 1` with legs as
-  rounds (more run-benchmark overhead per leg, no new statistics). Decide then, with the numbers, or decide now?
+  rounds (more run-benchmark overhead per leg, no new statistics). Decide then, with the numbers, or decide now? **"Never count 1, at least 2": the plan's count stays, a count
+  below 2 is never run, and the remedy for a dominant between-leg component is rounds (noise item 6).**
 - **Q32 (noise 10). The report's call.** compare-results prints upstream's p at 0.05. With about thirty tests a night,
   the plan has the report print beside it "called" only at p < 0.01 and |Δ| above the declared floor (the per-board
   A/A's and the layout bound's), two numbers wk reads from upstream's output and the floor's record, no statistics of
-  wk's. Accept, or keep upstream's line alone?
+  wk's. Accept, or keep upstream's line alone? **"The report should be from WebKit's compare tooling": upstream's line
+  alone, the floor's beside it; the reading rule goes to the agents' method in `--help` (noise item 10).**
 - **Q25 (open since 2026-12-06), restated:** the second builder costs a step of wk's own (a proxy task on moose that
   waits on buildbox4's queue and moves the products). The orchestration record of 2026-12-07 says pueue holds the whole
   graph on moose without it. The plan's recommendation: drop buildbox4 as a builder for now, builds serial on moose,
-  and read the night's real costs first (K21b-15's table).
+  and read the night's real costs first (K21b-15's table). **"No, otherwise it will take 12 hours to do all the
+  builds right? It can come after you test one build with moose": kept, as K21b-20, after the first cross build on
+  moose is timed; the proxy task and the products' move are its design.**
 
 ## For the person, not the agent
 
@@ -1196,3 +1218,10 @@ run):**
   `Websites/perf.webkit.org` stores A/B test groups behind Apache, PHP, PostgreSQL and a Buildbot poller. GitHub
   Actions self-hosted pricing (changelog 2025-12-16, postponed), labgrid's ShellStrategy (power and console),
   LAVA's deploy actions (PDU, serial, fastboot), hawkBit and Mender servers (a poller on the board).
+- **The Pi 3 and `tryboot`, 2026-12-07 evening** (the person's doubt): forums.raspberrypi.com t=297354 (timg236,
+  2021-01-04: the one-shot flag in bootcode.bin for the Pi 3 and older, in registers that survive the reset),
+  t=397484 (timg236, 2026-08-04/06: `autoboot.txt` loaded by bootcode.bin, "won't support recent pi4/pi5
+  enhancements", A/B on the Pi 3 "should" work, untested; plugwash's Zero 2 W tests, the 0-byte `start.elf`),
+  t=360842 (TRYBOOT_A_B needs start4.elf 2022-10-18 or later), wxalerts/pws-gateway#1 (a 3B+ A/B, "needs hardware");
+  origin/main `docs/HANDOFF-boot.md:9` (the Pi 3's tryboot never measured), `docs/HANDOFF-ab-bench.md:96` (the Pi 4's
+  file-level tryboot lane proven 2026-08-31).

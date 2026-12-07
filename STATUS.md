@@ -5461,3 +5461,16 @@ the 3B+ throttles at 60 °C, not 80; a 32-bit kernel's ASLR moves the stack by w
 2026-12-06 for the narrowed design (K21b-4's `wk board boot`, K21b-5's slot path, `bench.conf`'s Pi 4 root line) is
 amended by the items, not rewritten. Nothing here ran on a machine; the first image with the `ab` fragment is the
 first live step.
+
+## The board plan's answers, 2026-12-07 evening (the person; nothing run)
+
+Q27 to Q32 and Q25 answered (AB-STATUS.md, Questions). The person's "tryboot does not work on rpi3 right?" was checked
+against the firmware's documentation and the forum record (the research record): the one-shot flag with `tryboot.txt`
+is documented for every model and stated for the Pi 3's bootcode.bin by a Pi engineer (2021-01-04); the partition-level
+`autoboot.txt` A/B is confirmed only for the EEPROM boards (the Pi 3 on an engineer's "should", 2026-08-06); the old
+tree never measured either on the Pi 3 (HANDOFF-boot.md's TODO). So the plan's mechanism is the file-level one-shot
+`tryboot` with `os_prefix` on every board: one boot partition with `a/` and `b/`, two roots, `wkdata`, four primary
+partitions; "Media" rewritten, K21b-14 and K21b-15 amended. Decided at the person's word: the Pi 3B+ at `arm_freq=1200`;
+the EEPROM watchdog left unset (allowed, not simpler); a browser suite's count never below 2; the report upstream's
+compare-results output alone; Buildroot kept, last; buildbox4 as a second builder after the first cross build on moose
+is timed (K21b-20).
