@@ -517,8 +517,10 @@ def products(c):
 
 def ahead(inv, m, ws, preset):
     """The tasks on `m` of a build of `preset` in `ws` that have not ended: `<ws>:build:<preset>`, or a PGO build's three,
-    `:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py). A benchmark is queued `--after` them (wk.cmd.bench)."""
-    return [t for t in inv.tasks(m).status() if t.label.split(":")[:3] == [ws.name, "build", preset.name] and not t.ended]
+    `:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py); and the workspace's flashes of its image to a board
+    (`<ws>:flash:<board>`, K21b-23). A benchmark is queued `--after` them (wk.cmd.bench)."""
+    return [t for t in inv.tasks(m).status() if not t.ended
+            and (t.label.split(":")[:3] == [ws.name, "build", preset.name] or t.label.split(":")[:2] == [ws.name, "flash"])]
 
 
 def built(c, ws):

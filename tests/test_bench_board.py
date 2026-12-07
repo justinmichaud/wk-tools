@@ -278,6 +278,66 @@ class TheVoids(OnABoard):
         self.assertEqual(readings["1-A"]["activity"][0], "ok")
 
 
+class TwoImages(OnABoard):
+    """x and y each built the board's image (K21b-23): x's is in slot a and runs, y's in slot b. A leg of y boots slot b
+    once, a warm-up leg follows the boot, and the legs alternate with a boot each; the collection boots its image too."""
+    X, Y = "rpi5-64bits-mesa 1111", "rpi5-64bits-mesa 2222"
+
+    def setUp(self):
+        super().setUp()
+        preset = webkit.resolve("image-rpi5-64", "linux")
+        for ws, line in (("x", self.X), ("y", self.Y)):
+            self.m.files[webkit.built(preset, "%s/%s/build" % (WS, ws))] = "c0ffee image-rpi5-64\n%s\nwebkit-dev-ci-tools.wic.xz\n" % line
+        self.holds, self.slot, self.boots = {"a": self.X, "b": self.Y}, "a", []
+        self.b.files[guards.VERSION] = self.X + "\n"
+        self.b.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
+        self.b.on(("wk-ab", "version"), lambda call: self.holds[call.argv[2]] + "\n")
+        self.b.on(("wk-ab", "boot"), self.boot)
+
+    def boot(self, call):
+        slot = call.argv[2]
+        self.boots.append(slot)
+        self.b.down = True
+
+        def up():
+            self.slot, self.b.down = slot, False
+            self.b.files[guards.VERSION] = self.holds[slot] + "\n"
+            del self.b.files[guards.HOLD]       # a boot empties /run
+        self.w.clock.after(30, up)
+        return "booting slot %s once\n" % slot
+
+    def test_the_arms_images_differ_so_each_leg_of_the_other_arm_boots_its_slot_and_warms_up_first(self):
+        r = self.task("sp3", "--against", "y", "--rounds", "2")
+        self.assertEqual(r.code, 0, r.out)
+        names = ["0-B", "0-A"] + ["%d-%s" % (i, l) for i, letters in enumerate(suites.order(self.run_dir(), 2), 1) for l in letters]
+        # Every change of arm is a boot: the warm-up 0-B first (from a), then 0-A (back to a), then each change.
+        changes = ["B"] + [n[-1] for i, n in enumerate(names[1:], 1) if n[-1] != names[i - 1][-1]]
+        self.assertEqual(self.boots, [{"A": "a", "B": "b"}[c] for c in changes])
+        readings = json.loads(self.m.files[self.run_dir() + "/guards.json"])
+        measured = [n for n in names[2:]]
+        # A measured leg after a boot is run once as a warm-up first and kept as "<leg> warm".
+        warmed = [n for i, n in enumerate(names) if i >= 2 and n[-1] != names[i - 1][-1]]
+        for n in warmed:
+            self.assertIn(n + " warm", readings)
+        self.assertEqual([k for k in readings if k.endswith(" warm")], [n + " warm" for n in warmed])
+        self.assertIn("boots slot b of rpi5 once (%s; it runs %s)\n" % (self.Y, self.X), r.out)
+        self.assertIn("releases rpi5 (%s)\n" % guards.HOLD, r.out, "held again after each boot, released at the end")
+        self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
+
+    def test_one_image_in_both_arms_never_boots(self):
+        preset = webkit.resolve("image-rpi5-64", "linux")
+        self.m.files[webkit.built(preset, WS + "/y/build")] = "c0ffee image-rpi5-64\n%s\nwebkit-dev-ci-tools.wic.xz\n" % self.X
+        r = self.task("sp3", "--against", "y", "--rounds", "2")
+        self.assertEqual((r.code, self.boots), (0, []), r.out)
+
+    def test_an_image_no_slot_holds_is_not_run_naming_the_flash(self):
+        self.holds["b"] = "rpi5-64bits-mesa 3333"
+        r = self.task("sp3", "--against", "y", "--rounds", "2")
+        self.assertEqual(r.code, 1)
+        self.assertIn("NOT RUN: no slot of rpi5 holds %s (a: %s; b: rpi5-64bits-mesa 3333): `wk board flash rpi5 <ws> --slot a|b` puts it there" % (self.Y, self.X),
+                      self.m.files[self.run_dir() + "/summary.txt"])
+
+
 class The32BitBoard(OnABoard):
     board, target, preset = "rpi3", "rpi3-32bits-mesa", "wpe-release"
 

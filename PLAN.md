@@ -1524,7 +1524,8 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       back, then `wk-ab boot <slot>`, the wait, the version file. `--rescue` writes the rescue's two partitions from a
       bench slot. Done: the three cases against the fake world (a rescue of the old tree's, a wk layout, the Pi 3).
       Live: AB-STATUS.md's steps 1 to 3.
-- [ ] **K21b-23. The A/B of whole images.** Needs K21b-22's slot write (done), Q35. The hash is known only once an arm's
+- [ ] **K21b-23. The A/B of whole images.** (2026-12-07 night: steps 1 to 4 in code, STATUS.md; step 5 next.) Needs
+      K21b-22's slot write (done), Q35. The hash is known only once an arm's
       image is built (upstream's helper computes it at build time and prints it nowhere else; wk does not recompute
       upstream's md5), and a same-config build is minutes from the sstate, so the decision is the task's, not `wk ab`'s:
       every board step makes sure the board runs the arm's image, and that is a reboot only where the arms' images

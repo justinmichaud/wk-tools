@@ -30,7 +30,7 @@ import os
 import shlex
 
 from wk import webkit
-from wk.bench import guards
+from wk.bench import guards, run
 from wk.core import act, seams
 from wk.core.act import die, info
 from wk.core.decl import Command, Opt
@@ -151,23 +151,12 @@ def main(args, inv):
     info(r.out.strip())
     if act.flags.dry_run:
         return 0
-    try:
-        c.m.act(["wk-ab", "boot", other])
-    except Unreachable:
-        pass     # the reboot cut the ssh session: expected
-    wait = VARS["wk_boot_wait"]
-    info("slot %s booted once: waiting up to %d s for %s to go down, then up to %d s for it to answer" % (other, wait, board.name, wait))
-    if not inv.clock.wait_until(lambda: guards.image(c).status == UNKNOWN, wait, POLL):
-        die("%s still answers on slot %s after %d s: it did not reboot (its log says why); it is on its old image" % (board.name, now, wait))
-    read = []
-    inv.clock.wait_until(lambda: read.append(guards.image(c)) or read[-1].status != UNKNOWN, wait, POLL)
-    row = read[-1]
-    if row.status == UNKNOWN:
-        die("%s did not answer within %d s of its reboot: the one-shot expired, and its next boot is the rescue (`wk board boot %s` "
-            "waits for it)" % (board.name, wait, board.name))
+    rebooted, failed = run.on_image(inv, board, version, info)
+    if failed:
+        die(failed + "; the slot is written and whole")
+    if not rebooted:
+        die("%s runs %s already, where slot %s was to be booted: wk-ab slot says %s" % (board.name, version, other, slot_of(c)))
     came = slot_of(c)
-    if came != other or row.detail != version:
-        die("%s came back in slot %s running %s, where slot %s with %s was expected: it is on its old image"
-            % (board.name, came, row.detail, other, version))
-    c.m.write(guards.HOLD, "")
+    if came != other:
+        die("%s came back in slot %s running %s, where slot %s was booted: it holds the image too" % (board.name, came, version, other))
     print("%s runs its bench image, %s, slot %s; held (%s)" % (board.name, version, other, guards.HOLD))

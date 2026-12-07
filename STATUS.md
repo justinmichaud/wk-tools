@@ -5735,3 +5735,24 @@ loop-mounted read-only):
 - the files: the firmware blobs, the Pi 4's four device trees, `kernel8.img`, `overlays/`, in each of the three.
 What the build does not prove: the firmware's filter (read at the first boot), `reboot "2"` under the Pi 4's EEPROM,
 the logical roots' mount by the kernel. Next: the first install from `rpi4-rescue` (K21b-22's other half, Q34).
+
+## K21b-23, steps 1 to 4: a leg runs on its arm's image, booted once where the board runs another: in code, 2026-12-07 night (not run)
+
+- `wk-ab version r|a|b` (the board's script): the version line of a slot's root, the running one read directly, another
+  mounted read-only for the read; `wk board flash --slot a|b`, a slot that holds the image's hash already left as it is,
+  the running system's own refused (steps 1 and 2, committed b452f910).
+- `run.image_of(inv, board, ws)`: the version line of the image a workspace built for the board (its image preset's
+  `wk-built`, line two), or None; `run.on_image(inv, board, want, say)`: the board runs `want` already, or the slot
+  holding it (`wk-ab version`) is booted once and waited for (down, then up, wk_boot_wait each), its version file read
+  back, the hold written again (a boot empties /run); or why not (no slot holds it, naming the flash; did not reboot;
+  did not come back, the next boot the rescue; came back running another). `wk board flash` now ends through it.
+- A bench's run on a board reads each arm's image; before a leg whose arm's image is not the running one, `on_image`,
+  then, since every boot is a new machine state, the leg once as a warm-up (`<leg> warm` in guards.json) and the waits
+  between legs, then the leg. Arms of one image never boot; arms of two boot at every change of arm (the drawn pairs
+  make that about one boot a round). A PGO collection on a board boots its workspace's image first.
+- `guards.ahead` counts a workspace's flash tasks (`<ws>:flash:<board>`), so a bench queued `--after` the builds waits
+  for its image's flash too (step 4).
+Tests: tests/test_bench_board.py `TwoImages` (the boots at every change of arm, the warm-up readings, no boot for one
+image, NOT RUN naming the flash where no slot holds the image), tests/test_pgo_board.py (the collection's boot),
+tests/test_board_flash.py reworded. Not run: anything on a board; the cost of a boot per leg (the Pi 4 boots in about
+40 s, the old tree measured; the warm-up doubles an image A/B's legs: the person may lower its rounds).

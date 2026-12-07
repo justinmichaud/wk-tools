@@ -20,6 +20,33 @@ SHA = "5a" * 32
 LINUX_PROBE = "cores 16\navailable_kb 67108864\n"
 
 
+class TheCollectionOnItsImage(OnABoard):
+    """The collection boots the workspace's image first where the board runs another (K21b-23)."""
+
+    def test_collect_boots_the_slot_holding_its_workspaces_image(self):
+        preset = webkit.resolve("image-rpi5-64", "linux")
+        self.m.files[webkit.built(preset, WS + "/x/build")] = "c0ffee image-rpi5-64\nrpi5-64bits-mesa 2222\nwebkit-dev-ci-tools.wic.xz\n"
+        self.b.files[guards.VERSION] = "rpi5-64bits-mesa 1111\n"
+        holds, boots = {"a": "rpi5-64bits-mesa 1111", "b": "rpi5-64bits-mesa 2222"}, []
+        self.b.on(("wk-ab", "version"), lambda call: holds[call.argv[2]] + "\n")
+
+        def boot(call):
+            boots.append(call.argv[2])
+            self.b.down = True
+
+            def up():
+                self.b.down = False
+                self.b.files[guards.VERSION] = holds[call.argv[2]] + "\n"
+            self.w.clock.after(30, up)
+            return "booting\n"
+        self.b.on(("wk-ab", "boot"), boot)
+        self.answer = lambda cmd: ""        # the deploy, the syncs and the legs answer nothing: the boot is what is read
+        self.w.tasks("lin").add(["wk"], "x:build:wpe-release-pgo:collect", group="rpi5")
+        r = self.w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", env={"PUEUE_GROUP": "rpi5"})
+        self.assertEqual(boots, ["b"], r.out)
+        self.assertIn("boots slot b of rpi5 once (rpi5-64bits-mesa 2222; it runs rpi5-64bits-mesa 1111)\n", r.out)
+
+
 class TheTasks(unittest.TestCase):
     def test_built_already_and_deployed_as_its_slot_it_queues_nothing(self):
         w = world(here="lin", confs=BOARDS)

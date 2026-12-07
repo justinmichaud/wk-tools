@@ -357,6 +357,11 @@ class Build:
         self.say("phase 2, the collection" + (" on " + self.board.name if self.board else ""))
         machine = self.board or self.conf
         if self.board:
+            want = run.image_of(self.inv, self.board, self.ws)
+            if want:
+                _, failed = run.on_image(self.inv, self.board, want, self.say)
+                if failed:
+                    return self.end(["NOT BUILT: " + failed], 1)
             unheld = run.hold(self.inv, self.board)
             if unheld:
                 return self.end(["NOT BUILT: " + unheld], 1)

@@ -43,6 +43,7 @@ class Flash(unittest.TestCase):
 
     def write(self, call):
         self.written.append(call.argv[3:])
+        self.holds[call.argv[4]] = NEW      # the slot now holds the image
         return Result(0, WRITTEN)
 
     def boot(self, call):
@@ -87,7 +88,7 @@ class Flash(unittest.TestCase):
         self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot b; held (%s)\n" % (NEW, guards.HOLD)), r.err)
         self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
         self.assertIn("==> slot b written: root /dev/mmcblk0p3 (abc), kernel8.img cmdline root=/dev/mmcblk0p3\n", r.err)
-        self.assertIn("==> slot b booted once: waiting up to 300 s for pi to go down, then up to 300 s for it to answer\n", r.err)
+        self.assertIn("==> boots slot b of pi once (%s; it runs %s)\n" % (NEW, LINE), r.err)
         rsync = [c for c in self.lin.calls if c.argv[0] == "rsync"]
         self.assertEqual([list(c.argv) for c in rsync], [["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + SSH), WIC, "root@pi:%s/" % board_flash.IMAGES]])
         self.assertEqual(self.written, [(THERE, "b")])
@@ -151,25 +152,24 @@ class Flash(unittest.TestCase):
         start = self.w.clock.now()
         r = self.flash()
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi did not answer within 300 s of its reboot: the one-shot expired, and its next "
-                                                              "boot is the rescue (`wk board boot pi` waits for it)"))
+                                                              "boot is the rescue; the slot is written and whole"))
         self.assertEqual(self.w.clock.now() - start, 300)
         self.assertNotIn(guards.HOLD, self.pi.files)
 
     def test_a_board_that_does_not_go_down_did_not_reboot(self):
         self.pi.on(("wk-ab", "boot"), "booting slot b once\n")
         r = self.flash()
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi still answers on slot a after 300 s: it did not reboot (its log says why); it is on its old image"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi still answers after 300 s: it did not reboot; the slot is written and whole"))
 
     def test_a_board_back_on_its_old_slot_or_another_image_is_not_committed(self):
         self.comes_up = (LINE, "r")
         r = self.flash()
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi came back in slot r running %s, where slot b with %s was expected: it is on its "
-                                                              "old image" % (LINE, NEW)))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi came back running %s, not %s; the slot is written and whole" % (LINE, NEW)))
         self.setUp()
         self.comes_up = ("rpi5-64bits-mesa 0000", "b")
         r = self.flash()
         self.assertEqual(r.code, 1)
-        self.assertIn("running rpi5-64bits-mesa 0000, where slot b with %s was expected" % NEW, r.err)
+        self.assertIn("error: pi came back running rpi5-64bits-mesa 0000, not %s" % NEW, r.err)
         self.assertNotIn(guards.HOLD, self.pi.files)
 
     def test_a_dry_run_writes_nothing_and_tries_nothing(self):
