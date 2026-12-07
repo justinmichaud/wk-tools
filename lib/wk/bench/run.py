@@ -34,7 +34,7 @@ from wk.bench import guards
 from wk.core import act, seams
 from wk.core.act import logged
 from wk.core.errors import Unreachable
-from wk.core.hooks import OK
+from wk.core.hooks import OK, UNKNOWN
 from wk.core.vars import VARS
 
 
@@ -128,7 +128,7 @@ class Run:
         self.arms = [("A", ws), ("B", against)] if against else [("A", ws)]
         done = runs(self.m, ws)
         self.base = "%s/%d-%s" % (root(ws), (done[-1][0] if done else 0) + 1, suite.name)
-        self.legs, self.text, self.readings, self.forced, self.before, self.fixes = [], "", {}, [], {}, False
+        self.legs, self.text, self.readings, self.forced, self.before, self.fixes, self.legged = [], "", {}, [], {}, False, False
 
     def say(self, text):
         """A line of the task's output, kept in the run's log."""
@@ -139,7 +139,8 @@ class Run:
 
     def read(self, which=lambda guard: True):
         """The guards `which` takes, each compared where it compares with the task's previous reading of it."""
-        found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which, before=self.before)
+        found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which, before=self.before,
+                            legged=self.legged)
         self.before.update((row.name, row.detail) for _, row in found)
         return found
 
@@ -170,9 +171,28 @@ class Run:
         failed = self.steps(self.suite.ready(self))
         return "FAILED: " + failed if failed else None
 
-    def kept(self, when, found):
+    def kept(self, when, found, more=None):
         self.readings[when] = found if isinstance(found, dict) else {row.name: [row.status, row.detail] for _, row in found}
+        self.readings[when].update(more or {})
         self.m.write(self.base + "/guards.json", json.dumps(self.readings, indent=1) + "\n")
+
+    def clocked(self, leg):
+        """On a board, the clock the leg really ran at, from perf stat's counts read back beside its result (suites.counts):
+        {"clock over the leg": [status, detail]}, said in the log; a reading, never a void. Nothing elsewhere."""
+        if not self.board:
+            return {}
+        text = self.m.read("%s/perf.txt" % leg.dir(self)) or ""
+        found = {}
+        for line in text.splitlines():
+            words = line.split(",")
+            if len(words) >= 3 and words[0].replace(".", "", 1).isdigit():
+                found[words[2]] = float(words[0])
+        if "cycles" in found and found.get("task-clock"):
+            row = [OK, "%.3f GHz over %.1f s of cpu (cycles over task-clock)" % (found["cycles"] / (found["task-clock"] / 1000) / 1e9, found["task-clock"] / 1000)]
+        else:
+            row = [UNKNOWN, "perf stat counted no cycles: %s" % (" ".join(text.split()) or "no perf.txt read back")]
+        self.say("clock over the leg: " + row[1])
+        return {"clock over the leg": row}
 
     def step(self, step):
         """Run one upstream command, its output to its file and to the log; None, or why the run failed."""
@@ -229,19 +249,23 @@ class Run:
         self.forced += bad
         self.legs = self.suite.legs(self)
         void, kept = [], {letter: [] for letter, _ in self.arms}
+        warm = [leg.name for leg in self.legs if leg.warm]
+        if warm:
+            self.say("warm-up legs %s: run, read and discarded" % " ".join(warm))
         for leg in self.legs:
             if leg is not self.legs[0]:
                 self.settled(between=True)
             while True:
-                self.say("leg " + leg.name)
+                self.say("leg " + leg.name + (" (warm-up)" if leg.warm else ""))
                 failed = self.steps(leg.steps)
+                self.legged = True
                 found = self.read()
                 if failed:
                     self.kept(leg.name, found)
                     return self.end(void + ["FAILED: " + failed], 1)
-                voids = self.judged(found)
+                voids = [] if leg.warm else self.judged(found)
                 if not voids or act.flags.force:
-                    self.kept(leg.name, found)
+                    self.kept(leg.name, found, self.clocked(leg))
                     self.forced += voids
                     break
                 self.kept(leg.name + " void", found)

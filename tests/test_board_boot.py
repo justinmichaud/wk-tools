@@ -119,7 +119,7 @@ class Doctor(Boards):
         rows = [line.split()[:2] for line in r.out.splitlines()[1:] if not line.strip().startswith("fix:")]
         self.assertEqual({status for status, _ in rows}, {"unknown"})
         self.assertEqual([name for _, name in rows], ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes",
-                                                      "cache", "display", "gpu", "memory", "dmesg"])
+                                                      "cache", "display", "gpu", "memory", "activity", "dmesg"])
 
     def test_a_board_holds_no_workspace(self):
         self.up("pi")

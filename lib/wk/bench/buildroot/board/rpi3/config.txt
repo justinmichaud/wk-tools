@@ -1,7 +1,8 @@
 
 # wk (lib/wk/bench/buildroot/board/rpi3/config.txt; AB-STATUS.md K21b, Images): the core clock fixed at its higher
-# frequency, Bluetooth off, and the 3B+'s soft temperature limit at its documented maximum, 70 (at 60 it drops 1400 to
-# 1200 MHz). No overclock, no force_turbo.
+# frequency, Bluetooth off, and the 3B+ at 1200 MHz, the clock a warm 3B+ runs at under its default 60 °C soft limit (one
+# clock for every leg; Q30, 2026-12-07). No overclock, no force_turbo.
 core_freq_fixed=1
 dtoverlay=disable-bt
-temp_soft_limit=70
+arm_freq=1200
+arm_freq_min=1200

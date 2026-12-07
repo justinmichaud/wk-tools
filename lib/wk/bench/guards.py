@@ -146,6 +146,7 @@ class Context:
     task: bool = False
     against: object = None
     before: dict = None
+    legged: bool = False     # a task's reading after a leg has run (the temperature's band applies between legs alone)
 
     @property
     def setup(self):
@@ -641,8 +642,19 @@ THROTTLED = ["vcgencmd", "get_throttled"]
 # throttled, the soft temperature limit), 16 to 19 the same "has occurred since boot", which stay set.
 NOW, SINCE = ("under-voltage", "the clock capped", "throttling", "the soft temperature limit"), 16
 TEMPERATURE = ["vcgencmd", "measure_temp"]
-# Every model throttles from 80 °C (85 with temp_limit's default; the Pi 3's soft limit is bench.conf's 70).
+# Every model throttles from 80 °C (85 with temp_limit's default; the Pi 3B+'s 60 °C soft limit is why bench.conf pins
+# it at 1200 MHz).
 HOT = 80.0
+# A leg starts within this of wk_leg_temp (55 °C: above idle, under the Pi 5's 60 °C fan step), between legs.
+BAND = 2.0
+# What a leg did to the board, read before and after it and printed as deltas, never a void (a memory regression would
+# void its own evidence): the kernel's swap-outs, major faults and allocation stalls, the memory pressure's total stall
+# time (PSI, microseconds), and the interrupts of the Wi-Fi (brcmfmac, SDIO), the SD card (mmc) and the USB host (xhci,
+# the Pi 4's SSD), summed over the cores. One line a count, `name=value`.
+ACTIVITY = r"""awk '/^(pswpout|pgmajfault|allocstall_normal|allocstall_movable) / { print $1 "=" $2 }' /proc/vmstat
+sed -n 's/^some .*total=\([0-9]*\).*/psi-memory=\1/p' /proc/pressure/memory 2>/dev/null
+awk '/brcmfmac|mmc|xhci/ { n = 0; for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) n += $i; print "irq-" $NF "=" n }' /proc/interrupts
+"""
 CHRONYD = ["systemctl", "is-active", "chronyd"]
 # NTP slews CLOCK_MONOTONIC, which performance.now() and JSC's MonotonicTime read (chrony's maxslewrate is 83333 ppm): the
 # clock is synchronised first (up to 60 tries, 0.1 s), then chronyd stops for the run and starts at its end.
@@ -748,7 +760,10 @@ def throttled(c):
 
 
 def temperature(c):
-    """Below 80 °C, where every model throttles: waited for, as the rest is, before each leg."""
+    """Below 80 °C, where every model throttles; and between a task's legs, within BAND of wk_leg_temp, waited for as the
+    rest is (Krun's rule; K21b-16): the firmware lowers SDRAM refresh when the SoC is cool, so memory bandwidth depends on
+    temperature with no throttle bit set, and a leg that starts in the same state as the last measures the same board.
+    At the task's start the ceiling alone (`legged` is false): the warm-up leg brings a cold board into the band."""
     r = c.m.run(TEMPERATURE)
     found = re.fullmatch(r"temp=(\d+(?:\.\d+)?)'C", r.out.strip())
     if not r.ok or not found:
@@ -756,6 +771,10 @@ def temperature(c):
     degrees = float(found.group(1))
     if degrees >= HOT:
         return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts below %.0f" % (degrees, HOT), "let %s cool" % c.conf.name)
+    target = VARS["wk_leg_temp"]
+    if c.legged and abs(degrees - target) > BAND:
+        return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts within %.0f of %.0f" % (degrees, BAND, target),
+                         "the task waits for it" if degrees > target else "the leg before warms it")
     return DoctorRow("temperature", OK, "%.1f °C" % degrees)
 
 
@@ -878,6 +897,18 @@ def gpu(c):
     return DoctorRow("gpu", OK, "%s; /dev/dri/card0" % ", ".join(drivers))
 
 
+def activity(c):
+    """What a leg did to the board (ACTIVITY), as deltas from the task's previous reading: a reading, never a void."""
+    r = c.m.run(["sh", "-c", ACTIVITY])
+    now = dict((m.group(1), int(m.group(2))) for m in re.finditer(r"^(\S+)=(\d+)$", r.out, re.M))
+    if not r.ok or not now:
+        return DoctorRow("activity", UNKNOWN, said(r, "the read of /proc/vmstat, /proc/pressure/memory and /proc/interrupts"))
+    if "allocstall_normal" in now or "allocstall_movable" in now:
+        now["allocstall"] = now.pop("allocstall_normal", 0) + now.pop("allocstall_movable", 0)
+    before = dict((m.group(1), int(m.group(2))) for m in re.finditer(r"(\S+)=(\d+)", (c.before or {}).get("activity") or ""))
+    return DoctorRow("activity", OK, " ".join("%s=%d%s" % (k, v, "(+%d)" % (v - before[k]) if k in before else "") for k, v in sorted(now.items())))
+
+
 def memory(c):
     """MemAvailable at a leg's end, a reading; a void below MEMORY_FLOOR_MB."""
     found = re.search(r"^MemAvailable:\s+(\d+) kB", c.m.read("/proc/meminfo") or "", re.M)
@@ -968,6 +999,7 @@ GUARDS = (
     Guard("display", BOARD, screen),
     Guard("gpu", BOARD, gpu),
     Guard("memory", BOARD, memory),
+    Guard("activity", BOARD, activity),
     Guard("dmesg", BOARD, dmesg),
 )
 
@@ -987,16 +1019,16 @@ def fix(inv, conf, what="fix"):
     return done
 
 
-def context(inv, conf, ws=None, preset=None, task=False, against=None, before=None):
-    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against, before)
+def context(inv, conf, ws=None, preset=None, task=False, against=None, before=None, legged=False):
+    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against, before, legged)
 
 
-def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True, before=None):
+def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True, before=None, legged=False):
     """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` (against the workspace `against`
     in an A/B) when they are given, by its own task when `task`; of the guards `which` takes. A read that wk itself
     refuses (pueue not answering) is unknown; a server that does not answer is that, for the caller. `before`: the task's
     previous reading, {guard name: its detail}."""
-    c, found = context(inv, conf, ws, preset, task, against, before), []
+    c, found = context(inv, conf, ws, preset, task, against, before, legged), []
     for guard in GUARDS:
         if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
             continue

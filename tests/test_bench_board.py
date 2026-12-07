@@ -17,6 +17,8 @@ WS = "/home/u/wk/ws"
 TASK = {"PUEUE_GROUP": "rpi5"}
 SP3 = '{"Speedometer-3": {"metrics": {"Score": {"current": [[2.1], [2.2], [2.0], [2.1]]}}}}'
 JS3 = '{"JetStream3": {"metrics": {"Score": ["Geometric"]}}}'
+# perf stat -x, of a leg on the board: 2.4 GHz over 10 s of cpu.
+PERF = "# started on Sun Dec  7 2026\n\n24000000000,,cycles,10000000000,100.00,,\n10000.00,msec,task-clock,10000000000,100.00,4.000,CPUs utilized\n"
 COMPARED = "a mean = 2.10000\nb mean = 2.20000\npValue = 0.0100000000\nResults ARE significant\n"
 JETSTREAM = "/var/wk/payloads/jetstream3-" + VARS["wk_jetstream3"]["commit"]
 SPEEDOMETER = "speedometer3-" + VARS["wk_speedometer3"]["commit"]
@@ -73,6 +75,8 @@ class OnABoard(unittest.TestCase):
             return ""
         if cmd[0] == "ssh":
             cwd, words = remote(cmd)
+            if words[:1] == ["cat"] and words[1].endswith("/perf.txt"):
+                return PERF
             if words[:1] == ["cat"]:
                 return SP3 + "\n"
             if "--dump-test-list" in words:
@@ -118,22 +122,30 @@ class TheSteps(OnABoard):
         fixes = [board.index(("sh", "-c", guards.CPUFREQ_FIX)), board.index(tuple(guards.CHRONYD_FIX)), board.index(tuple(guards.PROCESSES_FIX))]
         self.assertEqual(fixes, sorted(fixes))
         self.assertIn("sets the governor: performance, the floor at 2400000 kHz\nsets the clock: synchronised, chronyd stopped\nsets the processes: killed 0\n", r.out)
-        # The legs alternate A B, B A, A B: run-benchmark of the arm's slot on the board, then its JSON read back.
+        # The legs: the warm-ups B A, then A B, B A, A B: run-benchmark of the arm's slot on the board under perf stat, then its
+        # JSON and its counts read back.
         benchmarks = self.legs(lambda words: "--plan" in words)
-        self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["0-B", "0-A", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
         at = "/var/wk/bench/x/1-sp3/1-B"
         slot_y = "/var/wk/slots/y-wpe-release-pgo"
         env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "WAYLAND_DISPLAY=wayland-1",
                "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
-        self.assertEqual(benchmarks[1], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3",
+        self.assertEqual(benchmarks[3], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, "python3",
                                                                  "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", "speedometer3", "--browser",
                                                                  "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"]),
                                                                  "--local-copy", "/var/wk/payloads/" + SPEEDOMETER, "--diagnose-directory", at + "/diagnose",
                                                                  "--output-file", at + "/result.json"]))
-        self.assertEqual(self.legs(lambda words: words[:1] == ["cat"])[1], (None, ["cat", at + "/result.json"]))
+        self.assertEqual(self.legs(lambda words: words[:1] == ["cat"])[6:8], [(None, ["cat", at + "/result.json"]), (None, ["cat", at + "/perf.txt"])])
         self.assertEqual(self.m.files[base + "/1-B/result.json"], SP3 + "\n")
-        # A reading after every leg; compare-results on the builder over A's legs against B's.
-        self.assertEqual(list(json.loads(self.m.files[base + "/guards.json"])), ["fixed", "start", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        self.assertEqual(self.m.files[base + "/1-B/perf.txt"], PERF)
+        # A reading after every leg, with the clock the leg ran at; compare-results on the builder over A's legs against B's,
+        # the warm-ups left out.
+        readings = json.loads(self.m.files[base + "/guards.json"])
+        self.assertEqual(list(readings), ["fixed", "start", "0-B", "0-A", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        self.assertEqual(readings["1-B"]["clock over the leg"], ["ok", "2.400 GHz over 10.0 s of cpu (cycles over task-clock)"])
+        self.assertEqual(readings["1-B"]["activity"], ["ok", "allocstall=0(+0) irq-brcmfmac=500(+0) irq-mmc1=20(+0) pgmajfault=12(+0) psi-memory=0(+0) pswpout=0(+0)"])
+        self.assertIn("warm-up legs 0-B 0-A: run, read and discarded\n", r.out)
+        self.assertIn("clock over the leg: 2.400 GHz over 10.0 s of cpu (cycles over task-clock)\n", r.out)
         self.assertEqual(self.ran[-1], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"] + ["%s/%s/result.json" % (base, n) for n in ("1-A", "2-A", "3-A")]
                          + ["-b"] + ["%s/%s/result.json" % (base, n) for n in ("1-B", "2-B", "3-B")])
         self.assertIn(COMPARED, self.m.files[base + "/summary.txt"])
@@ -157,7 +169,10 @@ class TheSteps(OnABoard):
         self.assertEqual(r.code, 0, r.out)
         self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5:%s/" % JETSTREAM]])
         legs = self.legs(lambda words: "cli.js" in words)
-        self.assertEqual(legs, [(JETSTREAM, webkit.linux_jsc("/var/wk/slots/%s-wpe-release-pgo" % ws, ["cli.js", "--", "--dump-json-results"])) for ws in ("x", "y")])
+        base = "/var/wk/bench/x/1-js3/"
+        self.assertEqual(legs, [(JETSTREAM, ["sh", "-c", 'mkdir -p "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', base + name]
+                                 + webkit.linux_jsc("/var/wk/slots/%s-wpe-release-pgo" % ws, ["cli.js", "--", "--dump-json-results"]))
+                                for name, ws in (("0-B", "y"), ("0-A", "x"), ("1-A", "x"), ("1-B", "y"))])
         self.assertEqual(self.m.files[self.run_dir(suite="js3") + "/1-A/result.json"], JS3 + "\n")
         self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
 
@@ -195,27 +210,31 @@ class TheVoids(OnABoard):
         return count
 
     def test_a_changed_throttle_reading_voids_the_leg_which_runs_once_more(self):
-        count = self.throttling({1})
+        count = self.throttling({2})
         r = self.task("sp3", "--rounds", "1")
-        self.assertEqual((r.code, len(count)), (0, 2), r.out)
+        self.assertEqual((r.code, len(count)), (0, 3), r.out)
         summary = self.m.files[self.run_dir() + "/summary.txt"]
         self.assertIn("VOID: leg 1-A (%s/1-A), at its end: throttled: 0x10000: during the leg, under-voltage" % self.run_dir(), summary)
         self.assertIn("[lin] mv %s/1-A %s/void-1-A" % (self.run_dir(), self.run_dir()), r.effects)
-        self.assertEqual(list(json.loads(self.m.files[self.run_dir() + "/guards.json"])), ["fixed", "start", "1-A void", "1-A fixed", "1-A"])
+        self.assertEqual(list(json.loads(self.m.files[self.run_dir() + "/guards.json"])), ["fixed", "start", "0-A", "1-A void", "1-A fixed", "1-A"])
 
     def test_a_second_void_ends_the_run_not_measured(self):
-        count = self.throttling({1, 2})
+        count = self.throttling({2, 3})
         r = self.task("sp3", "--rounds", "1")
-        self.assertEqual((r.code, len(count)), (1, 2))
+        self.assertEqual((r.code, len(count)), (1, 3))
         summary = self.m.files[self.run_dir() + "/summary.txt"]
         self.assertEqual([line.split(" (")[0] for line in summary.splitlines()[1:3]], ["VOID: leg 1-A", "VOID: leg 1-A"])
         self.assertIn("NOT MEASURED: two legs were void", summary)
         self.assertEqual(self.pi.chronyd, "active", "restored all the same")
 
     def test_a_voiding_kernel_line_during_a_leg_voids_it_and_is_kept(self):
+        runs = []
+
         def answer(cmd):
-            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1] and "xhci-hcd" not in self.pi.dmesg[-1]:
-                self.pi.log(30, "usb 2-1: reset SuperSpeed USB device number 2 using xhci-hcd")
+            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1]:
+                runs.append(1)
+                if len(runs) == 2:      # the first measured leg, after the warm-up
+                    self.pi.log(30, "usb 2-1: reset SuperSpeed USB device number 2 using xhci-hcd")
             return self.upstream(cmd)
         self.answer = answer
         r = self.task("sp3", "--rounds", "1")
@@ -224,6 +243,34 @@ class TheVoids(OnABoard):
         self.assertEqual(readings["1-A void"]["dmesg"][0], "missing")
         self.assertIn("using xhci-hcd", readings["1-A void"]["dmesg"][1])
         self.assertEqual(readings["1-A"]["dmesg"], ["ok", "at 630.00 s: 0 lines since 630.00 s"])
+
+    def test_a_warm_up_leg_is_never_void_and_the_temperature_band_is_waited_for_between_legs(self):
+        count = self.throttling({1})      # the warm-up leg trips a sticky bit: read, kept, no void
+        waits = []
+
+        def temp(call):
+            waits.append(self.pi.temp)
+            if len([w for w in waits if w > 60]) >= 2:    # read hot after the leg, then hot once by the wait, then cooled
+                self.pi.temp = 55.0
+            return "temp=%.1f'C\n" % waits[-1]
+        self.b.on(tuple(guards.TEMPERATURE), temp)
+        self.pi.temp = 45.0
+        throttling = self.answer
+
+        def answer(cmd):
+            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1]:
+                self.pi.temp = 68.0       # a leg heats the board; it cools to 55 by the next reading
+            return throttling(cmd)
+        self.answer = answer
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual((r.code, len(count)), (0, 2), r.out)
+        readings = json.loads(self.m.files[self.run_dir() + "/guards.json"])
+        self.assertEqual(list(readings), ["fixed", "start", "0-A", "1-A"])
+        self.assertEqual(readings["0-A"]["throttled"][0], "missing", "read and kept, not void")
+        self.assertEqual(readings["start"]["temperature"], ["ok", "45.0 °C"], "a cold start waits for nothing but the ceiling")
+        self.assertIn("waits for the temperature: 68.0 °C, and a leg starts within 2 of 55\n", r.out)
+        self.assertEqual(readings["1-A"]["temperature"], ["waits", "68.0 °C, and a leg starts within 2 of 55"], "read after the leg, a wait, never a void")
+        self.assertEqual(readings["1-A"]["activity"][0], "ok")
 
 
 class The32BitBoard(OnABoard):
@@ -235,8 +282,8 @@ class The32BitBoard(OnABoard):
         listed, = self.legs(lambda words: "--dump-test-list" in words)
         self.assertEqual(listed, (JETSTREAM, webkit.linux_jsc("/var/wk/slots/x-wpe-release", ["cli.js", "--", "--dump-test-list"])))
         legs = self.legs(lambda words: "--dump-json-results" in words)
-        self.assertEqual([words[-1] for _, words in legs], ["--test=Air,Box2D,zlib-wasm"] * 2)
-        self.assertEqual([words[3] for _, words in legs], ["/var/wk/slots/x-wpe-release", "/var/wk/slots/y-wpe-release"])
+        self.assertEqual([words[-1] for _, words in legs], ["--test=Air,Box2D,zlib-wasm"] * 4)
+        self.assertEqual([words[7] for _, words in legs], ["/var/wk/slots/%s-wpe-release" % ws for ws in ("y", "x", "x", "y")])
 
     def test_the_pi_3s_zram_is_no_swap_another_device_is(self):
         self.b.files["/proc/swaps"] += "/dev/zram0  partition  476160  0  100\n"
@@ -279,7 +326,7 @@ class TheDoctor(OnABoard):
     def test_every_reading_row_ok_on_a_quiet_board(self):
         code, rows = self.rows()
         self.assertEqual(code, 0)
-        self.assertEqual(list(rows), ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "dmesg"])
+        self.assertEqual(list(rows), ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "activity", "dmesg"])
         self.assertEqual({row[0] for row in rows.values()}, {"ok"})
         self.assertEqual(rows["display"][1], "card1-HDMI-A-1, 1920x1080 at 60.00 Hz, weston's socket")
 
@@ -292,7 +339,7 @@ class TheDoctor(OnABoard):
         self.assertEqual(code, 1)
         found = {name: row[0] for name, row in rows.items()}
         self.assertEqual(found, dict(image="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
-                                     processes="MISSING", cache="MISSING", display="MISSING", gpu="MISSING", memory="MISSING", dmesg="ok"))
+                                     processes="MISSING", cache="MISSING", display="MISSING", gpu="MISSING", memory="MISSING", activity="ok", dmesg="ok"))
         self.assertIn("the cores run at 1500 MHz, not 2400", rows["governor"][1])
         self.assertIn("0x50005: now under-voltage, throttling", rows["throttled"][1])
         self.assertIn("/usr/bin/cog --webprocess takes 97% of a core", rows["processes"][1])

@@ -5516,3 +5516,28 @@ no `to` (the board's address is Ssh's, as slot.deploy builds it), and a followed
 forever without an ending (the test detaches). Not run: WRITE itself (BusyBox's dd, mount -o loop, sfdisk -d's format on
 the board, xz's speed on a Pi 3), the two waits' bounds against a real reboot (the Pi 5 boots in under a minute; the Pi
 3's time is read live): AB-STATUS.md's live steps 1 to 4.
+
+## K21b-16, the board's noise fixes and readings, revised: in code, 2026-12-07 night (not run)
+
+From AB-STATUS.md's "Noise and perturbation, revised" (items 1 to 3 and 7), the person's Q30 answered by the agent:
+- the Pi 3B+ at `arm_freq=1200` and `arm_freq_min=1200` in bench.conf and the Buildroot board's config.txt, in place of
+  `temp_soft_limit=70`: one clock for every leg, the clock a warm 3B+ runs at under its default soft limit;
+- the temperature guard, between a task's legs, waits for the SoC within 2 °C of `wk_leg_temp` (55, ansible/group_vars/
+  all.json: above idle, under the Pi 5's 60 °C fan step), Krun's rule; at the task's start the 80 °C ceiling alone, so
+  a cold board is not waited on (the warm-up leg heats it). The guards' Context gained `legged`, true for a task's
+  readings once a leg has run (the first attempt made the band apply from the second reading on, which refused every
+  run at its start: the fake world found it);
+- on a board, `suites.alternating` puts one warm-up leg per arm first, B then A (0-B, 0-A), run and read like any leg,
+  never a void and never a result (`Leg.warm`, `suites.measured`); a Mac and a Linux server keep every leg;
+- every board leg runs under `perf stat -x, -e cycles,task-clock` in counting mode, its counts read back beside the
+  result (`suites.counted`, `counts`; a PGO collection's legs too, one code path), and the run keeps "clock over the leg"
+  (cycles over task-clock, GHz) in guards.json and the log, unknown where perf counted nothing;
+- the `activity` row (never a void): swap-outs, major faults, allocation stalls, the memory pressure's total and the
+  interrupts of brcmfmac, mmc and xhci, as deltas from the task's previous reading, in `wk doctor --on <board>` and
+  after every leg.
+Tests (tests/test_bench_board.py): the 3-round A/B's legs now 0-B 0-A 1-A 1-B 2-B 2-A 3-A 3-B with perf around each
+and the counts read back, the clock and the activity in guards.json, the voids on the measured legs (the throttling
+and the kernel line moved to the second run-benchmark run), a warm-up leg that trips a sticky bit kept and not void, the
+band waited for between legs; the doctor's rows; the PGO collection's steps. Not run: perf's PMU on each model (the
+A53's, A72's and A76's are in the device trees; `<not supported>` reads unknown), the target temperature against a real
+Pi 5 under its fan curve, BusyBox awk on /proc/interrupts, xz's and dd's speed (K21b-15).

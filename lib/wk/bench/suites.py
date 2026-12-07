@@ -175,16 +175,21 @@ class Leg:
     letter: str
     steps: list
     json: str = None
+    warm: bool = False     # a warm-up leg: run, read, never a result, never void (K21b-16)
 
     def dir(self, run):
         return "%s/%s" % (run.base, self.name)
 
 
 def alternating(one):
-    """The legs of a run: `--rounds` rounds of one leg per arm by `one(run, name, letter, ws)`, the arms' order flipped
-    every round (A B, B A, ...); alone, a leg a round."""
+    """The legs of a run: on a board, first one warm-up leg per arm, B then A, run and discarded (K21b-16: a board's
+    first leg after a pause or a reboot reads high, the Pi 5's sp2 at 51.0 then 45.7, a cold SoC's SDRAM refresh, and
+    with the order flipped it would land on A alone; the warm-up also fills the page cache with both slots and the
+    payload, and brings the board into its temperature band; a Mac's and a Linux server's A/As read not significant
+    without one, so they keep every leg); then `--rounds` rounds of one leg per arm by `one(run, name, letter, ws)`, the
+    arms' order flipped every round (A B, B A, ...); alone, a leg a round."""
     def legs(run):
-        out = []
+        out = [dataclasses.replace(one(run, "0-%s" % letter, letter, ws), json=None, warm=True) for letter, ws in run.arms[::-1]] if run.board else []
         for i in range(1, run.rounds + 1):
             for letter, ws in (run.arms if i % 2 else run.arms[::-1]):
                 out.append(one(run, "%d-%s" % (i, letter), letter, ws))
@@ -194,6 +199,11 @@ def alternating(one):
 
 def nothing(run, kept):
     return []
+
+
+def measured(run):
+    """The run's legs that are a result: every leg but the warm-ups."""
+    return [leg for leg in run.legs if not leg.warm]
 
 
 def jsc(preset, ws):
@@ -256,8 +266,8 @@ def jetstream(source, dump):
         json = out + "/result.json" if ab else None
         args = (dump if ab else ["cli.js"]) + kept(run)
         if run.board:
-            return Leg(name, letter, [Step(typed(run, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args), source(run)[1]), out + "/out",
-                                           json=json, name="jsc on " + run.board.name)], json)
+            return Leg(name, letter, [Step(typed(run, counted(run, name, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args)), source(run)[1]), out + "/out",
+                                           json=json, name="jsc on " + run.board.name), counts(run, name)], json)
         return Leg(name, letter, [Step(webkit.run_argv(run.preset, ws.path + "/build", args), out + "/out", source(run)[0], json)], json)
     return alternating(one)
 
@@ -299,11 +309,29 @@ def scores(pattern):
         if len(run.arms) > 1:
             return last(run)
         lines = []
-        for leg in run.legs:
+        for leg in measured(run):
             found = re.findall(pattern, run.m.read(leg.dir(run) + "/out") or "", re.M)
             lines.append("%s: %s" % (leg.name, found[-1].strip() if found else "no score line"))
         return "\n".join(lines) + "\n"
     return result
+
+
+# Each board leg runs under `perf stat` in counting mode (nothing polls: the kernel counts), its cycles and task-clock
+# to <leg>/perf.txt on the board, read back beside the result: cycles over task-clock is the clock the leg really ran
+# at, which catches a firmware cap that scaling_cur_freq hides and the sticky bits miss (K21b-16; AB-STATUS.md "Noise
+# and perturbation, revised", item 1). `-x,` is one line an event: value,unit,event,...
+PERF = ["perf", "stat", "-x,", "-e", "cycles,task-clock", "-o"]
+
+
+def counted(run, name, argv):
+    """`argv` on the board under perf stat, its counts in the leg's directory there."""
+    at = there(run, name)
+    return ["sh", "-c", 'mkdir -p "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at] + argv
+
+
+def counts(run, name):
+    """The step that reads a board leg's counts back into <leg>/perf.txt on the builder."""
+    return Step(typed(run, ["cat", there(run, name) + "/perf.txt"]), "%s/%s/perf.txt" % (run.base, name), name="the read of %s's counts on %s" % (name, run.board.name))
 
 
 def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
@@ -314,11 +342,13 @@ def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
     at, out = there(run, name), "%s/%s" % (run.base, name)
     local = ["--local-copy", payload(run, copy)] if copy else []
     env = dict(slot.env(built), PATH=built + "/bin:" + PATH, **slot.WESTON, **(env or {}))
-    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', at, "python3", tools(run) + "/Tools/Scripts/run-benchmark",
+    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at,
+                             "python3", tools(run) + "/Tools/Scripts/run-benchmark",
                              "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(timeout)] + list(more)
                        + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),
                  out + "/out", name="run-benchmark on " + run.board.name),
-            Step(typed(run, ["cat", at + "/result.json"]), out + "/pulled.out", json=out + "/result.json", name="the read of %s on %s" % (at, run.board.name))]
+            Step(typed(run, ["cat", at + "/result.json"]), out + "/pulled.out", json=out + "/result.json", name="the read of %s on %s" % (at, run.board.name)),
+            counts(run, name)]
 
 
 def browser(plan, copy=None):
@@ -339,12 +369,12 @@ def browser(plan, copy=None):
         if len(run.arms) > 1:
             return compare(run, kept)
         src = run.arms[0][1].path + "/src"
-        return [Step(["Tools/Scripts/run-benchmark", "--read-results-json", leg.json], leg.dir(run) + "/read.out", src) for leg in run.legs]
+        return [Step(["Tools/Scripts/run-benchmark", "--read-results-json", leg.json], leg.dir(run) + "/read.out", src) for leg in measured(run)]
 
     def result(run):
         if len(run.arms) > 1:
             return last(run)
-        return "".join("%s:\n%s" % (leg.name, run.m.read(leg.dir(run) + "/read.out") or "") for leg in run.legs)
+        return "".join("%s:\n%s" % (leg.name, run.m.read(leg.dir(run) + "/read.out") or "") for leg in measured(run))
     return alternating(one), finish, result, False, ready(lambda run: synced(run, checkout(run, "Tools/Scripts"), *([staged(run, copy)] if copy else [])))
 
 

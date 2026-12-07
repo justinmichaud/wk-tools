@@ -1420,8 +1420,12 @@ live claim without a board.**
       (the shared files) is refused naming it (N28's way). Done: the steps' argv and the four refusals (no answer, the
       old slot answered, another hash, a firmware change) against the fake world, whose board gets two slots. Live: AB-STATUS.md's step 3 on each board, the transfer and write times in STATUS.md
       (the K21a table gets a row).
-- [ ] **K21b-16. The board's noise fixes and readings, revised** (AB-STATUS.md, "Noise and perturbation, revised",
-      items 1 to 3 and 7). Needs K21b-15 (a live board). Where: `lib/wk/bench/guards.py`, `run.py`,
+- [x] **K21b-16. The board's noise fixes and readings, revised** (AB-STATUS.md, "Noise and perturbation, revised",
+      items 1 to 3 and 7). (2026-12-07 night, in code: the Pi 3B+ at 1200 MHz in both images' config.txt; the temperature
+      band between legs (`wk_leg_temp` 55, BAND 2, after a leg alone); the warm-up legs 0-B 0-A on a board, read and
+      discarded; every board leg under `perf stat` with the clock it ran at read back and kept; the `activity` row; the
+      Pi 4's boost left as it is (1500, read in K18); tests in test_bench_board.py; STATUS.md. Not run: perf's counters on
+      each model's PMU, the band's target against a real Pi 5, BusyBox's awk on /proc/interrupts.) Needs K21b-15 (a live board). Where: `lib/wk/bench/guards.py`, `run.py`,
       `bench.conf`. Do: the Pi 3B+ at `arm_freq=1200` (Q30, decided); the Pi 4's boost read, not assumed; each leg wrapped in
       `perf stat -e cycles,task-clock` counting, the effective clock in `guards.json` and the summary; `measure_clock
       core` and `v3d` at each leg's end; the rest guard's board form a temperature band (±2 °C of a per-board target,

@@ -124,8 +124,8 @@ class InTheTasks(OnABoard):
         helper = ["env"] + webkit.yocto_env("/home/u/wk", 1) + ["Tools/Scripts/cross-toolchain-helper", "--cross-target=" + T, "--cross-toolchain-run-cmd"]
         at = 4
         for plan, copy in (("speedometer3", "speedometer3"), ("jetstream3", "jetstream3"), ("motionmark", None)):
-            clear, leg, read, pull, merge = self.ran[at:at + 5]
-            at += 5
+            clear, leg, read, counts, pull, merge = self.ran[at:at + 6]
+            at += 6
             profiles = "/var/wk/pgo/" + plan
             self.assertEqual(remote(clear)[1], ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0"', profiles])
             where, words = remote(leg)
@@ -134,11 +134,12 @@ class InTheTasks(OnABoard):
                    "WAYLAND_DISPLAY=wayland-1", "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1", "WEBKIT_EXEC_PATH=%s/bin" % gen_slot,
                    "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % gen_slot, "XDG_RUNTIME_DIR=/run/user/1000"]
             local = ["--local-copy", "/var/wk/payloads/%s-%s" % (copy, VARS["wk_" + copy]["commit"])] if copy else []
-            self.assertEqual(words, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec "$@"', on, "python3",
+            self.assertEqual(words, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', on, "python3",
                                                      "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser-wpe",
                                                      "--platform", "linux", "--timeout", "7200", "--count", "1"] + local
                              + ["--diagnose-directory", on + "/diagnose", "--output-file", on + "/result.json"])
             self.assertEqual(remote(read)[1], ["cat", on + "/result.json"])
+            self.assertEqual(remote(counts)[1], ["cat", on + "/perf.txt"], "the leg's counts read back too, one code path with a bench's legs")
             self.assertEqual(pull[:4], ["sh", "-c", pgo.PULL, "%s/%s/raw" % (BASE, plan)])
             self.assertEqual(remote(pull)[1], ["tar", "-cf", "-", "-C", profiles, "."])
             self.assertEqual(merge, helper + ["llvm-profdata", "merge", "--sparse", "--output", "%s/%s/%s.profdata" % (BASE, plan, plan),

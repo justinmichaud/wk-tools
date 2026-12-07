@@ -210,6 +210,9 @@ class Board:
         machine.on(("sh", "-c", g.SCREENS), lambda call: "card1-HDMI-A-1 connected %s\ncard1-HDMI-A-2 disconnected \n%s" % (EDID.hex(), "socket\n" if self.socket else ""))
         machine.on(("sh", "-c", g.CARDS), "card0 v3d\ncard1 vc4\ndev card0 card1 renderD128 \n")
         machine.on(tuple(g.DMESG), lambda call: "%.2f 2300.00\n" % self.uptime + "".join(line + "\n" for line in self.dmesg))
+        # What a leg did (guards.ACTIVITY): counts a test may raise.
+        self.counts = {"pswpout": 0, "pgmajfault": 12, "allocstall_normal": 0, "allocstall_movable": 0, "psi-memory": 0, "irq-brcmfmac": 500, "irq-mmc1": 20}
+        machine.on(("sh", "-c", g.ACTIVITY), lambda call: "".join("%s=%d\n" % item for item in self.counts.items()))
 
     def set(self, **fields):
         self.__dict__.update(fields)
