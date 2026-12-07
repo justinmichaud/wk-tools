@@ -5839,3 +5839,17 @@ avahi-daemon, no libnss-mdns, `hosts: files dns`), since the bench role installe
 were missing; the role now asks for all five and keeps avahi running (committed with this). Whether the three rescues
 answer mDNS at all is read after the next setup (Q37). The two images are building again without tailscale (tasks 32
 and 33).
+
+## The old rescues answer wk's LAN ssh over their tailnet names, 2026-12-07 20:0x (live, from moose)
+
+After the resolver's setup (ok=74 changed=2: avahi active, `hosts: files mdns4_minimal [NOTFOUND=return] dns`), none of
+`rpi4-rescue.local`, `rpi3-rescue.local`, `rpi5.local` answers mDNS (the old images announce nothing, though
+rpi4-rescue has avahi-daemon installed), and `avahi-browse` sees no Pi; the three resolve by their tailnet names
+(MagicDNS: 100.94.139.96, 100.64.97.115, 100.124.124.108). So a rescue's `host=` is taken verbatim (its tailnet name),
+and a board's default stays `<name>.local`, which wk's image announces. With wk's LAN ssh form typed by hand from moose
+(the askpass with an empty password, no host key saved), `root@rpi4-rescue` answered: `raspberrypi4-64`, "WebKit Dev@CI
+(Yocto Poky Based Distro) [target rpi4-64bits-mesa] 5.0.18_1893387617f6812fb0fd908a04ee1c02 (scarthgap)", kernel
+6.6.63-v8, the SD card mmcblk0 59.5 GB (p1 vfat `boot` 130M, p2 ext4 `root` 5G), the USB SSD sda 223.6 GB unused; xz,
+dd, sfdisk, blockdev and avahi-daemon present; 3.8 GB; EEPROM `BOOT_ORDER=0xf41` (the SD first, then USB: the bench
+medium needs `0xf14`, K21b-24, before its slots are the default boot). The Pi 5's LAN address is not known yet (Q37:
+its tailnet port 22 is Tailscale SSH's, which refuses alce; the direct endpoint is not in moose's status).

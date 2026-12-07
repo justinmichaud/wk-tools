@@ -194,7 +194,8 @@ class Ssh(Shell):
 
     def __init__(self, name, user=None, lan=False, password="", host=None):
         self.name, self.lan, self.password = name, lan, password
-        self.to = "%s@%s.local" % (user or "root", host or name) if lan else "%s@%s" % (user, name) if user else name
+        # A board announces <name>.local (its image's avahi); a rescue is whatever name or address its conf's host= gives.
+        self.to = "%s@%s" % (user or "root", host or name + ".local") if lan else "%s@%s" % (user, name) if user else name
         self.command = ["ssh"] + (LAN if lan else SSH)
         self.env = lan_env(password) if lan else {}
 
