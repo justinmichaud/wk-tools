@@ -5919,3 +5919,10 @@ bytes, the 2711's size), wk-pieeprom.sig (the sha256 and `ts: 1796672946`, the b
 bytes) and wk-eeprom.txt: the firmware's own `[all] BOOT_UART=0 WAKE_ON_GPIO=1 POWER_OFF_ON_HALT=0`, then wk's `[all]
 BOOT_ORDER=0xf14 BOOT_WATCHDOG_TIMEOUT=60`. The rootfs has no rpi-eeprom. image-rpi5-64 (task 35) builds; the Pi 3's
 task 36 (the old script) waits behind it.
+
+image-rpi5-64 rebuilt with the EEPROM files (moose task 35, ended 2026-12-07 20:28, version `rpi5-64bits-mesa
+9000d297a8c60b790afa8cf1f3cded91`, 41 of 12474 tasks ran): wk-pieeprom.upd 2097152 bytes (the 2712's size),
+wk-pieeprom.sig with `ts: 1796674666`, wk-recovery.bin 102992 bytes, wk-eeprom.txt the firmware's `[all] BOOT_UART=1
+NET_INSTALL_AT_POWER_ON=1` (the 2712 latest's own default, kept) then wk's `[all] BOOT_ORDER=0xf614
+BOOT_WATCHDOG_TIMEOUT=60`; autoboot.txt and the three cmdlines beside them; no rpi-eeprom in the rootfs. The Pi 3's
+task 36 (the old script) runs.
