@@ -35,6 +35,7 @@ from wk.bench import guards
 from wk.core import act, seams
 from wk.core.act import logged
 from wk.core.errors import Unreachable
+from wk.core.machine import Ssh
 from wk.core.hooks import OK, UNKNOWN
 from wk.core.vars import VARS
 
@@ -100,28 +101,31 @@ def image_of(inv, board, ws):
     return lines[1].strip() if len(lines) > 1 and lines[1].strip() else None
 
 
-def on_image(inv, board, want, say):
-    """The board runs the image whose version line is `want` (PLAN.md K21b-23): nothing where it does already; else the
-    slot holding it (`wk-ab version`) is booted once (`wk-ab boot`), the board waited for until it stops answering and
-    until it answers again (wk_boot_wait each), its version file read back, and the hold written again (a boot empties
-    /run). (True where it rebooted, None) or (False, why not: the board does not answer, no slot holds the image, it did
-    not reboot, it did not come back, or it came back running another image)."""
+def on_image(inv, board, want, say, slot=None):
+    """The board runs the image whose version line is `want`, in the slot `slot` where one is named (PLAN.md K21b-23; the
+    person, Q35: an A/B on a board is of whole images, arm A in slot a and arm B in slot b, a boot at every change of
+    arm): nothing where it does already; else the slot (the one holding the image, `wk-ab version`, where none is named)
+    is booted once (`wk-ab boot`), the board waited for until it stops answering and until it answers again
+    (wk_boot_wait each), its version file read back, and the hold written again (a boot empties /run). (True where it
+    rebooted, None) or (False, why not: the board does not answer, no slot holds the image, it did not reboot, it did
+    not come back, or it came back running another image)."""
     m = inv.machine(board.name)
     try:
         now = (m.read(guards.VERSION) or "").strip()
     except Unreachable:
         return False, "%s does not answer ssh: `wk board boot %s`" % (board.name, board.name)
-    if now == want:
+    running = m.run(["wk-ab", "slot"]).out.strip() if slot else None
+    if now == want and (slot is None or running == slot):
         return False, None
     holds = {}
-    for slot in ("a", "b"):
-        r = m.run(["wk-ab", "version", slot])
-        holds[slot] = r.out.strip() if r.ok else None
-    found = [slot for slot, line in holds.items() if line == want]
-    if not found:
-        return False, "no slot of %s holds %s (a: %s; b: %s): `wk board flash %s <ws> --slot a|b` puts it there" % (
-            board.name, want, holds["a"] or "no image", holds["b"] or "no image", board.name)
-    say("boots slot %s of %s once (%s; it runs %s)" % (found[0], board.name, want, now))
+    for s in ("a", "b"):
+        r = m.run(["wk-ab", "version", s])
+        holds[s] = r.out.strip() if r.ok else None
+    found = [slot] if slot else [s for s, line in holds.items() if line == want]
+    if not found or holds.get(found[0]) != want:
+        return False, "no slot of %s holds %s%s (a: %s; b: %s): `wk board flash %s <ws> --slot a|b` puts it there" % (
+            board.name, want, " in slot %s" % slot if slot else "", holds["a"] or "no image", holds["b"] or "no image", board.name)
+    say("boots slot %s of %s once (%s; it runs %s in slot %s)" % (found[0], board.name, want, now, running or "?"))
     try:
         m.act(["wk-ab", "boot", found[0]])
     except Unreachable:
@@ -192,8 +196,8 @@ class Run:
         self.home, self.board, self.conf, self.against = inv.wk_home, board, board or inv.fleet.here, against
         # The arms: (letter, workspace); one, or A and B.
         self.arms = [("A", ws), ("B", against)] if against else [("A", ws)]
-        # On a board, the image each arm's workspace built for it, if any (K21b-23): a leg runs on that image, booted
-        # once where the board runs another; arms of one image never reboot, arms of two boot a leg each.
+        # On a board, the image each arm's workspace built for it, if any (K21b-23): a leg runs on that image in its
+        # arm's slot (A in a, B in b), booted once where the board runs another slot: a boot at every change of arm.
         self.images = {letter: image_of(inv, board, w) for letter, w in self.arms} if board else {}
         done = runs(self.m, ws)
         self.base = "%s/%d-%s" % (root(ws), (done[-1][0] if done else 0) + 1, suite.name)
@@ -267,7 +271,7 @@ class Run:
         """Run one upstream command, its output to its file and to the log; None, or why the run failed."""
         sh = ["sh", "-c", STEP, step.out] + step.argv
         argv = self.inv.driver(self.ws.driver, self.m).exec_argv(self.ws, sh, cwd=step.cwd, task=True) if step.cwd else sh
-        r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"])
+        r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"], env=Ssh.of(self.board).env if self.board else None)
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
         if r.rc:
@@ -326,7 +330,7 @@ class Run:
                 self.settled(between=True)
             want = self.images.get(leg.letter)
             if want:
-                rebooted, failed = on_image(self.inv, self.board, want, self.say)
+                rebooted, failed = on_image(self.inv, self.board, want, self.say, slot=leg.letter.lower())
                 if failed:
                     return self.end(void + ["NOT RUN: " + failed], 1)
                 if rebooted and not leg.warm:

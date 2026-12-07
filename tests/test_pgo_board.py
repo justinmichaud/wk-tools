@@ -9,7 +9,7 @@ from tests.pueue import added, world
 from tests.test_bench_board import BOARDS, HEAD, OnABoard, remote
 from wk import webkit
 from wk.bench import guards, pgo, slot, suites
-from wk.core.machine import SSH
+from wk.core.machine import LAN
 from wk.core.vars import VARS
 from wk.tasks import sizing
 
@@ -44,7 +44,7 @@ class TheCollectionOnItsImage(OnABoard):
         self.w.tasks("lin").add(["wk"], "x:build:wpe-release-pgo:collect", group="rpi5")
         r = self.w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", env={"PUEUE_GROUP": "rpi5"})
         self.assertEqual(boots, ["b"], r.out)
-        self.assertIn("boots slot b of rpi5 once (rpi5-64bits-mesa 2222; it runs rpi5-64bits-mesa 1111)\n", r.out)
+        self.assertIn("boots slot b of rpi5 once (rpi5-64bits-mesa 2222; it runs rpi5-64bits-mesa 1111 in slot ?)\n", r.out)
 
 
 class TheTasks(unittest.TestCase):
@@ -159,13 +159,13 @@ class InTheTasks(OnABoard):
     def test_collect_deploys_the_gen_slot_runs_each_plan_on_the_board_pulls_merges_weighs_gates_and_keeps_the_sha(self):
         r = self.collected()
         self.assertEqual(r.code, 0, r.out)
-        ssh = shlex.join(["ssh"] + SSH)
+        ssh = shlex.join(["ssh"] + LAN)
         gen_slot = slot.path("x", "wpe-release-pgo-gen")
         # The instrumented products deployed as their slot, then what the legs read synced, as a bench's ready.
         self.assertEqual(self.ran[0][:4], ["sh", "-c", slot.PUSH, GEN])
         self.assertEqual(remote(self.ran[0])[1], ["sh", "-c", slot.LAND, gen_slot])
-        self.assertEqual([cmd[-1] for cmd in self.ran[1:4]], ["root@rpi5:/var/wk/tools/x/Tools/Scripts/"] + [
-            "root@rpi5:/var/wk/payloads/%s-%s/" % (name, VARS["wk_" + name]["commit"]) for name in ("speedometer3", "jetstream3")])
+        self.assertEqual([cmd[-1] for cmd in self.ran[1:4]], ["root@rpi5.local:/var/wk/tools/x/Tools/Scripts/"] + [
+            "root@rpi5.local:/var/wk/payloads/%s-%s/" % (name, VARS["wk_" + name]["commit"]) for name in ("speedometer3", "jetstream3")])
         self.assertEqual(self.ran[1][:8], ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", ssh])
         helper = ["env"] + webkit.yocto_env("/home/u/wk", 1) + ["Tools/Scripts/cross-toolchain-helper", "--cross-target=" + T, "--cross-toolchain-run-cmd"]
         at = 4

@@ -173,23 +173,46 @@ SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "Cont
 # connection the master outlived the terminal and only stopped the command's input: Tailscale's ssh server left the
 # command running, a `samply load` listening on moose and on tolken among them (measured: STATUS.md).
 OWN = ["-o", "ControlPath=none"]
+# A bench board, or the rescue it runs before its first install, on the same Wi-Fi as its builder and on no tailnet (the
+# person, 2026-12-07: no tailnet for the boards, password auth, host keys never saved): reached as root at <name>.local
+# (its image's avahi), by password through OpenSSH's own askpass (askpass.sh, SSH_ASKPASS_REQUIRE=force: no terminal
+# asked, no sshpass), its host key neither checked nor kept, with the keep-alives and the shared connection as a server's.
+ASKPASS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "askpass.sh")
+LAN = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-o", "PreferredAuthentications=password",
+       "-o", "PubkeyAuthentication=no", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+       "-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60"]
+
+
+def lan_env(password):
+    """The environment of any local process whose ssh reaches a board (rsync, a stream, run-jsc-benchmarks' remote mode)."""
+    return {"SSH_ASKPASS": ASKPASS, "SSH_ASKPASS_REQUIRE": "force", "WK_SSH_PASSWORD": password}
 
 
 class Ssh(Shell):
-    """A server, by its tailnet name; `user` is its conf's user=, the login there when it is not this one's."""
+    """A server, by its tailnet name; `user` is its conf's user=, the login there when it is not this one's. With `lan`,
+    a board or its rescue at `<host>.local` by password (LAN above)."""
 
-    def __init__(self, name, user=None):
-        self.name, self.to = name, "%s@%s" % (user, name) if user else name
+    def __init__(self, name, user=None, lan=False, password="", host=None):
+        self.name, self.lan, self.password = name, lan, password
+        self.to = "%s@%s.local" % (user or "root", host or name) if lan else "%s@%s" % (user, name) if user else name
+        self.command = ["ssh"] + (LAN if lan else SSH)
+        self.env = lan_env(password) if lan else {}
+
+    @classmethod
+    def of(cls, conf):
+        """The ssh of a machine's conf: a board or a `lan=yes` remote on the LAN, every other on the tailnet."""
+        lan = conf.kind == "board" or conf.get("lan") == "yes"
+        return cls(conf.name, conf.get("user"), lan, conf.get("password", ""), conf.get("host"))
 
     def argv(self, argv, cwd=None, env=None, tty=False):
         remote = shlex.join((["env"] + ["%s=%s" % kv for kv in sorted(env.items())] if env else []) + list(argv))
         if cwd:
             remote = "cd %s && %s" % (shlex.quote(cwd), remote)
         # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
-        return ["ssh"] + (OWN + SSH + ["-t"] if tty else SSH) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
+        return (["ssh"] + OWN + self.command[1:] + ["-t"] if tty else self.command) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
 
     def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False):
-        r = local_run(self.argv(argv, cwd, env, tty), input, timeout, stream=stream, tty=tty)
+        r = local_run(self.argv(argv, cwd, env, tty), input, timeout, env=self.env or None, stream=stream, tty=tty)
         # 255 is ssh's own failure, never a remote command's answer; on a terminal it is also how ssh reports a far
         # program a signal ended (OpenSSH's exit-signal: a person's ctrl-C), and whatever ssh said is on the terminal.
         if r.rc == 255 and not tty:

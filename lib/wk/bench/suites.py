@@ -68,7 +68,7 @@ from wk import webkit
 from wk.bench import slot
 from wk.core.act import die
 from wk.core.conf import THE
-from wk.core.machine import SSH, Ssh
+from wk.core.machine import Ssh
 from wk.core.vars import VARS
 
 JSC, PORT = "jsc", "port"
@@ -111,7 +111,7 @@ SIMD = ("argon2-wasm", "dotnet-aot-wasm", "dotnet-interp-wasm", "transformersjs-
 
 
 def board(run):
-    return Ssh(run.board.name, run.board.get("user"))
+    return Ssh.of(run.board)
 
 
 def typed(run, argv, cwd=None, env=None):
@@ -131,7 +131,7 @@ def tools(run):
 
 def rsync(run, source, to):
     """The tree `source` on the builder made `to` on the board: rsync over wk's ssh options, from the builder."""
-    return ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", shlex.join(["ssh"] + SSH),
+    return ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", shlex.join(board(run).command),
             source + "/", "%s:%s/" % (board(run).to, to)]
 
 
@@ -245,7 +245,7 @@ def micro(run):
     # The script matches its pattern against "<suite>/<benchmark>".
     pick = ["--benchmarks", "^Microbenchmarks/(%s)$" % "|".join(re.escape(n) for n in run.names)] if run.names else []
     out, src = run.base + "/micro", run.arms[0][1].path + "/src"
-    remote = ["--remote", board(run).to, "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]] if run.board else []
+    remote = ["--remote", board(run).to, "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in board(run).command[2::2]] if run.board else []
     return [Leg("micro", "A", [Step([(src + "/" if run.board else "") + "Tools/Scripts/run-jsc-benchmarks", "--outer", str(run.rounds), "--microbenchmarks",
                                      "--output-name", out + "/micro"] + pick + remote + [vm(letter, ws) for letter, ws in run.arms], out + "/out",
                                     None if run.board else src)])]

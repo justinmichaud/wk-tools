@@ -72,4 +72,4 @@ def env(slot):
 def deploy(products, board, slot):
     """The argv, on the board's builder, that makes the products directory `products` the slot `slot` on `board` (its
     Conf), over ssh as the board's user."""
-    return ["sh", "-c", PUSH, products] + Ssh(board.name, board.get("user")).argv(["sh", "-c", LAND, slot])
+    return ["sh", "-c", PUSH, products] + Ssh.of(board).argv(["sh", "-c", LAND, slot])

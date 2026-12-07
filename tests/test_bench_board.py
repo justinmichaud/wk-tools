@@ -8,7 +8,7 @@ import unittest
 from tests.world import CONFS, Board, World
 from wk import webkit
 from wk.bench import guards, slot, suites
-from wk.core.machine import SSH, Result, Ssh
+from wk.core.machine import LAN, Result, Ssh
 from wk.core.vars import VARS
 
 BOARDS = dict(CONFS, rpi5="kind=board\nbuilder=lin\nimage=image-rpi5-64\narch=arm64", rpi3="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf")
@@ -111,12 +111,12 @@ class TheSteps(OnABoard):
         base = self.run_dir()
         # Before anything: the hold, then what the legs read synced by rsync over wk's ssh.
         self.assertEqual([e for e in r.effects if e.startswith("[rpi5]")], ["[rpi5] write %s" % guards.HOLD, "[rpi5] remove %s" % guards.HOLD])
-        ssh = shlex.join(["ssh"] + SSH)
+        ssh = shlex.join(["ssh"] + LAN)
         self.assertEqual(self.ran[:2], [
             ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", ssh,
-             WS + "/x/src/Tools/Scripts/", "root@rpi5:/var/wk/tools/x/Tools/Scripts/"],
+             WS + "/x/src/Tools/Scripts/", "root@rpi5.local:/var/wk/tools/x/Tools/Scripts/"],
             ["rsync", "-a", "--delete", "--mkpath", "--exclude=__pycache__", "--exclude=/libraries/autoinstalled/", "-e", ssh,
-             "/home/u/wk/cache/%s/" % SPEEDOMETER, "root@rpi5:/var/wk/payloads/%s/" % SPEEDOMETER]])
+             "/home/u/wk/cache/%s/" % SPEEDOMETER, "root@rpi5.local:/var/wk/payloads/%s/" % SPEEDOMETER]])
         # The fixes, on the board, before the start's reading.
         board = [c.argv for c in self.b.calls]
         fixes = [board.index(("sh", "-c", guards.CPUFREQ_FIX)), board.index(tuple(guards.CHRONYD_FIX)), board.index(tuple(guards.PROCESSES_FIX))]
@@ -171,7 +171,7 @@ class TheSteps(OnABoard):
     def test_js3_is_cli_js_in_the_slots_jsc_from_the_payload_on_the_board(self):
         r = self.task("js3", "--against", "y", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
-        self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5:%s/" % JETSTREAM]])
+        self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5.local:%s/" % JETSTREAM]])
         legs = self.legs(lambda words: "cli.js" in words)
         base = "/var/wk/bench/x/1-js3/"
         names = ["0-B", "0-A"] + ["1-%s" % l for l in suites.order(self.run_dir(suite="js3"), 1)[0]]
@@ -189,7 +189,7 @@ class TheSteps(OnABoard):
                                         products("y"), slot.path("y", "wpe-release-pgo")]))
         out = self.run_dir(suite="micro") + "/micro"
         self.assertEqual(self.ran[-1], [WS + "/x/src/Tools/Scripts/run-jsc-benchmarks", "--outer", "2", "--microbenchmarks", "--output-name", out + "/micro",
-                                        "--remote", "root@rpi5", "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]]
+                                        "--remote", "root@rpi5.local", "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in LAN[1::2]]
                          + ["%s:LD_LIBRARY_PATH=%s/lib:%s/bin/jsc" % (letter, products(ws), products(ws)) for letter, ws in (("A", "x"), ("B", "y"))])
         self.assertIn("Benchmark report for Microbenchmarks on rpi5.", self.m.files[self.run_dir(suite="micro") + "/summary.txt"])
 
@@ -320,21 +320,23 @@ class TwoImages(OnABoard):
         for n in warmed:
             self.assertIn(n + " warm", readings)
         self.assertEqual([k for k in readings if k.endswith(" warm")], [n + " warm" for n in warmed])
-        self.assertIn("boots slot b of rpi5 once (%s; it runs %s)\n" % (self.Y, self.X), r.out)
+        self.assertIn("boots slot b of rpi5 once (%s; it runs %s in slot a)\n" % (self.Y, self.X), r.out)
         self.assertIn("releases rpi5 (%s)\n" % guards.HOLD, r.out, "held again after each boot, released at the end")
         self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
 
-    def test_one_image_in_both_arms_never_boots(self):
+    def test_one_image_in_both_arms_still_boots_at_every_change_of_arm(self):
         preset = webkit.resolve("image-rpi5-64", "linux")
         self.m.files[webkit.built(preset, WS + "/y/build")] = "c0ffee image-rpi5-64\n%s\nwebkit-dev-ci-tools.wic.xz\n" % self.X
+        self.holds["b"] = self.X
         r = self.task("sp3", "--against", "y", "--rounds", "2")
-        self.assertEqual((r.code, self.boots), (0, []), r.out)
+        self.assertEqual(r.code, 0, r.out)
+        self.assertGreater(len(self.boots), 2, "the person, Q35: an A/B is of whole images, a slot an arm, whatever the hashes")
 
     def test_an_image_no_slot_holds_is_not_run_naming_the_flash(self):
         self.holds["b"] = "rpi5-64bits-mesa 3333"
         r = self.task("sp3", "--against", "y", "--rounds", "2")
         self.assertEqual(r.code, 1)
-        self.assertIn("NOT RUN: no slot of rpi5 holds %s (a: %s; b: rpi5-64bits-mesa 3333): `wk board flash rpi5 <ws> --slot a|b` puts it there" % (self.Y, self.X),
+        self.assertIn("NOT RUN: no slot of rpi5 holds %s in slot b (a: %s; b: rpi5-64bits-mesa 3333): `wk board flash rpi5 <ws> --slot a|b` puts it there" % (self.Y, self.X),
                       self.m.files[self.run_dir() + "/summary.txt"])
 
 

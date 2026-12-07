@@ -59,6 +59,7 @@ from wk.bench import guards, run, slot, suites
 from wk.core import seams
 from wk.core.act import die, logged
 from wk.core.hooks import OK
+from wk.core.machine import Ssh
 from wk.core.vars import VARS
 from wk.tasks import sizing
 
@@ -209,7 +210,7 @@ class Build:
         """Run one upstream command, its output to its file and to the log; None, or why the build failed."""
         sh = ["sh", "-c", STEP, step.out] + step.argv
         argv = self.inv.driver(self.ws.driver, self.m).exec_argv(self.ws, sh, cwd=step.cwd, task=True) if step.cwd else sh
-        r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"])
+        r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"], env=Ssh.of(self.board).env if self.board else None)
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
         return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out) if r.rc else None

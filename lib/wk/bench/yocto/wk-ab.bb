@@ -8,7 +8,8 @@ SRC_URI = "file://wk-ab.sh"
 S = "${WORKDIR}"
 
 inherit systemd deploy
-SYSTEMD_SERVICE:${PN} = "data.mount wk-data.service var-lib-tailscale.mount etc-wpa_supplicant.mount var-log-journal.mount var-wk.mount"
+SYSTEMD_SERVICE:${PN} = "data.mount wk-data.service etc-wpa_supplicant.mount var-log-journal.mount var-wk.mount wk-hostname.service wk-wifi.service"
+RDEPENDS:${PN} += "wpa-supplicant avahi-daemon"
 # The boot files wk adds beside upstream's (BOOTFILES_DIR_NAME, which the wks's bootimg-partition copies whole into each of
 # the three boot partitions): autoboot.txt, which the firmware reads from partition 1 alone (the rescue's boot partition
 # is the default; an arm is booted once by `reboot "<n>"`), and the three cmdlines, upstream's with each system's own
@@ -26,11 +27,11 @@ do_deploy() {
     done
 }
 addtask deploy before do_build after do_install
-# wkdata is bound over what an image change must not lose: tailscale's state (the node's identity), the Wi-Fi network wk-wifi
-# puts in /etc/wpa_supplicant once, the journal (a directory there makes journald's storage persistent), and /var/wk (the
-# slots, the payloads, the profiles). The units that read those paths wait for the binds (RequiresMountsFor, the drop-ins).
+# wkdata is bound over what an image change must not lose: the Wi-Fi network wk-wifi puts in /etc/wpa_supplicant once, the
+# journal (a directory there makes journald's storage persistent), and /var/wk (the slots, the payloads, the profiles).
+# The units that read those paths wait for the binds (RequiresMountsFor, the drop-ins).
 DATA = "/data"
-BINDS = "tailscale:/var/lib/tailscale wpa_supplicant:/etc/wpa_supplicant journal:/var/log/journal wk:/var/wk"
+BINDS = "wpa_supplicant:/etc/wpa_supplicant journal:/var/log/journal wk:/var/wk"
 
 do_install() {
     install -D -m 0755 ${S}/wk-ab.sh ${D}${sbindir}/wk-ab
@@ -54,7 +55,7 @@ RequiresMountsFor=${DATA}
 
 [Service]
 Type=oneshot
-ExecStart=/bin/mkdir -p ${DATA}/tailscale ${DATA}/wpa_supplicant ${DATA}/journal ${DATA}/wk
+ExecStart=/bin/mkdir -p ${DATA}/wpa_supplicant ${DATA}/journal ${DATA}/wk
 
 [Install]
 WantedBy=local-fs.target
@@ -78,10 +79,44 @@ Options=bind
 WantedBy=local-fs.target
 UNIT
     done
-    for unit in tailscaled.service:/var/lib/tailscale wk-wifi.service:/etc/wpa_supplicant wpa_supplicant@.service:/etc/wpa_supplicant; do
+    for unit in wpa_supplicant@.service:/etc/wpa_supplicant avahi-daemon.service:${DATA}; do
         install -d ${D}${systemd_system_unitdir}/${unit%%:*}.d
         printf '[Unit]\nRequiresMountsFor=%s\n' "${unit#*:}" > ${D}${systemd_system_unitdir}/${unit%%:*}.d/wk-ab.conf
     done
+    # The board's name (K21b-25): wkdata's hostname, which the first install writes (the conf's name), set before avahi
+    # announces <name>.local; and the Wi-Fi, the fleet's one network as wpa_passphrase prints it, put on wkdata by the
+    # first install and installed once into /etc/wpa_supplicant (bound from wkdata, so it stays), for wpa_supplicant@wlan0.
+    cat > ${D}${systemd_system_unitdir}/wk-hostname.service <<'UNIT'
+[Unit]
+Description=wk: the board's name, from wkdata
+RequiresMountsFor=${DATA}
+ConditionPathExists=${DATA}/hostname
+Before=avahi-daemon.service network.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'hostnamectl set-hostname "$(cat ${DATA}/hostname)"'
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    cat > ${D}${systemd_system_unitdir}/wk-wifi.service <<'UNIT'
+[Unit]
+Description=wk: the Wi-Fi network put on wkdata at the first install
+RequiresMountsFor=${DATA} /etc/wpa_supplicant
+ConditionPathExists=${DATA}/wk-wifi.conf
+Before=wpa_supplicant@wlan0.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/install -D -m 0600 ${DATA}/wk-wifi.conf /etc/wpa_supplicant/wpa_supplicant-wlan0.conf
+ExecStart=/bin/rm ${DATA}/wk-wifi.conf
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    install -d ${D}${sysconfdir}/systemd/system/multi-user.target.wants
+    ln -s ${systemd_system_unitdir}/wpa_supplicant@.service ${D}${sysconfdir}/systemd/system/multi-user.target.wants/wpa_supplicant@wlan0.service
     # systemd services the hardware watchdog the firmware hands over (ab.conf's kernel_watchdog_timeout); a hang resets the
     # board, which boots config.txt's slot.
     install -d ${D}${sysconfdir}/systemd/system.conf.d

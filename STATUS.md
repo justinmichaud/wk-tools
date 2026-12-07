@@ -5808,3 +5808,25 @@ are, from the tailnet's admin console), then `wk machine setup moose`.
 `wk doctor --on <board>` and every run's start read the EEPROM's `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT` and
 `MAX_RESTARTS` from `vcgencmd bootloader_config` (a reading, never a void; "no EEPROM (bootcode.bin boots this model)"
 on the Pi 3). The write of the Pi 5's order and the two boards' watchdog waits for Q36.
+
+## K21b-25, the boards on the LAN, no tailnet: in code, 2026-12-08 (not run)
+
+The person, 2026-12-07 evening: no tailnet for the boards, password ssh, host keys never saved, the fleet's one Wi-Fi;
+the rescues' passwords are their defaults (empty: Yocto debug images), rpi5's is 1, and rpi5 has a USB SSD. So: `Ssh`
+has a LAN form (`Ssh.of(conf)`: a board, or a remote with `lan=yes`): `root@<host>.local`, OpenSSH's askpass (`lib/wk/
+core/askpass.sh`, `SSH_ASKPASS_REQUIRE=force`, the password from WK_SSH_PASSWORD), `StrictHostKeyChecking=no` with a
+null known_hosts, the keep-alives and the shared connection as a server's; every ssh to a board goes through it (the
+slot's deploy, the legs, rsync's `-e`, run-jsc-benchmarks' `--ssh-options`, the flash's stream), and the steps run with
+its environment. The rescue confs are `lan=yes` (rpi5-rescue: host rpi5, password 1); the Pi 5's medium is `/dev/sda`.
+The image: the tailscale fragment and recipe are deleted (extras `bench+ab`), avahi-daemon announces `<name>.local`,
+wk-ab.bb's `wk-hostname.service` sets the name from wkdata's `hostname` and `wk-wifi.service` installs wkdata's
+`wk-wifi.conf` once into /etc/wpa_supplicant (bound from wkdata), both written by the first install: the board's conf
+name and the block `wpa_passphrase` makes on the builder from the store's `wifi-ssid` and `wifi-password` (the
+credentials role delivers them to every Linux server; the bench role installs libnss-mdns and wpasupplicant on the
+builder). Tests: the ssh argv everywhere a board is reached, the first install's files (the plaintext psk line dropped).
+Not run: `.local` resolution from moose, OpenSSH's askpass with an empty password against a Yocto sshd, the Pi 5's
+system's sshd on the LAN. The two images building on moose (tasks 31, 32) carry the tailscale fragment and are
+superseded; they are rebuilt after this deploys.
+Also (Q35): a bench's legs on a board boot their arm's slot (A in a, B in b) whatever the two images' hashes, so an A/B
+on a board is always of whole images and a boot at every change of arm; the one-image shortcut of K21b-23's step 3 is
+gone (`run.on_image` takes the slot). The collection still boots the slot holding its image.

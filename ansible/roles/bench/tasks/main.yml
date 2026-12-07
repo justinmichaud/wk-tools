@@ -48,7 +48,7 @@
 
 - name: Install ruby and rsync for a board's benchmarks
   ansible.builtin.apt:
-    name: [ruby, rsync]
+    name: [ruby, rsync, libnss-mdns, wpasupplicant]
   become: true
   when: "'linux' in group_names and wk_bench_remote.rc != 0"
 

@@ -350,9 +350,10 @@ These block the tracks named. Nothing in this file works around them.
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
       UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
-- [ ] **N29. Answer AB-STATUS.md's Q33 to Q36** (2026-12-07 evening: the Pi 5's node and the tailnet's SSH policy, the
-      rescues' host keys and root key, the image A/B rule, the EEPROM writes). Blocks K21b-21 (Q35), K21b-22 (Q33, Q34),
-      K21b-24 (Q36).
+- [ ] **N29. Answer AB-STATUS.md's Q33 to Q36** (answered 2026-12-07 evening: the Pi 5's NVMe system is its rescue and its
+      USB SSD the medium; password ssh on the LAN, no tailnet; only image A/Bs; the EEPROM writes are wk's). Left, Q37: the
+      old rescues' LAN names, if `rpi3-rescue.local` and `rpi4-rescue.local` do not answer moose. Blocks K21b-22's live
+      step alone.
 - [x] **N27. Answer AB-STATUS.md's Q26 to Q32** (asked and answered 2026-12-07; the answers under Questions there;
       the one-shot `tryboot` form decided by the agent after the person's doubt about the Pi 3).
 - [x] **N28. Withdrawn 2026-12-07 evening** (the person: "I'm not flashing the pi"): the first install is wk's, from the
@@ -1553,6 +1554,19 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       Done: against the fake world, whose board reboots into the slot named and answers `wk-ab version` per slot: a
       two-image A/B's legs (boot, warm-up, leg, alternating), a one-image A/B's (no boot), a collection's boot, the
       chain's order. Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
+- [ ] **K21b-25. The boards on the LAN, no tailnet** (the person, 2026-12-07 evening: "ssh with password auth and don't save
+      their keys", "there is no reason for them to hold credentials", "the board doesn't need a separate tailnet, and it
+      should use the same wifi credentials as moose and tolken"; rpi5's password 1, the rescues' Yocto defaults). Needs
+      nothing. Where: `lib/wk/core/machine.py` (the LAN ssh: `<name>.local` as root by password through OpenSSH's askpass,
+      `askpass.sh`, `SSH_ASKPASS_REQUIRE=force`, no host key checked or kept; `Ssh.of(conf)`), `dispatch.py`, `conf.py`
+      (`lan=`, `host=`, `password=` on a remote; a board implicitly LAN), `slot.py`, `suites.py`, `run.py`, `pgo.py`,
+      `board_flash.py` (every ssh to a board through it, the steps' environment), the rescue confs (rpi5-rescue: the NVMe
+      system, host rpi5, password 1; the Pi 5's medium its USB SSD), the image (the tailscale fragment gone; avahi for
+      `<name>.local`; the hostname and the Wi-Fi from wkdata, written by the first install from the fleet's one network,
+      `wk key set wifi-ssid` and `wifi-password` on alce, the block made by `wpa_passphrase` on the builder),
+      `ansible/roles/credentials` (the two entries delivered), `ansible/roles/bench` (avahi's resolver on the builder,
+      `libnss-mdns`). Done: the ssh argv of a board's and a rescue's commands, the first install's files, against the fake
+      world. Live: `rpi4-rescue.local` answers moose as root.
 - [ ] **K21b-24. The EEPROM, once, read back** (Q36). (2026-12-08, in code, the reading: the `eeprom` row of `wk doctor
       --on <board>`, BOOT_ORDER, BOOT_WATCHDOG_TIMEOUT and MAX_RESTARTS as `vcgencmd bootloader_config` prints them,
       "no EEPROM" on the Pi 3; the write waits for Q36.) Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's

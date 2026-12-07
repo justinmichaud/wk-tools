@@ -37,7 +37,7 @@ class TestTheTask(unittest.TestCase):
                                                    "    flash it: bmaptool copy %s/image-rpi5-64/<image>.wic.xz /dev/<the board's medium>" % OUT])
         self.assertEqual((w.pueue["lin"].tasks[0]["label"], w.pueue["lin"].tasks[0]["priority"]), ("x:build:image-rpi5-64", 10), "first among the ready")
         self.assertIn("--priority", w.machines["lin"].calls[-1].argv if "add" in w.machines["lin"].calls[-1].argv else [c for c in w.machines["lin"].calls if "add" in c.argv][-1].argv)
-        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench+ab",
+        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=bench+ab",
                                             HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
@@ -154,15 +154,15 @@ class TestTheScript(unittest.TestCase):
             tail = "".join("# %s sha256 %s\n" % (c, hashlib.sha256(self.read(os.path.join(webkit.YOCTO_EXTRAS, c)).encode()).hexdigest())
                            for c in companions)
             self.assertEqual(self.read(placed + name), ours + tail, name)
-        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["ab.conf", "bench.conf", "tailscale.conf"])
+        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["ab.conf", "bench.conf"])
         self.assertEqual([n for n in EXTRAS if n.startswith("wk-ab.")], ["wk-ab.bb", "wk-ab.sh", "wk-ab.wks"])
-        self.assertEqual(self.read(self.tmp + "/helper.calls").split("\n")[0].split()[0], "tailscale+bench+ab")
+        self.assertEqual(self.read(self.tmp + "/helper.calls").split("\n")[0].split()[0], "bench+ab")
 
     def test_the_helper_builds_the_sdk_then_the_image_and_wk_built_names_the_commit_the_version_line_and_the_files(self):
         self.assertEqual(self.run_it().returncode, 0)
         self.assertEqual(self.read(self.tmp + "/helper.calls"),
-                         "tailscale+bench+ab --cross-target=rpi5-64bits-mesa --build-toolchain\n"
-                         "tailscale+bench+ab --cross-target=rpi5-64bits-mesa --build-image\n")
+                         "bench+ab --cross-target=rpi5-64bits-mesa --build-toolchain\n"
+                         "bench+ab --cross-target=rpi5-64bits-mesa --build-image\n")
         self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz", "wk-built"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"

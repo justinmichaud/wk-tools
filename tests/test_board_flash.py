@@ -9,7 +9,7 @@ from tests.pueue import added, world
 from tests.world import Board
 from wk.bench import guards
 from wk.cmd import board_flash
-from wk.core.machine import SSH, Result
+from wk.core.machine import LAN, Result
 from wk.core.vars import VARS
 
 OUT = "/home/u/wk/ws/x/build/image-rpi5-64"
@@ -88,9 +88,9 @@ class Flash(unittest.TestCase):
         self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot b; held (%s)\n" % (NEW, guards.HOLD)), r.err)
         self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
         self.assertIn("==> slot b written: root /dev/mmcblk0p3 (abc), kernel8.img cmdline root=/dev/mmcblk0p3\n", r.err)
-        self.assertIn("==> boots slot b of pi once (%s; it runs %s)\n" % (NEW, LINE), r.err)
+        self.assertIn("==> boots slot b of pi once (%s; it runs %s in slot ?)\n" % (NEW, LINE), r.err)
         rsync = [c for c in self.lin.calls if c.argv[0] == "rsync"]
-        self.assertEqual([list(c.argv) for c in rsync], [["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + SSH), WIC, "root@pi:%s/" % board_flash.IMAGES]])
+        self.assertEqual([list(c.argv) for c in rsync], [["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + LAN), WIC, "root@pi.local:%s/" % board_flash.IMAGES]])
         self.assertEqual(self.written, [(THERE, "b")])
         self.assertEqual((self.boots, self.booted, self.slot), (1, "b", "b"))
         self.assertEqual(self.pi.files[guards.HOLD], "")
@@ -186,7 +186,7 @@ class Flash(unittest.TestCase):
 
 RESCUED = dict(BOARDS, four="kind=board\nbuilder=lin\nimage=image-rpi4-64\nrescue=four-rescue\nmedium=/dev/sda",
                three="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf\nrescue=three-rescue\nmedium=/dev/mmcblk0",
-               **{"four-rescue": "kind=remote\nuser=root", "three-rescue": "kind=remote\nuser=root"})
+               **{"four-rescue": "kind=remote\nuser=root\nlan=yes", "three-rescue": "kind=remote\nuser=root\nlan=yes"})
 TABLE = "size 27262976000\n3 13246464 524288 c\n4 13770752 39458816 f\n"
 SHA = "a" * 64
 
@@ -202,8 +202,9 @@ class FirstInstall(unittest.TestCase):
         for ws, image in (("x", "image-rpi4-64"), ("z", "image-rpi3-32")):
             self.w.workspace(ws, on="lin")
             self.lin.files["/home/u/wk/ws/%s/build/%s/wk-built" % (ws, image)] = "c0ffee %s\n%s\nwebkit-dev-ci-tools.wic.xz\n" % (image, NEW)
-        self.lin.files["/home/u/wk/secrets/board-wifi"] = "network={\n  ssid=\"lab\"\n  psk=\"secret\"\n}\n"
-        self.lin.files["/home/u/wk/secrets/board-tailnet"] = "tskey-auth-123\n"
+        self.lin.files["/home/u/wk/secrets/wifi-ssid"] = "lab\n"
+        self.lin.files["/home/u/wk/secrets/wifi-password"] = "secret\n"
+        self.lin.on(("wpa_passphrase", "lab", "secret"), "network={\n\tssid=\"lab\"\n\t#psk=\"secret\"\n\tpsk=abc123\n}\n")
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.SUM), SHA + "\n")
         for name, root in (("four-rescue", "/dev/mmcblk0p2"), ("three-rescue", "/dev/mmcblk0p2")):
@@ -240,12 +241,14 @@ class FirstInstall(unittest.TestCase):
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e]
         self.assertEqual(len(stream), 1)
         self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz 1 ssh", stream[0])
-        self.assertIn("root@four-rescue", stream[0])
+        self.assertIn("root@four-rescue.local", stream[0])
         self.assertIn("dd of=/dev/sda bs=1M seek=0 conv=fsync,notrunc", stream[0])
         rescue = [e for e in r.effects if e.startswith("[four-rescue]")]
         self.assertEqual(len(rescue), 2, rescue)
         self.assertIn("/dev/sda8", rescue[0])
-        self.assertIn("four tskey-auth-123", rescue[0])
+        self.assertIn("psk=abc123", rescue[0])
+        self.assertNotIn("#psk", rescue[0], "the plaintext line of wpa_passphrase's is dropped")
+        self.assertTrue(rescue[0].endswith(" four"), "the board's name, for its hostname")
         self.assertEqual(rescue[1], "[four-rescue] systemctl reboot 3")
         self.assertEqual(self.w.machines["four"].files[guards.HOLD], "")
 
@@ -276,15 +279,15 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: /dev/sda reads back %s, not the image's %s: not booted" % ("b" * 64, SHA)))
         self.assertEqual([e for e in r.effects if "reboot" in e], [])
 
-    def test_without_the_two_files_on_the_builder_nothing_is_written(self):
-        del self.lin.files["/home/u/wk/secrets/board-tailnet"]
+    def test_without_the_fleets_wifi_on_the_builder_nothing_is_written(self):
+        del self.lin.files["/home/u/wk/secrets/wifi-password"]
         r = self.flash("four", "x")
         self.assertEqual(r.code, 1)
-        self.assertIn("error: the first boot's two files are not on lin: `wk key set board-wifi`", r.err)
+        self.assertIn("error: the fleet's Wi-Fi is not on lin: `wk key set wifi-ssid` and `wk key set wifi-password`", r.err)
         self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
 
     def test_a_board_that_does_not_come_up_under_its_name_names_its_wifi_and_key(self):
         self.w.machines["four-rescue"].on(("systemctl", "reboot", "3"), "")
         r = self.flash("four", "x")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four did not answer within 300 s of its first boot: the one-shot expired, and its next boot "
-                                                              "is the rescue (four-rescue); its Wi-Fi and its tailnet key are what to check"))
+                                                              "is the rescue (four-rescue); its Wi-Fi is what to check"))

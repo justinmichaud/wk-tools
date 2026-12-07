@@ -348,10 +348,10 @@ printf '%s %s%s
 # images at bitbake's last task: "file /usr/lib/clang/20.1.1/lib/linux/libclang_rt.profile-aarch64.a from install of
 # compiler-rt-sanitizers-staticdev-20.1.1-r0 conflicts with file from package compiler-rt-staticdev-20.1.1-r0"); as the old
 # tree found, the runtime comes with compiler-rt-sanitizers.
-# The extras. The helper sorts them before it appends their fragments to local.conf (moose, 2026-12-08: "ab+bench+tailscale"),
-# so the order here is nothing; ab.conf's [all] line stands before bench.conf's unconditional config.txt lines, which is
-# fine, and the os_prefix line wk-ab commit writes ends the file whatever came before.
-EXTRAS = "tailscale+bench+ab"
+# The extras. The helper sorts them before it appends their fragments to local.conf (moose, 2026-12-08: "ab+bench+tailscale"
+# then), so the order here is nothing; ab.conf's [all] line stands before bench.conf's unconditional config.txt lines. No
+# tailscale since 2026-12-07 evening (the person): a board is on the LAN, reached as <name>.local by password.
+EXTRAS = "bench+ab"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
 CROSS_TARGET = "--cross-target="
 

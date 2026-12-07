@@ -227,5 +227,5 @@ def entry(root):
     import wk.cmd
     env = os.environ
     fleet = Fleet(lambda: load(env.get("WK_MACHINES_DIR") or os.path.join(root, "machines")),
-                  hostname(socket.gethostname(), env), lambda name: Ssh(name, fleet.get(name).get("user")), Local())
+                  hostname(socket.gethostname(), env), lambda name: Ssh.of(fleet.get(name)), Local())
     sys.exit(main(sys.argv[1:], Inv(root, env, fleet, Clock(), sys.stdin, discover(wk.cmd))))

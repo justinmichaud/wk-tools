@@ -76,7 +76,7 @@ The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive 
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
 2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). Q14 to Q22 (the boards) were answered the same
-day they were asked, 2026-12-06, and Q23 and Q24 the same evening. Q26 to Q32 were answered 2026-12-07; **Q33 to Q36 (2026-12-07 evening: the first install from the rescue, the A/B of whole images) are open: N29.** K21b is written on the answers.
+day they were asked, 2026-12-06, and Q23 and Q24 the same evening. Q26 to Q36 were answered 2026-12-07; **Q37 (the old rescues' LAN names) is open: N29.** K21b is written on the answers.
 
 ### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
@@ -587,6 +587,18 @@ verified over the tailnet), the firmware's one-shot as the fallback, and the old
 rescue is permanent and is the writer, the default boot is the rescue and every bench boot is a one-shot, the two
 slots are the two arms of an image A/B, and a first install is `wk board flash` typed on the rescue the board runs today.
 
+- **The boards are on the LAN, on no tailnet (the person, 2026-12-07 evening: "there is no reason for them to hold
+  credentials. ssh with password auth and don't save their keys"; "the board doesn't need a separate tailnet, and it
+  should use the same wifi credentials as moose and tolken"; "all passwords are their defaults except rpi5 which is 1";
+  "rpi5 has a usb ssd plugged in").** A board and its rescue are on the fleet's one Wi-Fi with their builder, reached as
+  root at `<name>.local` (the image's avahi) by password through OpenSSH's own askpass (`lib/wk/core/askpass.sh`,
+  `SSH_ASKPASS_REQUIRE=force`: no terminal, no sshpass), their host keys never checked nor saved (`LAN` in machine.py; a
+  Yocto debug image's root has no password, the Pi 5's system has `1`); a board holds the Wi-Fi password, nothing else of
+  wk's. The Pi 5's rescue is the system on its NVMe today (`rpi5-rescue.conf`: host rpi5, password 1) and its bench
+  medium is the USB SSD plugged into it, the Pi 4's shape. The tailscale fragment is gone; the first install writes the
+  board's name and the fleet's Wi-Fi block (`wk key set wifi-ssid`, `wifi-password` on alce, delivered to every Linux
+  server by the credentials role, the block made by `wpa_passphrase` on the builder) on wkdata, which the image's units
+  read at the first boot. The builder resolves `.local` (libnss-mdns, the bench role). K21b-25.
 - **The boards today (read 2026-12-07 evening from alce):** `rpi4-rescue` and `rpi3-rescue` are on the tailnet, the
   old tree's rescue systems on their SD cards (plain sshd: they publish no Tailscale SSH host key, so wk's ssh needs
   their keys once, Q34); the old `*-bench` nodes have been offline for two to three months; `rpi5` is on the tailnet
@@ -1050,6 +1062,17 @@ the partition-level `autoboot.txt` form first proposed; "Media" above is rewritt
 
 Asked 2026-12-07 evening (after "I'm not flashing the pi"; the design above is rewritten on the answers assumed, each
 marked, and stands or falls with them):
+
+Answered 2026-12-07 evening (the person: "rpi5 should be wiped and replaced, it should look like other pis. We don't need
+to be secure with the pis, but there is no reason for them to hold credentials. ssh with password auth and don't save
+their keys. 3 isn't a question, ask it properly. We only need to support full image A/B tests for simplicity, and this
+should be combined with the environmental noise controls. 4: also not a question. The board doesn't need a separate
+tailnet, and it should use the same wifi credentials as moose and tolken"; then "rpi5 has a usb ssd plugged in if that
+helps, all passwords are their defaults except rpi5 which is 1"): **Q33** the Pi 5's NVMe system is its rescue (root,
+password 1, on the LAN) and its USB SSD the bench medium; **Q34** password ssh on the LAN, host keys never saved, no
+tailnet on a board; **Q35** only A/Bs of whole images on a board, every leg on its arm's image with the noise controls
+after each boot; **Q36** the EEPROM writes are wk's. **Q37 (open):** the old rescues' LAN names (`rpi3-rescue.local`,
+`rpi4-rescue.local` if they run avahi, else their addresses: the first live step reads moose's view).
 
 - **Q33. The Pi 5's node.** `rpi5` is on the tailnet and refuses ssh from alce as root and as the person ("tailnet
   policy does not permit you to SSH to this node"); the old `rpi5-bench` has been offline 81 days. What runs on `rpi5`

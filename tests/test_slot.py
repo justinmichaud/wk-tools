@@ -51,7 +51,7 @@ class TheDeploy(unittest.TestCase):
         self.assertEqual(r.code, 0, r.err)
         build, deploy = parts(added(w, "lin")[0])
         self.assertEqual(build[:2], ["fake-exec", "x"], "the build in the workspace's container")
-        self.assertEqual(deploy, ["sh", "-c", slot.PUSH, PRODUCTS] + Ssh("pi", "root").argv(["sh", "-c", slot.LAND, SLOT]),
+        self.assertEqual(deploy, ["sh", "-c", slot.PUSH, PRODUCTS] + Ssh("pi", "root", lan=True).argv(["sh", "-c", slot.LAND, SLOT]),
                          "the deploy on the builder: the products tarred to the board, as root, into its slot")
         self.assertEqual([c for c in r.calls if c.startswith("[pi]")], [], "nothing on the board until the task runs")
 

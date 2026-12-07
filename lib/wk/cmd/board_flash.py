@@ -36,7 +36,7 @@ from wk.core.act import die, info
 from wk.core.decl import Command, Opt
 from wk.core.errors import Unreachable
 from wk.core.hooks import OK, UNKNOWN
-from wk.core.machine import SSH, Ssh
+from wk.core.machine import Ssh
 from wk.core.vars import VARS
 from wk.tasks import launch
 
@@ -89,8 +89,9 @@ echo "slot $slot written: boot partition $boot, root $base$root"
 # from its third partition on where the rescue runs on that medium (the Pi 3's one card: its p1 and p2 are the rescue,
 # kept; the image's p3 to p8 land at the image's own offsets, and the MBR gains the image's entries 3 and 4, the extended
 # one whose chain was copied with the bytes). Read back by sha256 over the written bytes (the builder's stream against
-# the medium's), the two files for the first boot put on wkdata, then slot a booted once (`reboot "3"`), and the board
-# waited for under its own name. Nothing is stored on the rescue.
+# the medium's), the Wi-Fi block (the fleet's one network, as wpa_passphrase prints it) and the board's name put on wkdata for
+# the first boot, then slot a booted once (`reboot "3"`), and the board waited for as <name>.local. Nothing is stored
+# on the rescue.
 # On the builder: $0 the .wic.xz; prints the image's size in bytes and its partitions 3 and 4 as sfdisk dumps them (the
 # first MiB decompressed holds the MBR).
 TABLE = r"""xz --robot -l "$0" | awk -F'\t' '$1 == "totals" { print "size", $5 }'
@@ -110,7 +111,7 @@ ENTRIES = r"""printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && p
 """
 # On the rescue: $0 wkdata's partition, $1 the Wi-Fi network block, $2 the tailnet line; a mount of its own, unmounted.
 FILES = r"""m=/run/wk-first && mkdir -p "$m" && mount "$0" "$m" || exit
-printf '%s\n' "$1" > "$m/wk-wifi.conf" && chmod 600 "$m/wk-wifi.conf" && printf '%s\n' "$2" > "$m/wk-tailnet" && chmod 600 "$m/wk-tailnet"
+printf '%s\n' "$1" > "$m/wk-wifi.conf" && chmod 600 "$m/wk-wifi.conf" && printf '%s\n' "$2" > "$m/hostname"
 sync; umount "$m"
 """
 MIB = 1048576
@@ -129,10 +130,14 @@ def first(inv, board, version, image):
     medium = board.get("medium")
     if not medium:
         die("%s has no medium= in its conf: the device its rescue writes (/dev/sda, /dev/mmcblk0, /dev/nvme0n1)" % board.name)
-    wifi, tailnet = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("board-wifi", "board-tailnet"))
-    if not wifi or not tailnet:
-        die("the first boot's two files are not on %s: `wk key set board-wifi` (wpa_supplicant's network block) and `wk key set board-tailnet` "
-            "(a reusable auth key tagged as the servers are) on the controller, which its setup delivers here" % inv.fleet.hostname)
+    ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-password"))
+    if not ssid or not password:
+        die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-password` on the controller (the network moose and "
+            "tolken are on), which its setup delivers here" % inv.fleet.hostname)
+    block = inv.here.run(["wpa_passphrase", ssid.strip(), password.strip()])
+    if not block.ok or "psk=" not in block.out:
+        die("wpa_passphrase on %s made no network block: %s" % (inv.fleet.hostname, guards.said(block, "wpa_passphrase")))
+    wifi = "\n".join(line for line in block.out.splitlines() if not line.strip().startswith("#"))
     rescue = inv.machine(name)
     r = inv.here.run(["sh", "-c", TABLE, image])
     found = {}
@@ -159,8 +164,9 @@ def first(inv, board, version, image):
         info("%s runs on %s: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets" % (name, medium))
     else:
         info("%s runs on %s: the whole image goes to %s" % (name, root, medium))
-    to = Ssh(name, "root").argv(["dd", "of=" + medium, "bs=1M", "seek=%d" % (offset // MIB), "conv=fsync,notrunc"])
-    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1)] + to)
+    ssh = Ssh.of(inv.fleet.get(name))
+    to = ssh.argv(["dd", "of=" + medium, "bs=1M", "seek=%d" % (offset // MIB), "conv=fsync,notrunc"])
+    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1)] + to, env=ssh.env or None)
     if not r.ok:
         die("the image did not reach %s: %s" % (medium, guards.said(r, "the stream")))
     want = inv.here.run(["sh", "-c", SUM, image, str(offset + 1)]).out.strip()
@@ -172,10 +178,10 @@ def first(inv, board, version, image):
         r = rescue.act(["sh", "-c", ENTRIES, medium, ",".join(p3), ",".join(p4)])
         if not r.ok:
             die("the partition entries 3 and 4 were not written on %s: %s" % (medium, guards.said(r, "sfdisk -N")))
-    r = rescue.act(["sh", "-c", FILES, partition(medium, 8), wifi.strip(), "%s %s" % (board.name, tailnet.strip())])
+    r = rescue.act(["sh", "-c", FILES, partition(medium, 8), wifi.strip(), board.name])
     if not r.ok:
         die("the first boot's files were not put on %s: %s" % (partition(medium, 8), guards.said(r, "the mount of wkdata")))
-    info("slot a booted once from %s; %s joins the tailnet as itself" % (name, board.name))
+    info("slot a booted once from %s; %s answers %s.local on the LAN" % (name, board.name, board.name))
     try:
         rescue.act(["systemctl", "reboot", "3"])
     except Unreachable:
@@ -185,8 +191,8 @@ def first(inv, board, version, image):
     m = inv.machine(board.name)
     wait = VARS["wk_boot_wait"]
     if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
-        die("%s did not answer within %d s of its first boot: the one-shot expired, and its next boot is the rescue (%s); its Wi-Fi and its "
-            "tailnet key are what to check" % (board.name, wait, name))
+        die("%s did not answer within %d s of its first boot: the one-shot expired, and its next boot is the rescue (%s); its Wi-Fi is what "
+            "to check" % (board.name, wait, name))
     now = (m.read(guards.VERSION) or "").strip()
     if now != version:
         die("%s came up running %s, not %s" % (board.name, now, version))
@@ -262,7 +268,8 @@ def main(args, inv):
         return 0
     info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
     there = "%s/%s" % (IMAGES, wic[0])
-    r = inv.here.act(["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + SSH), image, "%s:%s/" % (Ssh(board.name, board.get("user")).to, IMAGES)])
+    ssh = Ssh.of(board)
+    r = inv.here.act(["rsync", "-a", "--mkpath", "-e", shlex.join(ssh.command), image, "%s:%s/" % (ssh.to, IMAGES)], env=ssh.env or None)
     if not r.ok:
         die("the image did not reach %s: %s" % (board.name, guards.said(r, "rsync")))
     r = c.m.act(["sh", "-c", WRITE, there, other])

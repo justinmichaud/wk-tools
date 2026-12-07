@@ -13,11 +13,17 @@ installs, checks or runs a command on it. Its file is named for the `Host` a per
 
     kind=remote
     user=me               ssh's User      (required)
+    lan=yes               a bench board's rescue on the same Wi-Fi as its builder: reached as <host>.local by password, its host key
+                          never saved (lib/wk/core/machine.py, LAN)      (optional)
+    host=rpi5             the name it answers to on the LAN where it is not the conf's      (optional, with lan=yes)
+    password=1            its login's password (empty for a Yocto debug image's root)      (optional, with lan=yes)
     host=name             ssh's HostName, when it is not the file's name      (optional)
     gateway=host          ssh's ProxyJump      (optional)
 
 A board is a bench board (a Raspberry Pi, PLAN.md K21b): it holds no workspace, has no driver and runs no wk; its image
-is its whole setup, built on its builder by `wk build <ws> <image>` and flashed by a person. Its keys:
+is its whole setup, built on its builder by `wk build <ws> <image>` and installed from its rescue by `wk board flash`. It
+is on the same Wi-Fi as its builder and on no tailnet: reached as root at <name>.local by password (empty: upstream's
+image is a debug image), its host key never saved. Its keys:
 
     kind=board
     builder=moose         the Linux server its images and builds are made on, and whose tasks reach it      (required)
