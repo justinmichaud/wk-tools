@@ -95,7 +95,7 @@ class Doctor(Boards):
         self.up("pi")
         r = self.doctor()
         self.assertEqual(r.code, 0, r.out)
-        self.assertEqual(r.out.splitlines()[:3], ["pi", "  ok       image          %s" % LINE, "  ok       binary         no browser running"])
+        self.assertEqual(r.out.splitlines()[:3], ["pi", "  ok       image          %s" % LINE, "  ok       firmware       firmware Apr 30 2025 10:00:00 Copyright (c) 2012 Broadcom version abc123 (release) (clean); bootloader 2025/12/08 12:00:00; kernel 6.6.63-v8-16k, 16384 byte pages; cmdline coherent_pool=1M root=/dev/mmcblk0p2 panic=10; thp always [madvise] never"])
         self.assertEqual(self.w.wk("doctor", "--on", "pi", on="desk").calls[0], "[lin] wk doctor --on pi", "typed on the builder")
 
     def test_another_target_or_no_file_is_bad_naming_a_reflash(self):
@@ -115,10 +115,10 @@ class Doctor(Boards):
         self.assertEqual(r.code, 4)
         self.assertEqual(r.out.splitlines()[:5], ["pi", "  unknown  image          pi does not answer ssh",
                                                   "           fix: wk board boot pi; if it still does not answer, check its power",
-                                                  "  unknown  binary         pi does not answer ssh", "           fix: wk board boot pi"])
+                                                  "  unknown  firmware       pi does not answer ssh", "           fix: wk board boot pi"])
         rows = [line.split()[:2] for line in r.out.splitlines()[1:] if not line.strip().startswith("fix:")]
         self.assertEqual({status for status, _ in rows}, {"unknown"})
-        self.assertEqual([name for _, name in rows], ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes",
+        self.assertEqual([name for _, name in rows], ["image", "firmware", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes",
                                                       "cache", "display", "gpu", "memory", "activity", "dmesg"])
 
     def test_a_board_holds_no_workspace(self):

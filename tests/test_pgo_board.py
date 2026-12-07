@@ -131,10 +131,10 @@ class InTheTasks(OnABoard):
             where, words = remote(leg)
             on = "/var/wk/bench/x/Release_%s.pgo/%s" % (T, plan)
             env = ["LD_LIBRARY_PATH=%s/lib" % gen_slot, "LLVM_PROFILE_FILE=%s/%%m_pid%%p.profraw" % profiles, "PATH=%s/bin:%s" % (gen_slot, suites.PATH),
-                   "WAYLAND_DISPLAY=wayland-1", "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1", "WEBKIT_EXEC_PATH=%s/bin" % gen_slot,
+                   "TMPDIR=" + suites.TMP, "WAYLAND_DISPLAY=wayland-1", "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1", "WEBKIT_EXEC_PATH=%s/bin" % gen_slot,
                    "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % gen_slot, "XDG_RUNTIME_DIR=/run/user/1000"]
             local = ["--local-copy", "/var/wk/payloads/%s-%s" % (copy, VARS["wk_" + copy]["commit"])] if copy else []
-            self.assertEqual(words, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', on, "python3",
+            self.assertEqual(words, ["env"] + env + ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', on, suites.TMP, "python3",
                                                      "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", plan, "--browser", "minibrowser-wpe",
                                                      "--platform", "linux", "--timeout", "7200", "--count", "1"] + local
                              + ["--diagnose-directory", on + "/diagnose", "--output-file", on + "/result.json"])

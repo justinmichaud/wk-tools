@@ -128,9 +128,9 @@ class TheSteps(OnABoard):
         self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["0-B", "0-A", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
         at = "/var/wk/bench/x/1-sp3/1-B"
         slot_y = "/var/wk/slots/y-wpe-release-pgo"
-        env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "WAYLAND_DISPLAY=wayland-1",
+        env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "TMPDIR=" + suites.TMP, "WAYLAND_DISPLAY=wayland-1",
                "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
-        self.assertEqual(benchmarks[3], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, "python3",
+        self.assertEqual(benchmarks[3], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, suites.TMP, "python3",
                                                                  "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", "speedometer3", "--browser",
                                                                  "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"]),
                                                                  "--local-copy", "/var/wk/payloads/" + SPEEDOMETER, "--diagnose-directory", at + "/diagnose",
@@ -326,7 +326,7 @@ class TheDoctor(OnABoard):
     def test_every_reading_row_ok_on_a_quiet_board(self):
         code, rows = self.rows()
         self.assertEqual(code, 0)
-        self.assertEqual(list(rows), ["image", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "activity", "dmesg"])
+        self.assertEqual(list(rows), ["image", "firmware", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "activity", "dmesg"])
         self.assertEqual({row[0] for row in rows.values()}, {"ok"})
         self.assertEqual(rows["display"][1], "card1-HDMI-A-1, 1920x1080 at 60.00 Hz, weston's socket")
 
@@ -338,7 +338,7 @@ class TheDoctor(OnABoard):
         code, rows = self.rows()
         self.assertEqual(code, 1)
         found = {name: row[0] for name, row in rows.items()}
-        self.assertEqual(found, dict(image="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
+        self.assertEqual(found, dict(image="ok", firmware="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
                                      processes="MISSING", cache="MISSING", display="MISSING", gpu="MISSING", memory="MISSING", activity="ok", dmesg="ok"))
         self.assertIn("the cores run at 1500 MHz, not 2400", rows["governor"][1])
         self.assertIn("0x50005: now under-voltage, throttling", rows["throttled"][1])

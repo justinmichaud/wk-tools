@@ -1434,7 +1434,13 @@ live claim without a board.**
       the journal since the leg's start), kept and printed, never voiding; the voids as they are. Done: each reading
       and fix against the fake world; the warm-up leg in the run's plan. Live: the same-build A/A at R 6 on the Pi 5,
       before and after (STATUS.md).
-- [ ] **K21b-17. The image's noise lines** (items 8). Needs K21b-14. Where: `bench.conf`, `wk-bench.bb`. Do: the
+- [x] **K21b-17. The image's noise lines** (items 8). (2026-12-07 night, in code: a board leg's TMPDIR on tmpfs (upstream's
+      linux driver gives each launch a fresh HOME under it, so the browser's cache and data never touch the card), THP
+      at madvise by a tmpfiles.d line, MotionMark's explicit 60 fps plan on every machine, the `firmware` row (the
+      firmware, the bootloader, the kernel and its page size, the command line, THP) read by the doctor and kept with
+      every run; the journal persistent on wkdata since K21b-14; MiniBrowser fullscreen is upstream's WPE driver's own
+      flag on both arms, and a compositor mode line is not written: the display guard already requires the plug's
+      1080p60; STATUS.md.) Needs K21b-14. Where: `bench.conf`, `wk-bench.bb`. Do: the
       browser's cache and data directories on tmpfs, THP `madvise`, `weston.ini` `mode=1920x1080@60`, MotionMark's
       `60fps` plan and MiniBrowser fullscreen in both arms (`suites.py`), journald persistent on `wkdata` (K21b-14), the
       firmware, bootloader, SDRAM config and page size read into the bench's record. Each a line, read back by `wk

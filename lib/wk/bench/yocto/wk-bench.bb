@@ -47,6 +47,11 @@ ExecStart=/usr/sbin/iw dev wlan0 set power_save off
 [Install]
 WantedBy=sys-subsystem-net-devices-wlan0.device
 UNIT
+    # Transparent huge pages at madvise, never always: khugepaged's background collapse under `always` is a night-long
+    # drift source, and madvise is what a user's distribution kernel gives WebKit (K21b-17). A tmpfiles.d line, applied at
+    # boot by systemd-tmpfiles.
+    install -d ${D}${libdir}/tmpfiles.d
+    echo 'w /sys/kernel/mm/transparent_hugepage/enabled - - - - madvise' > ${D}${libdir}/tmpfiles.d/wk-bench.conf
 }
 
-FILES:${PN} += "${systemd_system_unitdir}"
+FILES:${PN} += "${systemd_system_unitdir} ${libdir}/tmpfiles.d"

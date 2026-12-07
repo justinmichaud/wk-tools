@@ -213,6 +213,9 @@ class Board:
         # What a leg did (guards.ACTIVITY): counts a test may raise.
         self.counts = {"pswpout": 0, "pgmajfault": 12, "allocstall_normal": 0, "allocstall_movable": 0, "psi-memory": 0, "irq-brcmfmac": 500, "irq-mmc1": 20}
         machine.on(("sh", "-c", g.ACTIVITY), lambda call: "".join("%s=%d\n" % item for item in self.counts.items()))
+        machine.on(("sh", "-c", g.FIRMWARE), "firmware Apr 30 2025 10:00:00 Copyright (c) 2012 Broadcom version abc123 (release) (clean) \n"
+                   "bootloader 2025/12/08 12:00:00\nkernel 6.6.63-v8-16k, 16384 byte pages\ncmdline coherent_pool=1M root=/dev/mmcblk0p2 panic=10\n"
+                   "thp always [madvise] never\n")
 
     def set(self, **fields):
         self.__dict__.update(fields)

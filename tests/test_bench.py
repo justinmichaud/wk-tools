@@ -579,8 +579,8 @@ class TestTheBrowserSuites(AB):
         r = self.task("motionmark", "--preset", "mac-release-pgo", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
         out, src = RUN + "/1-motionmark/", "/home/u/wk/ws/x/src"
-        self.assertEqual(self.ran, [(src, self.run_benchmark("x", "motionmark", out, "1-A")), (src, self.run_benchmark("y", "motionmark", out, "1-B")),
-                                    (src, self.run_benchmark("y", "motionmark", out, "2-B")), (src, self.run_benchmark("x", "motionmark", out, "2-A")),
+        self.assertEqual(self.ran, [(src, self.run_benchmark("x", "motionmark1.3.1-60fps", out, "1-A")), (src, self.run_benchmark("y", "motionmark1.3.1-60fps", out, "1-B")),
+                                    (src, self.run_benchmark("y", "motionmark1.3.1-60fps", out, "2-B")), (src, self.run_benchmark("x", "motionmark1.3.1-60fps", out, "2-A")),
                                     (None, ["python3", src + "/Tools/Scripts/compare-results", "-a", out + "1-A/result.json", out + "2-A/result.json",
                                             "-b", out + "1-B/result.json", out + "2-B/result.json"])])
         self.assertEqual(self.summary(suite="motionmark").splitlines()[1:-1], COMPARED.splitlines())

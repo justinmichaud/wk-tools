@@ -321,6 +321,8 @@ def scores(pattern):
 # at, which catches a firmware cap that scaling_cur_freq hides and the sticky bits miss (K21b-16; AB-STATUS.md "Noise
 # and perturbation, revised", item 1). `-x,` is one line an event: value,unit,event,...
 PERF = ["perf", "stat", "-x,", "-e", "cycles,task-clock", "-o"]
+# Where a board leg's browser keeps its temporary files: /run is tmpfs on the image.
+TMP = "/run/wk/tmp"
 
 
 def counted(run, name, argv):
@@ -341,8 +343,10 @@ def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
     build's collection (lib/wk/bench/pgo.py: `--count 1`, LLVM_PROFILE_FILE)."""
     at, out = there(run, name), "%s/%s" % (run.base, name)
     local = ["--local-copy", payload(run, copy)] if copy else []
-    env = dict(slot.env(built), PATH=built + "/bin:" + PATH, **slot.WESTON, **(env or {}))
-    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" && mkdir -p "$0" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at,
+    # The browser's profile (its cache and data: upstream's linux driver gives each launch a fresh HOME under TMPDIR)
+    # on tmpfs (TMP, under /run), never the card: an SD card's garbage-collection stalls are no WebKit change's (K21b-17).
+    env = dict(slot.env(built), PATH=built + "/bin:" + PATH, TMPDIR=TMP, **slot.WESTON, **(env or {}))
+    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, TMP,
                              "python3", tools(run) + "/Tools/Scripts/run-benchmark",
                              "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(timeout)] + list(more)
                        + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),
@@ -404,7 +408,10 @@ SUITES = (
           names=True, ready=ready(benched)),
     Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer2")),
     Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer3", "speedometer3")),
-    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("motionmark")),
+    # MotionMark's explicit 60 fps plan (upstream's motionmark1.3.1-60fps: the 1.3.1 plan with its frame-rate detection
+    # replaced by 60; K21b-17): a plug's or a compositor's detected rate is never a variable between arms, and the score is
+    # its rAF rate's at 60 on every machine alike.
+    Suite("motionmark", "MotionMark in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("motionmark1.3.1-60fps")),
 )
 
 

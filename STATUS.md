@@ -5541,3 +5541,20 @@ and the kernel line moved to the second run-benchmark run), a warm-up leg that t
 band waited for between legs; the doctor's rows; the PGO collection's steps. Not run: perf's PMU on each model (the
 A53's, A72's and A76's are in the device trees; `<not supported>` reads unknown), the target temperature against a real
 Pi 5 under its fan curve, BusyBox awk on /proc/interrupts, xz's and dd's speed (K21b-15).
+
+## K21b-17, the image's noise lines: in code, 2026-12-07 night (not run)
+
+Read first in upstream at c192da3a: the Linux browser driver gives every launch a fresh HOME under TMPDIR (its
+`prepare_env`, `tempfile.mkdtemp`), so the browser's cache and data are already per iteration and the one thing to fix
+is where that directory lives; the WPE MiniBrowser driver passes `--fullscreen` itself (`linux_minibrowserwpe_driver.py`),
+on both arms by construction; `motionmark1.3.1-60fps.plan` is the 1.3.1 plan with a patch that replaces the frame-rate
+detection by 60. So: a board leg's environment carries `TMPDIR=/run/wk/tmp` (tmpfs; made and emptied with the leg's
+directory), `wk-bench.bb` installs a tmpfiles.d line putting transparent huge pages at `madvise` (never `always`, whose
+khugepaged is a night-long drift source), the `motionmark` suite runs the 60 fps plan on the Mac and a board alike (the
+PGO collection keeps upstream's `motionmark`, collect-pgo-profiles' own plan), and a `firmware` row (never a void) reads
+`vcgencmd version`, the bootloader's version where there is one, the kernel and its page size, the command line and
+THP, in `wk doctor --on <board>` and in every run's guards.json at its start. Not written: a weston.ini mode line (the
+display guard requires the plug's 1920x1080 at 60 Hz already, and the person's plugs are 1080p60; a line would be a
+second place for the same fact). Tests: the leg's words and environment (test_bench_board, test_pgo_board), the
+doctor's rows, the Mac's plan name (test_bench). Not run: tmpfiles' write to the THP knob on the Pi kernels, the plan's
+patch on a board's MotionMark.

@@ -182,7 +182,7 @@ class TheBinaryGuard(unittest.TestCase):
         w.machines["pi"].files[guards.VERSION] = LINE + "\n"
         w.machines["pi"].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, process(412) + "read\n"))
         r = w.wk("doctor", "--on", "pi")
-        self.assertEqual((r.code, r.out.splitlines()[1:3]), (0, ["  ok       image          %s" % LINE, "  ok       binary         WPEWebProcess 412: "
+        self.assertEqual((r.code, r.out.splitlines()[1:4:2]), (0, ["  ok       image          %s" % LINE, "  ok       binary         WPEWebProcess 412: "
                                                                  "%s/bin/WPEWebProcess with %s/lib/%s" % (SLOT, SLOT, LIB)]))
         w.machines["pi"].on(("sh", "-c", guards.RUNNING), lambda call: Result(0, process(412, lib="/usr/lib/" + LIB) + "read\n"))
         r = w.wk("doctor", "--on", "pi")

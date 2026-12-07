@@ -694,6 +694,14 @@ GPU = ("v3d", "vc4")
 # reading. A first number, as K18 says of every board number, for the first A/A to correct.
 MEMORY_FLOOR_MB = 100
 DMESG = ["sh", "-c", "cat /proc/uptime && dmesg"]
+# What a result must name and two arms must share (K21b-17): the firmware's version, the bootloader's (the Pi 4 and 5;
+# the Pi 3 has none), the kernel and its page size, the kernel's command line (THP's state read back too).
+FIRMWARE = r"""echo "firmware $(vcgencmd version | tr '\n' ' ')"
+echo "bootloader $(vcgencmd bootloader_version 2>/dev/null | head -n 1)"
+echo "kernel $(uname -r), $(getconf PAGESIZE) byte pages"
+echo "cmdline $(cat /proc/cmdline)"
+echo "thp $(cat /sys/kernel/mm/transparent_hugepage/enabled)"
+"""
 # The kernel's lines that void a leg they appear in (Krun's rule, a line is a reading first: these are the ones the old
 # lab saw spoil a board's leg: under-voltage and throttling, the OOM killer, a USB reset of the SSD, brcmfmac's Wi-Fi
 # driver reassociating). A guess to be corrected by the measured list K22 asks for.
@@ -897,6 +905,16 @@ def gpu(c):
     return DoctorRow("gpu", OK, "%s; /dev/dri/card0" % ", ".join(drivers))
 
 
+def firmware(c):
+    """The firmware, the bootloader, the kernel and its page size, the command line, THP: a reading, kept with every run,
+    never a void; a result names them, and two arms share them by construction (one image)."""
+    r = c.m.run(["sh", "-c", FIRMWARE])
+    lines = [" ".join(line.split()) for line in r.out.splitlines() if line.strip()]
+    if not r.ok or not any(line.startswith("firmware ") for line in lines):
+        return DoctorRow("firmware", UNKNOWN, said(r, "vcgencmd version"))
+    return DoctorRow("firmware", OK, "; ".join(lines))
+
+
 def activity(c):
     """What a leg did to the board (ACTIVITY), as deltas from the task's previous reading: a reading, never a void."""
     r = c.m.run(["sh", "-c", ACTIVITY])
@@ -987,6 +1005,7 @@ GUARDS = (
     Guard("cpu", SERVERS, busiest),
     Guard("products", SERVERS, products, bench=True),
     Guard("image", BOARD, image),
+    Guard("firmware", BOARD, firmware),
     Guard("products", BOARD, slotted, bench=True),
     Guard("binary", BOARD, binary),
     Guard("governor", BOARD, governor, fix=governor_fix, restore=governor_restore),
