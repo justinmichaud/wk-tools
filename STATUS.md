@@ -5379,3 +5379,20 @@ copy. The fragment is deleted; the extras are tailscale+bench. The fragments' ch
 images rebuild from the sstate (minutes to the SDK step). Also seen: the rpi4 image's second run reused 9604 of 13266
 tasks, the rpi5's 13187: the shared sstate under the wk home works across the two targets.
 
+## The first image, the first A/A result, and two findings, 2026-12-07 00:40 to 02:00
+
+- **image-rpi4-64 built** on moose (task 26, 2026-12-07 00:41, from the warm sstate; the first wk image):
+  `webkit-dev-ci-tools.wic.xz` 758 MB, its `.wic.bmap`, the `.tar.xz` 739 MB, `wk-built` recording c192da3a's workspace,
+  patch 0001's sha and upstream's version line `rpi4-64bits-mesa f39b751b7ddd47fa48d8a54c24edd9ed`. The Pi 5's image
+  builds behind it. Flashing is the person's (`wk build --help`).
+- **The js3 A/A on tolken, 2 rounds, end to end** (aa-tolken-a:bench:js3, JetStream 3 in jsc-release-pgo, both arms
+  c192da3a): a 510.31, b 511.95, p 0.447, "Results ARE NOT significant". The whole path ran as designed: the three-task
+  PGO builds through patch 0001, the collections after their rests, compare-results over the stitched legs.
+- **Arm B's mac-release-pgo passed all three phases** under thin LTO (its measured build linked), the first complete
+  Xcode PGO build in wk. **Arm A's measured build failed** in the same tree with the linker crashing: `clang++: error:
+  unable to execute command: Abort trap: 6 ... linker command failed due to signal` linking
+  `testLibJSCToolsHelper` (JavaScriptCore's tools test helper), after its own instrumented build and collection
+  passed; the other arm's identical link succeeded minutes before. Re-typed `wk ab aa` at 02:00 to run it again; if
+  it recurs, ld64 under thin LTO with the profile is the suspect, to be read in its own log.
+- **A re-typed `wk ab` re-queues every PGO build** (done ones too): K21c.
+

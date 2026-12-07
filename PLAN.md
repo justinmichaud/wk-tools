@@ -1232,6 +1232,15 @@ results directory and the log. What follows is the design after that decision.
       wants is that build, kept ("<ws>: <preset> is already building: kept"), and the chain goes on. Likewise a bench:
       one of A's that `wk status <a> --json` there lists as queued or running is kept ("<ws>: bench <suite> is already
       queued: kept"), not queued twice (tolken's queue, 2026-12-06; in code the same day).
+- [ ] **K21c. `wk ab` keeps a build that is done and recorded** (2026-12-07 02:00, found live: each re-typed `wk ab aa ...`
+      on tolken re-queued every PGO build of both arms, done ones included, since a PGO build "runs all three phases
+      again" (adf34348's docstring) and `wk ab` keeps only what is queued or running; a night's chain re-typed after one
+      failed phase costs the whole chain again, about four hours). Do: `wk build` of a PGO preset whose measured
+      products' record (`wk-built`: the commit, the preset, the patches, the profile's sha) matches the workspace's
+      HEAD and wk's patches ends at once, "built already", queuing nothing (the plain presets keep upstream's
+      incremental build); `wk ab` then types it and prints "kept". A phase that failed leaves no complete record, so
+      the chain re-runs from its first phase; resuming at the failed phase (gen's products and collect's profile
+      recorded and matching) is the second half of this item. Tests against the fake world and the record.
 - [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the
