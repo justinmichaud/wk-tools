@@ -29,8 +29,8 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(r.code, 0)
         self.assertEqual(r.err.splitlines()[0], "==> x:build:image-rpi3-32-buildroot: 13 jobs at 4608 MB each")
         self.assertEqual(r.err.splitlines()[2:4], ["==> the image is in %s/image-rpi3-32-buildroot (wk-built names its files)" % OUT,
-                                                   "    flash it: bmaptool copy --nobmap %s/image-rpi3-32-buildroot/sdcard.img "
-                                                   "/dev/<the board's medium>" % OUT])
+                                                   "    install it: `wk board flash <board> <ws>` (from the board's rescue the first time, into an arm's slot "
+                                                   "after; `wk build --help` says more)"])
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.BUILDROOT_IMAGE, OUT + "/image-rpi3-32-buildroot",
                                             "image-rpi3-32-buildroot", "raspberrypi3_wpe_2_46_cog_defconfig", webkit.BR_EXTERNAL,
                                             OUT + "/buildroot/image-rpi3-32-buildroot", HOME + "/cache/buildroot", "13",

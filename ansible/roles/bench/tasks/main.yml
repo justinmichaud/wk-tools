@@ -34,23 +34,32 @@
   become: true
   when: "'linux' in group_names and wk_bench_scipy.rc != 0"
 
-# A bench board's builder runs, on the server itself (its ssh has the tailnet's host keys, a workspace's container has
-# not), the rsync that gives the board what its legs read and micro's run-jsc-benchmarks --remote, a Ruby script
-# (PLAN.md K21b-6).
-- name: Ask the system for ruby and rsync
+# A bench board's builder runs, on the server itself (a workspace's container has no way to a board), the rsync that gives
+# the board what its legs read and micro's run-jsc-benchmarks --remote, a Ruby script (PLAN.md K21b-6); it reaches a
+# board as <name>.local, which libnss-mdns resolves through avahi-daemon (K21b-25), and makes the board's Wi-Fi block
+# with wpa_passphrase at its first install (K21b-22).
+- name: Ask the system for ruby, rsync, avahi, mdns and wpa_passphrase
   ansible.builtin.command:
-    argv: [sh, -c, "command -v ruby && command -v rsync"]
+    argv: [sh, -c, "command -v ruby && command -v rsync && command -v avahi-daemon && command -v wpa_passphrase && grep -q mdns4 /etc/nsswitch.conf"]
   register: wk_bench_remote
   changed_when: false
   failed_when: false
   check_mode: false
   when: "'linux' in group_names"
 
-- name: Install ruby and rsync for a board's benchmarks
+- name: Install ruby, rsync, avahi, mdns and wpa_passphrase for a board's benchmarks
   ansible.builtin.apt:
-    name: [ruby, rsync, libnss-mdns, wpasupplicant]
+    name: [ruby, rsync, avahi-daemon, libnss-mdns, wpasupplicant]
   become: true
   when: "'linux' in group_names and wk_bench_remote.rc != 0"
+
+- name: Keep avahi running, for <name>.local
+  ansible.builtin.systemd:
+    name: avahi-daemon
+    state: started
+    enabled: true
+  become: true
+  when: "'linux' in group_names"
 
 - name: Ask for pueued's screen capture on a Mac
   ansible.builtin.import_tasks: screen.yml

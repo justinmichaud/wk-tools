@@ -5830,3 +5830,12 @@ superseded; they are rebuilt after this deploys.
 Also (Q35): a bench's legs on a board boot their arm's slot (A in a, B in b) whatever the two images' hashes, so an A/B
 on a board is always of whole images and a boot at every change of arm; the one-image shortcut of K21b-23's step 3 is
 gone (`run.on_image` takes the slot). The collection still boots the slot holding its image.
+
+## The deploy of K21b-25 to moose, and the LAN probe, 2026-12-07 19:5x (live)
+
+`wk machine setup moose` (ok=72 changed=2): wk at c80c7292; `wpa_passphrase` is on moose. From moose, `getent hosts`
+answered nothing for `rpi4-rescue.local`, `rpi3-rescue.local` and `rpi5.local`: moose itself resolves no mDNS (no
+avahi-daemon, no libnss-mdns, `hosts: files dns`), since the bench role installed its packages only where ruby or rsync
+were missing; the role now asks for all five and keeps avahi running (committed with this). Whether the three rescues
+answer mDNS at all is read after the next setup (Q37). The two images are building again without tailscale (tasks 32
+and 33).

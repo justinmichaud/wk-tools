@@ -22,16 +22,12 @@ into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cr
 (`--build-image`) in its own workdir, WebKitBuild/CrossToolChains/<target>/ (hours the first time; the downloads and
 Yocto's shared state are kept in the wk home's cache/yocto/). The images are copied to <ws>/build/<preset>/, and
 `wk-built` there names the commit, upstream's version line (`<target> <hash>`, which the image carries as
-/usr/share/cross-target-info-version) and the files. A person flashes the image onto the board's medium once, with
-upstream's way, `bmaptool copy <ws>/build/<preset>/<image>.wic.xz /dev/<the medium>` (it reads the .wic.bmap beside
-it), one whole-medium flash for every board (the Pi 5's SD card, the Pi 4's USB SSD, the Pi 3's SD card), then puts
-two files on the medium's boot partition (vfat, labelled boot), which are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
-`wk-tailnet`, one line `<the board's name> <a one-off auth key tagged as the servers are>` (the tailnet's admin
-console makes it). The board's first boot spends both, removes them, and joins the tailnet with Tailscale SSH under
-that name. The medium holds two slots (the `ab` extra, K21b-14: slot a's OS files at the boot partition's root and
-slot b's under b/, a root partition each, both the image's at first, and wkdata, which an image change keeps), and
-recovers by the firmware's one-shot tryboot (the board's `wk-ab slot|try|commit`), so every boot is a bench image and a
-later image reaches the board over the tailnet (K21b-15).
+/usr/share/cross-target-info-version) and the files. Nothing is flashed by hand: `wk board flash <board> <ws>` installs
+the image from the board's rescue the first time and writes an arm's slot afterwards (K21b-22, K21b-25); the board's
+name and the fleet's Wi-Fi reach it then, from the controller's store (`wk key set wifi-ssid`, `wk key set
+wifi-password`). The medium holds three systems (the `ab` extra, K21b-21: the rescue, arm a and arm b, each a boot
+partition and a root, and wkdata, which an image change keeps), the rescue the default boot and an arm booted once by
+the board's `wk-ab boot a|b`, so a failed boot lands in the rescue and an A/B is of whole images, a boot per leg.
 
 `wk build <ws> wpe-release --on <board>` builds WPE for a bench board (PLAN.md K21b-3): typed anywhere, it runs on the
 board's builder, in the workspace there, as upstream's cross build, `build-webkit --wpe --release
@@ -53,8 +49,7 @@ task: wk's patches applied, then the fork's container (Ubuntu 22.04, lib/wk/benc
 host's podman when it is missing, and in it `make <defconfig>` then `make wpewebkit-rebuild all`, the WebKit being the
 workspace's checkout (WPEWEBKIT_OVERRIDE_SRCDIR), the output under <ws>/build/buildroot/<preset>/, the downloads and
 ccache in the wk home's cache/buildroot/. sdcard.img is copied to <ws>/build/<preset>/ with `wk-built` (the commit, the
-fork's commit and the defconfig, the files); it is flashed whole with `bmaptool copy --nobmap`, and takes the same two
-files on its boot partition.
+fork's commit and the defconfig, the files); its two slots are K21b-14b's.
 
 A build of another preset than the workspace's running one is queued behind it.
 
@@ -73,9 +68,7 @@ from wk.core.vars import VARS
 from wk.tasks import GROUP, launch
 
 FLASH = """the image is in %(out)s (wk-built names its files)
-    flash it: bmaptool copy %(image)s /dev/<the board's medium>
-    then on the medium's boot partition: wk-wifi.conf (`wpa_passphrase <ssid> <password>` prints it) and wk-tailnet
-    (one line: <the board's name> <a one-off auth key tagged as the servers are>); `wk build --help` says more"""
+    install it: `wk board flash <board> <ws>` (from the board's rescue the first time, into an arm's slot after; `wk build --help` says more)"""
 COMMAND = Command(on=SERVERS, more=webkit.presets_help, takes=("ws", "preset?"), board=True,
                   opts=(Opt("--detach", "return once the build is queued"), Opt("--kill", "kill this workspace's build")))
 
@@ -129,10 +122,7 @@ def main(args, inv):
     if preset.system in webkit.IMAGES:
         launch.start(inv, ws, preset, "build", args.detach, lambda jobs: webkit.image_argv(preset, inv.wk_home, out, jobs))
         if not args.detach and not act.flags.dry_run:
-            where = webkit.output(preset, out)
-            # A Buildroot image has no block map beside it, which bmaptool is told.
-            image = where + "/<image>.wic.xz" if preset.system == webkit.YOCTO else "--nobmap %s/sdcard.img" % where
-            info(FLASH % {"out": where, "image": image})
+            info(FLASH % {"out": webkit.output(preset, out)})
         return 0
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
