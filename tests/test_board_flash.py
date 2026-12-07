@@ -260,9 +260,9 @@ class FirstInstall(unittest.TestCase):
         self.assertIn("==> /dev/sda written and read back (%s, 27262976000 bytes from 0)\n" % SHA, r.err)
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e]
         self.assertEqual(len(stream), 1)
-        self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz 1 '' ssh", stream[0], "nothing before the bytes: the login is root")
+        self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz '' ssh", stream[0], "nothing before the bytes: the login is root")
         self.assertIn("root@four-rescue.local", stream[0])
-        self.assertIn("dd of=/dev/sda bs=1M seek=0 conv=fsync,notrunc", stream[0])
+        self.assertIn("/dev/sda 1 0", stream[0], "the rescue decompresses the stream and lands it whole from its first byte")
         rescue = [e for e in r.effects if e.startswith("[four-rescue]")]
         self.assertEqual(len(rescue), 3, rescue)
         self.assertIn("/dev/sda8", rescue[0])
@@ -287,7 +287,7 @@ class FirstInstall(unittest.TestCase):
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e][0]
         self.assertIn("jmichaud@192.168.1.45", stream)
         self.assertIn("sudo -S -k -p", stream)
-        self.assertIn("webkit-dev-ci-tools.wic.xz 1 '1\n' ssh", stream, "the password's line goes down the stream before the bytes")
+        self.assertIn("webkit-dev-ci-tools.wic.xz '1\n' ssh", stream, "the password's line goes down the stream before the bytes")
         rescue = [e for e in r.effects if e.startswith("[five-rescue]")]
         self.assertTrue(rescue[1].endswith(" /dev/sda3 /dev/nvme0n1p1"), "the update goes on the NVMe's boot partition, the rescue's own")
         self.assertEqual(rescue[2], "[five-rescue] systemctl reboot")
@@ -311,8 +311,8 @@ class FirstInstall(unittest.TestCase):
         self.assertIn("==> three-rescue runs on /dev/mmcblk0: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets\n", r.err)
         offset = 13246464 * 512
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e][0]
-        self.assertIn("webkit-dev-ci-tools.wic.xz %d '' ssh" % (offset + 1), stream)
-        self.assertIn("dd of=/dev/mmcblk0 bs=1M seek=%d conv=fsync,notrunc" % (offset // board_flash.MIB), stream)
+        self.assertIn("webkit-dev-ci-tools.wic.xz '' ssh", stream)
+        self.assertIn("/dev/mmcblk0 %d %d" % (offset + 1, offset // board_flash.MIB), stream, "the rescue lands the bytes from the image's third partition on")
         self.assertIn("==> /dev/mmcblk0 written and read back (%s, %d bytes from %d)\n" % (SHA, 27262976000 - offset, offset), r.err)
         rescue = [e for e in r.effects if e.startswith("[three-rescue]")]
         self.assertEqual(len(rescue), 4, rescue)

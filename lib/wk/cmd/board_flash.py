@@ -85,7 +85,8 @@ echo "slot $slot written: boot partition $boot, root $base$root"
 
 
 # The first install (PLAN.md K21b-22), typed on the builder, written by the board's rescue (the conf's rescue=, a remote
-# conf wk reaches as root): the image streamed from the builder over ssh into the medium (the conf's medium=), whole, or
+# conf wk reaches as root): the image streamed from the builder over ssh, compressed as it is, and decompressed by the
+# rescue into the medium (the conf's medium=), whole, or
 # from its third partition on where the rescue runs on that medium (the Pi 3's one card: its p1 and p2 are the rescue,
 # kept; the image's p3 to p8 land at the image's own offsets, and the MBR gains the image's entries 3 and 4, the extended
 # one whose chain was copied with the bytes). Read back by sha256 over the written bytes (the builder's stream against
@@ -104,10 +105,13 @@ sfdisk -d "$0.mbr" 2>/dev/null | awk '$1 ~ /mbr[34]$/ { for (i = 3; i < NF; i++)
     for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i == "type=") y = $(i+1) }; print n, s, z, y }'
 rm -f "$0.mbr"
 """
-# On the builder: $0 the .wic.xz, $1 the first byte to send (1-based, tail's), $2 what the rescue's ssh reads before the
-# bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh and
-# its dd.
-STREAM = r"""{ printf '%s' "$2"; xz -dc "$0" | tail -c +"$1"; } | { shift 3; exec "$@"; }"""
+# On the builder: $0 the .wic.xz, sent as it is (a tenth of the bytes it holds: the image is mostly its empty roots, and
+# the Wi-Fi is the slow link; the rescue decompresses, xz being on every rescue), $1 what the rescue's ssh reads before
+# the bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh
+# and its LAND.
+STREAM = r"""{ printf '%s' "$1"; cat "$0"; } | { shift 2; exec "$@"; }"""
+# On the rescue: the .wic.xz on stdin; $0 the medium, $1 the first byte to write (1-based, tail's), $2 the MiB it lands at.
+LAND = r"""xz -dc | tail -c +"$1" | dd of="$0" bs=1M seek="$2" conv=fsync,notrunc"""
 SUM = r"""xz -dc "$0" | tail -c +"$1" | sha256sum | cut -d' ' -f1"""
 # On the rescue: $0 the medium, $1 the first MiB written, $2 the bytes written.
 READ = r"""dd if="$0" bs=1M skip="$1" 2>/dev/null | head -c "$2" | sha256sum | cut -d' ' -f1"""
@@ -193,8 +197,8 @@ def first(inv, board, version, image):
     else:
         info("%s runs on %s: the whole image goes to %s" % (name, root, medium))
     ssh = Ssh.of(inv.fleet.get(name))
-    to = ssh.argv(["dd", "of=" + medium, "bs=1M", "seek=%d" % (offset // MIB), "conv=fsync,notrunc"])
-    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1), ssh.stdin] + to, env=ssh.env or None)
+    to = ssh.argv(["sh", "-c", LAND, medium, str(offset + 1), str(offset // MIB)])
+    r = inv.here.act(["sh", "-c", STREAM, image, ssh.stdin] + to, env=ssh.env or None)
     if not r.ok:
         die("the image did not reach %s: %s" % (medium, guards.said(r, "the stream")))
     want = inv.here.run(["sh", "-c", SUM, image, str(offset + 1)]).out.strip()
