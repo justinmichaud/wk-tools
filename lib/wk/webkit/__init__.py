@@ -240,6 +240,12 @@ def same_patches(recorded):
     return len(now) == len(then) and all(a == b or b == a.split(":")[0] + ":skipped" for a, b in zip(now, then))
 
 
+def current(record, head):
+    """Whether a build's record (`record`'s) is of the commit `head` with wk's patches as they are: the products guard's
+    judgement (wk.bench.guards.built), which a PGO phase reads of its own products before building (wk.bench.pgo)."""
+    return record is not None and record[0] == head and same_patches(record[2])
+
+
 def built(preset, out):
     """The file in a build's output directory that names the commit it was last built of, its preset and wk's patches."""
     return "%s/%s" % (output(preset, out), BUILT)

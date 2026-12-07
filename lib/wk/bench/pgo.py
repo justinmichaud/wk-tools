@@ -6,7 +6,8 @@ board), which reads its phase from its own label (`phase`):
 
   1. gen, in the build group: the plain preset built with profile generation (`ENABLE_LLVM_PROFILE_GENERATION=YES` for
      Xcode, `-DENABLE_LLVM_PROFILE_GENERATION=ON` for CMake) into products of its own, `<products>-gen`, so a killed
-     build re-runs where it stopped;
+     build re-runs where it stopped (when its products carry a complete record of this build; without one they are
+     removed first, `Build.fresh`);
   2. collect, in the build group, and for a board in the board's group on its builder (one task at a time per board, as
      its benchmarks, so a collection does not hold the build slot idle): for a Mac's port, upstream's own
      `Tools/Scripts/collect-pgo-profiles` (the person, 2026-12-05: "PGO when using the upstream collection script is
@@ -34,7 +35,8 @@ board), which reads its phase from its own label (`phase`):
   3. use, in the build group: the plain preset built with the profile and full LTO (the person, Q10: full LTO, otherwise
      upstream's defaults, and on the Mac thin LTO while full does not link, MAC_LTO: `--lto-mode=thin WK_ENABLE_CLANG_PGO_USE=YES WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=<pgo>/
      compressed` for Xcode, `-DLTO_MODE=full -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=<merged>` for CMake, with lld and
-     `-z now` on Linux, N19), into the PGO preset's products, recorded in `wk-built` as any build, with a last line
+     `-z now` on Linux, N19), into the PGO preset's products (removed first when they carry no complete record of this
+     build, `Build.fresh`), recorded in `wk-built` as any build, with a last line
      `profile <file>:<sha256> ...`; for a board then deployed as its slot, `<ws>-<preset>`, wk-built and that line with it.
 
 The collection starts as a benchmark's task does (run.start): the waits waited out (the rest after its own instrumented
@@ -321,9 +323,30 @@ class Build:
         self.say("%d jobs" % jobs)
         return jobs
 
+    def fresh(self, preset):
+        """A phase whose products carry no complete record starts from a clean products directory: the directory (the
+        build's WEBKIT_OUTPUTDIR, which holds `wk-built`) removed when it is there and its record is not of this build (the
+        products guard's judgement, webkit.current: this commit, wk's patches as they are), because it then holds what a
+        failed or other attempt left, built with other flags, and upstream's incremental build does not recover from that
+        (tolken, 2026-12-07 02:40, aa-tolken-a's mac-release-pgo:use, twice: Release-pgo had first served a full-LTO
+        measured build, which left `testLibJSCToolsHelper_lto.o` a file, full LTO's object_path_lto, and the thin-LTO link
+        then ended on "LLVM ERROR: Unexistent dir: '.../testLibJSCToolsHelper_lto.o'"; arm B's, which never saw full
+        LTO, linked). A directory whose record is of this build is left to upstream's incremental build. None, or why not."""
+        where = webkit.output(preset, self.out)
+        if not self.m.exists(where):
+            return None
+        head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
+        if not head.ok:
+            return "git rev-parse HEAD in %s exited %d: %s" % (self.src, head.rc, (head.err or head.out).strip())
+        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip()):
+            return None
+        self.m.remove(where)
+        self.say("removed %s: no complete record" % where)
+        return None
+
     def generate(self):
         self.say("phase 1, the instrumented build: " + self.gen.name)
-        failed = self.step(self.build(self.gen, self.jobs()))
+        failed = self.fresh(self.gen) or self.step(self.build(self.gen, self.jobs()))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)
         return self.end(["instrumented: %s; the collection follows (%s)" % (webkit.products(self.gen, self.out), label(self.ws.name, self.preset, "collect"))], 0)
@@ -375,7 +398,7 @@ class Build:
                              % (self.base, label(self.ws.name, self.preset, "collect"))], 1)
         merged = self.profiles()[0][1]
         done = measured(self.preset, self.kind, self.base, merged, self.board)
-        failed = self.step(self.build(done, self.jobs()))
+        failed = self.fresh(done) or self.step(self.build(done, self.jobs()))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)
         built = webkit.built(done, self.out)

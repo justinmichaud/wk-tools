@@ -5396,3 +5396,21 @@ tasks, the rpi5's 13187: the shared sstate under the wk home works across the tw
   it recurs, ld64 under thin LTO with the profile is the suspect, to be read in its own log.
 - **A re-typed `wk ab` re-queues every PGO build** (done ones too): K21c.
 
+
+## Arm A's measured Xcode build failed twice on its own products directory: a PGO phase without a record starts clean: in code, 2026-12-07 (not run)
+
+tolken, 2026-12-07 02:40, aa-tolken-a's `mac-release-pgo:use`, twice (the re-typed `wk ab aa` above), the link of
+`testLibJSCToolsHelper`:
+
+    LLVM ERROR: Unexistent dir: '/Users/jmichaud/wk/ws/aa-tolken-a/build/Release-pgo/JavaScriptCore.build/Release/testLibJSCToolsHelper.build/Objects-normal/arm64/testLibJSCToolsHelper_lto.o'
+    clang++: error: unable to execute command: Abort trap: 6
+
+Not ld64 under thin LTO as suspected: arm A's `Release-pgo` had first served the full-LTO measured build (before
+d4b3bf00), whose `-object_path_lto` is a file, so `<target>_lto.o` was left a file; thin LTO wants a directory of that
+name, and Xcode's incremental build does not recover. Arm B's `Release-pgo` never saw full LTO and linked. The rule now
+(`Build.fresh` in lib/wk/bench/pgo.py): before the gen phase builds into `<products>-gen` and before the use phase
+builds into the measured products, a products directory (the WEBKIT_OUTPUTDIR holding `wk-built`) that exists and
+whose record is not of this build (none, another commit, or wk's patches as they were: the products guard's
+judgement, now `webkit.current`) is removed, and the phase's log says `removed <dir>: no complete record`; one whose
+record matches is left to upstream's incremental build. CMake and Xcode alike. Tested in tests/test_pgo.py; not run
+on a machine. The next `wk ab aa` on tolken clears arm A's Release-pgo by itself.

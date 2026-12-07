@@ -81,15 +81,15 @@ class Pgo(unittest.TestCase):
         """The three tasks in turn, each re-entering wk as its task does: its own label runs in the build group while it
         does (moose, 2026-12-05: the first live task ended at once on "x is already building"), and it ends before the next
         starts. Their outputs one after the other; the first that fails ends it."""
-        tasks, out = self.w.tasks(self.here), ""
+        tasks, out, effects = self.w.tasks(self.here), "", []
         for phase in pgo.PHASES:
             id = tasks.add(["wk"], "x:build:%s:%s" % (preset, phase), group="build")
             r = self.w.wk("build", "x", preset, env=TASK)
             tasks.finish(id, r.code)
-            out += r.out
+            out, effects = out + r.out, effects + r.effects
             if r.code:
                 break
-        return dataclasses.replace(r, out=out)
+        return dataclasses.replace(r, out=out, effects=effects)
 
     def commands(self):
         return [(cwd, " ".join(cmd)) for cwd, cmd in self.ran]
@@ -214,6 +214,39 @@ class TestAMacBuild(Pgo):
         with tempfile.TemporaryDirectory() as empty:
             r = subprocess.run([sys.executable, "-I", suites.HARNESS, "--plan", "speedometer3"], cwd=empty, capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stderr), (1, "harness: not run from a WebKit checkout, there is no Tools/Scripts/run-benchmark under %s\n" % empty))
+
+
+    def stale(self, products, record):
+        """A products directory an earlier attempt left: an object of its, and `record` as its wk-built (None: none)."""
+        self.m.files[products + "/JavaScriptCore.build/Release/testLibJSCToolsHelper.build/Objects-normal/arm64/testLibJSCToolsHelper_lto.o"] = ""
+        if record is not None:
+            self.m.files[products + "/wk-built"] = record
+
+    def test_products_without_a_complete_record_are_removed_before_their_phase_builds(self):
+        # tolken, 2026-12-07 02:40: Release-pgo had served a full-LTO measured build, whose `<target>_lto.o` file the
+        # thin-LTO link then took for a directory ("LLVM ERROR: Unexistent dir"); the use phase starts clean.
+        gen, use = OUT + "/Release-gen", OUT + "/Release-pgo"
+        self.stale(gen, None)
+        self.stale(use, "%s mac-release-pgo %s\n" % ("0" * 40, webkit.patches()))     # of another commit
+        r = self.build("mac-release-pgo")
+        self.assertEqual(r.code, 0, r.out + r.err)
+        self.assertIn("removed %s: no complete record\n" % gen, r.out)
+        self.assertIn("removed %s: no complete record\n" % use, r.out)
+        removes = [e for e in r.effects if " remove " in e and "/Release.pgo" not in e]
+        self.assertEqual(removes, ["[mac] remove " + gen, "[mac] remove " + use], r.effects)
+        log = self.m.files[OUT + "/Release.pgo/log"]
+        self.assertLess(log.index("removed %s" % gen), log.index("phase 2"))
+        self.assertLess(log.index("phase 3"), log.index("removed %s" % use))
+        self.assertFalse([p for p in self.m.files if p.endswith("_lto.o")])
+
+    def test_products_whose_record_is_of_this_build_are_kept_for_the_incremental_build(self):
+        gen = OUT + "/Release-gen"
+        self.stale(gen, "%s mac-release-pgo-gen %s\n" % (HEAD, webkit.patches()))
+        r = self.build("mac-release-pgo")
+        self.assertEqual(r.code, 0, r.out + r.err)
+        self.assertNotIn("removed", r.out)
+        self.assertEqual([e for e in r.effects if e.endswith(" remove " + gen)], [])
+        self.assertIn(gen + "/JavaScriptCore.build/Release/testLibJSCToolsHelper.build/Objects-normal/arm64/testLibJSCToolsHelper_lto.o", self.m.files)
 
 
 class TestAJscBuildOnLinux(Pgo):
