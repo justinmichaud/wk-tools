@@ -5802,3 +5802,9 @@ controller's store to every Linux server's `<wk home>/secrets/` (0600, no_log), 
 the playbook's syntax check passes. For the person, once on alce: `wk key set board-wifi` (the network block as
 `wpa_passphrase <ssid> <password>` prints it) and `wk key set board-tailnet` (a reusable auth key tagged as the servers
 are, from the tailnet's admin console), then `wk machine setup moose`.
+
+## K21b-24's reading: the `eeprom` row: in code, 2026-12-08 early (not run)
+
+`wk doctor --on <board>` and every run's start read the EEPROM's `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT` and
+`MAX_RESTARTS` from `vcgencmd bootloader_config` (a reading, never a void; "no EEPROM (bootcode.bin boots this model)"
+on the Pi 3). The write of the Pi 5's order and the two boards' watchdog waits for Q36.

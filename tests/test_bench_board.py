@@ -399,7 +399,7 @@ class TheDoctor(OnABoard):
     def test_every_reading_row_ok_on_a_quiet_board(self):
         code, rows = self.rows()
         self.assertEqual(code, 0)
-        self.assertEqual(list(rows), ["image", "firmware", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "activity", "dmesg"])
+        self.assertEqual(list(rows), ["image", "firmware", "eeprom", "binary", "governor", "throttled", "temperature", "clock", "swap", "processes", "cache", "display", "gpu", "memory", "activity", "dmesg"])
         self.assertEqual({row[0] for row in rows.values()}, {"ok"})
         self.assertEqual(rows["display"][1], "card1-HDMI-A-1, 1920x1080 at 60.00 Hz, weston's socket")
 
@@ -411,7 +411,7 @@ class TheDoctor(OnABoard):
         code, rows = self.rows()
         self.assertEqual(code, 1)
         found = {name: row[0] for name, row in rows.items()}
-        self.assertEqual(found, dict(image="ok", firmware="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
+        self.assertEqual(found, dict(image="ok", firmware="ok", eeprom="ok", binary="ok", governor="MISSING", throttled="MISSING", temperature="waits", clock="ok", swap="ok",
                                      processes="MISSING", cache="MISSING", display="MISSING", gpu="MISSING", memory="MISSING", activity="ok", dmesg="ok"))
         self.assertIn("the cores run at 1500 MHz, not 2400", rows["governor"][1])
         self.assertIn("0x50005: now under-voltage, throttling", rows["throttled"][1])

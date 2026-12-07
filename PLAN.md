@@ -1553,7 +1553,9 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       Done: against the fake world, whose board reboots into the slot named and answers `wk-ab version` per slot: a
       two-image A/B's legs (boot, warm-up, leg, alternating), a one-image A/B's (no boot), a collection's boot, the
       chain's order. Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
-- [ ] **K21b-24. The EEPROM, once, read back** (Q36). Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's
+- [ ] **K21b-24. The EEPROM, once, read back** (Q36). (2026-12-08, in code, the reading: the `eeprom` row of `wk doctor
+      --on <board>`, BOOT_ORDER, BOOT_WATCHDOG_TIMEOUT and MAX_RESTARTS as `vcgencmd bootloader_config` prints them,
+      "no EEPROM" on the Pi 3; the write waits for Q36.) Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's
       step on the Pi 4 and 5), `lib/wk/bench/guards.py` (an `eeprom` row: `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT`,
       `MAX_RESTARTS` as wk wants them, read by `vcgencmd bootloader_config`). Do: `rpi-eeprom-config --apply` of the
       three settings where they differ, the reboot it needs folded into the first install's, read back. Done: the argv

@@ -917,6 +917,20 @@ def firmware(c):
     return DoctorRow("firmware", OK, "; ".join(lines))
 
 
+# The EEPROM's settings a result must name and the first install sets once (PLAN.md K21b-24, Q36): the boot order (the
+# bench medium first), the bootloader's watchdog and its restarts; the Pi 3 has no EEPROM (its bootcode.bin reads none).
+EEPROM = ["sh", "-c", "vcgencmd bootloader_config 2>/dev/null | grep -E '^(BOOT_ORDER|BOOT_WATCHDOG_TIMEOUT|MAX_RESTARTS)=' | tr '\\n' ' '; echo"]
+
+
+def eeprom(c):
+    """The EEPROM's boot order, watchdog and restarts, a reading; "no EEPROM" on a board whose firmware has none."""
+    r = c.m.run(EEPROM)
+    if not r.ok:
+        return DoctorRow("eeprom", UNKNOWN, said(r, "vcgencmd bootloader_config"))
+    text = " ".join(r.out.split())
+    return DoctorRow("eeprom", OK, text or "no EEPROM (bootcode.bin boots this model)")
+
+
 def activity(c):
     """What a leg did to the board (ACTIVITY), as deltas from the task's previous reading: a reading, never a void."""
     r = c.m.run(["sh", "-c", ACTIVITY])
@@ -1008,6 +1022,7 @@ GUARDS = (
     Guard("products", SERVERS, products, bench=True),
     Guard("image", BOARD, image),
     Guard("firmware", BOARD, firmware),
+    Guard("eeprom", BOARD, eeprom),
     Guard("products", BOARD, slotted, bench=True),
     Guard("binary", BOARD, binary),
     Guard("governor", BOARD, governor, fix=governor_fix, restore=governor_restore),
