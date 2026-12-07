@@ -5958,3 +5958,16 @@ resolves /dev/root through the root's block number and /sys/dev/block, and the i
 device. Then the stream: `exec: -o: not found`, STREAM's `shift` one too many, dropping the ssh word (the same slip
 was in the stream since it was written; the fake world does not run scripts). Both with real-sh tests now (the stream,
 the landing from an offset); the next try is the same command.
+
+The Pi 4's first install, live, second try (moose task 39, 2026-12-08 00:1x): the SSD took the whole image (26839351296
+bytes, read back the same sha256, about 25 minutes over the Wi-Fi with the rescue decompressing), the EEPROM update
+went on the card's p1, the rescue rebooted, the EEPROM took (`BOOT_ORDER=0xf14`, `BOOT_WATCHDOG_TIMEOUT=60`, bootloader
+2025/02/11), the SSD's partition 1 booted (slot r), the Wi-Fi from wkdata joined, and the board answers wk's LAN ssh
+at 192.168.1.41 with the image's version line. The task failed its wait all the same: the board announces
+raspberrypi4-64, not rpi4.local, since wk-hostname's hostnamectl timed out on hostname1, and behind that an ordering
+cycle (wk-data.service with the default dependencies, after sysinit.target, wanted by local-fs.target through the
+binds): systemd dropped local-fs.target, tmpfiles-setup, ldconfig and update-done from the boot and logind,
+hostnamed, resolved, polkit and chronyd failed. Fixed in wk-ab.bb (wk-data.service without the default dependencies,
+before local-fs.target; the hostname by hostname(1) into /etc/hostname). rpi4.conf names the address until the fixed
+image boots, so `wk board flash rpi4 img` reaches slot r and writes slot a with it. The SD rescue (rpi4-rescue) no
+longer boots: second in the order, it is the fallback behind the SSD now.

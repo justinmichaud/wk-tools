@@ -80,6 +80,10 @@ UNIT
 [Unit]
 Description=wk: wkdata's directories, made once
 RequiresMountsFor=${DATA}
+DefaultDependencies=no
+After=data.mount
+Before=local-fs.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
@@ -112,8 +116,13 @@ UNIT
         printf '[Unit]\nRequiresMountsFor=%s\n' "${unit#*:}" > ${D}${systemd_system_unitdir}/${unit%%:*}.d/wk-ab.conf
     done
     # The board's name (K21b-25): wkdata's hostname, which the first install writes (the conf's name), set before avahi
-    # announces <name>.local; and the Wi-Fi, the fleet's one network as wpa_passphrase prints it, put on wkdata by the
-    # first install and installed once into /etc/wpa_supplicant (bound from wkdata, so it stays), for wpa_supplicant@wlan0.
+    # announces <name>.local: /etc/hostname and the kernel's, by hostname(1), not hostnamectl (which waits on dbus and
+    # hostnamed, neither up this early: the Pi 4's first boot, 2026-12-08); and the Wi-Fi, the fleet's one network as
+    # wpa_passphrase prints it, put on wkdata by the first install and installed once into /etc/wpa_supplicant (bound from
+    # wkdata, so it stays), for wpa_supplicant@wlan0. wk-data.service above sits before local-fs.target without the
+    # default dependencies, or sysinit.target, local-fs.target, the binds and it form a cycle that systemd breaks by
+    # dropping tmpfiles-setup and local-fs from the boot (the same first boot: logind, hostnamed, resolved, polkit and
+    # chronyd all failed for it).
     cat > ${D}${systemd_system_unitdir}/wk-hostname.service <<'UNIT'
 [Unit]
 Description=wk: the board's name, from wkdata
@@ -123,7 +132,7 @@ Before=avahi-daemon.service network.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'hostnamectl set-hostname "$(cat ${DATA}/hostname)"'
+ExecStart=/bin/sh -c 'cp ${DATA}/hostname /etc/hostname && hostname -F /etc/hostname'
 
 [Install]
 WantedBy=multi-user.target
