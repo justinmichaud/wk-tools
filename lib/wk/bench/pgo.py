@@ -186,6 +186,9 @@ def measured(preset, kind, pgo, profile, board=None):
                                                             LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
+STEP = run.STEP     # one upstream command's shell line, the run's (K14)
+
+
 class Build:
     def __init__(self, inv, ws, preset, board=None):
         """`preset`: the PGO preset, crossed for `board` (its Conf) when the build is for a bench board."""
@@ -204,12 +207,11 @@ class Build:
 
     def step(self, step):
         """Run one upstream command, its output to its file and to the log; None, or why the build failed."""
-        sh = ["sh", "-c", 'mkdir -p "${0%/*}" && exec "$@" > "$0" 2>&1', step.out] + step.argv
+        sh = ["sh", "-c", STEP, step.out] + step.argv
         argv = self.inv.driver(self.ws.driver, self.m).exec_argv(self.ws, sh, cwd=step.cwd, task=True) if step.cwd else sh
         r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"])
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
-        sys.stdout.write(out)
         return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out) if r.rc else None
 
     def steps(self, steps):

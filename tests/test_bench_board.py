@@ -68,7 +68,7 @@ class OnABoard(unittest.TestCase):
         said = self.answer(cmd)
         rc, text = said if isinstance(said, tuple) else (0, said)
         self.m.files[out] = text
-        return Result(rc)
+        return Result(rc, text)     # through tee: to the file, and streamed
 
     def upstream(self, cmd):
         if cmd[0] == "rsync":

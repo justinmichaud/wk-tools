@@ -119,6 +119,12 @@ def start(inv, conf, read, say):
     return fixed(inv, conf, say), read()
 
 
+# One upstream command's shell line (K14): its output through tee to its file ($0) and to the task's log as it is written,
+# so a long phase is seen alive by `wk status` (2026-12-05: an instrumented build 11 min silent, called stalled), its exit
+# code kept in a sidecar, $0.rc, since POSIX sh has no pipefail.
+STEP = 'mkdir -p "${0%/*}" && { "$@" 2>&1; echo $? > "$0.rc"; } | tee "$0"; exit "$(cat "$0.rc")"'
+
+
 class Run:
     def __init__(self, inv, ws, suite, preset, rounds, names, against=None, board=None):
         self.inv, self.m, self.ws, self.suite, self.preset, self.rounds, self.names = inv, inv.here, ws, suite, preset, rounds, names
@@ -196,12 +202,11 @@ class Run:
 
     def step(self, step):
         """Run one upstream command, its output to its file and to the log; None, or why the run failed."""
-        sh = ["sh", "-c", 'mkdir -p "${0%/*}" && exec "$@" > "$0" 2>&1', step.out] + step.argv
+        sh = ["sh", "-c", STEP, step.out] + step.argv
         argv = self.inv.driver(self.ws.driver, self.m).exec_argv(self.ws, sh, cwd=step.cwd, task=True) if step.cwd else sh
         r = self.m.run(argv, stream=True, timeout=VARS["wk_bench_timeout"])
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
-        sys.stdout.write(out)
         if r.rc:
             return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out)
         if step.json:

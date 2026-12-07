@@ -124,7 +124,12 @@ class Fake(Machine):
         answer = self.scripts.get(match)
         if callable(answer):
             answer = answer(call)
-        return answer if isinstance(answer, Result) else Result(0, answer or "")
+        result = answer if isinstance(answer, Result) else Result(0, answer or "")
+        if stream and result.out:
+            # A streamed run's output goes to the terminal or the task's log as it is written, and is not captured.
+            sys.stdout.write(result.out)
+            result = Result(result.rc, "", result.err, result.raw)
+        return result
 
     def read(self, path, raw=False):
         self._up()

@@ -1113,7 +1113,10 @@ results directory and the log. What follows is the design after that decision.
       pueued raises, which the person answers at the screen), then steps 5.2 to 5.5 of AB-STATUS's K13; tolken's
       lid reads closed, which refuses every suite until the person opens it.)
 - [ ] **K14. Loose ends of K7 and K10/K11** (micro's geometric ERROR upstream, the stray `-e`, the uptime guard
-      unmeasured). AB-STATUS.md has the detail.
+      unmeasured). AB-STATUS.md has the detail. (2026-12-08 early, the streaming done, in code: every step of a bench and
+      of a PGO build runs through `tee` to its file and the task's log as it is written, its exit code kept in a
+      `.rc` sidecar (run.STEP); the fake world streams what a step prints, as tee does; STATUS.md. The three loose ends
+      above stay.)
       (2026-12-05: a bench's or a PGO build's step writes its output to its file and into the task's log only when
       it ends, so `wk status` calls a long phase silent after 300 s and stalled after 1800 s (moose's instrumented
       build, 11 min silent); the step should stream to both, `tee` with the exit code kept.)

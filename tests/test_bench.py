@@ -283,7 +283,7 @@ class Task(Bench):
             said = answer(cwd, cmd)
             rc, text = said if isinstance(said, tuple) else (0, said)
             self.m.files[out] = text
-            return Result(rc)
+            return Result(rc, text)     # through tee: to the file, and streamed
         self.m.on(("fake-exec",), step)
         self.m.on(("sh", "-c"), step)
 

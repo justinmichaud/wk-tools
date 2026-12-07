@@ -154,7 +154,8 @@ class Ab(unittest.TestCase):
         r = self.w.wk("ab", "aa", "--wait", "--suites", "js3", "--machines", "lin,mac")
         self.assertEqual(r.code, 1, r.out)
         self.assertEqual(self.typed["mac"], ["status aa-mac-a --wait", "status aa-mac-b --wait", "bench aa-mac-a js3 --last"])
-        self.assertEqual(r.out, "== lin\nlin: the chain of aa-lin-b did not end measured (`wk status aa-lin-b --on lin` says how)\n"
+        self.assertEqual(r.out, "== lin\naa-lin-b:build:jsc-release-pgo failed 1m ago\n"
+                                "lin: the chain of aa-lin-b did not end measured (`wk status aa-lin-b --on lin` says how)\n"
                                 "a: aa-lin-a at %s\nb: aa-lin-b at %s\n-- js3\n" % (A, B) +
                                 "no result: error: aa-lin-a has no benchmark run of js3: `wk bench aa-lin-a js3` makes one\n"
                                 "== mac\na: aa-mac-a at %s\nb: aa-mac-b at %s\n-- js3\n" % (A, B) + "aa-mac-a:bench:js3, JetStream 3 in jsc\nResults ARE NOT significant\ndirectory: /x\n")
@@ -208,7 +209,9 @@ class Ab(unittest.TestCase):
         r = self.w.wk("ab", "aa", "--wait", "--suites", "js3", "--machines", "rpi5")
         self.assertEqual(r.code, 1, r.out)
         self.assertEqual(self.typed["lin"], ["status aa-rpi5-a --wait", "status aa-rpi5-b --wait", "bench aa-rpi5-a js3 --last --on rpi5"])
-        self.assertEqual(r.out, "== rpi5\nrpi5: the chain of aa-rpi5-b did not end measured (`wk status aa-rpi5-b --on lin` says how)\n"
+        # `wk status --wait` streams its last line (the failed task) into the report, as the real one does on a terminal.
+        self.assertEqual(r.out, "== rpi5\naa-rpi5-b:build:wpe-release-pgo:collect failed 1m ago\n"
+                                "rpi5: the chain of aa-rpi5-b did not end measured (`wk status aa-rpi5-b --on lin` says how)\n"
                                 "a: aa-rpi5-a at %s\nb: aa-rpi5-b at %s\n-- js3\n" % (A, B) +
                                 "aa-rpi5-a:bench:js3, JetStream 3 in jsc, the shell, of wpe-release-pgo on rpi5\nResults ARE significant\ndirectory: /x\n")
         self.said.pop(("lin", "status", "aa-rpi5-b"))

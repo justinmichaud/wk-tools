@@ -14,7 +14,7 @@ from tests.test_bench import HEAD, TASK
 from tests.pueue import added, world
 from tests.world import World
 from wk import webkit
-from wk.bench import guards, pgo, suites
+from wk.bench import run, guards, pgo, suites
 from wk.core.machine import Result
 from wk.core.vars import VARS
 
@@ -45,9 +45,9 @@ class Pgo(unittest.TestCase):
 
         def step(call):
             argv = list(call.argv)
-            if argv[:2] == ["sh", "-c"] and len(argv) > 3 and "exec" in argv[2]:
+            if argv[:2] == ["sh", "-c"] and len(argv) > 3 and argv[2] == run.STEP:
                 cwd, out, cmd = None, argv[3], argv[4:]
-            elif argv[3:5] == ["sh", "-c"] and len(argv) > 6 and "exec" in argv[5]:
+            elif argv[3:5] == ["sh", "-c"] and len(argv) > 6 and argv[5] == run.STEP:
                 cwd, out, cmd = argv[2], argv[6], argv[7:]
             else:
                 return PROBE
@@ -55,7 +55,7 @@ class Pgo(unittest.TestCase):
             said = self.answer(cwd, cmd)
             rc, text = said if isinstance(said, tuple) else (0, said)
             self.m.files[out] = text
-            return Result(rc)
+            return Result(rc, text)     # through tee: to the file, and streamed
         self.m.on(("fake-exec",), step)
         self.m.on(("sh", "-c"), step)
 

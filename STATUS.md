@@ -5602,3 +5602,14 @@ the benches, which find no build ahead and queue at once. A record without the p
 another commit queues the chain from gen, as before. Tests: the Mac's jsc build (test_pgo.py) and a board's
 (test_pgo_board.py), each with the three cases. Left: resuming at the failed phase (gen's products and collect's profile
 recorded and matching), the item's second half.
+
+## K14's streaming: a step's output through tee, as it is written: in code, 2026-12-08 early (not run)
+
+A bench's and a PGO build's step ran `exec "$@" > "$0" 2>&1`, so its output reached its file and the task's log only
+when it ended (2026-12-05: moose's instrumented build 11 min silent, which `wk status` called stalled). Now `run.STEP`:
+`{ "$@" 2>&1; echo $? > "$0.rc"; } | tee "$0"; exit "$(cat "$0.rc")"`, the output to the file and to the log line by
+line, the exit code kept in a sidecar (POSIX sh has no pipefail); the runners no longer print the file at the end. The
+fake Machine streams a Result's stdout to the world's stdout when `stream=True`, as the real one leaves it on the
+terminal or in the log, and the test stubs say what they printed. Two `wk ab` report tests gained the line `wk status
+--wait` streams for a failed task, which the real report had always shown. Not run: the pipeline on a Mac's sh and in
+the container (tee is coreutils' and macOS's alike).
