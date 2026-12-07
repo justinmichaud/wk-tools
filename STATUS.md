@@ -5937,3 +5937,9 @@ autoboot.txt and cmdline-r/a/b.txt (root=/dev/mmcblk0p2, p5, p7), config.txt's s
 and bench.conf's arm_freq=1200; no wk-eeprom files and no rpi-eeprom (no EEPROM on the Pi 3); data.mount,
 wk-hostname.service and wk-wifi.service in the rootfs, no tailscale. Task 37, the Pi 3 with the clean step, is queued
 after it: with no failure in the last console log it should clean nothing and rebuild nothing.
+Task 37, the Pi 3 with the clean step (ended 2026-12-07 22:37, three minutes, version `rpi3-32bits-mesa
+bbfb111fdbab544d67f99b2c6a052e1f`): the last console log named no failed task, so it cleaned nothing (no `==> cleans`
+line) and the helper found everything built. The three images of the night are in img's build/ on moose, the Pi 4's
+and the Pi 5's with their EEPROM updates: the next step is live, the Pi 4's first install from its SD rescue once the
+Wi-Fi keys are on the controller (`wk key set wifi-ssid`, `wk key set wifi-password`, then `wk machine setup moose`),
+and the Pi 5's once its USB SSD is back on the bus.
