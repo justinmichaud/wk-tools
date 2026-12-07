@@ -25,7 +25,7 @@ Yocto's shared state are kept in the wk home's cache/yocto/). The images are cop
 /usr/share/cross-target-info-version) and the files. Nothing is flashed by hand: `wk board flash <board> <ws>` installs
 the image from the board's rescue the first time and writes an arm's slot afterwards (K21b-22, K21b-25); the board's
 name and the fleet's Wi-Fi reach it then, from the controller's store (`wk key set wifi-ssid`, `wk key set
-wifi-password`). The medium holds three systems (the `ab` extra, K21b-21: the rescue, arm a and arm b, each a boot
+wifi-psk`). The medium holds three systems (the `ab` extra, K21b-21: the rescue, arm a and arm b, each a boot
 partition and a root, and wkdata, which an image change keeps), the rescue the default boot and an arm booted once by
 the board's `wk-ab boot a|b`, so a failed boot lands in the rescue and an A/B is of whole images, a boot per leg.
 

@@ -1564,7 +1564,7 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       `board_flash.py` (every ssh to a board through it, the steps' environment), the rescue confs (rpi5-rescue: the NVMe
       system, host rpi5, password 1; the Pi 5's medium its USB SSD), the image (the tailscale fragment gone; avahi for
       `<name>.local`; the hostname and the Wi-Fi from wkdata, written by the first install from the fleet's one network,
-      `wk key set wifi-ssid` and `wifi-password` on alce, the block made by `wpa_passphrase` on the builder),
+      `wk key set wifi-ssid` and `wifi-psk` on alce, the block made by `wpa_passphrase` on the builder),
       `ansible/roles/credentials` (the two entries delivered), `ansible/roles/bench` (avahi's resolver on the builder,
       `libnss-mdns`). Done: the ssh argv of a board's and a rescue's commands, the first install's files, against the fake
       world. Live: `rpi4-rescue.local` answers moose as root.

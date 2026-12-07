@@ -206,7 +206,7 @@ class FirstInstall(unittest.TestCase):
             self.w.workspace(ws, on="lin")
             self.lin.files["/home/u/wk/ws/%s/build/%s/wk-built" % (ws, image)] = "c0ffee %s\n%s\nwebkit-dev-ci-tools.wic.xz\n" % (image, NEW)
         self.lin.files["/home/u/wk/secrets/wifi-ssid"] = "lab\n"
-        self.lin.files["/home/u/wk/secrets/wifi-password"] = "secret\n"
+        self.lin.files["/home/u/wk/secrets/wifi-psk"] = "secret\n"
         self.lin.on(("wpa_passphrase", "lab", "secret"), "network={\n\tssid=\"lab\"\n\t#psk=\"secret\"\n\tpsk=abc123\n}\n")
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.SUM), SHA + "\n")
@@ -335,10 +335,10 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual([e for e in r.effects if "reboot" in e], [])
 
     def test_without_the_fleets_wifi_on_the_builder_nothing_is_written(self):
-        del self.lin.files["/home/u/wk/secrets/wifi-password"]
+        del self.lin.files["/home/u/wk/secrets/wifi-psk"]
         r = self.flash("four", "x")
         self.assertEqual(r.code, 1)
-        self.assertIn("error: the fleet's Wi-Fi is not on lin: `wk key set wifi-ssid` and `wk key set wifi-password`", r.err)
+        self.assertIn("error: the fleet's Wi-Fi is not on lin: `wk key set wifi-ssid` and `wk key set wifi-psk`", r.err)
         self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
 
     def test_a_board_that_does_not_come_up_under_its_name_names_its_wifi_and_key(self):

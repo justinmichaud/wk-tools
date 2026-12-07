@@ -596,7 +596,7 @@ slots are the two arms of an image A/B, and a first install is `wk board flash` 
   Yocto debug image's root has no password, the Pi 5's system has `1`); a board holds the Wi-Fi password, nothing else of
   wk's. The Pi 5's rescue is the system on its NVMe today (`rpi5-rescue.conf`: host rpi5, password 1) and its bench
   medium is the USB SSD plugged into it, the Pi 4's shape. The tailscale fragment is gone; the first install writes the
-  board's name and the fleet's Wi-Fi block (`wk key set wifi-ssid`, `wifi-password` on alce, delivered to every Linux
+  board's name and the fleet's Wi-Fi block (`wk key set wifi-ssid`, `wifi-psk` on alce, delivered to every Linux
   server by the credentials role, the block made by `wpa_passphrase` on the builder) on wkdata, which the image's units
   read at the first boot. The builder resolves `.local` (libnss-mdns, the bench role). K21b-25.
 - **The boards today (read 2026-12-07 evening from alce):** `rpi4-rescue` and `rpi3-rescue` are on the tailnet, the

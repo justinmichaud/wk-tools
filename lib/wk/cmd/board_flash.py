@@ -158,9 +158,9 @@ def first(inv, board, version, image):
     medium = board.get("medium")
     if not medium:
         die("%s has no medium= in its conf: the device its rescue writes (/dev/sda, /dev/mmcblk0, /dev/nvme0n1)" % board.name)
-    ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-password"))
+    ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-psk"))
     if not ssid or not password:
-        die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-password` on the controller (the network moose and "
+        die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-psk` on the controller (the network moose and "
             "tolken are on), which its setup delivers here" % inv.fleet.hostname)
     block = inv.here.run(["wpa_passphrase", ssid.strip(), password.strip()])
     if not block.ok or "psk=" not in block.out:

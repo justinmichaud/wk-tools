@@ -5821,7 +5821,7 @@ its environment. The rescue confs are `lan=yes` (rpi5-rescue: host rpi5, passwor
 The image: the tailscale fragment and recipe are deleted (extras `bench+ab`), avahi-daemon announces `<name>.local`,
 wk-ab.bb's `wk-hostname.service` sets the name from wkdata's `hostname` and `wk-wifi.service` installs wkdata's
 `wk-wifi.conf` once into /etc/wpa_supplicant (bound from wkdata), both written by the first install: the board's conf
-name and the block `wpa_passphrase` makes on the builder from the store's `wifi-ssid` and `wifi-password` (the
+name and the block `wpa_passphrase` makes on the builder from the store's `wifi-ssid` and `wifi-psk` (the
 credentials role delivers them to every Linux server; the bench role installs libnss-mdns and wpasupplicant on the
 builder). Tests: the ssh argv everywhere a board is reached, the first install's files (the plaintext psk line dropped).
 Not run: `.local` resolution from moose, OpenSSH's askpass with an empty password against a Yocto sshd, the Pi 5's
@@ -5941,5 +5941,11 @@ Task 37, the Pi 3 with the clean step (ended 2026-12-07 22:37, three minutes, ve
 bbfb111fdbab544d67f99b2c6a052e1f`): the last console log named no failed task, so it cleaned nothing (no `==> cleans`
 line) and the helper found everything built. The three images of the night are in img's build/ on moose, the Pi 4's
 and the Pi 5's with their EEPROM updates: the next step is live, the Pi 4's first install from its SD rescue once the
-Wi-Fi keys are on the controller (`wk key set wifi-ssid`, `wk key set wifi-password`, then `wk machine setup moose`),
+Wi-Fi keys are on the controller (`wk key set wifi-ssid`, `wk key set wifi-psk`, then `wk machine setup moose`),
 and the Pi 5's once its USB SSD is back on the bus.
+
+The fleet's Wi-Fi was on the controller all along as `wifi-ssid` and `wifi-psk` (the old tree's names, key_set.py's
+list, the Mac install's preflight; read 2026-12-07 night by `wk key ls` on alce): wk's new code had asked for a
+`wifi-password` of its own invention. Renamed everywhere to `wifi-psk` (the passphrase: the Mac hands it to
+networksetup as one, wpa_passphrase takes it); the credentials role delivers both to every Linux server, so the Pi 4's
+first install needs no key typed, only moose's setup.
