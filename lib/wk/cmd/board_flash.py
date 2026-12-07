@@ -103,16 +103,19 @@ def main(args, inv):
     record = inv.here.read(webkit.built(preset, out))
     lines = (record or "").splitlines()
     wic = [f for f in lines[2:] if f.endswith(".wic.xz")]
-    if len(lines) < 3 or not wic:
-        die("%s has not built %s (no %s names its image): `wk build %s %s` makes it" % (ws.name, preset.name, webkit.built(preset, out), ws.name, preset.name))
-    version, image = lines[1], "%s/%s" % (webkit.output(preset, out), wic[0])
     label = "%s:flash:%s" % (ws.name, board.name)
+    tasks = inv.tasks(inv.here)
     if inv.env.get("PUEUE_GROUP") != board.name:
-        info("%s: %s (%s) onto %s's other slot, tried once, then committed" % (label, wic[0], version, board.name))
-        tasks = inv.tasks(inv.here)
+        # Queued `--after` an image build of the workspace that has not ended (K21b-23: `wk ab` types the build, then this),
+        # and only refused where there is neither a record nor a build to wait for.
+        after = [t.id for t in guards.ahead(inv, inv.here, ws, preset)]
+        if (len(lines) < 3 or not wic) and not after:
+            die("%s has not built %s (no %s names its image): `wk build %s %s` makes it" % (ws.name, preset.name, webkit.built(preset, out), ws.name, preset.name))
+        info("%s: %s onto %s's slot %s%s" % (label, "%s (%s)" % (wic[0], lines[1]) if wic else "the image %s builds" % preset.name, board.name,
+                                           args.slot or "(the other arm's)", ", after its build" if after else ""))
         argv = launch.bounded([os.path.join(inv.wk_home, "bin", "wk"), "board", "flash", board.name, ws.name] + (["--slot", args.slot] if args.slot else []),
                               VARS["wk_flash_wait"])
-        id = tasks.add(argv, label, group=board.name)
+        id = tasks.add(argv, label, group=board.name, after=after)
         if id is None:
             return 0
         if args.detach:
@@ -123,6 +126,9 @@ def main(args, inv):
         if task.state != seams.DONE:
             launch.failed(tasks, task, label)
         return 0
+    if len(lines) < 3 or not wic:
+        die("%s has not built %s (no %s names its image): its build did not end well" % (ws.name, preset.name, webkit.built(preset, out)))
+    version, image = lines[1], "%s/%s" % (webkit.output(preset, out), wic[0])
     c = guards.context(inv, board)
     row = guards.image(c)
     if row.status == UNKNOWN:

@@ -140,6 +140,14 @@ def head(inv, conf, ws):
     return r.out.strip() if r.ok and r.out.strip() else "unknown (%s)" % (r.err.strip() or "`git rev-parse HEAD` exited %d" % r.rc)
 
 
+def image(inv, conf, ws):
+    """The version line of the image the workspace `ws` built for the board `conf`, read on its builder, or "none"."""
+    builder = inv.machine(conf.builder)
+    preset = webkit.resolve(conf.get("image"), "linux")
+    lines = (builder.read(webkit.built(preset, "%s/ws/%s/build" % (inv.wk_home_on(builder), ws))) or "").splitlines()
+    return lines[1].strip() if len(lines) > 1 and lines[1].strip() else "none"
+
+
 def arms(name, conf):
     return [("a", "%s-%s-a" % (name, conf.name)), ("b", "%s-%s-b" % (name, conf.name))]
 
@@ -195,6 +203,19 @@ def queue(inv, args):
             wanted = list(dict.fromkeys(webkit.plain(p, kind) for p in wanted))
             info("%s: %s is before upstream's CMake PGO (%s): both arms measure %s"
                  % (conf.name, before[0], webkit.PGO_SINCE[:8], ", ".join(wanted)))
+        if conf.kind == "board":
+            # Each arm's image of the board, built in its workspace (nothing queued where its record stands) and put in the
+            # arm's slot (nothing written where the slot holds it; the flash waits for the build), before anything of WebKit's
+            # (K21b-23): an A/B of whole images where the two refs' images differ, of WebKit slots on one image where not.
+            for arm, ws in arms(args.name, conf):
+                rc = typed(inv, conf, ["build", ws, conf.get("image"), "--detach"])
+                if rc == BUSY:
+                    info("%s: %s is already building: kept" % (ws, conf.get("image")))
+                elif rc:
+                    die("%s: `wk build %s %s` exited %d; what was queued before it stays queued" % (conf.name, ws, conf.get("image"), rc), rc)
+                rc = typed(inv, conf, ["board", "flash", conf.name, ws, "--slot", arm, "--detach"])
+                if rc:
+                    die("%s: `wk board flash %s %s --slot %s` exited %d; what was queued before it stays queued" % (conf.name, conf.name, ws, arm, rc), rc)
         for preset in wanted:
             for arm, ws in arms(args.name, conf):
                 rc = typed(inv, conf, ["build", ws, preset, "--detach"] + on)
@@ -235,7 +256,7 @@ def report(inv, args, wait):
                 print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], at(conf)[0]))
                 bad = 1
         for arm, ws in arms(args.name, conf):
-            print("%s: %s at %s" % (arm, ws, head(inv, conf, ws)))
+            print("%s: %s at %s%s" % (arm, ws, head(inv, conf, ws), (", image " + image(inv, conf, ws)) if conf.kind == "board" else ""))
         for suite in have:
             print("-- %s" % suite.name)
             r = run(inv, conf, ["bench", a, suite.name, "--last"] + at(conf)[1])

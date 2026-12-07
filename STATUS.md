@@ -5756,3 +5756,14 @@ Tests: tests/test_bench_board.py `TwoImages` (the boots at every change of arm, 
 image, NOT RUN naming the flash where no slot holds the image), tests/test_pgo_board.py (the collection's boot),
 tests/test_board_flash.py reworded. Not run: anything on a board; the cost of a boot per leg (the Pi 4 boots in about
 40 s, the old tree measured; the warm-up doubles an image A/B's legs: the person may lower its rounds).
+
+## K21b-23, step 5: a board's chain builds each arm's image and flashes it into its slot first: in code, 2026-12-07 night (not run)
+
+`wk ab` for a board types, per arm, `wk build <ws> <the board's image preset> --detach` (nothing queued where the image's
+record stands, K21c; kept where it already builds) and `wk board flash <board> <ws> --slot a|b --detach` (queued `--after`
+the image build where the image is not built yet; nothing written where the slot holds it already), then the cross
+builds and the benches as before: the benches wait for the flashes and the builds (`guards.ahead`). The report names
+each arm's image line beside its commit ("image none" where the arm built none). Tests: test_ab.py's board chain (the
+twelve tasks and their dependencies, the typed lines for two boards), test_board_flash.py (a flash typed before its
+image's build is queued after it). Found: tests of a pueue world must queue tasks through wk (or the daemon), not the
+World's own tasks seam, which is another queue.

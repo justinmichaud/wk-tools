@@ -178,6 +178,8 @@ class Ab(unittest.TestCase):
             "bench aa-mac-a js3 --against aa-mac-b --rounds 3 --detach --preset jsc-release",
             "bench aa-mac-a sp3 --against aa-mac-b --rounds 3 --detach --preset mac-release"])
         self.assertEqual(self.typed["lin"][5:], [
+            "build aa-rpi5-a image-rpi5-64 --detach", "board flash rpi5 aa-rpi5-a --slot a --detach",
+            "build aa-rpi5-b image-rpi5-64 --detach", "board flash rpi5 aa-rpi5-b --slot b --detach",
             "build aa-rpi5-a wpe-release --detach --on rpi5", "build aa-rpi5-b wpe-release --detach --on rpi5",
             "bench aa-rpi5-a js3 --against aa-rpi5-b --rounds 3 --detach --preset wpe-release --on rpi5",
             "bench aa-rpi5-a sp3 --against aa-rpi5-b --rounds 3 --detach --preset wpe-release --on rpi5"])
@@ -191,9 +193,13 @@ class Ab(unittest.TestCase):
         self.assertNotIn("rpi5", self.typed)
         self.assertEqual(self.typed["lin"], [
             "ls", "new aa-rpi5-a", "enter aa-rpi5-a -- git checkout --force --detach " + A, "new aa-rpi5-b", "enter aa-rpi5-b -- git checkout --force --detach " + B,
+            "build aa-rpi5-a image-rpi5-64 --detach", "board flash rpi5 aa-rpi5-a --slot a --detach",
+            "build aa-rpi5-b image-rpi5-64 --detach", "board flash rpi5 aa-rpi5-b --slot b --detach",
             "build aa-rpi5-a wpe-release-pgo --detach --on rpi5", "build aa-rpi5-b wpe-release-pgo --detach --on rpi5",
             "bench aa-rpi5-a js3 --against aa-rpi5-b --rounds 3 --detach --on rpi5", "bench aa-rpi5-a sp3 --against aa-rpi5-b --rounds 3 --detach --on rpi5",
             "ls", "new aa-rpi3-a", "enter aa-rpi3-a -- git checkout --force --detach " + A, "new aa-rpi3-b", "enter aa-rpi3-b -- git checkout --force --detach " + B,
+            "build aa-rpi3-a image-rpi3-32 --detach", "board flash rpi3 aa-rpi3-a --slot a --detach",
+            "build aa-rpi3-b image-rpi3-32 --detach", "board flash rpi3 aa-rpi3-b --slot b --detach",
             "build aa-rpi3-a wpe-release --detach --on rpi3", "build aa-rpi3-b wpe-release --detach --on rpi3",
             "bench aa-rpi3-a js3 --against aa-rpi3-b --rounds 3 --detach --on rpi3", "bench aa-rpi3-a sp3 --against aa-rpi3-b --rounds 3 --detach --on rpi3",
             "ls", "new aa-lin-a", "enter aa-lin-a -- git checkout --force --detach " + A, "new aa-lin-b", "enter aa-lin-b -- git checkout --force --detach " + B,
@@ -212,7 +218,7 @@ class Ab(unittest.TestCase):
         # `wk status --wait` streams its last line (the failed task) into the report, as the real one does on a terminal.
         self.assertEqual(r.out, "== rpi5\naa-rpi5-b:build:wpe-release-pgo:collect failed 1m ago\n"
                                 "rpi5: the chain of aa-rpi5-b did not end measured (`wk status aa-rpi5-b --on lin` says how)\n"
-                                "a: aa-rpi5-a at %s\nb: aa-rpi5-b at %s\n-- js3\n" % (A, B) +
+                                "a: aa-rpi5-a at %s, image none\nb: aa-rpi5-b at %s, image none\n-- js3\n" % (A, B) +
                                 "aa-rpi5-a:bench:js3, JetStream 3 in jsc, the shell, of wpe-release-pgo on rpi5\nResults ARE significant\ndirectory: /x\n")
         self.said.pop(("lin", "status", "aa-rpi5-b"))
         self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "rpi5").code, 0)
@@ -229,11 +235,15 @@ class ABoardsChainThroughTheCommands(unittest.TestCase):
         r = w.wk("ab", "aa", A, B, "--machines", "rpi5", "--suites", "js3,sp3", "--rounds", "3")
         self.assertEqual(r.code, 0, r.err)
         self.assertIn("[lin] wk build aa-rpi5-a wpe-release-pgo --detach --on rpi5", r.calls)
-        self.assertEqual([(t["label"], t["group"], t["dependencies"]) for t in w.pueue["lin"].tasks.values()], [
-            ("aa-rpi5-a:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-a:build:wpe-release-pgo:collect", "rpi5", [0]),
-            ("aa-rpi5-a:build:wpe-release-pgo:use", "build", [1]),
-            ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [3]),
-            ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [4]),
-            ("aa-rpi5-a:bench:js3", "rpi5", [0, 1, 2, 3, 4, 5]), ("aa-rpi5-a:bench:sp3", "rpi5", [0, 1, 2, 3, 4, 5])])
-        self.assertEqual(added(w, "lin")[6:], [["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,
+        # Each arm's image built and flashed into its slot first (K21b-23), then the PGO chains, then the benches after
+        # the flashes and the builds.
+        self.assertEqual([(t["label"], t["group"], t["dependencies"]) for t in sorted(w.pueue["lin"].tasks.values(), key=lambda t: t["id"])], [
+            ("aa-rpi5-a:build:image-rpi5-64", "build", []), ("aa-rpi5-a:flash:rpi5", "rpi5", [0]),
+            ("aa-rpi5-b:build:image-rpi5-64", "build", []), ("aa-rpi5-b:flash:rpi5", "rpi5", [2]),
+            ("aa-rpi5-a:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-a:build:wpe-release-pgo:collect", "rpi5", [4]),
+            ("aa-rpi5-a:build:wpe-release-pgo:use", "build", [5]),
+            ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [7]),
+            ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [8]),
+            ("aa-rpi5-a:bench:js3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9]), ("aa-rpi5-a:bench:sp3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9])])
+        self.assertEqual(added(w, "lin")[10:], [["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,
                                                 "--preset", "wpe-release-pgo", "--rounds", "3", "--against", "aa-rpi5-b", "--on", "rpi5"] for suite in ("js3", "sp3")])

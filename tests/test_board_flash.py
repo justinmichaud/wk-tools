@@ -67,7 +67,7 @@ class Flash(unittest.TestCase):
         self.w.pueue["lin"].ending(0, "")
         r = self.flash(env={})
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(r.err.splitlines()[0], "==> x:flash:pi: webkit-dev-ci-tools.wic.xz (%s) onto pi's other slot, tried once, then committed" % NEW)
+        self.assertEqual(r.err.splitlines()[0], "==> x:flash:pi: webkit-dev-ci-tools.wic.xz (%s) onto pi's slot (the other arm's)" % NEW)
         task = self.w.pueue["lin"].tasks[0]
         self.assertEqual((task["label"], task["group"], added(self.w, "lin")[0]), ("x:flash:pi", "pi", ["timeout", "--kill-after=60", str(VARS["wk_flash_wait"]), "/home/u/wk/bin/wk", "board", "flash", "pi", "x"]))
         self.assertEqual(self.written, [], "the task does the writing")
@@ -124,11 +124,16 @@ class Flash(unittest.TestCase):
             self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot a; held (%s)\n" % (NEW, guards.HOLD)), r.err)
             self.assertEqual((self.written, self.booted), ([(THERE, "a")], "a"))
 
-    def test_a_workspace_that_has_not_built_the_boards_image_is_refused_before_anything(self):
+    def test_a_workspace_that_has_not_built_the_boards_image_is_refused_unless_its_build_is_queued_which_the_flash_then_waits_for(self):
         del self.lin.files[OUT + "/wk-built"]
         r = self.flash(env={})
         self.assertEqual((r.code, r.err), (1, "error: x has not built image-rpi5-64 (no %s/wk-built names its image): `wk build x image-rpi5-64` makes it\n" % OUT))
         self.assertEqual(self.w.pueue["lin"].tasks, {})
+        self.assertEqual(self.w.wk("build", "x", "image-rpi5-64", "--detach").code, 0, "the image build queued (task 0, running until ended)")
+        r = self.flash("--slot", "a", "--detach", env={})
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> x:flash:pi: the image image-rpi5-64 builds onto pi's slot a, after its build\n", r.err)
+        self.assertEqual((self.w.pueue["lin"].tasks[1]["label"], self.w.pueue["lin"].tasks[1]["dependencies"]), ("x:flash:pi", [0]))
 
     def test_a_board_that_does_not_answer_or_runs_another_image_is_refused(self):
         self.pi.down = True
