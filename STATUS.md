@@ -5704,3 +5704,13 @@ slot with no state (from the rescue the image goes to slot a; the write itself i
 by sh on a scratch device tree (the exit through a `$(...)` again), the flash's cases, the boot's rescue case, the
 kill-point exemption reworded. Not run: the image build with the three boot partitions and the three rootfs copies
 (the .wic.xz about 2.2 GB), the filter in each board's firmware.
+
+## K21b-22, the slot write for the three-system layout: in code, 2026-12-07 evening (not run)
+
+`wk board flash`'s WRITE now writes one arm's slot from whatever runs: the .wic.xz decompressed sparse on wkdata, its
+table read with `sfdisk -d`, the image's slot a (partitions 2 and 6: every slot of an image holds the same system) copied
+by dd into the arm's boot partition (2 or 3) and root (6 or 7) on the medium the running root is on, each read back by
+sha256 over its length (MiB blocks where the partition is whole MiB, sectors otherwise); the running system's own slot
+is refused; no shared files remain (a slot carries its own firmware), so `--force` has nothing to write and is gone from
+the task's line. Then `wk-ab boot <slot>` and the waits as before; the first install from the old rescue is the item's
+other half. Tests: test_board_flash.py (22). Not run: WRITE on a board.

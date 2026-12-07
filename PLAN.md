@@ -1507,7 +1507,12 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       from `/proc/device-tree/chosen/bootloader/partition`: r, a or b; `boot a|b` is `systemctl reboot "<its boot
       partition>"`; no commit), `tests/test_image.py`. Done: the script's verbs by sh; the fragment's placement. Live:
       the image built on moose, its table read back (the three FATs primary, the roots logical, p1's autoboot.txt).
-- [ ] **K21b-22. `wk board flash` from the rescue: the first install, then each arm's slot.** Needs K21b-21, Q33, Q34.
+- [ ] **K21b-22. `wk board flash` from the rescue: the first install, then each arm's slot.** (2026-12-07 evening, in
+      code, the second half: an arm's slot written from whatever runs, the image's slot a's two partitions copied by dd
+      into the arm's and each read back, the running system's own slot refused, no shared files; tests. Left: the first
+      install from the old rescue (the whole medium, the Pi 3's partitions behind its rescue), the rescue's key (Q34),
+      the Wi-Fi block and the tailnet key as two entries of the controller's store delivered to the builder by the
+      credentials role, the Pi 5 (Q33).) Needs K21b-21, Q33, Q34.
       Where: `lib/wk/cmd/board_flash.py`, `lib/wk/core/known_hosts.py` (a rescue's key, Q34), `machines/rpi*.conf`
       (`rescue=` the rescue's tailnet name while it is the old tree's; gone once the rescue slot is wk's own and joins as
       the board), `tests/test_board_flash.py`. Do: typed with no slot on the board (the `image` guard finds no wk layout),

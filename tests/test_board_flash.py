@@ -79,10 +79,6 @@ class Flash(unittest.TestCase):
         r = self.w.wk("board", "flash", "pi", "x", "--detach", on="desk")
         self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk board flash pi x --detach"))
 
-    def test_forced_the_task_is_forced(self):
-        self.flash("--force", "--detach", env={})
-        self.assertEqual(added(self.w, "lin")[0][3:], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--force"])
-
     def test_the_task_sends_the_image_writes_the_other_slot_tries_it_waits_verifies_commits_and_holds(self):
         start = self.w.clock.now()
         r = self.flash()
@@ -92,7 +88,7 @@ class Flash(unittest.TestCase):
         self.assertIn("==> slot b booted once: waiting up to 300 s for pi to go down, then up to 300 s for it to answer\n", r.err)
         rsync = [c for c in self.lin.calls if c.argv[0] == "rsync"]
         self.assertEqual([list(c.argv) for c in rsync], [["rsync", "-a", "--mkpath", "-e", shlex.join(["ssh"] + SSH), WIC, "root@pi:%s/" % board_flash.IMAGES]])
-        self.assertEqual(self.written, [(THERE, "b", "")])
+        self.assertEqual(self.written, [(THERE, "b")])
         self.assertEqual((self.boots, self.booted, self.slot), (1, "b", "b"))
         self.assertEqual(self.pi.files[guards.HOLD], "")
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
@@ -104,12 +100,7 @@ class Flash(unittest.TestCase):
             self.slot, self.comes_up = now, (NEW, "a")
             r = self.flash()
             self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot a; held (%s)\n" % (NEW, guards.HOLD)), r.err)
-            self.assertEqual((self.written, self.booted), ([(THERE, "a", "")], "a"))
-
-    def test_forced_the_shared_files_are_written_too(self):
-        r = self.flash("--force")
-        self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(self.written, [(THERE, "b", "shared")])
+            self.assertEqual((self.written, self.booted), ([(THERE, "a")], "a"))
 
     def test_a_workspace_that_has_not_built_the_boards_image_is_refused_before_anything(self):
         del self.lin.files[OUT + "/wk-built"]
@@ -127,15 +118,6 @@ class Flash(unittest.TestCase):
         self.assertEqual(r.code, 1)
         self.assertEqual(r.err.splitlines()[-2], "error: pi does not run its bench image, which alone can write a slot: pi has no %s: it is not the bench image" % guards.VERSION)
         self.assertEqual(self.written, [])
-
-    def test_the_images_shared_files_differ_nothing_is_tried_and_force_is_named(self):
-        self.pi.on(("sh", "-c", board_flash.WRITE), lambda call: Result(board_flash.SHARED, "", "the image changes the shared files, which the firmware reads before any slot: start4.elf config.txt\n"))
-        r = self.flash()
-        self.assertEqual(r.code, 1)
-        self.assertEqual(r.err.splitlines()[-2:], ["error: the image changes the shared files, which the firmware reads before any slot: start4.elf config.txt",
-                                                   "    the firmware reads them before any slot, so writing them is not fail-safe: `--force` (the person's) writes them too, "
-                                                   "or the card at hand (`wk build --help`)"])
-        self.assertEqual(self.boots, 0)
 
     def test_a_write_that_fails_ends_it_with_what_the_board_said(self):
         self.pi.on(("sh", "-c", board_flash.WRITE), lambda call: Result(1, "", "/dev/mmcblk0p3 reads back 123, not the image's root abc\n"))
