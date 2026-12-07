@@ -5853,3 +5853,10 @@ and a board's default stays `<name>.local`, which wk's image announces. With wk'
 dd, sfdisk, blockdev and avahi-daemon present; 3.8 GB; EEPROM `BOOT_ORDER=0xf41` (the SD first, then USB: the bench
 medium needs `0xf14`, K21b-24, before its slots are the default boot). The Pi 5's LAN address is not known yet (Q37:
 its tailnet port 22 is Tailscale SSH's, which refuses alce; the direct endpoint is not in moose's status).
+Read the same way (2026-12-07 20:1x): rpi4-rescue is a Pi 4 Model B rev 1.5 with no rpi-eeprom tools (vcgencmd and mount
+only), avahi active but announcing nothing wk resolves; rpi3-rescue a Pi 3 Model B Plus rev 1.4, its card p1 130M, p2
+4.2 GB ending at sector 9054208 (4.3 GB, before the image's third partition at about 6.3 GB), then the old tree's
+extended p3 with its bench pairs p5 to p8, which the first install replaces. The image gains `rpi-eeprom` on the Pi 4
+and 5 (ab.conf) for K21b-24's write from a slot; whether `reboot "3"` from the SD rescue falls through to the USB
+medium's partition 3 under `BOOT_ORDER=0xf41` is the first live install's own reading (if not, the EEPROM is written
+first from slot r, booted by its own default once the order is the SSD's).
