@@ -5435,3 +5435,29 @@ measured build 50 min); js3 at 2 rounds 10 min, sp3 at 2 rounds 10 min. The repo
 and exited 0. Left for the real run: the person's branch fix (VM.cpp:989 under -Werror) and K21c, so that a re-typed
 `wk ab` keeps the builds it has.
 
+
+## The board plan rewritten: remote flashing and recovery, the noise floor, the orchestration, 2026-12-07 (research; nothing run)
+
+The person, 2026-12-07: finish the plan for Pi benchmarking with PGO, remembering the old tree's lessons; run-benchmark
+and upstream's stitching, A and B alternated between outer runs of a few iterations; a deep dive into noise and
+perturbation, "as low as possible but not lower"; the Mac, Linux and the boards at once with a managed dependency
+graph; upstream and real projects before tools of wk's ("should we use CI planning tools?"); the least maintenance,
+few special cases; "this must be completely automation! The whole point of the dual medium was so that images could be
+flashed remotely and were easy to recover"; the Pi 3, 4 (32 and 64) and 5 (32 and 64); one simple flashing mechanism
+for all boards from existing tools; the boards all Wi-Fi only. Four agents read (the old tree's boot and flash record,
+the Pi firmware's A/B against RAUC, Mender, SWUpdate, U-Boot and the rest, the noise literature against the record,
+the orchestration tools against pueue); AB-STATUS.md has the design ("Media, remote flashing and recovery" and "Noise
+and perturbation, revised", both 2026-12-07), the questions Q26 to Q32, and the sources (the research record of the
+same date); PLAN.md has the items K21b-14 to K21b-19 and N27, N28. In one paragraph: the narrowing of 2026-12-06 (one
+image per medium, a person reflashes) is undone; every board gets the Pi firmware's own A/B (two slots, `autoboot.txt`,
+one-shot `tryboot`, the watchdog's reboot the fallback), written by the board itself with bmaptool from an image the
+builder sends over the tailnet, verified end to end (the builder reaches the new system and reads its hash) before the
+commit; `wk board flash` is the one new command; no RAUC, no CI tool, pueue kept with `timeout`, keepalives and a
+priority; the noise work is a list of readings and fixes with the evidence for each, the leg as the unit, the order of
+a pair of rounds drawn at random, a warm-up leg per arm, the arms' environments of equal length, the Pi 3B+ capped at
+the clock it runs at warm, and a rule for choosing rounds and reading p across thirty tests a night. Corrections found
+on the way: the p 0.048 A/A was moose's, not the Mac's; the jsc suites already feed compare-results one value a leg;
+the 3B+ throttles at 60 °C, not 80; a 32-bit kernel's ASLR moves the stack by whole pages only. The code written
+2026-12-06 for the narrowed design (K21b-4's `wk board boot`, K21b-5's slot path, `bench.conf`'s Pi 4 root line) is
+amended by the items, not rewritten. Nothing here ran on a machine; the first image with the `ab` fragment is the
+first live step.

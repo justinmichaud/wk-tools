@@ -350,6 +350,12 @@ These block the tracks named. Nothing in this file works around them.
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
       UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
+- [ ] **N27. Answer AB-STATUS.md's Q26 to Q32** (2026-12-07: the boards' media, remote flashing and recovery; the noise
+      floor and the perturbation; Buildroot; the report's call; Q25 restated). Blocks K21b-14 (Q26), K21b-16 (Q30),
+      K21b-18 (Q28, Q31, Q32); nothing else.
+- [ ] **N28. The first flash of each board with the A/B layout, once** (after K21b-14's first image): the whole
+      `.wic.xz` onto the medium from a reader with bmaptool, the two files onto p1, power on; the Pi 4 with nothing in
+      its SD slot, the Pi 5's NVMe wiped. After it no medium is carried (K21b-15). Blocks K21b-14's live steps.
 - [x] **N23. Answer AB-STATUS.md's Q23 and Q24** (answered 2026-12-06 evening: the WPE project's Buildroot, branch
       `wpe`; the Pi 4's boot path the agent's to decide: the SSD alone, partitions, tryboot.) (the Pi 4's boot path: the bench kernel staged on the rescue SD as
       the old tree did, or the EEPROM set USB-first by you once; which Buildroot: the WPE fork's 2020.02 `wpe` branch
@@ -1128,14 +1134,14 @@ results directory and the log. What follows is the design after that decision.
       K18 is what still moves an A/A after it (AB-STATUS.md's list: the build-level A/A first, the first launch after
       a build, App Nap, THP, the boards' temperature and swap, the Wi-Fi's idle load: every device is on the tailnet
       over Wi-Fi, always). Candidates left from before: `kern.maxvnodes` raised, sshd's Developer Tools permission, a
-      fixed rest or a cooling pad.
+      fixed rest or a cooling pad. (2026-12-07: the boards' list is revised, AB-STATUS.md "Noise and perturbation, revised": K21b-16 to K21b-18 carry it.)
 - [ ] **K19. Randomise what biases a measurement** (the person, 2026-12-04: "look into randomizing things like the
       environment vars or code layout to get extra confidence"). A measurement can be biased by the environment's size
       and the code's layout (link order, alignment) in a way no number of rounds averages out. Researched 2026-12-04
       (AB-STATUS.md, K19 and the research record): ASLR stays on everywhere (the per-process layout sample the t-test
       needs; pyperf's rule), no padding or shuffling of wk's own up front; the build-level A/A of K20 (two separately
       built and profiled products of one commit) declares the floor, and only if it shows what the same-build A/A
-      does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Q4 answered (N14): ASLR on, nothing more until the A/A asks.
+      does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Q4 answered (N14): ASLR on, nothing more until the A/A asks. (2026-12-07: the design fixed, AB-STATUS.md item 9: `--randomize-section-padding`, one seed per round shared by A and B, the LTO object kept for the relink, seeds counted from σ_L; on a 32-bit kernel the environment's length, Q28.)
 - [ ] **K20. Every performance build is a PGO build** (2026-12-05 night, in code: `lib/wk/bench/pgo.py` and the
       presets `jsc-release-pgo` (Linux, the Mac) and `mac-release-pgo`, rows of PRESETS whose `pgo` names the plain
       preset; `wk build` of one queues a task that re-enters wk and runs the three phases: the instrumented build into
@@ -1296,7 +1302,7 @@ claim without a board (N16).
       (K21b-2's cache), jobs sized as `sizing` does, products under the helper's layout, `wk-built` naming the target;
       `gtk-*`, `jsc-*` and `mac-*` refused for a board. Done: the argv against the fake world; a board whose builder
       is not this server forwards as `--on` does. Live: on moose for the Pi 5, timed (STATUS, the K21a table).
-- [x] **K21b-4. `wk board boot <board>` and the `image` guard.** (2026-12-06: the command on the builder, every board waited for (the Pi 5 like the others since the evening: its SD card, no workstation, no mailbox); the `image` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: a new `lib/wk/cmd/board_boot.py`,
+- [x] **K21b-4. `wk board boot <board>` and the `image` guard.** (2026-12-07: its narrowing, one image per medium and no boot selection, is undone by K21b-14 and K21b-15, AB-STATUS.md "Media, remote flashing and recovery"; the command keeps its wait and hold. 2026-12-06: the command on the builder, every board waited for (the Pi 5 like the others since the evening: its SD card, no workstation, no mailbox); the `image` row of `wk doctor --on <board>`; not run on a board, STATUS.) Where: a new `lib/wk/cmd/board_boot.py`,
       `lib/wk/bench/guards.py`. **Narrowed** (the session's lead agent, 2026-12-06, within the person's "either is
       fine, you should decide"): each board's medium is its bench image whole, which hosts every WebKit version, so the
       boards need no boot selection (any reboot is the same image; an image change is a bmaptool reflash), and no
@@ -1357,6 +1363,75 @@ claim without a board (N16).
       in code the same evening, STATUS): every queued id in one `pueue remove`, as pueue 4.0.5 allows.
 - [x] **K21b-13. The thermal guard waits while a task of wk's runs** (found live on tolken, 2026-12-06 17:50; in code the
       same evening, STATUS): as the cpu guard, WAITS before queuing; the task's start rests, then reads it as before.
+
+
+**K21b, continued (2026-12-07; the person: the dual medium is for remote flashing and recovery, completely automated,
+one simple mechanism for every board, upstream's tools; AB-STATUS.md's "Media, remote flashing and recovery" and "Noise
+and perturbation, revised" of that date are the design; Q26 to Q32 there are the person's; the research record names the
+sources). Rules of the track stand: nothing of wk's on a board but upstream's scripts and the one `wk-ab` script, no
+live claim without a board.**
+
+- [ ] **K21b-14. The `ab` image fragment: every board's image is two slots and the firmware's A/B.** Needs Q26. Where:
+      `lib/wk/bench/yocto/ab.conf`, `wk-ab.wks`, `wk-ab.bb` (the script `wk-ab`, `cmdline-a/b.txt`, systemd's
+      `RuntimeWatchdogSec=30s`, the `wkdata` mount and what moves there: tailscale's state, the Wi-Fi network, the
+      hostname, journald persistent, `/var/wk`), `tailscale.conf` (the state on `wkdata`), `bench.conf` (its
+      `CMDLINE_ROOT_PARTITION:raspberrypi4` line goes; `panic=10`; `kernel_watchdog_timeout`; the slots' `config.txt`
+      filter), `lib/wk/cmd/build.py` (`image-*` presets name `tailscale+bench+ab`; `--help`'s first flash: the whole
+      `.wic.xz` by bmaptool once, then never), `tests/test_image.py`. Do: the layout of AB-STATUS.md (MBR; p1 `boot`
+      with `autoboot.txt`, `bootcode.bin`, the empty `start.elf`; p2/p3 `boot-a/b` byte-identical; p5/p6 `root-a/b`
+      fixed size; p7 `wkdata`), the slots' roots by the firmware's `[boot_partition=N]` filter, `wk-ab slot|try|commit`
+      (read `rpi-image-gen`'s `rpi-slot-tryboot` first: if it is a standalone script with these verbs, ship it instead);
+      the fragment names its companions' sha256 at its end as tailscale.conf does. The Buildroot images (K21b-9) take
+      the same layout and files through genimage and post-image only if Q29 keeps them. Done: the fragment's placement,
+      the preset's extras and `wk-built` against the fake world; the script's three verbs against a fake
+      `/proc/device-tree` and a temporary `autoboot.txt` (a test that runs it with sh). Live: AB-STATUS.md's steps 1 to
+      4 on the Pi 5 (the fallback with no image change, the panic, the hang, a real update), then the Pi 4 and the Pi 3
+      (its step 2 decides `[tryboot]` under bootcode.bin; a failure boots A and the Pi 3 alone gets the file-level
+      fallback, `tryboot.txt` with `os_prefix`).
+- [ ] **K21b-15. `wk board flash <board> <ws>`: an image reaches a board over the tailnet, is tried, verified and
+      committed, or the board stays on its image.** Needs K21b-14. Where: a new `lib/wk/cmd/board_flash.py`,
+      `lib/wk/cmd/board_boot.py` (the slot and the commit in its line; an uncommitted slot refused a hold),
+      `lib/wk/bench/guards.py` (the `image` row reads the slot too), `tests/test_board_boot.py`, a `test_board_flash.py`.
+      Do: a task on the builder in the board's group, under `timeout --kill-after=60 <wk_flash_wait>`: the slot's two
+      partitions extracted from the workspace's built `.wic` (`sfdisk --json` offsets, `bmaptool create`), the booted
+      slot asked, the images and maps rsynced to `wkdata`, `bmaptool copy` into the other slot's two partitions on the
+      board, each read back by sha256 over its used length, `wk-ab try`, the wait of `wk board boot`, the booted slot
+      (the tried one), the flag and upstream's version file read back, `wk-ab commit`, the hold. Any step failing ends
+      the task with the log's last lines and the board on its old image (the watchdog's reboot returns an uncommitted
+      slot by itself). Not queued by `wk ab`: an A/B runs on the image the board has and never reboots it. Done: the
+      steps' argv and the three failures (no answer, the old slot answered, another hash) against the fake world, whose
+      board gets two slots. Live: AB-STATUS.md's step 3 on each board, the transfer and write times in STATUS.md
+      (the K21a table gets a row).
+- [ ] **K21b-16. The board's noise fixes and readings, revised** (AB-STATUS.md, "Noise and perturbation, revised",
+      items 1 to 3 and 7). Needs K21b-15 (a live board), Q30. Where: `lib/wk/bench/guards.py`, `run.py`,
+      `bench.conf`. Do: the Pi 3B+ at `arm_freq=1200` (Q30); the Pi 4's boost read, not assumed; each leg wrapped in
+      `perf stat -e cycles,task-clock` counting, the effective clock in `guards.json` and the summary; `measure_clock
+      core` and `v3d` at each leg's end; the rest guard's board form a temperature band (±2 °C of a per-board target,
+      waited for, bounded); one discarded warm-up leg per arm (B A) at a run's start and after any pause or reboot;
+      the describing readings per leg (`/proc/interrupts` deltas, `pswpout`, `pgmajfault`, `allocstall`, PSI memory,
+      the journal since the leg's start), kept and printed, never voiding; the voids as they are. Done: each reading
+      and fix against the fake world; the warm-up leg in the run's plan. Live: the same-build A/A at R 6 on the Pi 5,
+      before and after (STATUS.md).
+- [ ] **K21b-17. The image's noise lines** (items 8). Needs K21b-14. Where: `bench.conf`, `wk-bench.bb`. Do: the
+      browser's cache and data directories on tmpfs, THP `madvise`, `weston.ini` `mode=1920x1080@60`, MotionMark's
+      `60fps` plan and MiniBrowser fullscreen in both arms (`suites.py`), journald persistent on `wkdata` (K21b-14), the
+      firmware, bootloader, SDRAM config and page size read into the bench's record. Each a line, read back by `wk
+      doctor --on <board>`'s rows where a row exists. Live: the A/A of K21b-16 before and after.
+- [ ] **K21b-18. The arms alike, the order drawn, the unit read** (items 4 to 6, 10; the Mac and moose too where it
+      applies). Needs K21b-16, Q28, Q31, Q32. Where: `lib/wk/bench/slot.py` (a slot's path a fixed-length name),
+      `suites.alternating` (each pair of rounds ABBA or BAAB at random, R even, `--rounds` odd refused naming it), the
+      summary (the per-board A/A's s and the R the formula gives for δ 1%, 0.5%, 0.3%, read from the A/A's record;
+      "called" at p < 0.01 and |Δ| above the floor if Q32 says so), `run.py` (the variance components of the browser
+      suites' legs read once from the A/A's JSON and printed: Q31's numbers), `tests/`. Done: against the fake world.
+      Live: the Pi 5's A/A re-read; tolken's and moose's unchanged but for the order.
+- [ ] **K21b-19. The orchestration conventions** (the record of 2026-12-07: pueue kept, nothing added). Needs nothing.
+      Where: `lib/wk/core/machine.py` (ssh `BatchMode`, `ConnectTimeout=10`, `ServerAliveInterval=15`,
+      `ServerAliveCountMax=4` on every board command), `lib/wk/tasks/` (every task in a board's group under
+      `timeout --kill-after=60`, the bound per kind: a flash `wk_flash_wait`, a collection and a bench their suite's
+      cost at the rounds asked, times two), `lib/wk/cmd/build.py` (an image build `--priority 10` in the build group:
+      it starts first among the ready, never preempts), `lib/wk/cmd/status.py` (`after <label>` as it is). buildbox4
+      as a second builder stays unbuilt (Q25). Done: the argv against the fake world. Live: a board unplugged during a
+      bench fails its task at the bound and its group alone, the other boards' chains unmoved (STATUS.md).
 
 
 ## Track Q: the Mac's declared state
