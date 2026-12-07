@@ -5714,3 +5714,24 @@ sha256 over its length (MiB blocks where the partition is whole MiB, sectors oth
 is refused; no shared files remain (a slot carries its own firmware), so `--force` has nothing to write and is gone from
 the task's line. Then `wk-ab boot <slot>` and the waits as before; the first install from the old rescue is the item's
 other half. Tests: test_board_flash.py (22). Not run: WRITE on a board.
+
+## The first image in the three-system layout built on moose, 2026-12-07 16:33 (live): the table and the boot files are the design's
+
+`img:build:image-rpi4-64` (task 30, about 40 minutes from the warm sstate; 12404 of 12439 tasks reused), `wk-built`
+`124742fbb931 image-rpi4-64`, the version line `rpi4-64bits-mesa 21127ad0cc5f515afa701148a94ffd3f` (a new hash: the
+fragment's and its companions' text changed), `webkit-dev-ci-tools.wic.xz` 2.28 GB (three roots), `.wic.bmap`, `.tar.xz`
+739 MB; the same two upstream warnings. Read on moose (the first 1 GB decompressed; the first boot partition
+loop-mounted read-only):
+- the table: p1, p2, p3 vfat of 681574 sectors each (wic sized each to its files), p1 bootable, at 8192, 696320 and
+  1384448; p4 extended (type f) at 2072574, 67133442 sectors long: the roots and wkdata are logical inside it, beyond
+  the gigabyte read (sfdisk's "Failed to read extended partition table" is that), so wic made the fourth partition
+  extended as the agent's reading of poky said;
+- p1: `autoboot.txt` is `[all] boot_partition=1`; `config.txt` ends with the three `[boot_partition=N] cmdline=cmdline-N.txt`
+  sections, then `[all] kernel_watchdog_timeout=60` and bench.conf's Pi 4 lines; `cmdline-r.txt`, `-a`, `-b` name
+  `root=/dev/sda5`, `sda6`, `sda7` with `panic=10` and the governor; upstream's `cmdline.txt` is there too, unused
+  once the filter picks one (if a firmware lacks the filter, the firmware reads `cmdline.txt`, whose root is the
+  rescue's: a board would then boot the rescue's root from any boot partition, visibly, and wic's per-label lists are
+  the way);
+- the files: the firmware blobs, the Pi 4's four device trees, `kernel8.img`, `overlays/`, in each of the three.
+What the build does not prove: the firmware's filter (read at the first boot), `reboot "2"` under the Pi 4's EEPROM,
+the logical roots' mount by the kernel. Next: the first install from `rpi4-rescue` (K21b-22's other half, Q34).
