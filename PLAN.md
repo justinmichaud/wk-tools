@@ -1399,8 +1399,12 @@ live claim without a board.**
       has the one-shot flag, since the fork's 2020 one lacks it and never booted the rev 1.4 Pi 4). Do: the same script,
       the same partition names, the same `wk board flash`. Done: the external's files against the fake world's build.
       Live: the Pi 3's Buildroot image through AB-STATUS.md's steps 1 to 4.
-- [ ] **K21b-15. `wk board flash <board> <ws>`: an image reaches a board over the tailnet, is tried, verified and
-      committed, or the board stays on its image.** Needs K21b-14. Where: a new `lib/wk/cmd/board_flash.py`,
+- [x] **K21b-15. `wk board flash <board> <ws>`: an image reaches a board over the tailnet, is tried, verified and
+      committed, or the board stays on its image.** (2026-12-07 night, in code: `lib/wk/cmd/board_flash.py`, the task in
+      the board's group re-entering the command, WRITE typed on the board, the two waits, the commit and the hold; `wk
+      board boot` names the slot and refuses to hold a tried one; tests/test_board_flash.py, sixteen cases against the
+      fake world; the `timeout` bound is K21b-19's; STATUS.md. Not run: WRITE on a board, which the first live steps
+      prove.) Needs K21b-14. Where: a new `lib/wk/cmd/board_flash.py`,
       `lib/wk/cmd/board_boot.py` (the slot and the commit in its line; an uncommitted slot refused a hold),
       `lib/wk/bench/guards.py` (the `image` row reads the slot too), `tests/test_board_boot.py`, a `test_board_flash.py`.
       Do: a task on the builder in the board's group, under `timeout --kill-after=60 <wk_flash_wait>`: the booted

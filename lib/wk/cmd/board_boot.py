@@ -17,9 +17,15 @@ board: /run/wk-keep-running, without which the image's watchdog reboots it into 
 boot, each minute: lib/wk/bench/yocto/wk-bench.bb). A bench or a collection task asserts the hold again at its start
 and removes it at its end (K21b-6), so an idle board reboots.
 
-Exit code: 0 the board is up on its bench image and held, 1 it did not come up in time, or it runs another image."""
+Since K21b-15 the medium holds two slots (lib/wk/bench/yocto/wk-ab.sh): the line names the slot the board runs and
+whether it is committed, and a tried slot (a flash that did not finish, which the image's watchdog returns to the
+committed slot by itself) is not held, so that it is returned.
+
+Exit code: 0 the board is up on its bench image and held, 1 it did not come up in time, it runs another image, or it
+runs a tried slot."""
 
 from wk.bench import guards
+from wk.cmd import board_flash
 from wk.core import act
 from wk.core.act import die, info
 from wk.core.decl import Command
@@ -56,5 +62,9 @@ def main(args, inv):
                 % (board.name, wait, board.name))
         if row.status != OK:
             die("%s came up and does not run its bench image: %s\n    %s" % (board.name, row.detail, FLASH % board.get("image")))
+    slot, state = board_flash.slot_of(c)
+    if state == "tried":
+        die("%s runs slot %s tried and not committed: a flash that did not finish; not held, so that the image's watchdog reboots it into its "
+            "committed slot within minutes" % (board.name, slot))
     c.m.write(HOLD, "")
-    print("%s runs its bench image, %s; held (%s)" % (board.name, row.detail, HOLD))
+    print("%s runs its bench image, %s, slot %s, committed; held (%s)" % (board.name, row.detail, slot, HOLD))

@@ -33,6 +33,7 @@ COVERED = {
 EXEMPT = {
     "ab": "each step is an existing command typed on a machine, each listed here; killed, what was queued stays queued, and wk ab writes no file of its own",
     "board boot": "its one effect is on another machine: the hold, one file the board's watchdog reads; killed at any point, typing it again finds the board up and holds it, or waits for it again",
+    "board flash": "its effects are on the board, each whole or nothing: killed before `wk-ab try`, the other slot is half-written and nothing boots it, and typing it again writes it from the start; killed after, the board runs a tried slot, which its watchdog returns to the committed one, and typing it again is refused until then, then writes it again; killed after the commit, `wk board boot` holds it",
     "bench": "until K3 it reads the guards and queues nothing: wk writes nothing",
     "enter": "it starts a stopped container, runs git-webkit's own setup and opens a shell: wk writes no file of its own",
     "machine check": "its one effect is ansible-playbook of check.yml, whose steps are wk's own commands, each listed here",

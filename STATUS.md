@@ -5493,3 +5493,26 @@ stub systemctl (six tests, one found that a `$(...)` swallowed the script's exit
 bitbake, the wks (wic's `--fixed-size` of a rootfs twice, the empty ext4 of wkdata), the package names `xz` and
 `util-linux-sfdisk` (the board's own tools for K21b-15's write), the firmware's tryboot property on each model: the first image build and N28's first boot say.
 The Buildroot images' part is K21b-14b.
+
+## K21b-15, `wk board flash <board> <ws>`: in code, 2026-12-07 night (not run)
+
+lib/wk/cmd/board_flash.py: typed anywhere, it runs on the board's builder as a task in the board's group (`<ws>:flash:
+<board>`, followed unless --detach), the command re-entered inside the task; there it reads the workspace's `wk-built`
+of the board's image preset (the .wic.xz and upstream's version line), the board's `image` row and `wk-ab slot` (a
+tried boot refused: the watchdog returns it), rsyncs the .wic.xz whole to the board's /var/wk/image (on wkdata), types
+WRITE on the board (the image decompressed sparse beside it, `sfdisk -d` parsed by awk, the shared files compared
+against the boot partition's and the write refused with exit 3 where they differ unless --force, slot a's root copied
+by dd in MiB into the other slot's root partition and both read back by sha256, the boot partition copied out and
+loop-mounted from its own file, the OS files put in the other slot's place with a README in overlays and the slot's
+root= in cmdline.txt), then `wk-ab try`, waits for the board to stop answering and to answer again (wk_boot_wait each),
+reads the slot (the tried one) and the version line (the image's), `wk-ab commit`, the hold. Every other outcome ends
+the task naming what was read, the board on its old image. `wk board boot` now prints the slot and refuses to hold a
+tried one. Tests (tests/test_board_flash.py): the queueing in the board's group, the forwarding from the workstation,
+the whole task against a fake board that goes down on `wk-ab try` and comes up 40 s later on the new slot, slot b to a,
+--force to WRITE, and the refusals: no image built, the board down or on another image, a tried boot, the shared files
+(nothing tried), a failed write, a board that never comes back (300 s, nothing committed), one that does not go down,
+one back on its old slot or another image (not committed), --dry-run. Two errors found on the way: the fake Machine has
+no `to` (the board's address is Ssh's, as slot.deploy builds it), and a followed task in the forwarding test waits
+forever without an ending (the test detaches). Not run: WRITE itself (BusyBox's dd, mount -o loop, sfdisk -d's format on
+the board, xz's speed on a Pi 3), the two waits' bounds against a real reboot (the Pi 5 boots in under a minute; the Pi
+3's time is read live): AB-STATUS.md's live steps 1 to 4.

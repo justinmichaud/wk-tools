@@ -23,7 +23,7 @@ class Boards(unittest.TestCase):
 
     def up(self, name, line=LINE):
         self.w.machines[name].down = False
-        Board(self.w.machines[name])
+        self.w.machines[name].board = Board(self.w.machines[name])
         if line is None:
             del self.w.machines[name].files[guards.VERSION]
         else:
@@ -36,7 +36,7 @@ class Boot(Boards):
             start = self.w.clock.now()
             self.w.clock.after(60, lambda: self.up(name, line))
             r = self.w.wk("board", "boot", name)
-            self.assertEqual((r.code, r.out), (0, "%s runs its bench image, %s; held (%s)\n" % (name, line, board_boot.HOLD)), r.err)
+            self.assertEqual((r.code, r.out), (0, "%s runs its bench image, %s, slot a, committed; held (%s)\n" % (name, line, board_boot.HOLD)), r.err)
             self.assertIn("==> %s does not answer: it boots its bench image whenever it starts, so wk waits for it (power it on)\n" % name, r.err)
             self.assertIn("==> waiting up to 300 s for %s to answer ssh\n" % name, r.err)
             self.assertEqual(r.effects, ["[%s] write /run/wk-keep-running" % name], "nothing but the hold")
@@ -46,7 +46,7 @@ class Boot(Boards):
     def test_a_board_already_up_on_its_bench_image_is_only_held(self):
         self.up("pi")
         r = self.w.wk("board", "boot", "pi")
-        self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s; held (%s)\n" % (LINE, board_boot.HOLD)))
+        self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot a, committed; held (%s)\n" % (LINE, board_boot.HOLD)))
         self.assertIn("==> pi is up on its bench image already: it is only held\n", r.err)
         self.assertEqual(r.effects, ["[pi] write /run/wk-keep-running"])
 
@@ -66,6 +66,14 @@ class Boot(Boards):
         self.assertEqual(r.code, 1)
         self.assertEqual(r.err, "error: four answers and does not run its bench image: four has no %s: it is not the bench image\n"
                                 "    a reboot boots the same medium: flash image-rpi4-64's image onto its medium (`wk build --help` says how)\n" % guards.VERSION)
+        self.assertEqual(r.effects, [])
+
+    def test_a_tried_slot_is_not_held_so_that_the_watchdog_returns_it(self):
+        self.up("pi")
+        self.w.machines["pi"].board.slot = "b tried"
+        r = self.w.wk("board", "boot", "pi")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi runs slot b tried and not committed: a flash that did not finish; not held, "
+                                                              "so that the image's watchdog reboots it into its committed slot within minutes"))
         self.assertEqual(r.effects, [])
 
     def test_typed_on_the_workstation_it_is_typed_on_the_builder(self):
