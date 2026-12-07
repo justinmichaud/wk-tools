@@ -190,29 +190,38 @@ def lan_env(password):
 
 class Ssh(Shell):
     """A server, by its tailnet name; `user` is its conf's user=, the login there when it is not this one's. With `lan`,
-    a board or its rescue at `<host>.local` by password (LAN above)."""
+    a board or its rescue at `<host>.local` by password (LAN above). With `sudo`, a rescue whose login is not root
+    but may become it with the same password (the Pi 5's Ubuntu, 2026-12-07): every command runs under `sudo -S -k -p
+    ''`, which reads the password as the first line of its stdin and hands the rest to the command intact (read on
+    that board: 3,000,000 bytes through it, the same sha256); `-k` so it always reads the line, never a cached
+    credential, or the line would reach the command. `stdin` is that line, which a stream fed from outside wk's run
+    (board_flash's STREAM) must send first."""
 
-    def __init__(self, name, user=None, lan=False, password="", host=None):
-        self.name, self.lan, self.password = name, lan, password
+    def __init__(self, name, user=None, lan=False, password="", host=None, sudo=False):
+        self.name, self.lan, self.password, self.sudo = name, lan, password, sudo
         # A board announces <name>.local (its image's avahi); a rescue is whatever name or address its conf's host= gives.
         self.to = "%s@%s" % (user or "root", host or name + ".local") if lan else "%s@%s" % (user, name) if user else name
         self.command = ["ssh"] + (LAN if lan else SSH)
         self.env = lan_env(password) if lan else {}
+        self.stdin = password + "\n" if sudo else ""
 
     @classmethod
     def of(cls, conf):
         """The ssh of a machine's conf: a board or a `lan=yes` remote on the LAN, every other on the tailnet."""
         lan = conf.kind == "board" or conf.get("lan") == "yes"
-        return cls(conf.name, conf.get("user"), lan, conf.get("password", ""), conf.get("host"))
+        return cls(conf.name, conf.get("user"), lan, conf.get("password", ""), conf.get("host"), conf.get("sudo") == "yes")
 
     def argv(self, argv, cwd=None, env=None, tty=False):
-        remote = shlex.join((["env"] + ["%s=%s" % kv for kv in sorted(env.items())] if env else []) + list(argv))
+        remote = shlex.join((["sudo", "-S", "-k", "-p", "", "--"] if self.sudo else [])
+                            + (["env"] + ["%s=%s" % kv for kv in sorted(env.items())] if env else []) + list(argv))
         if cwd:
             remote = "cd %s && %s" % (shlex.quote(cwd), remote)
         # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
         return (["ssh"] + OWN + self.command[1:] + ["-t"] if tty else self.command) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
 
     def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False):
+        if self.sudo and not stream:
+            input = self.stdin.encode() + (input.encode() if isinstance(input, str) else input or b"")
         r = local_run(self.argv(argv, cwd, env, tty), input, timeout, env=self.env or None, stream=stream, tty=tty)
         # 255 is ssh's own failure, never a remote command's answer; on a terminal it is also how ssh reports a far
         # program a signal ended (OpenSSH's exit-signal: a person's ctrl-C), and whatever ssh said is on the terminal.

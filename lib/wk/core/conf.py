@@ -18,6 +18,7 @@ installs, checks or runs a command on it. Its file is named for the `Host` a per
     host=rpi4-rescue      the name or address ssh reaches it by, verbatim (an old rescue announces no .local: its tailnet
                           name, which the builder resolves, or its LAN address); <name>.local without it      (optional, with lan=yes)
     password=1            its login's password (empty for a Yocto debug image's root)      (optional, with lan=yes)
+    sudo=yes              its login is not root but becomes it with that password: every command runs under sudo      (optional, with lan=yes)
     host=name             ssh's HostName, when it is not the file's name      (optional)
     gateway=host          ssh's ProxyJump      (optional)
 

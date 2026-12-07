@@ -89,9 +89,13 @@ echo "slot $slot written: boot partition $boot, root $base$root"
 # from its third partition on where the rescue runs on that medium (the Pi 3's one card: its p1 and p2 are the rescue,
 # kept; the image's p3 to p8 land at the image's own offsets, and the MBR gains the image's entries 3 and 4, the extended
 # one whose chain was copied with the bytes). Read back by sha256 over the written bytes (the builder's stream against
-# the medium's), the Wi-Fi block (the fleet's one network, as wpa_passphrase prints it) and the board's name put on wkdata for
-# the first boot, then slot a booted once (`reboot "3"`), and the board waited for as <name>.local. Nothing is stored
-# on the rescue.
+# the medium's), the Wi-Fi block (the fleet's one network, as wpa_passphrase prints it) and the board's name put on wkdata
+# for the first boot. Then the EEPROM, where the image carries its update (wk-ab.bb: the Pi 4 and 5; K21b-24): copied
+# from the image's slot a boot partition onto the rescue's own boot partition under the bootloader's names, and the
+# rescue rebooted plainly: the bootloader writes the EEPROM (the boot order: the medium first), resets, and boots the
+# medium's default partition, the image's own rescue (slot r), from which slot a is booted once as any flash boots a
+# slot. Without one (the Pi 3), slot a is booted once from the rescue (`reboot "3"`). The board is waited for as
+# <name>.local. Nothing is stored on the rescue but the EEPROM update, which the bootloader renames once applied.
 # On the builder: $0 the .wic.xz; prints the image's size in bytes and its partitions 3 and 4 as sfdisk dumps them (the
 # first MiB decompressed holds the MBR).
 TABLE = r"""xz --robot -l "$0" | awk -F'\t' '$1 == "totals" { print "size", $5 }'
@@ -100,8 +104,10 @@ sfdisk -d "$0.mbr" 2>/dev/null | awk '$1 ~ /mbr[34]$/ { for (i = 3; i < NF; i++)
     for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i == "type=") y = $(i+1) }; print n, s, z, y }'
 rm -f "$0.mbr"
 """
-# On the builder: $0 the .wic.xz, $1 the first byte to send (1-based, tail's), then the rescue's ssh and its dd.
-STREAM = r"""xz -dc "$0" | tail -c +"$1" | { shift 2; exec "$@"; }"""
+# On the builder: $0 the .wic.xz, $1 the first byte to send (1-based, tail's), $2 what the rescue's ssh reads before the
+# bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh and
+# its dd.
+STREAM = r"""{ printf '%s' "$2"; xz -dc "$0" | tail -c +"$1"; } | { shift 3; exec "$@"; }"""
 SUM = r"""xz -dc "$0" | tail -c +"$1" | sha256sum | cut -d' ' -f1"""
 # On the rescue: $0 the medium, $1 the first MiB written, $2 the bytes written.
 READ = r"""dd if="$0" bs=1M skip="$1" 2>/dev/null | head -c "$2" | sha256sum | cut -d' ' -f1"""
@@ -114,12 +120,34 @@ FILES = r"""m=/run/wk-first && mkdir -p "$m" && mount "$0" "$m" || exit
 printf '%s\n' "$1" > "$m/wk-wifi.conf" && chmod 600 "$m/wk-wifi.conf" && printf '%s\n' "$2" > "$m/hostname"
 sync; umount "$m"
 """
+# On the rescue: $0 the image's slot a boot partition on the medium, $1 the rescue's own boot partition. The EEPROM update
+# the image carries (wk-pieeprom.upd, wk-pieeprom.sig, wk-recovery.bin) copied under the bootloader's names, where its
+# next boot applies it; prints "staged" where the image has one, nothing where not (the Pi 3's). Mounts of its own.
+EEPROM = r"""i=/run/wk-first-image b=/run/wk-first-boot && mkdir -p "$i" "$b" && mount -o ro "$0" "$i" || exit
+if [ -f "$i/wk-pieeprom.upd" ]; then
+    mount "$1" "$b" || { umount "$i"; exit 1; }
+    if cp "$i/wk-pieeprom.upd" "$b/pieeprom.upd" && cp "$i/wk-pieeprom.sig" "$b/pieeprom.sig" && cp "$i/wk-recovery.bin" "$b/recovery.bin" && sync; then
+        umount "$b" "$i"; echo staged
+    else
+        umount "$b" "$i"; exit 1
+    fi
+else
+    umount "$i"
+fi
+"""
 MIB = 1048576
 
 
 def partition(medium, n):
     """The device of partition `n` of `medium` (/dev/sda8, /dev/mmcblk0p8, /dev/nvme0n1p8)."""
     return "%s%s%d" % (medium, "p" if medium[-1].isdigit() else "", n)
+
+
+def medium_of(part):
+    """The medium of the partition device `part` (/dev/mmcblk0p2 is /dev/mmcblk0's, /dev/nvme0n1p1 /dev/nvme0n1's, /dev/sda2
+    /dev/sda's)."""
+    m = part.rstrip("0123456789")
+    return m[:-1] if m.endswith("p") and m[:-1][-1:].isdigit() else m
 
 
 def first(inv, board, version, image):
@@ -166,7 +194,7 @@ def first(inv, board, version, image):
         info("%s runs on %s: the whole image goes to %s" % (name, root, medium))
     ssh = Ssh.of(inv.fleet.get(name))
     to = ssh.argv(["dd", "of=" + medium, "bs=1M", "seek=%d" % (offset // MIB), "conv=fsync,notrunc"])
-    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1)] + to, env=ssh.env or None)
+    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1), ssh.stdin] + to, env=ssh.env or None)
     if not r.ok:
         die("the image did not reach %s: %s" % (medium, guards.said(r, "the stream")))
     want = inv.here.run(["sh", "-c", SUM, image, str(offset + 1)]).out.strip()
@@ -181,9 +209,21 @@ def first(inv, board, version, image):
     r = rescue.act(["sh", "-c", FILES, partition(medium, 8), wifi.strip(), board.name])
     if not r.ok:
         die("the first boot's files were not put on %s: %s" % (partition(medium, 8), guards.said(r, "the mount of wkdata")))
-    info("slot a booted once from %s; %s answers %s.local on the LAN" % (name, board.name, board.name))
+    boot = partition(medium_of(root), 1)
+    r = rescue.act(["sh", "-c", EEPROM, partition(medium, 3), boot])
+    if not r.ok:
+        die("the image's EEPROM update was not read from %s or put on %s: %s" % (partition(medium, 3), boot, guards.said(r, "the copy")))
+    staged = r.out.strip() == "staged"
+    if staged:
+        info("the image's EEPROM update is on %s, %s's boot partition: its next boot writes the EEPROM (the boot order: %s first), and the medium's "
+             "own rescue, slot r, comes up as %s.local" % (boot, name, medium, board.name))
+        argv = ["systemctl", "reboot"]
+    else:
+        info("the image carries no EEPROM update (%s has no EEPROM): slot a booted once from %s; %s answers %s.local on the LAN"
+             % (board.name, name, board.name, board.name))
+        argv = ["systemctl", "reboot", "3"]
     try:
-        rescue.act(["systemctl", "reboot", "3"])
+        rescue.act(argv)
     except Unreachable:
         pass
     if act.flags.dry_run:
@@ -191,13 +231,29 @@ def first(inv, board, version, image):
     m = inv.machine(board.name)
     wait = VARS["wk_boot_wait"]
     if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
+        if staged:
+            die("%s did not answer within %d s of the boot that writes its EEPROM: the boot order did not take (%s, its rescue, answers then, "
+                "%s still first) or its Wi-Fi did not" % (board.name, wait, name, medium_of(root)))
         die("%s did not answer within %d s of its first boot: the one-shot expired, and its next boot is the rescue (%s); its Wi-Fi is what "
             "to check" % (board.name, wait, name))
     now = (m.read(guards.VERSION) or "").strip()
     if now != version:
         die("%s came up running %s, not %s" % (board.name, now, version))
-    m.write(guards.HOLD, "")
-    print("%s runs its bench image, %s, slot a; held (%s); its rescue %s is the next boot after it" % (board.name, version, guards.HOLD, name))
+    if not staged:
+        m.write(guards.HOLD, "")
+        print("%s runs its bench image, %s, slot a; held (%s); its rescue %s is the next boot after it" % (board.name, version, guards.HOLD, name))
+        return 0
+    came = slot_of(guards.context(inv, board))
+    if came != "r":
+        die("%s came up in slot %s, where the EEPROM's write was to boot the medium's default, slot r" % (board.name, came))
+    info("%s runs slot r, the medium's own rescue: the EEPROM is written; slot a next" % board.name)
+    rebooted, failed = run.on_image(inv, board, version, info, slot="a")
+    if failed:
+        die(failed)
+    if not rebooted:
+        die("%s was not booted into slot a: wk-ab slot says %s" % (board.name, slot_of(guards.context(inv, board))))
+    print("%s runs its bench image, %s, slot a; held (%s); its rescue is now slot r, the medium's default boot (%s second in the boot order)"
+          % (board.name, version, guards.HOLD, name))
     return 0
 
 

@@ -76,7 +76,7 @@ The order: K12 and K13 (the Mac's A/B is honest), K5, K22 on the Mac (exclusive 
 the Mac (PGO), the Mac's build-level A/A (the noise floor declared), K16 to K18 as A/As allow, K22 on moose, then
 K21a (Mac and moose together) and K21b (the boards: images first, then the chain). The person answered Q1 to Q9 on
 2026-12-04 evening and Q10 to Q13 at 22:30 (recorded under Questions). Q14 to Q22 (the boards) were answered the same
-day they were asked, 2026-12-06, and Q23 and Q24 the same evening. Q26 to Q36 were answered 2026-12-07; **Q37 (the old rescues' LAN names) is open: N29.** K21b is written on the answers.
+day they were asked, 2026-12-06, and Q23 and Q24 the same evening. Q26 to Q36 were answered 2026-12-07; Q37 (the rescues' LAN addresses) was read, not asked, 2026-12-07 night. K21b is written on the answers.
 
 ### K12. A and B alternate, by stitching upstream runs together (in code 2026-12-04 night; live checks pending the lid)
 
@@ -628,23 +628,40 @@ slots are the two arms of an image A/B, and a first install is `wk board flash` 
   `wk board flash --rescue` typed from a bench slot, rarely. Roots by device name, one medium per board as before (the
   Pi 4's SSD `sda`, the Pi 5's NVMe `nvme0n1p`, the Pi 3's card `mmcblk0p`). The first layout of 2026-12-07 (three
   boot primaries first, 8 GiB roots) was built once (16:33) and is superseded.
-- **The medium per board.** The Pi 4: its USB SSD (the EEPROM is USB-first, the person's), its rescue SD card left in
-  as the last-ditch fallback behind it in the EEPROM order (a medium with no bootable partition at all falls through).
-  The Pi 5: its NVMe, which wk puts first in the EEPROM order once (`rpi-eeprom-config`, `BOOT_ORDER=0xf416`: NVMe, SD,
-  USB; the person allows an EEPROM write where it is simpler, Q27, and here it is the only way to boot a second medium
-  without hands), its SD card the last-ditch fallback. The Pi 3: its one SD card, so the layout lives behind the
-  running rescue: the first install writes partitions 2 to 8 of the card the rescue runs from (the rescue's own p1 and
-  p2 untouched: the old tree's pi-sd, which wrote "p3 and up and never addressed p1-p2"), and the rescue slot is then
-  the old rescue itself, until a later `--rescue` flash replaces it.
+- **The medium per board** (revised 2026-12-07 night, K21b-24 read from the firmware's documentation). The Pi 4: its
+  USB SSD, written whole; its rescue SD card stays in as the last-ditch fallback behind it. The Pi 5: its USB SSD,
+  written whole (the person: "rpi5 has a usb ssd plugged in"; the NVMe holds the old system, which the order keeps
+  last). The Pi 3: its one SD card, so the layout lives behind the running rescue: the first install writes partitions
+  3 to 8 of the card the rescue runs from (the rescue's own p1 and p2 untouched: the old tree's pi-sd, which wrote "p3
+  and up and never addressed p1-p2"), and the rescue slot is then the old rescue itself. The EEPROM's boot order is
+  wk's, set once at the first install (Q36): the bench medium first, then the rescue's (`0xf14` on the Pi 4: USB, SD;
+  `0xf614` on the Pi 5: USB, SD, NVMe), with `BOOT_WATCHDOG_TIMEOUT=60` (the bootloader's own watchdog, cancelled once
+  the kernel starts, which `kernel_watchdog_timeout` in config.txt then takes over seamlessly: a board that wedges in
+  the firmware stage resets into the default partition, the rescue). It has to be first: the one-shot `reboot "3"`
+  from the SD rescue would not reach the SSD's partition 3 (the firmware's PARTITION_WALK walks the partitions of the
+  medium it is on, the card's, and boots the rescue again), so no image boots from a second medium before the order
+  is the medium's. The old rescues carry no rpi-eeprom (read 2026-12-07), so the update is a file the image carries:
+  wk-ab.bb makes it at build time with upstream's own `rpi-eeprom-config` and `rpi-eeprom-digest` from the firmware
+  rpi-eeprom ships (its default config, less its order, plus wk's two lines; deployed as `wk-pieeprom.upd`,
+  `wk-pieeprom.sig`, `wk-recovery.bin` and the readable `wk-eeprom.txt` in every boot partition, under names the
+  bootloader ignores), and the first install copies them onto the rescue's own boot partition under the bootloader's
+  names (`pieeprom.upd`, `pieeprom.sig`, `recovery.bin`) and reboots plainly: the ROM runs recovery.bin from an SD
+  card (the Pi 4), the bootloader self-updates from any other medium (the Pi 5's NVMe, ENABLE_SELF_UPDATE's default),
+  the EEPROM is written and the board resets into the new order: the medium's partition 1, the image's own rescue
+  (slot r), from which slot a is booted once as any flash boots a slot. The image carries no rpi-eeprom itself (the
+  `eeprom` row of `wk doctor` reads `vcgencmd bootloader_config`), and the Pi 3's image carries no update (no EEPROM):
+  its first install boots slot a from the rescue directly.
 - **First install, zero-touch (K21b-22):** `wk board flash <board> <ws>` typed on the builder reaches the board's rescue
-  (today `rpi4-rescue`, `rpi3-rescue`; the Pi 5 once Q33 is settled), streams the workspace's `.wic.xz` over ssh, and
-  the rescue writes it: on the Pi 4 and 5 the whole bench medium (`xz -dc | dd of=/dev/<medium> conv=fsync`, nothing
-  stored on the board, read back by sha256 over the written length as the old tree's helper did), on the Pi 3 its
-  partitions behind the rescue (the image's p2 to p8 copied by offset into the card after a partition table that keeps
-  p1 and p2: the one board-specific step, since the Pi 3 has one medium); then the EEPROM order on the Pi 5; then
-  `reboot "2"` (slot a) once, the board waited for over the tailnet, the version file read back; the rescue is where
-  it returns otherwise. Later flashes, from a bench slot or the rescue slot into one arm's two partitions, as the
-  morning's WRITE did with its read-back.
+  (`rpi4-rescue`, `rpi3-rescue` by their tailnet names; the Pi 5's by its LAN address, Q37), streams the workspace's
+  `.wic.xz` over ssh, and the rescue writes it: on the Pi 4 and 5 the whole bench medium (`xz -dc | dd of=/dev/<medium>
+  conv=fsync`, nothing stored on the board, read back by sha256 over the written length as the old tree's helper did),
+  on the Pi 3 its partitions behind the rescue (the image's p3 to p8 copied by offset into the card, the MBR given the
+  image's entries 3 and 4: the one board-specific step, since the Pi 3 has one medium); the Wi-Fi network and the
+  board's name put on wkdata; then the EEPROM step above where the image carries it, the plain reboot, slot r waited
+  for as `<name>.local` and `wk-ab boot a`, or on the Pi 3 `reboot "3"` (slot a) once; the board waited for, the
+  version file read back; the rescue is where it returns otherwise, said with what to look at (the boot order or the
+  Wi-Fi). Later flashes, from a bench slot or the rescue slot into one arm's two partitions, as the morning's WRITE
+  did with its read-back.
 - **The A/B of whole images (K21b-23).** `wk ab` compares each arm's image hash (upstream's version line, computed
   from the ref's `Tools/yocto`, the patch and the fragments, what the image build records in `wk-built`): equal, one
   image is on the board, both arms are WebKit slots on it, no reboot, as built; different, each arm is an image, A in
@@ -654,10 +671,11 @@ slots are the two arms of an image A/B, and a first install is `wk board flash` 
   tree's `--ab-systems` ran (n*2+2 boots; the Pi 4 wedged in the firmware stage after about twenty, raspberrypi/
   firmware#1559, which `BOOT_WATCHDOG_TIMEOUT` in the EEPROM returns from: Q36). The rounds, the drawn pairs, the
   guards and compare-results are the same code; the leg gains a boot step.
-- **Recovery:** a bench slot that does not come up is a one-shot that expired: the rescue is up, on the tailnet, and
-  `wk board boot` reads it; a bench medium with no bootable partition falls to the rescue SD on the Pi 4 and 5; the
-  Pi 3's rescue partitions are never written by a bench flash. Nothing on the fleet powers a board on: a wedge in the
-  firmware stage is the EEPROM watchdog's on the Pi 4 and 5 (Q36) and a person's on the Pi 3.
+- **Recovery:** a bench slot that does not come up is a one-shot that expired: the rescue is up, as `<name>.local`, and
+  `wk board boot` reads it; a bench medium with no bootable partition falls to the old rescue (the Pi 4's SD card, the
+  Pi 5's NVMe), second and third in the order; the Pi 3's rescue partitions are never written by a bench flash.
+  Nothing on the fleet powers a board on: a wedge in the firmware stage is the EEPROM watchdog's on the Pi 4 and 5
+  (Q36, `BOOT_WATCHDOG_TIMEOUT=60`, reset into the rescue) and a person's on the Pi 3.
 - **What the morning's code keeps:** `ab.conf` and `wk-ab.bb` (the units, wkdata, the watchdog drop-in; the wks and
   the script change: K21b-21), `wk board flash`'s task, waits and verification (its WRITE changes: K21b-22), `wk board
   boot`'s hold, the noise work, `wk ab`'s chain. The images built 2026-12-07 15:07 and 15:42 are of the file-level
@@ -1071,8 +1089,16 @@ tailnet, and it should use the same wifi credentials as moose and tolken"; then 
 helps, all passwords are their defaults except rpi5 which is 1"): **Q33** the Pi 5's NVMe system is its rescue (root,
 password 1, on the LAN) and its USB SSD the bench medium; **Q34** password ssh on the LAN, host keys never saved, no
 tailnet on a board; **Q35** only A/Bs of whole images on a board, every leg on its arm's image with the noise controls
-after each boot; **Q36** the EEPROM writes are wk's. **Q37 (open):** the old rescues' LAN names (`rpi3-rescue.local`,
-`rpi4-rescue.local` if they run avahi, else their addresses: the first live step reads moose's view).
+after each boot; **Q36** the EEPROM writes are wk's. **Q37, read rather than asked (2026-12-07 night):** the old
+rescues announce no `.local`; `rpi4-rescue` and `rpi3-rescue` are reached by their tailnet names, which moose resolves
+(192.168.1.41 and .37 on the LAN today); the Pi 5 is Ubuntu 26.04 on its NVMe at 192.168.1.45 (the tailnet's direct
+endpoint to it, read by `tailscale ping` from moose), answering ssh as the person with the password 1, root only
+through sudo (sudo-rs), which `rpi5-rescue.conf`'s `sudo=yes` gives wk (every command under `sudo -S -k`, the
+password the first line of stdin, the stream after it). Its EEPROM reads `BOOT_ORDER=0xf461` (SD, NVMe, USB) and a
+bootloader of 2025-12-08, which the image's update replaces by rpi-eeprom's latest at WebKit's pin, 2025-03-19
+(older; the one-shot partition and the `[boot_partition=N]` filter are both older than it). **Its USB SSD is not
+there**: lsblk and lsusb on it list the NVMe and the root hubs alone, and the kernel logged two USB disconnects two
+minutes after boot (a day ago). The first install needs it back on the bus (a person's: re-seat it, or its power).
 
 - **Q33. The Pi 5's node.** `rpi5` is on the tailnet and refuses ssh from alce as root and as the person ("tailnet
   policy does not permit you to SSH to this node"); the old `rpi5-bench` has been offline 81 days. What runs on `rpi5`

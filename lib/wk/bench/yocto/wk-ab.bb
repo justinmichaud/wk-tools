@@ -18,6 +18,24 @@ DEPENDS += "rpi-cmdline"
 do_deploy[depends] += "rpi-cmdline:do_deploy"
 BOOTFILES_DIR_NAME ?= "bootfiles"
 WK_DISK ?= "/dev/mmcblk0p"
+# The EEPROM (K21b-24), on the Pi 4 and 5 (the Pi 3 has none): the update the first install copies onto the rescue's own
+# boot partition under the bootloader's names, for its next boot to apply (recovery.bin, run by the ROM from an SD card;
+# self-update from any other medium) before the medium can be the default boot at all (a one-shot `reboot "3"` from an
+# SD rescue walks the card's own partitions, never another device: PARTITION_WALK). Made here with upstream's own tools
+# from the firmware rpi-eeprom carries (ab.conf stages its /usr/bin into this recipe's sysroot): that firmware's default
+# config, less its boot order, plus wk's: the bench medium first, then the rescue's (the Pi 4's USB then SD; the Pi 5's
+# USB, SD, then NVMe), and the bootloader's watchdog, which resets a board whose kernel does not start within 60 s into
+# the default partition, the rescue. Deployed as wk-* so no boot partition of the image is itself an update; the config
+# beside them, readable. The digest's timestamp is the build's (not SOURCE_DATE_EPOCH's, the source's date: a self-update
+# refuses a config older than the EEPROM's).
+WK_EEPROM ?= ""
+WK_EEPROM:raspberrypi4 = "2711"
+WK_EEPROM:raspberrypi5 = "2712"
+WK_BOOT_ORDER:raspberrypi4 = "0xf14"
+WK_BOOT_ORDER:raspberrypi5 = "0xf614"
+DEPENDS:append:raspberrypi4 = " rpi-eeprom"
+DEPENDS:append:raspberrypi5 = " rpi-eeprom"
+inherit python3native
 
 do_deploy() {
     install -d ${DEPLOYDIR}/${BOOTFILES_DIR_NAME}
@@ -25,6 +43,16 @@ do_deploy() {
     for s in r:2 a:5 b:7; do
         sed "s|root=[^ ]*|root=${WK_DISK}${s#*:}|" ${DEPLOY_DIR_IMAGE}/${BOOTFILES_DIR_NAME}/cmdline.txt > ${DEPLOYDIR}/${BOOTFILES_DIR_NAME}/cmdline-${s%%:*}.txt
     done
+    if [ -n "${WK_EEPROM}" ]; then
+        firmware=${STAGING_DIR_HOST}${base_libdir}/firmware/raspberrypi/bootloader-${WK_EEPROM}/latest
+        image=$(ls ${firmware}/pieeprom-*.bin | sort | tail -n 1)
+        out=${DEPLOYDIR}/${BOOTFILES_DIR_NAME}
+        ${PYTHON} ${STAGING_BINDIR}/rpi-eeprom-config ${image} | sed '/^BOOT_ORDER=/d; /^BOOT_WATCHDOG_TIMEOUT=/d' > ${out}/wk-eeprom.txt
+        printf '\n[all]\nBOOT_ORDER=%s\nBOOT_WATCHDOG_TIMEOUT=60\n' "${WK_BOOT_ORDER}" >> ${out}/wk-eeprom.txt
+        ${PYTHON} ${STAGING_BINDIR}/rpi-eeprom-config --out ${out}/wk-pieeprom.upd --config ${out}/wk-eeprom.txt ${image}
+        env -u SOURCE_DATE_EPOCH sh ${STAGING_BINDIR}/rpi-eeprom-digest -i ${out}/wk-pieeprom.upd -o ${out}/wk-pieeprom.sig
+        install -m 0644 ${firmware}/recovery.bin ${out}/wk-recovery.bin
+    fi
 }
 addtask deploy before do_build after do_install
 # wkdata is bound over what an image change must not lose: the Wi-Fi network wk-wifi puts in /etc/wpa_supplicant once, the

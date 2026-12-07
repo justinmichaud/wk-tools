@@ -5860,3 +5860,43 @@ extended p3 with its bench pairs p5 to p8, which the first install replaces. The
 and 5 (ab.conf) for K21b-24's write from a slot; whether `reboot "3"` from the SD rescue falls through to the USB
 medium's partition 3 under `BOOT_ORDER=0xf41` is the first live install's own reading (if not, the EEPROM is written
 first from slot r, booted by its own default once the order is the SSD's).
+
+K21b-24 settled by the firmware's documentation (2026-12-07 night, read for wk): `BOOT_WATCHDOG_TIMEOUT` is the
+bootloader's own watchdog, cancelled when the kernel starts and handed to `kernel_watchdog_timeout` seamlessly;
+`MAX_RESTARTS` counts the RESTART boot mode (default -1, left); `ENABLE_SELF_UPDATE` (default 1) applies `pieeprom.upd`
+and `.sig` found on the boot filesystem the bootloader booted from, USB or NVMe, while the ROM runs `recovery.bin` from an
+SD card only; and PARTITION_WALK (default 1) makes `reboot "3"` from the SD rescue walk the card's own partitions, so the
+boot order must be the medium's before any image on it boots. rpi-eeprom's tools at the recipe's pin (1bd0a105): the
+sig is `sha256sum` and `ts: <epoch>` (SOURCE_DATE_EPOCH's where set, so wk-ab.bb unsets it: a self-update refuses a
+config older than the EEPROM's), `rpi-eeprom-config --out --config` needs only python3, `--apply` and `--edit` need a
+Pi. So the update is made at image build time and the first install copies it to the rescue's boot partition and
+reboots plainly: the whole flow is in `wk board flash` (board_flash.py, `EEPROM`, `first`), with the Pi 4 up in slot r
+then slot a in the fake world. The image carries no rpi-eeprom after all (the commit before this one added it; undone).
+image-rpi4-64 of the old fragment ended on moose (task 32) while this was written; image-rpi3-32 runs; both the Pi 4's
+and the Pi 5's images are rebuilt with the fragment once moose has it (the Pi 3's needs no rebuild: no EEPROM).
+
+Q37 read from moose (2026-12-07 night): the old rescues at 192.168.1.41 (the Pi 4) and .37 (the Pi 3) answer wk's LAN
+ssh as root with the empty password; `rpi5.local` resolves to the tailnet (MagicDNS, since no mDNS answers), and the
+Pi 5's LAN address, 192.168.1.45, came from `tailscale ping rpi5` (its direct endpoint). It is Ubuntu 26.04 on the NVMe,
+`jmichaud` with the password 1, root refused, sudo-rs 0.2.13 asking a password: `sudo -S -k -p ''` fed the line on stdin
+hands the rest to the command intact (3,000,000 random bytes through it, the same sha256; -k so a cached credential
+never leaves the line to the command), so `Ssh` gains `sudo=yes` (machine.py) and board_flash's STREAM sends
+`Ssh.stdin` before the bytes. Its EEPROM: `BOOT_ORDER=0xf461`, no watchdog, bootloader 2025-12-08 (the image's update
+is rpi-eeprom's latest at the pin, 2025-03-19 for the 2712, 2025-02-11 for the 2711: wk-ab.bb takes `latest`, since
+`default` on the 2711 is also 2025-02-11 and on the 2712 2025-03-10). xz, dd, sfdisk, blockdev, mount, tar and python3
+are on it. Not on it: any USB device (lsusb: the root hubs; lsblk: the NVMe), after two USB disconnects at 138 s of a
+boot a day ago: the SSD the person named is off the bus, and the Pi 5's first install waits for a hand on it. On ante,
+two `unittest -k test_board_flash` processes from earlier sessions had run for six hours (the hangs of the fake ssh
+stub on an inherited stdin) and the night's selftest sat behind them at two seconds of CPU; killed, re-run.
+
+image-rpi4-64 with bench+ab (moose task 32, ended 2026-12-07 19:02, version `rpi4-64bits-mesa d7e2ca652fceea85c1dc5bf73fa59e1c`)
+read back from its .wic.xz's first GB: p1 start 8192 size 681574 vfat active, p2 696320 size 12582912 (6 GiB) ext4, p3
+13279232 size 681574 vfat, p4 13967358 extended (its EBR past the first GB; the logicals are the wks's); the boot
+partition is sized to its files, not whole MiB (the WRITE's sector copy is for it). Its boot files (the deploy dir
+wic copies whole): autoboot.txt `[all] boot_partition=1`; cmdline-r/a/b.txt with root=/dev/sda2, sda5, sda7 and
+panic=10; config.txt's `[boot_partition=1|3|6] cmdline=...`, then `[all] kernel_watchdog_timeout=60` and bench.conf's
+lines. The rootfs: avahi-daemon, data.mount, var-wk.mount, wk-hostname.service, wk-wifi.service,
+wpa_supplicant@wlan0.service, system.conf.d/wk-ab.conf; no tailscale; no EEPROM files yet (built before this
+night's wk-ab.bb): it is rebuilt with them, as is image-rpi5-64, once moose has the fragment. image-rpi3-32 (task 33)
+runs. moose has no mtools and no passwordless sudo: a partition's files are read from the deploy dir, the table from
+the image.

@@ -186,7 +186,10 @@ class Flash(unittest.TestCase):
 
 RESCUED = dict(BOARDS, four="kind=board\nbuilder=lin\nimage=image-rpi4-64\nrescue=four-rescue\nmedium=/dev/sda",
                three="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf\nrescue=three-rescue\nmedium=/dev/mmcblk0",
-               **{"four-rescue": "kind=remote\nuser=root\nlan=yes", "three-rescue": "kind=remote\nuser=root\nlan=yes"})
+               five="kind=board\nbuilder=lin\nimage=image-rpi5-64\nrescue=five-rescue\nmedium=/dev/sda",
+               **{"four-rescue": "kind=remote\nuser=root\nlan=yes", "three-rescue": "kind=remote\nuser=root\nlan=yes",
+                  # The Pi 5's: Ubuntu on its NVMe, the person's login at a LAN address, root through sudo (2026-12-07).
+                  "five-rescue": "kind=remote\nuser=jmichaud\nlan=yes\nhost=192.168.1.45\npassword=1\nsudo=yes"})
 TABLE = "size 27262976000\n3 13246464 524288 c\n4 13770752 39458816 f\n"
 SHA = "a" * 64
 
@@ -199,7 +202,7 @@ class FirstInstall(unittest.TestCase):
     def setUp(self):
         self.w = world(here="lin", confs=RESCUED)
         self.lin = self.w.machines["lin"]
-        for ws, image in (("x", "image-rpi4-64"), ("z", "image-rpi3-32")):
+        for ws, image in (("x", "image-rpi4-64"), ("z", "image-rpi3-32"), ("v", "image-rpi5-64")):
             self.w.workspace(ws, on="lin")
             self.lin.files["/home/u/wk/ws/%s/build/%s/wk-built" % (ws, image)] = "c0ffee %s\n%s\nwebkit-dev-ci-tools.wic.xz\n" % (image, NEW)
         self.lin.files["/home/u/wk/secrets/wifi-ssid"] = "lab\n"
@@ -207,22 +210,37 @@ class FirstInstall(unittest.TestCase):
         self.lin.on(("wpa_passphrase", "lab", "secret"), "network={\n\tssid=\"lab\"\n\t#psk=\"secret\"\n\tpsk=abc123\n}\n")
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.SUM), SHA + "\n")
-        for name, root in (("four-rescue", "/dev/mmcblk0p2"), ("three-rescue", "/dev/mmcblk0p2")):
+        for name, root in (("four-rescue", "/dev/mmcblk0p2"), ("three-rescue", "/dev/mmcblk0p2"), ("five-rescue", "/dev/nvme0n1p2")):
             rescue = self.w.machines[name]
             rescue.on(("sh", "-c", board_flash.ROOT), root + "\n")
             rescue.on(("sh", "-c", board_flash.READ), SHA + "\n")
             rescue.on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 4194304, type=83\n")
-            rescue.on(("systemctl", "reboot", "3"), self.rebooted(name))
-        for board in ("four", "three"):
+            # The Pi 4's and 5's images carry the EEPROM update (wk-ab.bb), the Pi 3's none: the rescue's plain reboot
+            # applies it and boots the medium's rescue, slot r; the Pi 3's rescue boots slot a once.
+            rescue.on(("sh", "-c", board_flash.EEPROM), "" if name == "three-rescue" else "staged\n")
+            rescue.on(("systemctl", "reboot"), self.rebooted(name, "r"))
+            rescue.on(("systemctl", "reboot", "3"), self.rebooted(name, "a"))
+        for board in ("four", "three", "five"):
             self.w.machines[board].down = True
 
-    def rebooted(self, rescue):
+    def rebooted(self, rescue, slot):
         board = rescue.split("-")[0]
 
         def up():
-            self.w.machines[board].down = False
-            Board(self.w.machines[board], "rpi4-64bits-mesa" if board == "four" else "rpi3-32bits-mesa")
-            self.w.machines[board].files[guards.VERSION] = NEW + "\n"
+            m = self.w.machines[board]
+            m.down = False
+            b = Board(m, {"four": "rpi4-64bits-mesa", "three": "rpi3-32bits-mesa", "five": "rpi5-64bits-mesa"}[board])
+            b.slot = slot
+            m.files[guards.VERSION] = NEW + "\n"
+            for s in "ab":
+                m.on(("wk-ab", "version", s), NEW + "\n")        # every slot of a first install holds the image
+
+            def boot(call):
+                m.down = True
+                self.boots.append(call.argv[2])
+                self.w.clock.after(30, lambda: (b.set(slot=call.argv[2]), m.files.pop(guards.HOLD, None), setattr(m, "down", False)))
+                return "booting slot %s once\n" % call.argv[2]
+            m.on(("wk-ab", "boot"), boot)
 
         def answer(call):
             self.w.clock.after(50, up)
@@ -230,27 +248,62 @@ class FirstInstall(unittest.TestCase):
         return answer
 
     def flash(self, board, ws, *words):
+        self.boots = []
         return self.w.wk("board", "flash", board, ws, *words, env={"PUEUE_GROUP": board})
 
-    def test_the_pi_4s_ssd_is_written_whole_from_its_rescue_read_back_given_the_two_files_and_booted_once(self):
+    def test_the_pi_4s_ssd_is_written_whole_from_its_rescue_read_back_given_the_files_its_eeprom_written_and_slot_a_booted(self):
         r = self.flash("four", "x")
-        self.assertEqual((r.code, r.out), (0, "four runs its bench image, %s, slot a; held (%s); its rescue four-rescue is the next boot after it\n" % (NEW, guards.HOLD)), r.err)
+        self.assertEqual((r.code, r.out), (0, "four runs its bench image, %s, slot a; held (%s); its rescue is now slot r, the medium's default boot "
+                                              "(four-rescue second in the boot order)\n" % (NEW, guards.HOLD)), r.err)
         self.assertIn("==> four does not answer: its first install, from its rescue four-rescue\n", r.err)
         self.assertIn("==> four-rescue runs on /dev/mmcblk0p2: the whole image goes to /dev/sda\n", r.err)
         self.assertIn("==> /dev/sda written and read back (%s, 27262976000 bytes from 0)\n" % SHA, r.err)
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e]
         self.assertEqual(len(stream), 1)
-        self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz 1 ssh", stream[0])
+        self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz 1 '' ssh", stream[0], "nothing before the bytes: the login is root")
         self.assertIn("root@four-rescue.local", stream[0])
         self.assertIn("dd of=/dev/sda bs=1M seek=0 conv=fsync,notrunc", stream[0])
         rescue = [e for e in r.effects if e.startswith("[four-rescue]")]
-        self.assertEqual(len(rescue), 2, rescue)
+        self.assertEqual(len(rescue), 3, rescue)
         self.assertIn("/dev/sda8", rescue[0])
         self.assertIn("psk=abc123", rescue[0])
         self.assertNotIn("#psk", rescue[0], "the plaintext line of wpa_passphrase's is dropped")
         self.assertTrue(rescue[0].endswith(" four"), "the board's name, for its hostname")
-        self.assertEqual(rescue[1], "[four-rescue] systemctl reboot 3")
+        # The EEPROM update, from the image's slot a boot partition to the rescue's own (the card's p1), then a plain reboot.
+        self.assertTrue(rescue[1].endswith(" /dev/sda3 /dev/mmcblk0p1"), rescue[1])
+        self.assertIn("wk-pieeprom.upd", rescue[1])
+        self.assertEqual(rescue[2], "[four-rescue] systemctl reboot")
+        self.assertIn("==> the image's EEPROM update is on /dev/mmcblk0p1, four-rescue's boot partition: its next boot writes the EEPROM (the boot order: "
+                      "/dev/sda first), and the medium's own rescue, slot r, comes up as four.local\n", r.err)
+        self.assertIn("==> four runs slot r, the medium's own rescue: the EEPROM is written; slot a next\n", r.err)
+        self.assertEqual(self.boots, ["a"])
         self.assertEqual(self.w.machines["four"].files[guards.HOLD], "")
+
+    def test_the_pi_5s_rescue_takes_every_command_under_sudo_and_the_stream_after_the_passwords_line(self):
+        r = self.flash("five", "v")
+        self.assertEqual((r.code, r.out), (0, "five runs its bench image, %s, slot a; held (%s); its rescue is now slot r, the medium's default boot "
+                                              "(five-rescue second in the boot order)\n" % (NEW, guards.HOLD)), r.err)
+        self.assertIn("==> five-rescue runs on /dev/nvme0n1p2: the whole image goes to /dev/sda\n", r.err)
+        stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e][0]
+        self.assertIn("jmichaud@192.168.1.45", stream)
+        self.assertIn("sudo -S -k -p", stream)
+        self.assertIn("webkit-dev-ci-tools.wic.xz 1 '1\n' ssh", stream, "the password's line goes down the stream before the bytes")
+        rescue = [e for e in r.effects if e.startswith("[five-rescue]")]
+        self.assertTrue(rescue[1].endswith(" /dev/sda3 /dev/nvme0n1p1"), "the update goes on the NVMe's boot partition, the rescue's own")
+        self.assertEqual(rescue[2], "[five-rescue] systemctl reboot")
+
+    def test_a_pi_4_that_comes_up_elsewhere_than_slot_r_after_the_eeprom_boot_is_reported(self):
+        self.w.machines["four-rescue"].on(("systemctl", "reboot"), self.rebooted("four-rescue", "b"))
+        r = self.flash("four", "x")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four came up in slot b, where the EEPROM's write was to boot the medium's default, slot r"))
+        self.assertEqual(self.boots, [])
+
+    def test_the_pi_3_without_an_eeprom_is_booted_into_slot_a_once_and_held(self):
+        r = self.flash("three", "z")
+        self.assertEqual((r.code, r.out), (0, "three runs its bench image, %s, slot a; held (%s); its rescue three-rescue is the next boot after it\n" % (NEW, guards.HOLD)), r.err)
+        self.assertIn("==> the image carries no EEPROM update (three has no EEPROM): slot a booted once from three-rescue; three answers three.local on the LAN\n", r.err)
+        self.assertEqual(self.boots, [])
+        self.assertEqual(self.w.machines["three"].files[guards.HOLD], "")
 
     def test_the_pi_3s_card_takes_the_layout_behind_its_rescue_and_the_two_entries(self):
         r = self.flash("three", "z")
@@ -258,13 +311,15 @@ class FirstInstall(unittest.TestCase):
         self.assertIn("==> three-rescue runs on /dev/mmcblk0: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets\n", r.err)
         offset = 13246464 * 512
         stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e][0]
-        self.assertIn("webkit-dev-ci-tools.wic.xz %d ssh" % (offset + 1), stream)
+        self.assertIn("webkit-dev-ci-tools.wic.xz %d '' ssh" % (offset + 1), stream)
         self.assertIn("dd of=/dev/mmcblk0 bs=1M seek=%d conv=fsync,notrunc" % (offset // board_flash.MIB), stream)
         self.assertIn("==> /dev/mmcblk0 written and read back (%s, %d bytes from %d)\n" % (SHA, 27262976000 - offset, offset), r.err)
         rescue = [e for e in r.effects if e.startswith("[three-rescue]")]
-        self.assertEqual(len(rescue), 3, rescue)
+        self.assertEqual(len(rescue), 4, rescue)
         self.assertIn("13246464,524288,c 13770752,39458816,f", rescue[0])
         self.assertIn("/dev/mmcblk0p8", rescue[1])
+        self.assertTrue(rescue[2].endswith(" /dev/mmcblk0p3 /dev/mmcblk0p1"), rescue[2])
+        self.assertEqual(rescue[3], "[three-rescue] systemctl reboot 3")
 
     def test_a_card_whose_rescue_reaches_past_the_images_third_partition_is_refused(self):
         self.w.machines["three-rescue"].on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 16777216, type=83\n")
@@ -287,7 +342,20 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
 
     def test_a_board_that_does_not_come_up_under_its_name_names_its_wifi_and_key(self):
-        self.w.machines["four-rescue"].on(("systemctl", "reboot", "3"), "")
+        self.w.machines["three-rescue"].on(("systemctl", "reboot", "3"), "")
+        r = self.flash("three", "z")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: three did not answer within 300 s of its first boot: the one-shot expired, and its next boot "
+                                                              "is the rescue (three-rescue); its Wi-Fi is what to check"))
+
+    def test_a_pi_4_that_does_not_come_up_after_the_eeprom_boot_names_the_boot_order_and_the_wifi(self):
+        self.w.machines["four-rescue"].on(("systemctl", "reboot"), "")
         r = self.flash("four", "x")
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four did not answer within 300 s of its first boot: the one-shot expired, and its next boot "
-                                                              "is the rescue (four-rescue); its Wi-Fi is what to check"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four did not answer within 300 s of the boot that writes its EEPROM: the boot order did "
+                                                              "not take (four-rescue, its rescue, answers then, /dev/mmcblk0 still first) or its Wi-Fi did not"))
+
+    def test_an_update_that_cannot_be_copied_ends_before_any_boot(self):
+        self.w.machines["four-rescue"].on(("sh", "-c", board_flash.EEPROM), Result(1, "", "mount: /dev/sda3: can't read superblock\n"))
+        r = self.flash("four", "x")
+        self.assertEqual(r.code, 1)
+        self.assertIn("error: the image's EEPROM update was not read from /dev/sda3 or put on /dev/mmcblk0p1: ", r.err)
+        self.assertEqual([e for e in r.effects if "reboot" in e], [])

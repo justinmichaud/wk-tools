@@ -227,6 +227,19 @@ class TestSsh(OnDisk):
     def test_a_conf_that_names_a_user_logs_in_as_that_user(self):
         self.assertEqual(Ssh("srv", "jm").argv(["true"])[-2], "jm@srv")
 
+    def test_a_rescue_whose_login_is_not_root_runs_every_command_under_sudo_fed_its_password_as_the_first_line_of_stdin(self):
+        """The Pi 5's Ubuntu (2026-12-07): sudo -S reads the line and hands the rest of stdin to the command; -k so it never
+        takes a cached credential and leaves the line to the command."""
+        m = Ssh("five-rescue", "jm", lan=True, password="1", host="192.168.1.45", sudo=True)
+        m.run(["dd", "of=/dev/sda"], input="the rest")
+        self.assertEqual(self.sent("argv").splitlines()[-2:], ["jm@192.168.1.45", "\"$SHELL\" -lc 'sudo -S -k -p '\"'\"''\"'\"' -- dd of=/dev/sda'"])
+        self.assertEqual(self.sent("stdin"), "1\nthe rest")
+        self.assertEqual(m.stdin, "1\n")
+        m.run(["true"])
+        self.assertEqual(self.sent("stdin"), "1\n")
+        self.assertEqual(Ssh("r", "root", lan=True, password="").stdin, "")
+        self.assertNotIn("sudo", Ssh("r", "root", lan=True, password="").argv(["true"])[-1])
+
     def test_an_interactive_run_asks_for_a_terminal_on_a_connection_of_its_own_which_ends_with_the_terminal(self):
         """ssh takes the first value given for an option, so the shared connection's path after it is not used."""
         argv = self.m.argv(["wk", "enter", "x"], tty=True)

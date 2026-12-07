@@ -350,10 +350,11 @@ These block the tracks named. Nothing in this file works around them.
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
       UASP SSDs for the Pi 4 and 5, a rescue SD each. Confirmed by the person 2026-12-06 ("yes").
-- [ ] **N29. Answer AB-STATUS.md's Q33 to Q36** (answered 2026-12-07 evening: the Pi 5's NVMe system is its rescue and its
-      USB SSD the medium; password ssh on the LAN, no tailnet; only image A/Bs; the EEPROM writes are wk's). Left, Q37: the
-      old rescues' LAN names, if `rpi3-rescue.local` and `rpi4-rescue.local` do not answer moose. Blocks K21b-22's live
-      step alone.
+- [x] **N29. Answer AB-STATUS.md's Q33 to Q36** (answered 2026-12-07 evening: the Pi 5's NVMe system is its rescue and its
+      USB SSD the medium; password ssh on the LAN, no tailnet; only image A/Bs; the EEPROM writes are wk's. Q37, the
+      rescues' addresses, read from moose 2026-12-07 night: the old rescues by their tailnet names, the Pi 5 at
+      192.168.1.45 as the person through sudo, `rpi5-rescue.conf`. What a person still owes the Pi 5: its USB SSD back
+      on the bus, which it does not show.)
 - [x] **N27. Answer AB-STATUS.md's Q26 to Q32** (asked and answered 2026-12-07; the answers under Questions there;
       the one-shot `tryboot` form decided by the agent after the person's doubt about the Pi 3).
 - [x] **N28. Withdrawn 2026-12-07 evening** (the person: "I'm not flashing the pi"): the first install is wk's, from the
@@ -1567,13 +1568,17 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       `ansible/roles/credentials` (the two entries delivered), `ansible/roles/bench` (avahi's resolver on the builder,
       `libnss-mdns`). Done: the ssh argv of a board's and a rescue's commands, the first install's files, against the fake
       world. Live: `rpi4-rescue.local` answers moose as root.
-- [ ] **K21b-24. The EEPROM, once, read back** (Q36). (2026-12-08, in code, the reading: the `eeprom` row of `wk doctor
-      --on <board>`, BOOT_ORDER, BOOT_WATCHDOG_TIMEOUT and MAX_RESTARTS as `vcgencmd bootloader_config` prints them,
-      "no EEPROM" on the Pi 3; the write waits for Q36.) Needs Q36. Where: `lib/wk/cmd/board_flash.py` (the first install's
-      step on the Pi 4 and 5), `lib/wk/bench/guards.py` (an `eeprom` row: `BOOT_ORDER`, `BOOT_WATCHDOG_TIMEOUT`,
-      `MAX_RESTARTS` as wk wants them, read by `vcgencmd bootloader_config`). Do: `rpi-eeprom-config --apply` of the
-      three settings where they differ, the reboot it needs folded into the first install's, read back. Done: the argv
-      and the row against the fake world. Live: the Pi 4's and 5's first install.
+- [x] **K21b-24. The EEPROM, once, read back** (Q36). (2026-12-07 night, in code: the update made at image build time
+      by wk-ab.bb with upstream's `rpi-eeprom-config` and `rpi-eeprom-digest` from rpi-eeprom's firmware (ab.conf stages
+      its /usr/bin), the firmware's default config less its order plus `BOOT_ORDER` (`0xf14` Pi 4, `0xf614` Pi 5) and
+      `BOOT_WATCHDOG_TIMEOUT=60`, deployed as `wk-pieeprom.upd/.sig`, `wk-recovery.bin`, `wk-eeprom.txt` in every boot
+      partition; the first install copies them onto the rescue's boot partition under the bootloader's names and reboots
+      plainly, the EEPROM written by recovery.bin (SD) or self-update (NVMe), the board up in slot r, then slot a
+      (`run.on_image`); the Pi 3's image carries none and boots slot a directly; tests. The reading: the `eeprom` row of
+      `wk doctor --on <board>`. Why first and from a file: a one-shot `reboot "3"` from an SD rescue walks the card's own
+      partitions (PARTITION_WALK), never another medium; the old rescues carry no rpi-eeprom. Live: the Pi 4's and 5's
+      first install; `MAX_RESTARTS` left at the firmware's default (-1).) Where: `lib/wk/bench/yocto/wk-ab.bb`, `ab.conf`,
+      `lib/wk/cmd/board_flash.py` (EEPROM, `first`), `lib/wk/bench/guards.py` (the `eeprom` row).
 
 
 ## Track Q: the Mac's declared state
