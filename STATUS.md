@@ -5623,3 +5623,14 @@ queues the phases from there, saying which stand. A phase that failed leaves no 
 written at its end, `collected` at the collection's), so nothing half-done is reused. Found on the way: `resume` must
 read the record before HEAD, since worlds with no products script no `git rev-parse` (four tests). Tests: the four
 cases of the Mac's jsc chain (test_pgo.py). Not run: anything on a machine.
+
+## The first image with the `ab` extra, queued on moose, 2026-12-08 early (live)
+
+`wk machine setup moose` typed on alce (ok=71 changed=1: wk at e4c4e03f), then `wk build img image-rpi5-64 --detach`:
+task 28 running in the build group (pueue 4.0.5 took `--priority 10`). The helper's log: wk's two patches applied, the
+extras read as "ab+bench+tailscale" (the helper sorts them; the order in EXTRAS is nothing, and the comment there said
+otherwise: corrected), "Image extras configuration has changed ... Wiping and resetting config" (a new hash, so the
+image rebuilds from the sstate: the first ten thousand tasks instant, the rest about an hour, as 2026-12-07's builds
+were). What this build proves: the fragment parses (bitbake), `WKS_FILE` yields to wk's layout, wic's two rootfs
+partitions of fixed size and the empty wkdata, the recipe `wk-ab.bb` with its companion script, the package names `xz`
+and `util-linux-sfdisk`. Its `.wic.xz` is then the person's N28: one flash of the Pi 5's card, the two files on p1.
