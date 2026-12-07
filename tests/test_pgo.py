@@ -112,6 +112,20 @@ class TestAJscBuild(Pgo):
         r = self.w.wk("--dry-run", "bench", "x", "js3")
         self.assertEqual(r.plan, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 6"])
 
+    def test_built_already_of_this_commit_with_its_profile_it_queues_nothing_and_a_phase_that_failed_queues_the_chain(self):
+        self.m.on(("fake-exec",), PROBE)
+        self.m.on(("git", "-C", OUT[:-len("/build")] + "/src", "rev-parse", "HEAD"), HEAD + "\n")
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % (HEAD, webkit.patches())
+        r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
+        self.assertEqual((r.code, r.plan), (0, []))
+        self.assertIn("==> x: jsc-release-pgo is built already, of %s with its profile (%s/cmake-mac/Release-pgo): nothing queued\n" % (HEAD[:12], OUT), r.err)
+        # No profile line: the use phase did not end, so the chain runs again from gen.
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        # Another commit: the chain.
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % ("0" * 40, webkit.patches())
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+
     def test_the_three_phases_are_the_instrumented_build_one_jetstream_leg_merged_and_read_back_and_the_measured_build(self):
         r = self.build("jsc-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)

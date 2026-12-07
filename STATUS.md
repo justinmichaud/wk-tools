@@ -5590,3 +5590,15 @@ The fake daemon (tests/pueue.py) now parses `add`'s options generally and starts
 bounded lines of a board's bench, flash and collection (test_bench_board, test_board_flash, test_pgo_board, test_ab),
 the image build's priority (test_image). Not run: a board unplugged during a bench (the bound against a real hang),
 pueue 4.0.5's `--priority` flag spelling (its CLI has it; read live at the first image build on moose).
+
+## K21c, the first half: a done, recorded PGO build is kept: in code, 2026-12-08 early (not run)
+
+`wk build <ws> <pgo preset>` (and so each build `wk ab` types) reads the measured products' `wk-built` before queuing the
+chain: complete (the use phase ends it with `profile <file>:<sha256>`), of the workspace's HEAD with wk's patches as
+they are (`webkit.current`, the products guard's judgement), and for a board the slot's `wk-built` equal to it (the
+deploy copied it beside the manifest it checked; a board that does not answer counts as not deployed): then "x:
+jsc-release-pgo is built already, of <sha> with its profile (<where>): nothing queued", exit 0, and `wk ab` goes on to
+the benches, which find no build ahead and queue at once. A record without the profile line (a phase that failed) or of
+another commit queues the chain from gen, as before. Tests: the Mac's jsc build (test_pgo.py) and a board's
+(test_pgo_board.py), each with the three cases. Left: resuming at the failed phase (gen's products and collect's profile
+recorded and matching), the item's second half.

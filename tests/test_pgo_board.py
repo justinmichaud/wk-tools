@@ -21,6 +21,23 @@ LINUX_PROBE = "cores 16\navailable_kb 67108864\n"
 
 
 class TheTasks(unittest.TestCase):
+    def test_built_already_and_deployed_as_its_slot_it_queues_nothing(self):
+        w = world(here="lin", confs=BOARDS)
+        w.workspace("x", on="lin")
+        lin, pi = w.machines["lin"], w.machines["rpi5"]
+        lin.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
+        preset = webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), w.confs["rpi5"])
+        built = "%s wpe-release-pgo %s\nrpi5-64bits-mesa 0123\nprofile merged.profdata:abc\n" % (HEAD, webkit.patches())
+        lin.files[webkit.built(preset, "/home/u/wk/ws/x/build")] = built
+        pi.files[slot.path("x", "wpe-release-pgo") + "/wk-built"] = built
+        r = w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach")
+        self.assertEqual((r.code, w.pueue["lin"].tasks), (0, {}), r.err)
+        self.assertIn("is built already, of %s with its profile (%s on rpi5): nothing queued" % (HEAD[:12], slot.path("x", "wpe-release-pgo")), r.err)
+        # The slot holds another build (or none): the chain, which deploys.
+        pi.files[slot.path("x", "wpe-release-pgo") + "/wk-built"] = "other\n"
+        w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach")
+        self.assertEqual(len(w.pueue["lin"].tasks), 3)
+
     def test_typed_for_a_64_bit_board_it_is_three_tasks_gen_and_use_in_the_build_group_the_collection_in_the_boards(self):
         w = world(here="lin", confs=BOARDS)
         w.workspace("x", on="lin")

@@ -68,7 +68,7 @@ from wk.bench import pgo, slot
 from wk.core.act import barrier, die, info
 from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
-from wk.core.errors import BUSY
+from wk.core.errors import BUSY, Unreachable
 from wk.core.vars import VARS
 from wk.tasks import GROUP, launch
 
@@ -120,6 +120,10 @@ def main(args, inv):
         if not inv.here.run(driver.exec_argv(ws, webkit.PGO_ARGV + ["HEAD"])).ok:
             die("%s is at a commit before upstream's CMake PGO (%s): profile-guided builds are for 2.52 onward (the person, "
                 "2026-12-06); `wk build %s %s` builds it plain" % (ws.name, webkit.PGO_SINCE[:8], ws.name, preset.pgo))
+        done = already(inv, ws, preset, args.board)
+        if done:
+            info(done)
+            return 0
         return chain(inv, tasks, ws, preset, args)
     out = ws.path + "/build"
     if preset.system in webkit.IMAGES:
@@ -133,6 +137,31 @@ def main(args, inv):
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
                         lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)
+
+
+def already(inv, ws, preset, board):
+    """A profile-guided build that is done and recorded (PLAN.md K21c): its measured products' `wk-built` is complete (the
+    use phase ends it with the profile's line) and of the workspace's HEAD with wk's patches as they are (the products
+    guard's judgement), and for a board the slot holds that record to the byte (its deploy copied it beside the manifest
+    it checked). Then nothing is queued, and a re-typed `wk ab` keeps the build it has. A phase that failed leaves no
+    complete record, so the chain runs again from its first phase. The line that says so, or None."""
+    out = ws.path + "/build"
+    text = inv.here.read(webkit.built(preset, out))
+    record = webkit.record(text)
+    if record is None or not any(line.startswith("profile ") for line in text.splitlines()):
+        return None
+    head = inv.here.run(["git", "-C", ws.path + "/src", "rev-parse", "HEAD"])
+    if not head.ok or not webkit.current(record, head.out.strip()):
+        return None
+    where = webkit.output(preset, out)
+    if board:
+        where = "%s on %s" % (slot.path(ws.name, preset.name), board.name)
+        try:
+            if inv.machine(board.name).read(slot.path(ws.name, preset.name) + "/" + webkit.BUILT) != text:
+                return None
+        except Unreachable:
+            return None
+    return "%s: %s is built already, of %s with its profile (%s): nothing queued" % (ws.name, preset.name, record[0][:12], where)
 
 
 def chain(inv, tasks, ws, preset, args):

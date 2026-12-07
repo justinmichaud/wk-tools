@@ -1237,7 +1237,11 @@ results directory and the log. What follows is the design after that decision.
       wants is that build, kept ("<ws>: <preset> is already building: kept"), and the chain goes on. Likewise a bench:
       one of A's that `wk status <a> --json` there lists as queued or running is kept ("<ws>: bench <suite> is already
       queued: kept"), not queued twice (tolken's queue, 2026-12-06; in code the same day).
-- [ ] **K21c. `wk ab` keeps a build that is done and recorded** (2026-12-07 02:00, found live: each re-typed `wk ab aa ...`
+- [x] **K21c. `wk ab` keeps a build that is done and recorded** (2026-12-08 early, in code, the first half: `wk build` of a PGO
+      preset whose measured products' `wk-built` is complete (the profile's line) and of HEAD with wk's patches, and for a
+      board held by the slot to the byte, ends "built already ... nothing queued" with exit 0, so a re-typed `wk ab` queues
+      its benches with no build ahead; tests in test_pgo.py and test_pgo_board.py; STATUS.md. Left, the second half:
+      resuming at a failed phase.) (2026-12-07 02:00, found live: each re-typed `wk ab aa ...`
       on tolken re-queued every PGO build of both arms, done ones included, since a PGO build "runs all three phases
       again" (adf34348's docstring) and `wk ab` keeps only what is queued or running; a night's chain re-typed after one
       failed phase costs the whole chain again, about four hours). Do: `wk build` of a PGO preset whose measured
