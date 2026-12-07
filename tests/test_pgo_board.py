@@ -29,7 +29,9 @@ class TheTasks(unittest.TestCase):
         self.assertEqual([(t["label"], t["group"], t["dependencies"]) for t in w.pueue["lin"].tasks.values()],
                          [("x:build:wpe-release-pgo:gen", "build", []), ("x:build:wpe-release-pgo:collect", "rpi5", [0]),
                           ("x:build:wpe-release-pgo:use", "build", [1])])
-        self.assertEqual(added(w, "lin"), [["/home/u/wk/bin/wk", "build", "x", "wpe-release-pgo", "--on", "rpi5"]] * 3)
+        build = ["/home/u/wk/bin/wk", "build", "x", "wpe-release-pgo", "--on", "rpi5"]
+        self.assertEqual(added(w, "lin"), [build, ["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"])] + build, build],
+                         "the collection, on the board, bounded")
         r = w.wk("build", "x", "--kill", "--on", "rpi5")
         self.assertEqual(r.err, "==> killed x:build:wpe-release-pgo:gen, x:build:wpe-release-pgo:collect, x:build:wpe-release-pgo:use\n")
 

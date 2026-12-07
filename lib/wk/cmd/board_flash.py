@@ -119,7 +119,8 @@ def main(args, inv):
     if inv.env.get("PUEUE_GROUP") != board.name:
         info("%s: %s (%s) onto %s's other slot, tried once, then committed" % (label, wic[0], version, board.name))
         tasks = inv.tasks(inv.here)
-        argv = [os.path.join(inv.wk_home, "bin", "wk"), "board", "flash", board.name, ws.name] + ["--force"] * act.flags.force
+        argv = launch.bounded([os.path.join(inv.wk_home, "bin", "wk"), "board", "flash", board.name, ws.name] + ["--force"] * act.flags.force,
+                              VARS["wk_flash_wait"])
         id = tasks.add(argv, label, group=board.name)
         if id is None:
             return 0

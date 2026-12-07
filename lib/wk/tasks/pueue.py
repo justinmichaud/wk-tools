@@ -98,11 +98,12 @@ class Pueue(seams.Tasks):
         elif have["parallel_tasks"] != parallel:
             self._act("parallel", str(parallel), "--group", group)
 
-    def add(self, argv, label, group=DEFAULT, cwd=None, after=()):
+    def add(self, argv, label, group=DEFAULT, cwd=None, after=(), priority=0):
         if group != DEFAULT:
             self.limit(group, 1)
         out = self._act("add", "--print-task-id", "--group", group, "--label", label, "--working-directory", cwd or self.m.home,
-                        *(["--after"] + [str(i) for i in after] if after else []), "--", CLEAN + " " + shlex.join(argv))
+                        *(["--after"] + [str(i) for i in after] if after else []), *(["--priority", str(priority)] if priority else []),
+                        "--", CLEAN + " " + shlex.join(argv))
         return int(out) if out else None
 
     def status(self):

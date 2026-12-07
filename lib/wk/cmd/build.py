@@ -69,6 +69,7 @@ from wk.core.act import barrier, die, info
 from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
 from wk.core.errors import BUSY
+from wk.core.vars import VARS
 from wk.tasks import GROUP, launch
 
 FLASH = """the image is in %(out)s (wk-built names its files)
@@ -144,7 +145,7 @@ def chain(inv, tasks, ws, preset, args):
     ids = []
     for phase, label in zip(pgo.PHASES, labels):
         group = args.board.name if args.board and phase == "collect" else GROUP
-        ids.append(tasks.add(argv, label, group=group, after=ids[-1:]))
+        ids.append(tasks.add(launch.bounded(argv, VARS["wk_board_task_wait"]) if group != GROUP else argv, label, group=group, after=ids[-1:]))
         if ids[-1] is None:
             ids = []        # --dry-run: what would follow names no task to wait for
     if not ids:

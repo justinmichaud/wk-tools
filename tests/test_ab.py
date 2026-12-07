@@ -4,6 +4,8 @@ exist, and its report composed from their results."""
 import json
 import unittest
 
+from wk.core.vars import VARS
+
 from tests.pueue import added, world
 from tests.test_bench_board import BOARDS
 from tests.world import World
@@ -230,5 +232,5 @@ class ABoardsChainThroughTheCommands(unittest.TestCase):
             ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [3]),
             ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [4]),
             ("aa-rpi5-a:bench:js3", "rpi5", [0, 1, 2, 3, 4, 5]), ("aa-rpi5-a:bench:sp3", "rpi5", [0, 1, 2, 3, 4, 5])])
-        self.assertEqual(added(w, "lin")[6:], [["/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite, "--preset", "wpe-release-pgo", "--rounds", "3",
-                                                "--against", "aa-rpi5-b", "--on", "rpi5"] for suite in ("js3", "sp3")])
+        self.assertEqual(added(w, "lin")[6:], [["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,
+                                                "--preset", "wpe-release-pgo", "--rounds", "3", "--against", "aa-rpi5-b", "--on", "rpi5"] for suite in ("js3", "sp3")])

@@ -10,6 +10,7 @@ from tests.world import Board
 from wk.bench import guards
 from wk.cmd import board_flash
 from wk.core.machine import SSH, Result
+from wk.core.vars import VARS
 
 OUT = "/home/u/wk/ws/x/build/image-rpi5-64"
 NEW = "rpi5-64bits-mesa fedcba9876543210fedcba9876543210"
@@ -70,7 +71,7 @@ class Flash(unittest.TestCase):
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual(r.err.splitlines()[0], "==> x:flash:pi: webkit-dev-ci-tools.wic.xz (%s) onto pi's other slot, tried once, then committed" % NEW)
         task = self.w.pueue["lin"].tasks[0]
-        self.assertEqual((task["label"], task["group"], added(self.w, "lin")[0]), ("x:flash:pi", "pi", ["/home/u/wk/bin/wk", "board", "flash", "pi", "x"]))
+        self.assertEqual((task["label"], task["group"], added(self.w, "lin")[0]), ("x:flash:pi", "pi", ["timeout", "--kill-after=60", str(VARS["wk_flash_wait"]), "/home/u/wk/bin/wk", "board", "flash", "pi", "x"]))
         self.assertEqual(self.written, [], "the task does the writing")
 
     def test_detached_it_is_queued_and_the_task_named(self):
@@ -85,7 +86,7 @@ class Flash(unittest.TestCase):
 
     def test_forced_the_task_is_forced(self):
         self.flash("--force", "--detach", env={})
-        self.assertEqual(added(self.w, "lin")[0], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--force"])
+        self.assertEqual(added(self.w, "lin")[0][3:], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--force"])
 
     def test_the_task_sends_the_image_writes_the_other_slot_tries_it_waits_verifies_commits_and_holds(self):
         start = self.w.clock.now()

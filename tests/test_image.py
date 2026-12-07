@@ -35,7 +35,8 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(r.err.splitlines()[:2], ["==> x:build:image-rpi5-64: 13 jobs at 4608 MB each", "==> x:build:image-rpi5-64 finished"])
         self.assertEqual(r.err.splitlines()[2:4], ["==> the image is in %s/image-rpi5-64 (wk-built names its files)" % OUT,
                                                    "    flash it: bmaptool copy %s/image-rpi5-64/<image>.wic.xz /dev/<the board's medium>" % OUT])
-        self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:image-rpi5-64")
+        self.assertEqual((w.pueue["lin"].tasks[0]["label"], w.pueue["lin"].tasks[0]["priority"]), ("x:build:image-rpi5-64", 10), "first among the ready")
+        self.assertIn("--priority", w.machines["lin"].calls[-1].argv if "add" in w.machines["lin"].calls[-1].argv else [c for c in w.machines["lin"].calls if "add" in c.argv][-1].argv)
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench+ab",
                                             HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",

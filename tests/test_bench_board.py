@@ -308,7 +308,8 @@ class TheGroupAndTheLockout(OnABoard):
     def test_it_queues_in_the_builders_group_named_for_the_board_and_typed_anywhere_it_is_typed_there(self):
         r = self.w.wk("bench", "x", "sp3", "--against", "y", "--detach", "--on", "rpi5")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release-pgo --rounds 6 --against y --on rpi5"])
+        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: timeout --kill-after=60 %d /home/u/wk/bin/wk bench x sp3 --preset wpe-release-pgo --rounds 6 "
+                                     "--against y --on rpi5" % VARS["wk_board_task_wait"]], "bounded: a board that vanishes cannot hold its group")
         self.assertEqual([(t.label, t.group) for t in self.w.tasks("lin").status()], [("x:bench:sp3", "rpi5")])
         r = self.w.wk("--dry-run", "bench", "x", "js3", "--on", "rpi5", on="desk")
         self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk --dry-run bench x js3 --on rpi5"))

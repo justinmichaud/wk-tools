@@ -77,9 +77,10 @@ class Task:
 class Tasks:
     """One machine's tasks: anything that outlives its terminal. Made by `inv.tasks(machine)`."""
 
-    def add(self, argv, label, group="default", cwd=None, after=()):
+    def add(self, argv, label, group="default", cwd=None, after=(), priority=0):
         """Queue `argv`; returns the task's id, None under --dry-run. A group runs as many at once as the machine configures.
-        `after`: ids of tasks it waits for, in any group; it runs once each has succeeded, and fails when one does not."""
+        `after`: ids of tasks it waits for, in any group; it runs once each has succeeded, and fails when one does not.
+        `priority`: among the ready tasks of a group, a higher one starts first (pueue's own; nothing is preempted)."""
         raise NotImplementedError
 
     def status(self):

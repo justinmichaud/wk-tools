@@ -136,6 +136,8 @@ def main(args, inv):
     tasks = inv.tasks(inv.here)
     info("%s: %s of %s%s, %s rounds%s" % (label, suite.about, preset.name, " against " + against.name if against else "", rounds,
                                         " on " + here.name if args.board else ""))
+    if args.board:
+        argv = launch.bounded(argv, VARS["wk_board_task_wait"])
     id = tasks.add(argv, label, group=group, after=after)
     if id is None:
         return 0

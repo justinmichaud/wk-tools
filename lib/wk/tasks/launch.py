@@ -35,6 +35,12 @@ def preset(inv, ws, name, command):
     return webkit.image(webkit.resolve(name or built[-1].label.split(":")[2], inv.fleet.here.kind), command)
 
 
+def bounded(argv, seconds):
+    """`argv` under coreutils' timeout (K21b-19): a task that touches a board over Wi-Fi ends at `seconds`, killed a minute
+    later if it ignores TERM, so a board that vanishes cannot hold its group; pueue then fails what was queued after it."""
+    return ["timeout", "--kill-after=60", str(seconds)] + list(argv)
+
+
 def failed(tasks, task, label, more=""):
     """End the command for a task that failed or was killed, with the end of its log and the log's path in the failure
     itself (PLAN.md, K6)."""
@@ -52,7 +58,9 @@ def start(inv, ws, preset, what, detach, line, after=None):
     argv = driver.exec_argv(ws, line(jobs), task=True)
     if after:
         argv = ["sh", "-c", shlex.join(argv) + " && exec " + shlex.join(after)]
-    id = tasks.add(argv, label, group=GROUP)
+    # An image build (hours) starts first among the ready tasks of the build group (K21b-19: pueue's priority, nothing
+    # preempted), so a night's builds queue behind it rather than it behind them.
+    id = tasks.add(argv, label, group=GROUP, priority=10 if preset.system in webkit.IMAGES else 0)
     if id is None:
         return 0
     if detach:

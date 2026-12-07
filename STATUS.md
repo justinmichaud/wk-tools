@@ -5576,3 +5576,17 @@ patch on a board's MotionMark.
 Tests: test_slot (the padded path, one length, the refusal), test_bench and test_bench_board (the order computed from
 `suites.order`, the pairs mirrored, the legs line), The32BitBoard (WK_PAD per leg, under 4096, drawn), the rounds in
 every queued line. Not run: anything on a machine.
+
+## K21b-19, the orchestration conventions: in code, 2026-12-08 early (not run)
+
+From the orchestration record of 2026-12-07 (pueue kept, nothing added): `launch.bounded` wraps a task's command in
+coreutils' `timeout --kill-after=60 <seconds>`, and every task that touches a board over Wi-Fi is bounded (a board's
+bench and a board's PGO collection by `wk_board_task_wait`, 21600 s; a flash by `wk_flash_wait`, 3600 s; both in
+ansible/group_vars/all.json), so a board that vanishes ends its task at the bound and pueue fails what was queued after
+it, the other boards' groups unmoved; `tasks.add` takes a `priority`, and an image build (hours) is queued at 10, first
+among the ready tasks of the build group, never preempting (pueue's own semantics); the ssh keep-alives (ConnectTimeout
+10, ServerAliveInterval 15, ServerAliveCountMax 3) were already every board command's (lib/wk/core/machine.py ALIVE).
+The fake daemon (tests/pueue.py) now parses `add`'s options generally and starts the ready by priority. Tests: the
+bounded lines of a board's bench, flash and collection (test_bench_board, test_board_flash, test_pgo_board, test_ab),
+the image build's priority (test_image). Not run: a board unplugged during a bench (the bound against a real hang),
+pueue 4.0.5's `--priority` flag spelling (its CLI has it; read live at the first image build on moose).

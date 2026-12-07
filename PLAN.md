@@ -1456,8 +1456,12 @@ live claim without a board.**
       compare-results output, Q32), `run.py` (a 32-bit board's leg gets one environment variable of random length,
       Q28; a browser suite's count below 2 refused, Q31), `tests/`. Done: against the fake world.
       Live: the Pi 5's A/A re-read; tolken's and moose's unchanged but for the order.
-- [ ] **K21b-19. The orchestration conventions** (the record of 2026-12-07: pueue kept, nothing added). Needs nothing.
-      Where: `lib/wk/core/machine.py` (ssh `BatchMode`, `ConnectTimeout=10`, `ServerAliveInterval=15`,
+- [x] **K21b-19. The orchestration conventions** (the record of 2026-12-07: pueue kept, nothing added). (2026-12-08
+      early, in code: every task in a board's group under coreutils' `timeout --kill-after=60` (a bench or a collection
+      `wk_board_task_wait` 6 h, a flash `wk_flash_wait` 1 h), an image build queued with pueue's `--priority 10` (first
+      among the ready, nothing preempted), the ssh keep-alives as they already were; the fake daemon parses add's
+      options generally and orders the ready by priority; STATUS.md. Not run: a board unplugged during a bench.)
+      Needs nothing. Where: `lib/wk/core/machine.py` (ssh `BatchMode`, `ConnectTimeout=10`, `ServerAliveInterval=15`,
       `ServerAliveCountMax=4` on every board command), `lib/wk/tasks/` (every task in a board's group under
       `timeout --kill-after=60`, the bound per kind: a flash `wk_flash_wait`, a collection and a bench their suite's
       cost at the rounds asked, times two), `lib/wk/cmd/build.py` (an image build `--priority 10` in the build group:
