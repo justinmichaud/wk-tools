@@ -5926,3 +5926,14 @@ wk-pieeprom.sig with `ts: 1796674666`, wk-recovery.bin 102992 bytes, wk-eeprom.t
 NET_INSTALL_AT_POWER_ON=1` (the 2712 latest's own default, kept) then wk's `[all] BOOT_ORDER=0xf614
 BOOT_WATCHDOG_TIMEOUT=60`; autoboot.txt and the three cmdlines beside them; no rpi-eeprom in the rootfs. The Pi 3's
 task 36 (the old script) runs.
+
+image-rpi3-32 built (moose task 36, the script before the clean step, ended 2026-12-07 22:10; 12456 tasks of which
+1333 ran): openjpeg's do_prepare_recipe_sysroot and do_configure ran again at 20:32 under new task hashes (the
+fragment's change reached them through their dependencies), the configure found the target's libz.so, and the compile
+passed. So the stamped-configure retry the clean step guards against did not arise here; the step stays (bitbake skips
+a stamped configure whose hash is unchanged, which is the plain retry). Its version `rpi3-32bits-mesa` per wk-built;
+the same table as the Pi 4's (p1 8192/681574 vfat active, p2 6 GiB, p3 13279232, p4 extended); the boot files
+autoboot.txt and cmdline-r/a/b.txt (root=/dev/mmcblk0p2, p5, p7), config.txt's slot filters, kernel_watchdog_timeout
+and bench.conf's arm_freq=1200; no wk-eeprom files and no rpi-eeprom (no EEPROM on the Pi 3); data.mount,
+wk-hostname.service and wk-wifi.service in the rootfs, no tailscale. Task 37, the Pi 3 with the clean step, is queued
+after it: with no failure in the last console log it should clean nothing and rebuild nothing.
