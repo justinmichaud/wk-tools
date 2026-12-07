@@ -5414,3 +5414,24 @@ whose record is not of this build (none, another commit, or wk's patches as they
 judgement, now `webkit.current`) is removed, and the phase's log says `removed <dir>: no complete record`; one whose
 record matches is left to upstream's incremental build. CMake and Xcode alike. Tested in tests/test_pgo.py; not run
 on a machine. The next `wk ab aa` on tolken clears arm A's Release-pgo by itself.
+
+## The Mac A/A measured end to end, 2026-12-07 05:40 (tolken, `wk ab aa c192da3a c192da3a --suites js3,sp3 --rounds 2`)
+
+The whole automated path, typed once (and re-typed after each fix, the same command): two workspaces at the pinned
+sha, the jsc-release-pgo and mac-release-pgo chains of both arms as gen/collect/use tasks (wk's patch 0001 applied,
+the collections after their rests, the Mac's measured build thin LTO and, for arm A, from a clean directory), the
+benches queued after their builds, compare-results over the stitched legs:
+
+    js3 (JetStream 3 in jsc, jsc-release-pgo): a 509.96, b 509.84, p 0.938, not significant (the runs before: 510.31
+        vs 511.95 p 0.447; 511.94 vs 511.85 p 0.981)
+    sp3 (Speedometer 3 in MiniBrowser, mac-release-pgo): a 57.54, b 57.83, p 0.343, not significant
+
+An A/A reading not significant three times out of three. For reference only (other runs, other builds): K7's js3 of a
+plain build read 475 to 486; the previous tree's sp3 of mac-release-pgo read about 29 rounds for 0.3%. The chain's
+own costs this night (tolken, from pueue's times): a jsc-release-pgo chain about 10 min warm (gen incremental,
+collection 8 min of rest plus 2 of JetStream, measured build minutes); a mac-release-pgo chain about 1 h 40 warm
+(gen about 20 min incremental, the collection 25 min after its 15 min rest, the measured build 45 min; cold, the
+measured build 50 min); js3 at 2 rounds 10 min, sp3 at 2 rounds 10 min. The report's `--last` printed both suites
+and exited 0. Left for the real run: the person's branch fix (VM.cpp:989 under -Werror) and K21c, so that a re-typed
+`wk ab` keeps the builds it has.
+
