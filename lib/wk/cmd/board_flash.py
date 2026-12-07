@@ -51,8 +51,9 @@ SHARED = 3     # WRITE's exit: the image changes the shared files
 # partition; b: its b/ and the third), $2 "shared" to write the shared files too. POSIX sh and what BusyBox has, with xz
 # and sfdisk (ab.conf). The medium is the boot partition's: /run/wk/boot is mounted from its first partition
 # (run-wk-boot.mount, by label). The image's layout is wk-ab.wks's: the boot partition first, slot a's root second.
-# dd's own chatter goes nowhere (BusyBox's dd has no status=); the copies are in MiB (wic aligns every partition to
-# 4 MiB, and the roots are a whole number of MiB). The boot partition is copied out and mounted from its own file: a
+# dd's own chatter goes nowhere (BusyBox's dd has no status=); the root's copy is in MiB (wic aligns every partition to
+# 4 MiB, and the roots are a whole number of MiB: moose, 2026-12-08, the first image: p2 at sector 696320, 16777216
+# long), the boot partition's in sectors (wic sizes it to its files: 681574 sectors, no whole MiB). The boot partition is copied out and mounted from its own file: a
 # loop mount at an offset is not promised by BusyBox's mount.
 WRITE = r"""set -eu
 xz=$0 slot=$1 force=$2 boot=/run/wk/boot
@@ -67,8 +68,8 @@ xz -dc "$xz" | dd of="$img" bs=1M conv=sparse 2>/dev/null
 part() { sfdisk -d "$img" | awk -v p="$img$1" -v k="$2=" '$1 == p { for (i = 3; i < NF; i++) if ($i == k) { sub(",", "", $(i+1)); print $(i+1) } }'; }
 s1=$(part 1 start) n1=$(part 1 size) s2=$(part 2 start) n2=$(part 2 size)
 [ -n "$s1" ] && [ -n "$n1" ] && [ -n "$s2" ] && [ -n "$n2" ] || { echo "the image's partition table names no boot and root partition" >&2; exit 1; }
-for n in $s1 $n1 $s2 $n2; do [ $((n % 2048)) = 0 ] || { echo "the image's partitions are not whole MiB: $s1 $n1 $s2 $n2 sectors" >&2; exit 1; }; done
-dd if="$img" of="$img.boot" bs=1M skip=$((s1 / 2048)) count=$((n1 / 2048)) 2>/dev/null
+[ $((s2 % 2048)) = 0 ] && [ $((n2 % 2048)) = 0 ] || { echo "the image's root partition is not whole MiB: start $s2, $n2 sectors" >&2; exit 1; }
+dd if="$img" of="$img.boot" bs=512 skip=$s1 count=$n1 2>/dev/null
 m=/run/wk/image
 mkdir -p "$m"
 mount -o ro,loop -t vfat "$img.boot" "$m"

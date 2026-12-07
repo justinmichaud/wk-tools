@@ -5634,3 +5634,33 @@ image rebuilds from the sstate: the first ten thousand tasks instant, the rest a
 were). What this build proves: the fragment parses (bitbake), `WKS_FILE` yields to wk's layout, wic's two rootfs
 partitions of fixed size and the empty wkdata, the recipe `wk-ab.bb` with its companion script, the package names `xz`
 and `util-linux-sfdisk`. Its `.wic.xz` is then the person's N28: one flash of the Pi 5's card, the two files on p1.
+
+## The first image with the `ab` extra built on moose, 2026-12-07 15:07 (live): the layout is the design's
+
+`img:build:image-rpi5-64` (task 28, about 50 minutes from the warm sstate: 12390 of 12435 tasks reused), `wk-built`:
+`124742fbb931 image-rpi5-64` with wk's two patches, upstream's version line `rpi5-64bits-mesa 5d82d5469aafa7d5bbd1251e33ea9156`
+(a new hash: the fragment changed it, as designed), `webkit-dev-ci-tools.wic.xz` 1.50 GB (both roots compressed, as
+estimated), `.wic.bmap`, `.tar.xz` 739 MB. Read on moose (the first 300 MB decompressed to a scratch file, `sfdisk -d`,
+the boot partition loop-mounted read-only; the rootfs tarball listed):
+- the partition table is wk-ab.wks's: p1 vfat bootable at sector 8192, 681574 sectors (wic sized it to its files, 333
+  MB, not the 256 asked); p2 at 696320 (340 MiB exactly), p3, p4 each 16777216 sectors (8 GiB), type 83: root-a,
+  root-b, wkdata;
+- the boot partition: the firmware blobs, the five Pi 5 device trees, `overlays/` (68 files), `kernel_2712.img` and
+  `kernel8.img`, `config.txt` ending `[all] kernel_watchdog_timeout=60 core_freq_fixed=1 dtoverlay=disable-bt
+  arm_freq_min=2400` (ab's lines first, bench's after: the helper's alphabetical order, both under `[all]`), `cmdline.txt`
+  `root=/dev/mmcblk0p2 ... panic=10 cpufreq.default_governor=performance sysctl.kernel.perf_event_paranoid=-1`;
+- the rootfs: `/usr/sbin/wk-ab`, `/usr/bin/xz`, `/usr/sbin/sfdisk`, the mount units (data, var-lib-tailscale,
+  etc-wpa_supplicant, var-log-journal, var-wk), wk-data.service, the three RequiresMountsFor drop-ins, systemd's
+  `RuntimeWatchdogSec` drop-in, tmpfiles' THP line, the preset `98-wk-ab.preset` enabling all six, and the wants links
+  (local-fs.target) in place; wk-watchdog.timer, wk-wifi and wk-tailnet as before.
+- bitbake's one warning is upstream's image's ("group mail does not exist - using root", do_rootfs).
+Found by the reading and fixed at once: K21b-15's WRITE required every partition to be a whole number of MiB, and the
+boot partition is not; it is now copied in sectors, the root alone in MiB (tests/test_board_flash.py passes). What
+the build does not prove: the first boot (the units' order, the firmware's reading of `kernel_watchdog_timeout`, the
+board's `wk-ab slot`), which is N28's.
+
+N28, for the person: on the machine with the card reader, with the three files copied from moose
+(`~/wk/ws/img/build/image-rpi5-64/`): `bmaptool copy webkit-dev-ci-tools.wic.xz /dev/<the card>` (the .bmap beside it
+is found by name), then on the card's first partition (labelled `boot`) `wk-wifi.conf` (`wpa_passphrase <ssid>
+<password>` prints it) and `wk-tailnet` (one line: `rpi5 <a one-off auth key tagged as the servers are>`), the card
+into the Pi 5, power on; then `wk board boot rpi5` typed on alce reads it back (slot a, committed).
