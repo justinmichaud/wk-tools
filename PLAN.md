@@ -1370,7 +1370,13 @@ and perturbation, revised" of that date are the design; Q26 to Q32 there are the
 sources). Rules of the track stand: nothing of wk's on a board but upstream's scripts and the one `wk-ab` script, no
 live claim without a board.**
 
-- [ ] **K21b-14. The `ab` image fragment: every board's image is two slots and the firmware's one-shot `tryboot`.** Needs N28. Where:
+- [x] **K21b-14. The `ab` image fragment: every board's image is two slots and the firmware's one-shot `tryboot`.** (2026-12-07
+      evening, in code, the Yocto images: `lib/wk/bench/yocto/ab.conf`, `wk-ab.wks`, `wk-ab.bb`, `wk-ab.sh`; the extras
+      `tailscale+bench+ab`; every companion `wk-<fragment>.*` placed and named by sha256; the script's verbs run by sh in
+      tests/test_image.py; STATUS.md. Narrowed on the way, within the item: slot a is the boot partition's root and slot b
+      its `b/` (upstream's boot-file list untouched, no `a/`), and the Buildroot images' part is K21b-14b, since it is a
+      genimage layout, a package and a firmware bump of the fork's own. Live: the first image with the fragment, N28.)
+      Needs N28. Where:
       `lib/wk/bench/yocto/ab.conf`, `wk-ab.wks`, `wk-ab.bb` (the script `wk-ab`, `cmdline-a/b.txt`, systemd's
       `RuntimeWatchdogSec=30s`, the `wkdata` mount and what moves there: tailscale's state, the Wi-Fi network, the
       hostname, journald persistent, `/var/wk`), `tailscale.conf` (the state on `wkdata`), `bench.conf` (its
@@ -1386,15 +1392,24 @@ live claim without a board.**
       4 on the Pi 5 (the fallback with no image change, the panic, the hang, a real update), then the Pi 4 and the Pi 3
       (its step 2 is the Pi 3's one-shot flag under bootcode.bin, which the documentation states and nobody in the
       record has measured; the Pi 4's step 2 answers the old tree's note that one board kept the flag).
+- [ ] **K21b-14b. The Buildroot images' two slots** (the same layout and verbs on the WPE fork's images, K21b-9; Q29 kept
+      them, last). Needs K21b-14 live on a Yocto board. Where: `lib/wk/bench/buildroot/` (a `genimage` configuration of
+      wk's with the four partitions in place of the fork's `genimage-raspberrypi*.cfg`, `board/post-image.sh`, a package
+      `wk-ab` installing the same script and units, the defconfigs; `package/rpi-firmware` overridden to a release that
+      has the one-shot flag, since the fork's 2020 one lacks it and never booted the rev 1.4 Pi 4). Do: the same script,
+      the same partition names, the same `wk board flash`. Done: the external's files against the fake world's build.
+      Live: the Pi 3's Buildroot image through AB-STATUS.md's steps 1 to 4.
 - [ ] **K21b-15. `wk board flash <board> <ws>`: an image reaches a board over the tailnet, is tried, verified and
       committed, or the board stays on its image.** Needs K21b-14. Where: a new `lib/wk/cmd/board_flash.py`,
       `lib/wk/cmd/board_boot.py` (the slot and the commit in its line; an uncommitted slot refused a hold),
       `lib/wk/bench/guards.py` (the `image` row reads the slot too), `tests/test_board_boot.py`, a `test_board_flash.py`.
-      Do: a task on the builder in the board's group, under `timeout --kill-after=60 <wk_flash_wait>`: the root
-      partition extracted from the workspace's built `.wic` (`sfdisk --json` offsets, `bmaptool create`) and the boot
-      files from its boot partition (mtools' `mcopy`), the booted slot asked, the root image and map rsynced to
-      `wkdata` and the boot files to the other slot's directory, `bmaptool copy` into the other slot's root partition
-      on the board, read back by sha256 over its used length, `wk-ab try`, the wait of `wk board boot`, the booted slot
+      Do: a task on the builder in the board's group, under `timeout --kill-after=60 <wk_flash_wait>`: the booted
+      slot asked (`wk-ab slot`, a tried boot refused), the workspace's built `.wic.xz` (the bytes a person flashes; its
+      target the board's) rsynced to `wkdata`, then on the board, as the guards' scripts are typed: decompressed sparse
+      there, its partition table read (`sfdisk -d`), its first root partition copied with `dd` into the other slot's
+      root partition and both read back by sha256, its boot partition loop-mounted and the OS files (the kernel, the
+      device trees, overlays with a README, cmdline.txt with the slot's `root=`) copied into the other slot's place on
+      the boot partition, synced; `wk-ab try`, the wait of `wk board boot`, the booted slot
       (the tried one), the flag and upstream's version file read back, `wk-ab commit`, the hold. Any step failing ends
       the task with the log's last lines and the board on its old image (the watchdog's reboot returns an uncommitted
       slot by itself). Not queued by `wk ab`: an A/B runs on the image the board has and never reboots it. A changed firmware blob

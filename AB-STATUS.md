@@ -643,12 +643,14 @@ power cycle after a wedge, an armed `os_prefix` after a panic before self-disarm
   with the booted prefix (a temporary name, synced, renamed, synced) and only when the flag is set and the booted
   prefix is the tried one.
 - **Remote flashing: `wk board flash <board> <ws>` (K21b-15), a task on the builder in the board's group.** The image
-  is the workspace's `wk build <ws> image-<board>` (unchanged; `wk-built` names the files). The task extracts from the
-  `.wic` the root partition (`sfdisk --json` offsets, `bmaptool create`) and the boot partition's `a/` directory (mtools'
-  `mcopy` on the builder, no mount), asks the board which slot it runs, sends the root image and its map to `wkdata`
-  and the boot files to the other slot's directory over the tailnet (rsync, as the payloads go), writes the root
-  image into the other slot's partition with `bmaptool copy` on the board and reads it back (`sha256sum` over the
-  used length against the image's; the boot files by rsync's checksum: the old tree's read-back), runs `wk-ab try`,
+  is the workspace's `wk build <ws> image-<board>` (unchanged; `wk-built` names the files). The task asks the board
+  which slot it runs (a tried boot is refused), sends the `.wic.xz` whole to `wkdata` over the tailnet (rsync, as the
+  payloads go: the bytes a person flashes, nothing of wk's own cut from them), and the board does the rest with its own
+  tools, each step a script typed over ssh as the guards' are: the image decompressed sparse on `wkdata` (xz), its
+  partition table read (`sfdisk -d`), its first root partition copied with `dd` into the other slot's root partition
+  and both read back by sha256 (the old tree's read-back), its boot partition loop-mounted and the OS files (the
+  kernel, the device trees, overlays with a README so the firmware takes the slot's, cmdline.txt with the slot's
+  `root=`) copied into the other slot's place on the boot partition, synced. Then `wk-ab try`,
   waits for the board on the tailnet (`wk_boot_wait`, as `wk board boot` does), reads back the booted slot (the tried
   one), the flag (set) and upstream's `/usr/share/cross-target-info-version` (the image's own hash, the `image`
   guard), then `wk-ab commit` and the hold (`/run/wk-keep-running`). A board that does not answer in time or answers
@@ -679,8 +681,9 @@ power cycle after a wedge, an armed `os_prefix` after a panic before self-disarm
   refuses to hold an uncommitted slot (a flash that did not commit is a flash task's to finish or fail). No rescue
   system, `vcmailbox`, EEPROM write or SD-staged kernel of the old tree's drivers returns: the one-shot flag is the
   one mechanism, the same on the three boards.
-- **Transfer cost, estimated** (published iperf figures; measured in K21b-15's first live run): a root partition after
-  bmap is the used blocks, about 1.5 GB, the boot files about 50 MB; the Pi 5 on 5 GHz about a minute, the Pi 4 two to
+- **Transfer cost, estimated** (published iperf figures; measured in K21b-15's first live run): the `.wic.xz` whole,
+  about 1.5 GB (both roots compressed; xz's window does not fold the second), and the card's write of one 8 GB root
+  partition (about three minutes on an SD card at 40 MB/s); the Pi 5 on 5 GHz about a minute, the Pi 4 two to
   three, the Pi 3B+ four to ten (its CPU runs WireGuard in userspace), any board on 2.4 GHz about ten; plus the card's
   write.
 

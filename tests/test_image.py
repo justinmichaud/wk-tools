@@ -36,7 +36,7 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(r.err.splitlines()[2:4], ["==> the image is in %s/image-rpi5-64 (wk-built names its files)" % OUT,
                                                    "    flash it: bmaptool copy %s/image-rpi5-64/<image>.wic.xz /dev/<the board's medium>" % OUT])
         self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:image-rpi5-64")
-        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench",
+        self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "env", "WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench+ab",
                                             HOME.join(["DL_DIR=", "/cache/yocto/downloads"]),
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
@@ -140,22 +140,28 @@ class TestTheScript(unittest.TestCase):
         with open(path) as f:
             return f.read()
 
-    def test_the_extras_are_placed_each_recipe_beside_them_and_named_by_its_sha256_in_its_fragment(self):
+    def test_the_extras_are_placed_each_companion_beside_them_and_named_by_its_sha256_in_its_fragment(self):
         self.assertEqual(self.run_it().returncode, 0)
         placed = self.src + "/Tools/yocto/image_extras/"
         self.assertEqual(sorted(os.listdir(placed)), EXTRAS)
         for name in EXTRAS:
             ours = self.read(os.path.join(webkit.YOCTO_EXTRAS, name))
-            recipe = os.path.join(webkit.YOCTO_EXTRAS, "wk-" + name[:-len(".conf")] + ".bb")
-            tail = "# %s sha256 %s\n" % (os.path.basename(recipe), hashlib.sha256(self.read(recipe).encode()).hexdigest()) if os.path.exists(recipe) else ""
+            if not name.endswith(".conf"):
+                self.assertEqual(self.read(placed + name), ours, name)
+                continue
+            companions = sorted(n for n in EXTRAS if n.startswith("wk-" + name[:-len(".conf")] + "."))
+            tail = "".join("# %s sha256 %s\n" % (c, hashlib.sha256(self.read(os.path.join(webkit.YOCTO_EXTRAS, c)).encode()).hexdigest())
+                           for c in companions)
             self.assertEqual(self.read(placed + name), ours + tail, name)
-        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["bench.conf", "tailscale.conf"])
+        self.assertEqual(sorted(n for n in EXTRAS if n.endswith(".conf")), ["ab.conf", "bench.conf", "tailscale.conf"])
+        self.assertEqual([n for n in EXTRAS if n.startswith("wk-ab.")], ["wk-ab.bb", "wk-ab.sh", "wk-ab.wks"])
+        self.assertEqual(self.read(self.tmp + "/helper.calls").split("\n")[0].split()[0], "tailscale+bench+ab")
 
     def test_the_helper_builds_the_sdk_then_the_image_and_wk_built_names_the_commit_the_version_line_and_the_files(self):
         self.assertEqual(self.run_it().returncode, 0)
         self.assertEqual(self.read(self.tmp + "/helper.calls"),
-                         "tailscale+bench --cross-target=rpi5-64bits-mesa --build-toolchain\n"
-                         "tailscale+bench --cross-target=rpi5-64bits-mesa --build-image\n")
+                         "tailscale+bench+ab --cross-target=rpi5-64bits-mesa --build-toolchain\n"
+                         "tailscale+bench+ab --cross-target=rpi5-64bits-mesa --build-image\n")
         self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz", "wk-built"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"
@@ -173,6 +179,89 @@ class TestTheScript(unittest.TestCase):
         r = self.run_it(exit=1)
         self.assertEqual((r.returncode, self.read(self.tmp + "/helper.calls").count("\n")), (1, 1))
         self.assertFalse(os.path.exists(self.out + "/wk-built"))
+
+
+CONFIG = "dtparam=audio=on\n[pi4]\narm_boost=0\n[all]\nkernel_watchdog_timeout=60\n"
+SYSTEMCTL = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/../systemctl.argv\"\n"
+
+
+class TestTheSlotScript(unittest.TestCase):
+    """wk-ab (lib/wk/bench/yocto/wk-ab.sh, the board's three verbs) run by a real sh on a scratch boot partition and a
+    scratch /proc/device-tree/chosen/bootloader, systemctl a stub on PATH."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.boot, chosen, stubs = tmp.name + "/boot", tmp.name + "/chosen", tmp.name + "/bin"
+        for d in (self.boot, chosen, stubs):
+            os.makedirs(d)
+        with open(stubs + "/systemctl", "w") as f:
+            f.write(SYSTEMCTL)
+        os.chmod(stubs + "/systemctl", 0o755)
+        self.env = {"PATH": stubs + ":" + REAL_PATH, "WK_AB_BOOT": self.boot, "WK_AB_CHOSEN": chosen}
+        self.chosen = chosen
+        self.write("config.txt", CONFIG)
+        self.flag(0)
+
+    def write(self, name, text):
+        with open(os.path.join(self.boot, name), "w") as f:
+            f.write(text)
+
+    def read(self, name):
+        with open(os.path.join(self.boot, name)) as f:
+            return f.read()
+
+    def flag(self, value):
+        with open(self.chosen + "/tryboot", "wb") as f:
+            f.write(value.to_bytes(4, "big"))
+
+    def ab(self, *words):
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh")] + list(words), env=self.env, capture_output=True, text=True)
+        return r.returncode, r.stdout, r.stderr
+
+    def test_slot_is_config_txts_when_the_flag_is_down_and_tryboot_txts_when_it_is_up(self):
+        self.assertEqual(self.ab("slot"), (0, "a committed\n", ""))
+        self.write("config.txt", CONFIG + "os_prefix=b/\n")
+        self.assertEqual(self.ab("slot"), (0, "b committed\n", ""))
+        self.write("tryboot.txt", CONFIG)
+        self.flag(1)
+        self.assertEqual(self.ab("slot"), (0, "a tried\n", ""))
+
+    def test_try_writes_tryboot_txt_with_the_other_prefix_and_reboots_once_with_the_flag(self):
+        self.assertEqual(self.ab("try"), (0, "trying slot b once\n", ""))
+        self.assertEqual(self.read("tryboot.txt"), CONFIG + "os_prefix=b/\n")
+        self.assertEqual(self.read("config.txt"), CONFIG, "untouched")
+        with open(self.tmp + "/systemctl.argv") as f:
+            self.assertEqual(f.read(), "reboot\n0 tryboot\n")
+        self.write("config.txt", CONFIG + "os_prefix=b/\n")
+        self.assertEqual(self.ab("try"), (0, "trying slot a once\n", ""))
+        self.assertEqual(self.read("tryboot.txt"), CONFIG, "no prefix: slot a")
+
+    def test_try_is_refused_on_a_tried_boot(self):
+        self.write("tryboot.txt", CONFIG + "os_prefix=b/\n")
+        self.flag(1)
+        self.assertEqual(self.ab("try"), (1, "", "wk-ab: this boot is a tried slot: commit it, or reboot, first\n"))
+        self.assertFalse(os.path.exists(self.tmp + "/systemctl.argv"))
+
+    def test_commit_makes_tryboot_txt_config_txt_only_on_a_tried_boot(self):
+        self.assertEqual(self.ab("commit"), (1, "", "wk-ab: this boot is config.txt's slot already: nothing to commit\n"))
+        self.write("tryboot.txt", CONFIG + "os_prefix=b/\n")
+        self.flag(1)
+        self.assertEqual(self.ab("commit"), (0, "b committed\n", ""))
+        self.assertEqual(self.read("config.txt"), CONFIG + "os_prefix=b/\n")
+        self.assertEqual(sorted(os.listdir(self.boot)), ["config.txt", "tryboot.txt"], "no temporary left")
+
+    def test_a_prefix_of_nobodys_an_unmounted_boot_partition_and_no_verb_are_refused(self):
+        self.write("config.txt", CONFIG + "os_prefix=c/\n")
+        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: os_prefix=c/ is no slot of wk's\n"))
+        self.assertEqual(self.ab()[0], 2)
+        os.remove(self.boot + "/config.txt")
+        self.assertEqual(self.ab("slot"), (1, "", "wk-ab: no config.txt in %s: the boot partition is not mounted there\n" % self.boot))
+
+    def test_without_the_firmwares_property_the_flag_reads_down(self):
+        os.remove(self.chosen + "/tryboot")
+        self.assertEqual(self.ab("slot"), (0, "a committed\n", ""))
 
 
 class TestThePi5s32BitTarget(unittest.TestCase):

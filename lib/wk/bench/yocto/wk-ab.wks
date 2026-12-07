@@ -1,0 +1,10 @@
+# wk's layout of a bench board's medium (PLAN.md K21b-14; AB-STATUS.md "Media, remote flashing and recovery"), in place of
+# meta-raspberrypi's sdimage-raspberrypi.wks: one boot partition (the firmware, config.txt and tryboot.txt, slot a's OS
+# files at its root and slot b's under b/), two root partitions of fixed size, both the image's rootfs, so that a fallback
+# exists from the first flash, and wkdata, what an image change must not lose (tailscale's state, the Wi-Fi network, the
+# journal, /var/wk). The device name is the SD card's as upstream's wks has it; the image's fstab is not updated
+# (bench.conf), and each root is the kernel's root= of its slot's cmdline.txt.
+part /boot --source bootimg-partition --ondisk mmcblk0 --fstype=vfat --label boot --active --align 4096 --size 256
+part / --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-a --align 4096 --fixed-size 8G
+part --source rootfs --ondisk mmcblk0 --fstype=ext4 --label root-b --align 4096 --fixed-size 8G
+part --ondisk mmcblk0 --fstype=ext4 --label wkdata --align 4096 --size 8G

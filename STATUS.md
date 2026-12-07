@@ -5474,3 +5474,22 @@ partitions; "Media" rewritten, K21b-14 and K21b-15 amended. Decided at the perso
 the EEPROM watchdog left unset (allowed, not simpler); a browser suite's count never below 2; the report upstream's
 compare-results output alone; Buildroot kept, last; buildbox4 as a second builder after the first cross build on moose
 is timed (K21b-20).
+
+## K21b-14, the `ab` image fragment: in code, 2026-12-07 evening (not run)
+
+The Yocto images gain the extra `ab` (lib/wk/bench/yocto/ab.conf, the extras `tailscale+bench+ab`): wic's layout is wk's
+`wk-ab.wks` (one boot partition of 256 MB, `root-a` and `root-b` of 8 GB each, both the image's rootfs, `wkdata` 8 GB;
+meta-raspberrypi's `WKS_FILE ?=` yields to it), `panic=10` on the command line, `kernel_watchdog_timeout=60` after an
+`[all]` at config.txt's end, and the recipe `wk-ab.bb`: the script `wk-ab` (`slot`, `try`, `commit`; `wk-ab.sh` beside it,
+found through FILESEXTRAPATHS), `/data` from the `wkdata` label with `/var/lib/tailscale`, `/etc/wpa_supplicant`,
+`/var/log/journal` and `/var/wk` bound from it (RequiresMountsFor drop-ins on tailscaled, wk-wifi and wpa_supplicant@),
+and systemd's `RuntimeWatchdogSec=30s`. Slot a is the boot partition's root (no `os_prefix`), slot b its `b/`: upstream's
+boot-file list is untouched, the image boots slot a, and `b/` is written by the first flash (K21b-15). `try` writes
+tryboot.txt as config.txt with the other prefix and reboots with the flag; `commit` copies tryboot.txt over config.txt
+only when the firmware's tryboot property reads set; the slot is derived from the prefix of whichever file this boot
+read. PLACE copies every `wk-<fragment>.*` companion and names each by sha256 in the fragment. Tests: the placement and
+the helper's extras (tests/test_image.py), and the script's verbs run by a real sh on a scratch boot partition with a
+stub systemctl (six tests, one found that a `$(...)` swallowed the script's exit). Not run: the fragment's parse by
+bitbake, the wks (wic's `--fixed-size` of a rootfs twice, the empty ext4 of wkdata), the package names `xz` and
+`util-linux-sfdisk` (the board's own tools for K21b-15's write), the firmware's tryboot property on each model: the first image build and N28's first boot say.
+The Buildroot images' part is K21b-14b.

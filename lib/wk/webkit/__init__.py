@@ -269,9 +269,10 @@ def record(text):
 
 # An image's build (PLAN.md K21b-2), in the checkout. wk's patches are applied first, as for every build (APPLY): one
 # of them is a target (patches/0002, the Pi 5's 32-bit userland). wk's image extras (lib/wk/bench/yocto/) are copied into
-# Tools/yocto/image_extras/, upstream's place for them (untracked files there), each recipe beside them and its sha256
-# appended to the fragment that names it (`wk-<fragment>.bb`): upstream's version hash reads the fragments' text alone,
-# and the helper rebuilds nothing whose hash and images it already has. A cross build places them the same way first
+# Tools/yocto/image_extras/, upstream's place for them (untracked files there), each fragment's companions beside them
+# (`wk-<fragment>.*`: a recipe, a script, a wic layout) and each one's sha256 appended to the fragment that names it:
+# upstream's version hash reads the fragments' text alone, and the helper rebuilds nothing whose hash and images it
+# already has. A cross build places them the same way first
 # (PLACE), so its SDK is the image's, of the same hash. Then the helper's own two actions; the images it leaves in its
 # workdir's build/image/ are copied to the preset's output, and `wk-built` is written: `<sha> <preset>`, upstream's
 # version line (`<target> <hash>`, the workdir's .target-info-version, which the image carries as
@@ -281,11 +282,11 @@ PLACE = r"""x=Tools/yocto/image_extras
 mkdir -p "$x" || exit
 for f in "$from"/*.conf; do
     n=${f##*/}
-    r=$from/wk-${n%.conf}.bb
     cp "$f" "$x/$n" || exit
-    if [ -e "$r" ]; then
+    for r in "$from"/wk-"${n%.conf}".*; do
+        [ -e "$r" ] || continue
         cp "$r" "$x/" && printf '# %s sha256 %s\n' "${r##*/}" "$(sha256sum < "$r" | cut -d' ' -f1)" >> "$x/$n" || exit
-    fi
+    done
 done
 """
 IMAGE = r"""c=$(git rev-parse HEAD) || exit
@@ -347,7 +348,9 @@ printf '%s %s%s
 # images at bitbake's last task: "file /usr/lib/clang/20.1.1/lib/linux/libclang_rt.profile-aarch64.a from install of
 # compiler-rt-sanitizers-staticdev-20.1.1-r0 conflicts with file from package compiler-rt-staticdev-20.1.1-r0"); as the old
 # tree found, the runtime comes with compiler-rt-sanitizers.
-EXTRAS = "tailscale+bench"
+# The extras, in the order the helper appends them to local.conf: ab's config.txt lines come last (its [all] and the
+# os_prefix wk-ab commit writes end the file).
+EXTRAS = "tailscale+bench+ab"
 YOCTO_EXTRAS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench", "yocto")
 CROSS_TARGET = "--cross-target="
 

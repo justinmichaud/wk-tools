@@ -15,21 +15,23 @@ the measured build with full LTO (on a board then deployed as the slot). A task 
 
 A board's image (image-rpi5-64, image-rpi4-64, image-rpi4-32, image-rpi3-32; PLAN.md K21b-2; image-rpi5-32, the Pi 5's
 32-bit userland, a target wk's patch 0002 adds, K21b-9) builds on a Linux server, in the workspace's container, as one
-task: wk's patches applied, as before every build, then wk's image extras (pgo, tailscale, bench: lib/wk/bench/yocto/) are copied
+task: wk's patches applied, as before every build, then wk's image extras (tailscale, bench, ab: lib/wk/bench/yocto/) are copied
 into the checkout's Tools/yocto/image_extras/, then upstream's `Tools/Scripts/cross-toolchain-helper
---cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench (upstream's variable for its
+--cross-target=<target>`, with WEBKIT_CROSS_IMAGE_EXTRAS=tailscale+bench+ab (upstream's variable for its
 --image-extras), builds the SDK (`--build-toolchain`) and the image
 (`--build-image`) in its own workdir, WebKitBuild/CrossToolChains/<target>/ (hours the first time; the downloads and
 Yocto's shared state are kept in the wk home's cache/yocto/). The images are copied to <ws>/build/<preset>/, and
 `wk-built` there names the commit, upstream's version line (`<target> <hash>`, which the image carries as
-/usr/share/cross-target-info-version) and the files. A person flashes the image onto the board's medium with
+/usr/share/cross-target-info-version) and the files. A person flashes the image onto the board's medium once, with
 upstream's way, `bmaptool copy <ws>/build/<preset>/<image>.wic.xz /dev/<the medium>` (it reads the .wic.bmap beside
-it), one whole-medium flash for every board (the Pi 5's SD card, the Pi 4's USB SSD, the Pi 3's SD card), so that every
-boot of it is the bench image (`wk board boot`, K21b-4) and an image change is a reflash, then puts two files on the
-medium's boot partition (vfat, labelled boot), which are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
+it), one whole-medium flash for every board (the Pi 5's SD card, the Pi 4's USB SSD, the Pi 3's SD card), then puts
+two files on the medium's boot partition (vfat, labelled boot), which are never in the image: `wk-wifi.conf`, the Wi-Fi network as `wpa_passphrase <ssid> <password>` prints it, and
 `wk-tailnet`, one line `<the board's name> <a one-off auth key tagged as the servers are>` (the tailnet's admin
 console makes it). The board's first boot spends both, removes them, and joins the tailnet with Tailscale SSH under
-that name.
+that name. The medium holds two slots (the `ab` extra, K21b-14: slot a's OS files at the boot partition's root and
+slot b's under b/, a root partition each, both the image's at first, and wkdata, which an image change keeps), and
+recovers by the firmware's one-shot tryboot (the board's `wk-ab slot|try|commit`), so every boot is a bench image and a
+later image reaches the board over the tailnet (K21b-15).
 
 `wk build <ws> wpe-release --on <board>` builds WPE for a bench board (PLAN.md K21b-3): typed anywhere, it runs on the
 board's builder, in the workspace there, as upstream's cross build, `build-webkit --wpe --release
