@@ -137,7 +137,8 @@ class TestTheWorkstationsSshConfig(unittest.TestCase):
         shared = json.loads(make(confs, here).wk("machine", "inventory").out)["all"]["vars"]
         blocks = self.render(wk_users=shared["wk_users"], wk_remotes=shared["wk_remotes"])
         self.assertEqual([block for block in blocks if block.startswith("Host devbox-armhf")], BEFORE[1:])
-        self.assertEqual(len(blocks), 1 + len(shared["wk_users"]) + 1, "the comment, a Host per fleet machine, and one per remote machine")
+        self.assertEqual(len(blocks), 1 + len(shared["wk_users"]) + len(shared["wk_remotes"]),
+                         "the comment, a Host per fleet machine, and one per remote machine (devbox-armhf-2 and, since K21b-22, the boards' rescues)")
         with open(TEMPLATE) as f:
             source = f.read()
         self.assertEqual([name for name in list(confs) + ["bbox", "igalia", "Igalia"] if name in source], [])

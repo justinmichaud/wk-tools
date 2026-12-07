@@ -182,3 +182,109 @@ class Flash(unittest.TestCase):
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual((self.written, self.boots), ([], 0))
         self.assertIn("would: ", r.err)
+
+
+RESCUED = dict(BOARDS, four="kind=board\nbuilder=lin\nimage=image-rpi4-64\nrescue=four-rescue\nmedium=/dev/sda",
+               three="kind=board\nbuilder=lin\nimage=image-rpi3-32\narch=armhf\nrescue=three-rescue\nmedium=/dev/mmcblk0",
+               **{"four-rescue": "kind=remote\nuser=root", "three-rescue": "kind=remote\nuser=root"})
+TABLE = "size 27262976000\n3 13246464 524288 c\n4 13770752 39458816 f\n"
+SHA = "a" * 64
+
+
+class FirstInstall(unittest.TestCase):
+    """A board not yet on the tailnet, whose rescue is (K21b-22): the image streamed from the builder to the rescue, written
+    whole (the Pi 4's SSD) or behind the rescue's own partitions (the Pi 3's card), read back, the two files put on wkdata,
+    slot a booted once, the board waited for under its own name."""
+
+    def setUp(self):
+        self.w = world(here="lin", confs=RESCUED)
+        self.lin = self.w.machines["lin"]
+        for ws, image in (("x", "image-rpi4-64"), ("z", "image-rpi3-32")):
+            self.w.workspace(ws, on="lin")
+            self.lin.files["/home/u/wk/ws/%s/build/%s/wk-built" % (ws, image)] = "c0ffee %s\n%s\nwebkit-dev-ci-tools.wic.xz\n" % (image, NEW)
+        self.lin.files["/home/u/wk/secrets/board-wifi"] = "network={\n  ssid=\"lab\"\n  psk=\"secret\"\n}\n"
+        self.lin.files["/home/u/wk/secrets/board-tailnet"] = "tskey-auth-123\n"
+        self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
+        self.lin.on(("sh", "-c", board_flash.SUM), SHA + "\n")
+        for name, root in (("four-rescue", "/dev/mmcblk0p2"), ("three-rescue", "/dev/mmcblk0p2")):
+            rescue = self.w.machines[name]
+            rescue.on(("sh", "-c", board_flash.ROOT), root + "\n")
+            rescue.on(("sh", "-c", board_flash.READ), SHA + "\n")
+            rescue.on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 4194304, type=83\n")
+            rescue.on(("systemctl", "reboot", "3"), self.rebooted(name))
+        for board in ("four", "three"):
+            self.w.machines[board].down = True
+
+    def rebooted(self, rescue):
+        board = rescue.split("-")[0]
+
+        def up():
+            self.w.machines[board].down = False
+            Board(self.w.machines[board], "rpi4-64bits-mesa" if board == "four" else "rpi3-32bits-mesa")
+            self.w.machines[board].files[guards.VERSION] = NEW + "\n"
+
+        def answer(call):
+            self.w.clock.after(50, up)
+            return ""
+        return answer
+
+    def flash(self, board, ws, *words):
+        return self.w.wk("board", "flash", board, ws, *words, env={"PUEUE_GROUP": board})
+
+    def test_the_pi_4s_ssd_is_written_whole_from_its_rescue_read_back_given_the_two_files_and_booted_once(self):
+        r = self.flash("four", "x")
+        self.assertEqual((r.code, r.out), (0, "four runs its bench image, %s, slot a; held (%s); its rescue four-rescue is the next boot after it\n" % (NEW, guards.HOLD)), r.err)
+        self.assertIn("==> four does not answer: its first install, from its rescue four-rescue\n", r.err)
+        self.assertIn("==> four-rescue runs on /dev/mmcblk0p2: the whole image goes to /dev/sda\n", r.err)
+        self.assertIn("==> /dev/sda written and read back (%s, 27262976000 bytes from 0)\n" % SHA, r.err)
+        stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e]
+        self.assertEqual(len(stream), 1)
+        self.assertIn("/home/u/wk/ws/x/build/image-rpi4-64/webkit-dev-ci-tools.wic.xz 1 ssh", stream[0])
+        self.assertIn("root@four-rescue", stream[0])
+        self.assertIn("dd of=/dev/sda bs=1M seek=0 conv=fsync,notrunc", stream[0])
+        rescue = [e for e in r.effects if e.startswith("[four-rescue]")]
+        self.assertEqual(len(rescue), 2, rescue)
+        self.assertIn("/dev/sda8", rescue[0])
+        self.assertIn("four tskey-auth-123", rescue[0])
+        self.assertEqual(rescue[1], "[four-rescue] systemctl reboot 3")
+        self.assertEqual(self.w.machines["four"].files[guards.HOLD], "")
+
+    def test_the_pi_3s_card_takes_the_layout_behind_its_rescue_and_the_two_entries(self):
+        r = self.flash("three", "z")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> three-rescue runs on /dev/mmcblk0: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets\n", r.err)
+        offset = 13246464 * 512
+        stream = [e for e in r.effects if e.startswith("[lin] sh -c") and "xz -dc" in e][0]
+        self.assertIn("webkit-dev-ci-tools.wic.xz %d ssh" % (offset + 1), stream)
+        self.assertIn("dd of=/dev/mmcblk0 bs=1M seek=%d conv=fsync,notrunc" % (offset // board_flash.MIB), stream)
+        self.assertIn("==> /dev/mmcblk0 written and read back (%s, %d bytes from %d)\n" % (SHA, 27262976000 - offset, offset), r.err)
+        rescue = [e for e in r.effects if e.startswith("[three-rescue]")]
+        self.assertEqual(len(rescue), 3, rescue)
+        self.assertIn("13246464,524288,c 13770752,39458816,f", rescue[0])
+        self.assertIn("/dev/mmcblk0p8", rescue[1])
+
+    def test_a_card_whose_rescue_reaches_past_the_images_third_partition_is_refused(self):
+        self.w.machines["three-rescue"].on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 16777216, type=83\n")
+        r = self.flash("three", "z")
+        self.assertEqual(r.code, 1)
+        self.assertIn("error: three-rescue runs its rescue on /dev/mmcblk0, whose partitions 1 and 2 end at sector 17047552, past the image's third partition at 13246464", r.err)
+        self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
+
+    def test_a_read_back_that_differs_is_not_booted(self):
+        self.w.machines["four-rescue"].on(("sh", "-c", board_flash.READ), "b" * 64 + "\n")
+        r = self.flash("four", "x")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: /dev/sda reads back %s, not the image's %s: not booted" % ("b" * 64, SHA)))
+        self.assertEqual([e for e in r.effects if "reboot" in e], [])
+
+    def test_without_the_two_files_on_the_builder_nothing_is_written(self):
+        del self.lin.files["/home/u/wk/secrets/board-tailnet"]
+        r = self.flash("four", "x")
+        self.assertEqual(r.code, 1)
+        self.assertIn("error: the first boot's two files are not on lin: `wk key set board-wifi`", r.err)
+        self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
+
+    def test_a_board_that_does_not_come_up_under_its_name_names_its_wifi_and_key(self):
+        self.w.machines["four-rescue"].on(("systemctl", "reboot", "3"), "")
+        r = self.flash("four", "x")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four did not answer within 300 s of its first boot: the one-shot expired, and its next boot "
+                                                              "is the rescue (four-rescue); its Wi-Fi and its tailnet key are what to check"))

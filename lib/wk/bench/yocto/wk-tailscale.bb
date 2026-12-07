@@ -18,10 +18,10 @@ S = "${WORKDIR}/tailscale_${PV}_${TS_ARCH}"
 
 inherit systemd
 SYSTEMD_SERVICE:${PN} = "tailscaled.service wk-wifi.service wk-tailnet.service"
-# The image's boot partition, by wic's label (sdimage-raspberrypi.wks: `--label boot`): bench.conf leaves /boot out of the
-# image's fstab, whose device names are the SD card's, so the units mount it themselves, on whatever medium it is.
-# BitBake expands ${BOOT} in the function below before the shell runs it, so the quoted here-documents carry it.
-BOOT = "/run/wk/boot"
+# Where the two files are: wkdata, mounted at /data by wk-ab.bb's data.mount, where `wk board flash` puts them at the first
+# install (K21b-22); each is spent at the first boot that finds it. BitBake expands ${BOOT} in the function below before
+# the shell runs it, so the quoted here-documents carry it.
+BOOT = "/data"
 # tailscaled programs the firewall with iptables; the Wi-Fi is wpa_supplicant's, and its lease the image's dhcpcd's.
 RDEPENDS:${PN} = "iptables wpa-supplicant"
 
@@ -39,16 +39,6 @@ do_install() {
     install -D -m 0644 ${S}/systemd/tailscaled.service ${D}${systemd_system_unitdir}/tailscaled.service
     install -D -m 0644 ${S}/systemd/tailscaled.defaults ${D}${sysconfdir}/default/tailscaled
     install -d ${D}${localstatedir}/lib/tailscale
-
-    cat > ${D}${systemd_system_unitdir}/run-wk-boot.mount <<'UNIT'
-[Unit]
-Description=wk: the boot partition, where a person puts files at flash time
-
-[Mount]
-What=/dev/disk/by-label/boot
-Where=${BOOT}
-Type=vfat
-UNIT
 
     # The Wi-Fi network: wk-wifi.conf (wpa_supplicant's network block, as `wpa_passphrase <ssid> <password>` prints it)
     # becomes wpa_supplicant's for wlan0, before wpa_supplicant@wlan0 starts, once.

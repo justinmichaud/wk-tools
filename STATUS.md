@@ -5778,3 +5778,27 @@ slot b, partition 6, reads it). `wk-ab` maps slot a to 3 and 5, slot b to 6 and 
 the filter sections name boot partitions 1, 3, 6; WRITE copies the image's 3 and 5 into the arm's pair. The image of
 16:33 (boot partitions first) is superseded and not flashed. Tests updated (the script's partitions). Not run: the
 image build with the revised wks, the firmware's boot of a logical partition.
+
+## K21b-22, the first install from the rescue: in code, 2026-12-08 early (not run)
+
+A board that does not answer under its own name and whose conf names a `rescue=` (a `remote` conf wk reaches as root:
+machines/rpi4-rescue.conf, rpi3-rescue.conf, the old tree's rescues) is installed by `wk board flash <board> <ws>` from
+that rescue: the image's size and its entries 3 and 4 read on the builder (`xz --robot -l`, the first MiB decompressed
+to sfdisk), the rescue's root device read; where the rescue runs on the board's `medium=` (the Pi 3's one card) the
+image is sent from its third partition on, at the image's own offsets, after a check that the rescue's partitions 1
+and 2 end before them, else whole; the stream is `xz -dc | tail -c +N | ssh root@<rescue> dd of=<medium> bs=1M seek=N`
+from the builder, nothing stored on the rescue; read back by sha256 of the builder's stream against the medium's bytes;
+on the Pi 3 the MBR gains the image's entries 3 and 4 (`sfdisk -N`, the extended one's chain copied with the bytes) and
+the table is re-read; wkdata (partition 8) mounted once on the rescue for `wk-wifi.conf` and `wk-tailnet` (`<board>
+<key>`), from `<wk home>/secrets/board-wifi` and `board-tailnet` on the builder (two entries of the controller's
+store, `wk key set`, which the credentials role is to deliver: next); `systemctl reboot 3` on the rescue (slot a, once);
+the board waited for under its own name (wk_boot_wait), its version file read, the hold. The tailscale fragment's units
+now read the two files from /data (wkdata) instead of a partition labelled boot, which the layout no longer has. Tests
+(tests/test_board_flash.py, FirstInstall): the Pi 4's SSD whole, the Pi 3's card behind its rescue with the two entries,
+a card too small, a read-back that differs, the files missing, a board that never comes up. Not run: everything on a
+rescue (Q34: their host keys; root's login), the Pi 5 (Q33).
+The credentials role (ansible/roles/credentials/tasks/main.yml) now delivers `board-wifi` and `board-tailnet` from the
+controller's store to every Linux server's `<wk home>/secrets/` (0600, no_log), where `wk board flash` reads them;
+the playbook's syntax check passes. For the person, once on alce: `wk key set board-wifi` (the network block as
+`wpa_passphrase <ssid> <password>` prints it) and `wk key set board-tailnet` (a reusable auth key tagged as the servers
+are, from the tailnet's admin console), then `wk machine setup moose`.

@@ -84,6 +84,117 @@ echo "slot $slot written: boot partition $boot, root $base$root"
 """
 
 
+# The first install (PLAN.md K21b-22), typed on the builder, written by the board's rescue (the conf's rescue=, a remote
+# conf wk reaches as root): the image streamed from the builder over ssh into the medium (the conf's medium=), whole, or
+# from its third partition on where the rescue runs on that medium (the Pi 3's one card: its p1 and p2 are the rescue,
+# kept; the image's p3 to p8 land at the image's own offsets, and the MBR gains the image's entries 3 and 4, the extended
+# one whose chain was copied with the bytes). Read back by sha256 over the written bytes (the builder's stream against
+# the medium's), the two files for the first boot put on wkdata, then slot a booted once (`reboot "3"`), and the board
+# waited for under its own name. Nothing is stored on the rescue.
+# On the builder: $0 the .wic.xz; prints the image's size in bytes and its partitions 3 and 4 as sfdisk dumps them (the
+# first MiB decompressed holds the MBR).
+TABLE = r"""xz --robot -l "$0" | awk -F'\t' '$1 == "totals" { print "size", $5 }'
+xz -dc "$0" 2>/dev/null | head -c 1048576 > "$0.mbr"
+sfdisk -d "$0.mbr" 2>/dev/null | awk '$1 ~ /mbr[34]$/ { for (i = 3; i < NF; i++) { gsub(",", "", $(i+1)) }; n = substr($1, length($1)); s = ""; z = ""; y = ""
+    for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i == "type=") y = $(i+1) }; print n, s, z, y }'
+rm -f "$0.mbr"
+"""
+# On the builder: $0 the .wic.xz, $1 the first byte to send (1-based, tail's), then the rescue's ssh and its dd.
+STREAM = r"""xz -dc "$0" | tail -c +"$1" | { shift 2; exec "$@"; }"""
+SUM = r"""xz -dc "$0" | tail -c +"$1" | sha256sum | cut -d' ' -f1"""
+# On the rescue: $0 the medium, $1 the first MiB written, $2 the bytes written.
+READ = r"""dd if="$0" bs=1M skip="$1" 2>/dev/null | head -c "$2" | sha256sum | cut -d' ' -f1"""
+ROOT = r"""awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1"""
+# On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type), then the partition table re-read.
+ENTRIES = r"""printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null && blockdev --rereadpt "$0"
+"""
+# On the rescue: $0 wkdata's partition, $1 the Wi-Fi network block, $2 the tailnet line; a mount of its own, unmounted.
+FILES = r"""m=/run/wk-first && mkdir -p "$m" && mount "$0" "$m" || exit
+printf '%s\n' "$1" > "$m/wk-wifi.conf" && chmod 600 "$m/wk-wifi.conf" && printf '%s\n' "$2" > "$m/wk-tailnet" && chmod 600 "$m/wk-tailnet"
+sync; umount "$m"
+"""
+MIB = 1048576
+
+
+def partition(medium, n):
+    """The device of partition `n` of `medium` (/dev/sda8, /dev/mmcblk0p8, /dev/nvme0n1p8)."""
+    return "%s%s%d" % (medium, "p" if medium[-1].isdigit() else "", n)
+
+
+def first(inv, board, version, image):
+    """The first install of `image` (the .wic.xz on the builder, of the version line `version`) onto `board`, by its rescue:
+    the board's own node is then up in slot a, held. Ends the task on any failure, naming it; the rescue stays as it was,
+    the medium written or half-written (no system boots from it before the first `reboot "3"`)."""
+    name = board.get("rescue")
+    medium = board.get("medium")
+    if not medium:
+        die("%s has no medium= in its conf: the device its rescue writes (/dev/sda, /dev/mmcblk0, /dev/nvme0n1)" % board.name)
+    wifi, tailnet = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("board-wifi", "board-tailnet"))
+    if not wifi or not tailnet:
+        die("the first boot's two files are not on %s: `wk key set board-wifi` (wpa_supplicant's network block) and `wk key set board-tailnet` "
+            "(a reusable auth key tagged as the servers are) on the controller, which its setup delivers here" % inv.fleet.hostname)
+    rescue = inv.machine(name)
+    r = inv.here.run(["sh", "-c", TABLE, image])
+    found = {}
+    for line in r.out.splitlines():
+        words = line.split()
+        if len(words) >= 2:
+            found[words[0]] = words[1:]
+    if not r.ok or "size" not in found or "3" not in found or "4" not in found:
+        die("the image's table was not read on %s: %s" % (inv.fleet.hostname, guards.said(r, "sfdisk -d of the image")))
+    size, (p3, p4) = int(found["size"][0]), (found["3"], found["4"])
+    try:
+        root = rescue.run(["sh", "-c", ROOT]).out.strip()
+    except Unreachable:
+        die("%s, %s's rescue, does not answer ssh: the first install needs it (its host key known to wk, root's login alce's)" % (name, board.name))
+    partial = root.startswith(medium)
+    offset = int(p3[0]) * 512 if partial else 0
+    if partial:
+        table = rescue.run(["sfdisk", "-d", medium]).out
+        ends = [int(w[w.index("start=") + 1].rstrip(",")) + int(w[w.index("size=") + 1].rstrip(",")) for w in (line.split() for line in table.splitlines())
+                if w[:1] and w[0].startswith(medium) and "start=" in w and w[0][len(medium):].lstrip("p") in ("1", "2")]
+        if not ends or max(ends) * 512 > offset:
+            die("%s runs its rescue on %s, whose partitions 1 and 2 end at sector %s, past the image's third partition at %s: the card is too small for "
+                "the layout behind the rescue" % (name, medium, max(ends) if ends else "?", p3[0]))
+        info("%s runs on %s: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets" % (name, medium))
+    else:
+        info("%s runs on %s: the whole image goes to %s" % (name, root, medium))
+    to = Ssh(name, "root").argv(["dd", "of=" + medium, "bs=1M", "seek=%d" % (offset // MIB), "conv=fsync,notrunc"])
+    r = inv.here.act(["sh", "-c", STREAM, image, str(offset + 1)] + to)
+    if not r.ok:
+        die("the image did not reach %s: %s" % (medium, guards.said(r, "the stream")))
+    want = inv.here.run(["sh", "-c", SUM, image, str(offset + 1)]).out.strip()
+    got = rescue.run(["sh", "-c", READ, medium, str(offset // MIB), str(size - offset)]).out.strip()
+    if not want or want != got:
+        die("%s reads back %s, not the image's %s: not booted" % (medium, got or "nothing", want or "nothing"))
+    info("%s written and read back (%s, %d bytes from %d)" % (medium, want, size - offset, offset))
+    if partial:
+        r = rescue.act(["sh", "-c", ENTRIES, medium, ",".join(p3), ",".join(p4)])
+        if not r.ok:
+            die("the partition entries 3 and 4 were not written on %s: %s" % (medium, guards.said(r, "sfdisk -N")))
+    r = rescue.act(["sh", "-c", FILES, partition(medium, 8), wifi.strip(), "%s %s" % (board.name, tailnet.strip())])
+    if not r.ok:
+        die("the first boot's files were not put on %s: %s" % (partition(medium, 8), guards.said(r, "the mount of wkdata")))
+    info("slot a booted once from %s; %s joins the tailnet as itself" % (name, board.name))
+    try:
+        rescue.act(["systemctl", "reboot", "3"])
+    except Unreachable:
+        pass
+    if act.flags.dry_run:
+        return 0
+    m = inv.machine(board.name)
+    wait = VARS["wk_boot_wait"]
+    if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
+        die("%s did not answer within %d s of its first boot: the one-shot expired, and its next boot is the rescue (%s); its Wi-Fi and its "
+            "tailnet key are what to check" % (board.name, wait, name))
+    now = (m.read(guards.VERSION) or "").strip()
+    if now != version:
+        die("%s came up running %s, not %s" % (board.name, now, version))
+    m.write(guards.HOLD, "")
+    print("%s runs its bench image, %s, slot a; held (%s); its rescue %s is the next boot after it" % (board.name, version, guards.HOLD, name))
+    return 0
+
+
 def slot_of(c):
     """The system the board runs now, by its `wk-ab slot`: r (the rescue), a or b."""
     r = c.m.run(["wk-ab", "slot"])
@@ -131,6 +242,9 @@ def main(args, inv):
     version, image = lines[1], "%s/%s" % (webkit.output(preset, out), wic[0])
     c = guards.context(inv, board)
     row = guards.image(c)
+    if row.status == UNKNOWN and board.get("rescue"):
+        info("%s does not answer: its first install, from its rescue %s" % (board.name, board.get("rescue")))
+        return first(inv, board, version, image)
     if row.status == UNKNOWN:
         die("%s does not answer ssh: `wk board boot %s` first" % (board.name, board.name))
     if row.status != OK:

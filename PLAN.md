@@ -1507,7 +1507,8 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       from `/proc/device-tree/chosen/bootloader/partition`: r, a or b; `boot a|b` is `systemctl reboot "<its boot
       partition>"`; no commit), `tests/test_image.py`. Done: the script's verbs by sh; the fragment's placement. Live:
       the image built on moose, its table read back (the three FATs primary, the roots logical, p1's autoboot.txt).
-- [ ] **K21b-22. `wk board flash` from the rescue: the first install, then each arm's slot.** (2026-12-07 evening, in
+- [x] **K21b-22. `wk board flash` from the rescue: the first install, then each arm's slot.** (2026-12-08, in code,
+      the first install: STATUS.md; live: the rescues' keys, Q34, and the credentials on the builder.) (2026-12-07 evening, in
       code, the second half: an arm's slot written from whatever runs, the image's slot a's two partitions copied by dd
       into the arm's and each read back, the running system's own slot refused, no shared files; tests. Left: the first
       install from the old rescue (the whole medium, the Pi 3's partitions behind its rescue), the rescue's key (Q34),

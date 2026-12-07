@@ -25,6 +25,9 @@ is its whole setup, built on its builder by `wk build <ws> <image>` and flashed 
                           workspace there builds (PLAN.md K21b-9); everything else is the first's
     image=image-rpi5-64   the image preset it runs      (required)
     arch=arm64            arm64 | armhf: its userland's      (optional)
+    medium=/dev/sda       the bench medium's device, as its rescue sees it: written whole by the first install, or from its
+                          third partition on where the rescue runs on it (the Pi 3's one card)      (optional until then)
+    rescue=rpi4-rescue    a remote conf's name: the system the board runs before its first install, the writer      (optional)
     user=root             the login ssh uses there: root unless it says otherwise (upstream's images have no other)"""
 
 import dataclasses
