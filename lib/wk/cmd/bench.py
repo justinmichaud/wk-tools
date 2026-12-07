@@ -57,8 +57,14 @@ METHOD = """an A/B of microbenchmarks, for an agent:
   2. `wk bench <a> micro --against <b> --rounds <n> --detach -- <name>...`, then `wk status <a> --wait`
      and `wk bench <a> --last`: run-jsc-benchmarks' report, B against A for each benchmark
   3. rely on upstream's words: a difference is one its report calls "definitely" faster or slower
-  4. enough rounds (its --outer) that the interval is narrower than the effect sought; none "definitely" is an answer
-  5. a guard that refuses, or a run the summary calls VOID, is the person's: report it, never --force it"""
+  4. enough rounds (its --outer) that the interval is narrower than the effect sought; none "definitely" is an answer;
+     for the other suites an even --rounds (wk_bench_rounds, 6): each pair of rounds is drawn AB BA or BA AB, so that
+     drift cancels in every pair, and an odd last round is drawn alone
+  5. a guard that refuses, or a run the summary calls VOID, is the person's: report it, never --force it
+reading any A/B's summary (compare-results' lines are upstream's and the only numbers): a difference is a change only
+  at a p well below 0.05 (about thirty tests a night make one or two "significant" A/As a night by chance alone) and
+  larger than the floor beside it (the same-build A/A's own lines); never stop a run or add rounds because of its p;
+  an A/A that reads significant is a reading of the floor, kept, not a bug"""
 
 
 def more():

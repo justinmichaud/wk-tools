@@ -1445,8 +1445,13 @@ live claim without a board.**
       `60fps` plan and MiniBrowser fullscreen in both arms (`suites.py`), journald persistent on `wkdata` (K21b-14), the
       firmware, bootloader, SDRAM config and page size read into the bench's record. Each a line, read back by `wk
       doctor --on <board>`'s rows where a row exists. Live: the A/A of K21b-16 before and after.
-- [ ] **K21b-18. The arms alike, the order drawn, the unit read** (items 4 to 6, 10; the Mac and moose too where it
-      applies). Needs K21b-16. Where: `lib/wk/bench/slot.py` (a slot's path a fixed-length name),
+- [x] **K21b-18. The arms alike, the order drawn, the unit read** (items 4 to 6, 10; the Mac and moose too where it
+      applies). (2026-12-08 early, in code: every slot's path 40 characters (padded; a longer name refused); each pair of
+      rounds drawn AB BA or BA AB from the run's name, an odd last round drawn alone, on every machine, the legs' order
+      in the log; `wk_bench_rounds` 6 (even); on a 32-bit board one environment variable of a random length per leg;
+      the method for agents gains the reading rule and the even rounds; a count below 2 is never typed by wk (the
+      plan's own count, upstream's); odd rounds are not refused (a smoke A/B at 1 round, and micro interleaves itself);
+      STATUS.md.) Needs K21b-16. Where: `lib/wk/bench/slot.py` (a slot's path a fixed-length name),
       `suites.alternating` (each pair of rounds ABBA or BAAB at random, R even, `--rounds` odd refused naming it), `lib/wk/cmd/bench.py` (`--help`'s method for agents: the reading rule of noise item 10; the report stays upstream's
       compare-results output, Q32), `run.py` (a 32-bit board's leg gets one environment variable of random length,
       Q28; a browser suite's count below 2 refused, Q31), `tests/`. Done: against the fake world.

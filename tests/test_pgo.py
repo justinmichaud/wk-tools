@@ -110,7 +110,7 @@ class TestAJscBuild(Pgo):
         self.m.files[OUT + "/cmake-mac/Release-pgo/jsc"] = ""
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
         r = self.w.wk("--dry-run", "bench", "x", "js3")
-        self.assertEqual(r.plan, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 6"])
 
     def test_the_three_phases_are_the_instrumented_build_one_jetstream_leg_merged_and_read_back_and_the_measured_build(self):
         r = self.build("jsc-release-pgo")

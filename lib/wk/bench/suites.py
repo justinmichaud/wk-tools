@@ -59,6 +59,7 @@ pinned payload into /var/wk/payloads/<name>-<commit>/ (rsync's quick check makes
 
 import dataclasses
 import os
+import random
 import re
 import shlex
 from typing import Callable
@@ -190,11 +191,34 @@ def alternating(one):
     arms' order flipped every round (A B, B A, ...); alone, a leg a round."""
     def legs(run):
         out = [dataclasses.replace(one(run, "0-%s" % letter, letter, ws), json=None, warm=True) for letter, ws in run.arms[::-1]] if run.board else []
-        for i in range(1, run.rounds + 1):
-            for letter, ws in (run.arms if i % 2 else run.arms[::-1]):
-                out.append(one(run, "%d-%s" % (i, letter), letter, ws))
+        arms = dict(run.arms)
+        for i, letters in enumerate(order(run.base, run.rounds), 1):
+            for letter in letters:
+                if letter in arms:
+                    out.append(one(run, "%d-%s" % (i, letter), letter, arms[letter]))
         return out
     return legs
+
+
+def order(base, rounds):
+    """The arms' order of each round: each pair of rounds is AB BA or BA AB, drawn from the run's name (`base`: the same
+    run, the same order, and the record says which), so that linear drift cancels in every pair as a strict flip gives
+    and a periodic disturbance (a fan step, a daemon's timer) no longer lands on one arm (K21b-18: Abedi and Brecht's
+    randomised interleaved trials); an odd last round is drawn alone."""
+    draw, out = random.Random(base), []
+    for i in range(rounds):
+        out.append(draw.choice(["AB", "BA"]) if i % 2 == 0 else out[-1][::-1])
+    return out
+
+
+def pad(run, name):
+    """On a 32-bit board, one environment variable of a random length for the leg `name` (hyperfine's and LLVM's lld
+    benchmark script's measure; drawn from the run's and the leg's names): a 32-bit kernel's ASLR moves the stack by
+    whole pages only, so each leg samples its own stack offset (K21b-18, Q28). Nothing on a 64-bit kernel, whose
+    arch_align_stack draws the offset itself."""
+    if not run.board or run.board.get("arch") != "armhf":
+        return {}
+    return {"WK_PAD": "x" * random.Random("%s/%s" % (run.base, name)).randrange(4096)}
 
 
 def nothing(run, kept):
@@ -266,8 +290,8 @@ def jetstream(source, dump):
         json = out + "/result.json" if ab else None
         args = (dump if ab else ["cli.js"]) + kept(run)
         if run.board:
-            return Leg(name, letter, [Step(typed(run, counted(run, name, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args)), source(run)[1]), out + "/out",
-                                           json=json, name="jsc on " + run.board.name), counts(run, name)], json)
+            return Leg(name, letter, [Step(typed(run, counted(run, name, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args)), source(run)[1],
+                                                 env=pad(run, name) or None), out + "/out", json=json, name="jsc on " + run.board.name), counts(run, name)], json)
         return Leg(name, letter, [Step(webkit.run_argv(run.preset, ws.path + "/build", args), out + "/out", source(run)[0], json)], json)
     return alternating(one)
 
@@ -345,7 +369,7 @@ def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
     local = ["--local-copy", payload(run, copy)] if copy else []
     # The browser's profile (its cache and data: upstream's linux driver gives each launch a fresh HOME under TMPDIR)
     # on tmpfs (TMP, under /run), never the card: an SD card's garbage-collection stalls are no WebKit change's (K21b-17).
-    env = dict(slot.env(built), PATH=built + "/bin:" + PATH, TMPDIR=TMP, **slot.WESTON, **(env or {}))
+    env = dict(slot.env(built), PATH=built + "/bin:" + PATH, TMPDIR=TMP, **slot.WESTON, **pad(run, name), **(env or {}))
     return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, TMP,
                              "python3", tools(run) + "/Tools/Scripts/run-benchmark",
                              "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(timeout)] + list(more)

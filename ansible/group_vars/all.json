@@ -68,7 +68,7 @@
   "wk_bench_load_per_core": 0.4,
   "wk_bench_cpu_share": 10,
   "wk_bench_cpu_excepted": ["WindowServer", "tailscaled"],
-  "wk_bench_rounds": 5,
+  "wk_bench_rounds": 6,
   "wk_bench_poll": 60,
   "wk_bench_wait": 7200,
   "wk_bench_timeout": 14400,

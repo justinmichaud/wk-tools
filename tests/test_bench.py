@@ -24,7 +24,7 @@ from wk.core.vars import VARS
 JSC = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release-pgo/jsc", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release-pgo/bin/jsc"}
 BUILT = {"mac": "/home/u/wk/ws/x/build/cmake-mac/Release-pgo/wk-built", "lin": "/home/u/wk/ws/x/build/JSCOnly/Release-pgo/wk-built"}
 HEAD, OLD = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
-ADD = "[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5%s"
+ADD = "[mac] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 6%s"
 REFUSED = ("error: mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
            "    --force crosses this\n")
 
@@ -95,7 +95,7 @@ class TestTheGuardsBeforeQueuing(Bench):
         r = self.bench("--dry-run", "bench", "x", "js3", "--force")
         self.assertEqual(r.code, 0)
         forced = "mac is not as a benchmark needs it:\n    lid: closed: a benchmark run is void\n        fix: open the lid of mac, at it\n"
-        self.assertEqual(r.err, "warning: forced past: " + forced + "==> x:bench:js3: JetStream 3 in jsc, the shell of jsc-release-pgo, 5 rounds\n"
+        self.assertEqual(r.err, "warning: forced past: " + forced + "==> x:bench:js3: JetStream 3 in jsc, the shell of jsc-release-pgo, 6 rounds\n"
                          "would: %s\nwarning: this command was forced past: " % ADD % " --force" + forced)
         self.assertEqual(r.plan, [ADD % " --force"])
 
@@ -198,7 +198,7 @@ class TestTheGuardsBeforeQueuing(Bench):
 
     def test_names_go_to_micro_alone_and_rounds_are_a_number(self):
         r = self.w.wk("--dry-run", "bench", "x", "micro", "--", "a-b", "c")
-        self.assertEqual(r.plan, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release-pgo --rounds 5 -- a-b c"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release-pgo --rounds 6 -- a-b c"])
         self.assertEqual(self.bench("bench", "x", "js3", "--", "a").err, "error: js3 takes no names after `--`\n")
         self.assertEqual(self.bench("bench", "x", "js3", "--rounds", "0").err, "error: --rounds takes a number of runs, at least 1: 0 is not one\n")
         self.assertEqual(self.bench("bench", "x").err, "error: which suite? `wk bench x <suite>`, or `wk bench x --last`\n")
@@ -212,7 +212,7 @@ class TestTheProductsGuard(Bench):
         self.assertEqual(r.code, 0, r.err)
         self.assertIn("==> the task waits for the products: x:build:jsc-release-pgo is running, and the task is queued after it\n", r.err)
         # Queued after the build's task (pueue's --after: K21b-8, one path with a board's), which fails it if the build fails.
-        self.assertEqual(r.plan, ["[mac] task add x:bench:js3 after 0: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:js3 after 0: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 6"])
 
     def products(self):
         r = self.bench("bench", "x", "js3")
@@ -250,7 +250,7 @@ class TestOnLinux(Bench):
 
     def test_a_linux_server_reads_its_own_guards_and_its_jsc_under_bin(self):
         r = self.bench("--dry-run", "bench", "x", "js3")
-        self.assertEqual((r.code, r.plan), (0, ["[lin] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 5"]))
+        self.assertEqual((r.code, r.plan), (0, ["[lin] task add x:bench:js3: /home/u/wk/bin/wk bench x js3 --preset jsc-release-pgo --rounds 6"]))
         self.assertEqual(self.bench("bench", "x", "sp3").err, "error: sp3 runs on a Mac server or a bench board, and lin is a Linux server\n")
 
 
@@ -310,7 +310,7 @@ class TestTheTask(Task):
                    "%sdirectory: %s/1-micro\n" % (REPORT, RUN))
         self.assertEqual(self.summary(), summary)
         self.assertTrue(r.out.endswith(summary), r.out)
-        self.assertIn("results in %s/1-micro\nsets the panels: dismissed 0\nsets the display: kept\nleg micro\nRunning...\n" % RUN, r.out)
+        self.assertIn("results in %s/1-micro\nsets the panels: dismissed 0\nsets the display: kept\nlegs: micro\nleg micro\nRunning...\n" % RUN, r.out)
         self.assertEqual(self.m.files[RUN + "/1-micro/log"], r.out)
         self.assertEqual(self.m.files[RUN + "/1-micro/micro/out"], "Running...\n")
         readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
@@ -511,10 +511,13 @@ class TestAnAB(AB):
         run = ["--validateOptions=1", "cli.js", "--", "--dump-json-results"]
         jsons = ["%s/1-js3/%s/result.json" % (RUN, leg) for leg in ("1-A", "2-A", "1-B", "2-B")]
         a, b = (JS3, ["env", "DYLD_FRAMEWORK_PATH=" + MAC_JSC, MAC_JSC + "/jsc"] + run), (JS3, ["env", "DYLD_FRAMEWORK_PATH=" + y, y + "/jsc"] + run)
-        self.assertEqual(self.ran, [a, b, b, a, (None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a"] + jsons[:2] + ["-b"] + jsons[2:])])
-        self.assertEqual([json.loads(self.m.files[path]) for path in jsons], [{"JetStream3.0": {"n": n}} for n in (1, 4, 2, 3)])
+        legs = ["%d-%s" % (i, l) for i, letters in enumerate(suites.order(RUN + "/1-js3", 2), 1) for l in letters]
+        self.assertEqual([n[-1] for n in legs], list("ABBA") if legs[0] == "1-A" else list("BAAB"), "a pair of rounds, drawn")
+        self.assertEqual(self.ran, [{"A": a, "B": b}[n[-1]] for n in legs] + [(None, ["python3", "/home/u/wk/ws/x/src/Tools/Scripts/compare-results", "-a"] + jsons[:2] + ["-b"] + jsons[2:])])
+        self.assertEqual([json.loads(self.m.files[path]) for path in jsons], [{"JetStream3.0": {"n": legs.index(leg) + 1}} for leg in ("1-A", "2-A", "1-B", "2-B")])
         self.assertEqual(self.summary(suite="js3").splitlines()[1:-1], COMPARED.splitlines())
-        self.assertEqual([line for line in r.out.splitlines() if line.startswith("leg ")], ["leg 1-A", "leg 1-B", "leg 2-B", "leg 2-A"])
+        self.assertEqual([line for line in r.out.splitlines() if line.startswith("leg ")],
+                         ["leg %d-%s" % (i, l) for i, letters in enumerate(suites.order(RUN + "/1-js3", 2), 1) for l in letters])
 
     def test_js2_runs_the_jetstream_of_as_checkout_for_both_arms_and_one_that_prints_no_json_fails(self):
         self.upstream(lambda cwd, argv: COMPARED if argv[0] == "python3" else '{"JetStream2.0": {}}\n')
@@ -564,7 +567,7 @@ class TestTheBrowserSuites(AB):
 
     def test_sp3_alone_is_a_leg_a_round_of_run_benchmark_at_the_plans_count_of_the_pinned_payload_and_upstreams_reading_of_each_json_is_the_result(self):
         r = self.w.wk("--dry-run", "bench", "x", "sp3")
-        self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release-pgo --rounds 5"])
+        self.assertEqual(r.plan, ["[mac] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset mac-release-pgo --rounds 6"])
         self.upstream(self.answer)
         r = self.task("sp3", "--preset", "mac-release-pgo", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
@@ -579,8 +582,8 @@ class TestTheBrowserSuites(AB):
         r = self.task("motionmark", "--preset", "mac-release-pgo", "--rounds", "2", "--against", "y")
         self.assertEqual(r.code, 0, r.out)
         out, src = RUN + "/1-motionmark/", "/home/u/wk/ws/x/src"
-        self.assertEqual(self.ran, [(src, self.run_benchmark("x", "motionmark1.3.1-60fps", out, "1-A")), (src, self.run_benchmark("y", "motionmark1.3.1-60fps", out, "1-B")),
-                                    (src, self.run_benchmark("y", "motionmark1.3.1-60fps", out, "2-B")), (src, self.run_benchmark("x", "motionmark1.3.1-60fps", out, "2-A")),
+        legs = ["%d-%s" % (i, l) for i, letters in enumerate(suites.order(RUN + "/1-motionmark", 2), 1) for l in letters]
+        self.assertEqual(self.ran, [(src, self.run_benchmark({"A": "x", "B": "y"}[n[-1]], "motionmark1.3.1-60fps", out, n)) for n in legs] + [
                                     (None, ["python3", src + "/Tools/Scripts/compare-results", "-a", out + "1-A/result.json", out + "2-A/result.json",
                                             "-b", out + "1-B/result.json", out + "2-B/result.json"])])
         self.assertEqual(self.summary(suite="motionmark").splitlines()[1:-1], COMPARED.splitlines())

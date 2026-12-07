@@ -125,23 +125,27 @@ class TheSteps(OnABoard):
         # The legs: the warm-ups B A, then A B, B A, A B: run-benchmark of the arm's slot on the board under perf stat, then its
         # JSON and its counts read back.
         benchmarks = self.legs(lambda words: "--plan" in words)
-        self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], ["0-B", "0-A", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        names = ["0-B", "0-A"] + ["%d-%s" % (i, l) for i, letters in enumerate(suites.order(base, 3), 1) for l in letters]
+        self.assertEqual([words[words.index("sh") + 3].rsplit("/", 1)[-1] for _, words in benchmarks], names)
+        self.assertEqual([n[-1] for n in names[2:4]], list(reversed([n[-1] for n in names[4:6]])), "a pair of rounds is AB BA or BA AB")
+        k = names.index("1-B")
         at = "/var/wk/bench/x/1-sp3/1-B"
-        slot_y = "/var/wk/slots/y-wpe-release-pgo"
+        slot_y = slot.path("y", "wpe-release-pgo")
         env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "TMPDIR=" + suites.TMP, "WAYLAND_DISPLAY=wayland-1",
                "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
-        self.assertEqual(benchmarks[3], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, suites.TMP, "python3",
+        self.assertEqual(benchmarks[k], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, suites.TMP, "python3",
                                                                  "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", "speedometer3", "--browser",
                                                                  "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"]),
                                                                  "--local-copy", "/var/wk/payloads/" + SPEEDOMETER, "--diagnose-directory", at + "/diagnose",
                                                                  "--output-file", at + "/result.json"]))
-        self.assertEqual(self.legs(lambda words: words[:1] == ["cat"])[6:8], [(None, ["cat", at + "/result.json"]), (None, ["cat", at + "/perf.txt"])])
+        self.assertEqual(self.legs(lambda words: words[:1] == ["cat"])[2 * k:2 * k + 2], [(None, ["cat", at + "/result.json"]), (None, ["cat", at + "/perf.txt"])])
         self.assertEqual(self.m.files[base + "/1-B/result.json"], SP3 + "\n")
         self.assertEqual(self.m.files[base + "/1-B/perf.txt"], PERF)
         # A reading after every leg, with the clock the leg ran at; compare-results on the builder over A's legs against B's,
         # the warm-ups left out.
         readings = json.loads(self.m.files[base + "/guards.json"])
-        self.assertEqual(list(readings), ["fixed", "start", "0-B", "0-A", "1-A", "1-B", "2-B", "2-A", "3-A", "3-B"])
+        self.assertEqual(list(readings), ["fixed", "start"] + names)
+        self.assertIn("legs: " + " ".join(names) + "\n", r.out)
         self.assertEqual(readings["1-B"]["clock over the leg"], ["ok", "2.400 GHz over 10.0 s of cpu (cycles over task-clock)"])
         self.assertEqual(readings["1-B"]["activity"], ["ok", "allocstall=0(+0) irq-brcmfmac=500(+0) irq-mmc1=20(+0) pgmajfault=12(+0) psi-memory=0(+0) pswpout=0(+0)"])
         self.assertIn("warm-up legs 0-B 0-A: run, read and discarded\n", r.out)
@@ -170,9 +174,10 @@ class TheSteps(OnABoard):
         self.assertEqual([cmd[-2:] for cmd in self.ran[:1]], [["/home/u/wk/cache/jetstream3-%s/" % VARS["wk_jetstream3"]["commit"], "root@rpi5:%s/" % JETSTREAM]])
         legs = self.legs(lambda words: "cli.js" in words)
         base = "/var/wk/bench/x/1-js3/"
+        names = ["0-B", "0-A"] + ["1-%s" % l for l in suites.order(self.run_dir(suite="js3"), 1)[0]]
         self.assertEqual(legs, [(JETSTREAM, ["sh", "-c", 'mkdir -p "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', base + name]
-                                 + webkit.linux_jsc("/var/wk/slots/%s-wpe-release-pgo" % ws, ["cli.js", "--", "--dump-json-results"]))
-                                for name, ws in (("0-B", "y"), ("0-A", "x"), ("1-A", "x"), ("1-B", "y"))])
+                                 + webkit.linux_jsc(slot.path({"A": "x", "B": "y"}[name[-1]], "wpe-release-pgo"), ["cli.js", "--", "--dump-json-results"]))
+                                for name in names])
         self.assertEqual(self.m.files[self.run_dir(suite="js3") + "/1-A/result.json"], JS3 + "\n")
         self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
 
@@ -180,8 +185,8 @@ class TheSteps(OnABoard):
         r = self.task("micro", "--against", "y", "--rounds", "2")
         self.assertEqual(r.code, 0, r.out)
         ready, = self.legs(lambda words: words[:2] == ["sh", "-c"])
-        self.assertEqual(ready, (None, ["sh", "-c", suites.BENCHED, suites.BENCHER, products("x"), "/var/wk/slots/x-wpe-release-pgo",
-                                        products("y"), "/var/wk/slots/y-wpe-release-pgo"]))
+        self.assertEqual(ready, (None, ["sh", "-c", suites.BENCHED, suites.BENCHER, products("x"), slot.path("x", "wpe-release-pgo"),
+                                        products("y"), slot.path("y", "wpe-release-pgo")]))
         out = self.run_dir(suite="micro") + "/micro"
         self.assertEqual(self.ran[-1], [WS + "/x/src/Tools/Scripts/run-jsc-benchmarks", "--outer", "2", "--microbenchmarks", "--output-name", out + "/micro",
                                         "--remote", "root@rpi5", "--dont-copy-vms"] + ["--ssh-options=-o" + o for o in SSH[1::2]]
@@ -280,10 +285,17 @@ class The32BitBoard(OnABoard):
         r = self.task("js3", "--against", "y", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
         listed, = self.legs(lambda words: "--dump-test-list" in words)
-        self.assertEqual(listed, (JETSTREAM, webkit.linux_jsc("/var/wk/slots/x-wpe-release", ["cli.js", "--", "--dump-test-list"])))
+        self.assertEqual(listed, (JETSTREAM, webkit.linux_jsc(slot.path("x", "wpe-release"), ["cli.js", "--", "--dump-test-list"])))
         legs = self.legs(lambda words: "--dump-json-results" in words)
         self.assertEqual([words[-1] for _, words in legs], ["--test=Air,Box2D,zlib-wasm"] * 4)
-        self.assertEqual([words[7] for _, words in legs], ["/var/wk/slots/%s-wpe-release" % ws for ws in ("y", "x", "x", "y")])
+        order = suites.order(self.run_dir(suite="js3"), 1)[0]
+        slots = [next(w for w in words if w.startswith(slot.ROOT + "/")) for _, words in legs]
+        self.assertEqual(slots, [slot.path(ws, "wpe-release") for ws in ["y", "x"] + [{"A": "x", "B": "y"}[l] for l in order]])
+        # On a 32-bit kernel each leg's environment carries a padding of its own random length (K21b-18, Q28).
+        pads = [next(w for w in words if w.startswith("WK_PAD=")) for _, words in legs]
+        self.assertEqual([w[:7] for w in pads], ["WK_PAD="] * 4)
+        self.assertTrue(all(len(w) - 7 < 4096 for w in pads), pads)
+        self.assertGreater(len(set(pads)), 1, "drawn per leg")
 
     def test_the_pi_3s_zram_is_no_swap_another_device_is(self):
         self.b.files["/proc/swaps"] += "/dev/zram0  partition  476160  0  100\n"
@@ -296,7 +308,7 @@ class TheGroupAndTheLockout(OnABoard):
     def test_it_queues_in_the_builders_group_named_for_the_board_and_typed_anywhere_it_is_typed_there(self):
         r = self.w.wk("bench", "x", "sp3", "--against", "y", "--detach", "--on", "rpi5")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release-pgo --rounds 5 --against y --on rpi5"])
+        self.assertEqual(r.effects, ["[lin] task add x:bench:sp3: /home/u/wk/bin/wk bench x sp3 --preset wpe-release-pgo --rounds 6 --against y --on rpi5"])
         self.assertEqual([(t.label, t.group) for t in self.w.tasks("lin").status()], [("x:bench:sp3", "rpi5")])
         r = self.w.wk("--dry-run", "bench", "x", "js3", "--on", "rpi5", on="desk")
         self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk --dry-run bench x js3 --on rpi5"))
@@ -305,7 +317,7 @@ class TheGroupAndTheLockout(OnABoard):
         self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"] = "decade wpe-release-pgo\n"
         r = self.w.wk("bench", "x", "sp3", "--on", "rpi5")
         self.assertEqual(r.code, 1)
-        self.assertIn("    products: /var/wk/slots/x-wpe-release-pgo on rpi5 is another build, not x's build\n        fix: wk build x wpe-release-pgo --on rpi5\n", r.err)
+        self.assertIn("    products: " + slot.path("x", "wpe-release-pgo") + " on rpi5 is another build, not x's build\n        fix: wk build x wpe-release-pgo --on rpi5\n", r.err)
         self.assertEqual(self.w.tasks("lin").status(), [])
 
     def test_a_benchmark_on_the_board_locks_the_board_out_and_not_its_builder(self):

@@ -5558,3 +5558,21 @@ display guard requires the plug's 1920x1080 at 60 Hz already, and the person's p
 second place for the same fact). Tests: the leg's words and environment (test_bench_board, test_pgo_board), the
 doctor's rows, the Mac's plan name (test_bench). Not run: tmpfiles' write to the THP knob on the Pi kernels, the plan's
 patch on a board's MotionMark.
+
+## K21b-18, the arms alike, the order drawn, the unit read: in code, 2026-12-08 early (not run)
+
+- `slot.path` pads `<ws>-<preset>` with underscores to 40 characters, so A's and B's paths, which sit in the browser's
+  and jsc's environment and argv, are of one length (Mytkowicz's environment-size bias, which a 32-bit kernel's ASLR
+  does not move); a name longer than that is refused naming a shorter workspace name.
+- `suites.order(base, rounds)`: each pair of rounds is AB BA or BA AB, drawn by `random.Random` seeded with the run's
+  directory name (the same run, the same order; the log's "legs:" line says which), an odd last round drawn alone;
+  `alternating` uses it on every machine; `wk_bench_rounds` is 6, even (it was 5: the person's earlier 5-round A/As
+  stand as measured). Odd rounds are not refused: a smoke A/B at one round is useful, and micro interleaves itself.
+- `suites.pad`: on a board of arch armhf each leg's environment carries `WK_PAD` of a length drawn from 0 to 4095 by
+  the run's and the leg's names (Q28: yes); nothing on a 64-bit kernel.
+- `wk bench --help`'s method for agents: an even --rounds, and how to read an A/B's summary (a change only at a p well
+  below 0.05 and above the floor beside it; never stop on p; a significant A/A is a reading of the floor).
+- A browser suite's count is upstream's plan's: wk types no --count for a bench (Q31: never below 2).
+Tests: test_slot (the padded path, one length, the refusal), test_bench and test_bench_board (the order computed from
+`suites.order`, the pairs mirrored, the legs line), The32BitBoard (WK_PAD per leg, under 4096, drawn), the rounds in
+every queued line. Not run: anything on a machine.

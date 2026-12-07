@@ -16,10 +16,10 @@ from tests.test_board_boot import LINE
 from tests.test_cross import PRODUCTS, held, parts
 from tests.world import CONFS, Board, World
 from wk.bench import guards, slot
-from wk.core.errors import Unreachable
+from wk.core.errors import Refused, Unreachable
 from wk.core.machine import Result, Ssh, local_run
 
-SLOT = "/var/wk/slots/x-wpe-release"
+SLOT = "/var/wk/slots/x-wpe-release" + "_" * 27     # every slot's path is 40 characters long (K21b-18)
 LIB = "libWPEWebKit-2.0.so.1.4.0"
 
 
@@ -134,6 +134,10 @@ class TheScripts(unittest.TestCase):
         self.assertEqual(slot.env(SLOT), {"LD_LIBRARY_PATH": SLOT + "/lib", "WEBKIT_EXEC_PATH": SLOT + "/bin",
                                           "WEBKIT_INJECTED_BUNDLE_PATH": SLOT + "/lib"})
         self.assertEqual(slot.path("x", "wpe-release"), SLOT)
+        self.assertEqual(len(slot.path("x", "wpe-release")), len(slot.path("aa-tolken-a", "wpe-release-pgo")), "one length, whatever the names")
+        with self.assertRaises(Refused) as caught:
+            slot.path("a-workspace-with-a-very-long-name", "wpe-release-pgo")
+        self.assertEqual(str(caught.exception), "a-workspace-with-a-very-long-name-wpe-release-pgo is longer than a slot's name may be (40): a shorter workspace name")
 
 
 class TheBinaryGuard(unittest.TestCase):

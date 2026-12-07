@@ -25,9 +25,14 @@ lib/, the auxiliary processes (WPEWebProcess, WPENetworkProcess) from its bin/, 
 build-webkit tree's binaries carry the builder's lib/ as RPATH, which does not exist on the board, so LD_LIBRARY_PATH is
 what finds the slot's libraries."""
 
+from wk.core.errors import Refused
 from wk.core.machine import Ssh
 
 ROOT = "/var/wk/slots"
+# Every slot's path is the same length (K21b-18): the path is in the browser's and jsc's environment and argv, and on a
+# 32-bit kernel, whose ASLR moves the stack by whole pages only, the environment's size is a fixed stack offset that
+# would differ between arms whose names differ in length (Mytkowicz et al., 2009). Padded with underscores.
+WIDTH = 40
 MANIFEST = "manifest"
 # On the builder, in the products directory ($0): the manifest, then the tar to "$@", the board's ssh. The manifest is
 # written whole before the pipe starts, so a failed find stops it; the pipe's status is ssh's, and a tar cut short shows
@@ -52,8 +57,11 @@ WESTON = {"XDG_RUNTIME_DIR": "/run/user/1000", "WAYLAND_DISPLAY": "wayland-1"}
 
 
 def path(ws, preset):
-    """The slot of `preset` built in the workspace `ws`, on its board."""
-    return "%s/%s-%s" % (ROOT, ws, preset)
+    """The slot of `preset` built in the workspace `ws`, on its board: `<ws>-<preset>` padded to WIDTH."""
+    name = "%s-%s" % (ws, preset)
+    if len(name) > WIDTH:
+        raise Refused("%s is longer than a slot's name may be (%d): a shorter workspace name" % (name, WIDTH))
+    return "%s/%s" % (ROOT, name.ljust(WIDTH, "_"))
 
 
 def env(slot):

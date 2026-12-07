@@ -252,6 +252,7 @@ class Run:
         warm = [leg.name for leg in self.legs if leg.warm]
         if warm:
             self.say("warm-up legs %s: run, read and discarded" % " ".join(warm))
+        self.say("legs: " + " ".join(leg.name for leg in self.legs))
         for leg in self.legs:
             if leg is not self.legs[0]:
                 self.settled(between=True)
