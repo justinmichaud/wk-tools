@@ -6111,3 +6111,31 @@ line: with the SSD unplugged, power-cycle the board (its order 0xf614 then boots
 `wk board flash rpi5 img` finds rpi5 not answering and its rescue, and does the first install again (LAND writes the
 whole medium, the rescue slot with the line). Then its slot writes run under an image that allows the SSD its
 current. Nothing was done by hand; the board waits for the person's hand.
+
+`wk samply` with MiniBrowser (the person, 2026-12-08: "It should work with minibrowser too"; live on tolken and moose,
+2026-12-08 17:3x to 18:1x). No workspace held a whole port, so `wk build jspi-mac mac-release` (tolken, done) and
+`wk build k20 wpe-release` (moose, 26 jobs, 46 min) first.
+- **A Mac** no longer refuses the whole port. samply is handed a process's task port by a library it has dyld insert,
+  which macOS strips from a system program's environment, so not run-minibrowser (the system's perl) but the app's
+  own binary, `<build>/Release/Release/MiniBrowser.app/Contents/MacOS/MiniBrowser`, started by samply with what
+  webkitdirs.pm's setupMacWebKitEnvironment would have set outside it (DYLD_FRAMEWORK_PATH, DYLD_LIBRARY_PATH, each
+  with the `__XPC_` copy XPC strips the prefix from for the app's services, WEBKIT_UNSET_DYLD_FRAMEWORK_PATH=YES) and
+  none of the preset's build flags (webkit.record_argv, mac_app_env). samply sets its own two variables with `__XPC_`
+  copies as well (src/mac/process_launcher.rs, read), so the web processes register with it.
+  `wk samply jspi-mac --preset mac-release -- https://example.org` on a pseudo-terminal from ante, ctrl-C after 60 s:
+  "Stopping profile.", served at http://100.117.239.37:3000 with the profiler's URL, a second ctrl-C ended it, nothing
+  left. Without a terminal (`</dev/null`, MiniBrowser ended by SIGINT after 25 s): "All tasks terminated.", the two
+  paths, exit 0, nothing left. **The profile holds com.apple.WebKit.GPU, .Networking and both .WebContent processes
+  (48 threads, about 2200 samples in 60 s at 1 ms) and not MiniBrowser's own process:** dyld prints samply's library
+  loaded into it, and its registration never arrives (samply's sampler.rs, read: the first task to register is the
+  root; a profile with none when the launched program ends is "Could not obtain the root task"). Why the UI process
+  never registers was not found; the page's work is in the web processes, which are there. Started by hand outside
+  wk (the same env line, no tty, MiniBrowser ended after 15 s) samply twice got no registration at all and failed
+  that way; through wk it worked with and without a terminal. Not chased further.
+- **Linux (moose, WPE):** `wk samply k20 --preset wpe-release -- -- --headless https://example.org </dev/null`,
+  MiniBrowser ended by SIGINT after 40 s: the profile holds MiniBrowser, WPENetworkProcess and WPEWebProcess (8689
+  samples), the two paths printed, exit 0, nothing left. samply printed "Now we have two modules at the same start
+  address ... This can't be good." many times and "Lost 45 events" (the container's image: noted, harmless to the
+  profile). The second `--` is run-minibrowser's own: what follows it reaches MiniBrowser (`--headless` is WPE's).
+- The tests: the Mac refusal's test became the app's line (test_samply), the real-process test as before. DESIGN.md
+  and the command's docstring say what the profile holds on a Mac.

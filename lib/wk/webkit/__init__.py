@@ -525,7 +525,8 @@ def record_argv(preset, home, out, args):
         # run-minibrowser, a script of the system's perl, but the app's own binary, with the environment the script
         # would have set (and none of its flags, which are build-webkit's). samply sets its own two variables with
         # `__XPC_` copies too (its src/mac/process_launcher.rs), so the web processes, XPC services of the app, are in
-        # the profile with the app.
+        # the profile (tolken, 2026-12-08: GPU, Networking and the WebContents, and not the app's own process, which
+        # never registers with samply though the library loads in it).
         built = products(preset, out)
         return ["env"] + mac_app_env(built) + samply + [built + "/MiniBrowser.app/Contents/MacOS/MiniBrowser"] + list(args)
     return run_argv(preset, out, args, samply)

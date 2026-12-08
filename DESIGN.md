@@ -745,8 +745,10 @@ converges. A half-made workspace is wiped, never repaired.
     binary with the environment `webkitdirs.pm` would have set (the
     framework paths and their `__XPC_` copies, which XPC hands the web
     processes), and samply's own `__XPC_` copies of its two variables put
-    the web processes in the profile with the app. No `samply setup` is
-    needed for a program samply starts.
+    the web processes in the profile (GPU, Networking, every WebContent:
+    measured on tolken; the app's own process is not in it, its registration
+    never arriving though samply's library loads there). No `samply setup`
+    is needed for a program samply starts.
   - **Serving needs a tailnet address,** asked for before anything is
     recorded. It is the source of the machine's route to the tailnet (a
     datagram socket connected to Tailscale's 100.100.100.100, which sends
