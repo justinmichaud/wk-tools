@@ -112,7 +112,7 @@ class TestKeyCheck(unittest.TestCase):
         answers[("GET", GH + "/users/me")] = (200, {})
         with Http(answers).patch():
             r = w.wk("key", "check")
-        rows = [line.split(None, 3) for line in r.out.splitlines()]
+        rows = [line.split(None, 3) for line in r.out.splitlines()[:-1]]      # the last line points at the ssh key, no entry
         self.assertEqual((r.code, r.effects, [row[:3] for row in rows]),
                          (0, [], [["github-user", "present", "ok"], ["github-token", "present", "ok"], ["igalia-gitlab-token", "absent", "-"],
                               ["bugzilla-user", "absent", "-"],
@@ -131,3 +131,9 @@ class TestKeyCheck(unittest.TestCase):
 
     def test_key_alone_is_key_check(self):
         self.assertEqual(world().wk("key").out, world().wk("key", "check").out)
+
+    def test_the_last_line_points_at_the_ssh_key_which_no_store_holds(self):
+        """The person looked for the key here, 2026-12-08: it is the workstation's agent's, read by `wk doctor` there."""
+        self.assertEqual(world().wk("key", "check").out.splitlines()[-1],
+                         "ssh key                      -        -        not stored: the workstation's ssh agent holds it and wk forwards it; "
+                         "`wk doctor` there says whether each git host accepts it")

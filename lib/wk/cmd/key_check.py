@@ -22,4 +22,7 @@ def main(args, inv):
         verdict, detail = rule.probe(store.get(name), ctx)
         bad = bad or verdict == rules.BAD
         print("%-28s %-8s %-8s %s" % (name, "present", verdict, detail))
+    # The one ssh key is no entry of the store: it is the workstation's agent's, forwarded (the person, 2026-12-08).
+    print("%-28s %-8s %-8s %s" % ("ssh key", "-", "-", "not stored: the workstation's ssh agent holds it and wk forwards it; `wk doctor` there says "
+                                   "whether each git host accepts it"))
     return 1 if bad else 0
