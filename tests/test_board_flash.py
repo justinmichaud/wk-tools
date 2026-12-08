@@ -155,6 +155,15 @@ class Flash(unittest.TestCase):
         self.assertIn("==> x:flash:pi: the image image-rpi5-64 builds onto pi's slot a, after its build\n", r.err)
         self.assertEqual((self.w.pueue["lin"].tasks[1]["label"], self.w.pueue["lin"].tasks[1]["dependencies"]), ("x:flash:pi", [0]))
 
+    def test_a_flash_waits_for_the_images_build_and_not_for_another_boards_flash(self):
+        """2026-12-08: the Pi 4's write queued behind the Pi 5's first install."""
+        self.lin.files["/home/u/wk/ws/x/build/image-rpi4-64/wk-built"] = BUILT.replace("rpi5", "rpi4")
+        self.assertEqual(self.flash("--slot", "a", "--detach", env={}).code, 0)
+        r = self.w.wk("board", "flash", "four", "x", "--slot", "a", "--detach")
+        self.assertEqual(r.code, 0, r.err)
+        tasks = self.w.pueue["lin"].tasks
+        self.assertEqual([(tasks[i]["label"], tasks[i]["dependencies"]) for i in sorted(tasks)], [("x:flash:pi", []), ("x:flash:four", [])])
+
     def test_a_board_that_does_not_answer_or_runs_another_image_is_refused(self):
         self.pi.down = True
         r = self.flash()

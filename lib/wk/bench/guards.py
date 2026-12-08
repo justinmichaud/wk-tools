@@ -515,12 +515,14 @@ def products(c):
     return bad[0] if bad else DoctorRow("products", OK, "; ".join(row.detail for row in found))
 
 
-def ahead(inv, m, ws, preset):
+def ahead(inv, m, ws, preset, flashes=True):
     """The tasks on `m` of a build of `preset` in `ws` that have not ended: `<ws>:build:<preset>`, or a PGO build's three,
-    `:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py); and the workspace's flashes of its image to a board
-    (`<ws>:flash:<board>`, K21b-23). A benchmark is queued `--after` them (wk.cmd.bench)."""
+    `:gen`, `:collect` and `:use` (lib/wk/bench/pgo.py); and, with `flashes`, the workspace's flashes of its image to a
+    board (`<ws>:flash:<board>`, K21b-23). A benchmark is queued `--after` them all (wk.cmd.bench); a flash after the
+    builds alone (wk.cmd.board_flash: one board's flash owes nothing to another's, which its own group serializes;
+    the Pi 4's write waited on the Pi 5's install, 2026-12-08)."""
     return [t for t in inv.tasks(m).status() if not t.ended
-            and (t.label.split(":")[:3] == [ws.name, "build", preset.name] or t.label.split(":")[:2] == [ws.name, "flash"])]
+            and (t.label.split(":")[:3] == [ws.name, "build", preset.name] or (flashes and t.label.split(":")[:2] == [ws.name, "flash"]))]
 
 
 def built(c, ws):

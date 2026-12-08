@@ -314,7 +314,7 @@ def main(args, inv):
     if inv.env.get("PUEUE_GROUP") != board.name:
         # Queued `--after` an image build of the workspace that has not ended (K21b-23: `wk ab` types the build, then this),
         # and only refused where there is neither a record nor a build to wait for.
-        after = [t.id for t in guards.ahead(inv, inv.here, ws, preset)]
+        after = [t.id for t in guards.ahead(inv, inv.here, ws, preset, flashes=False)]
         if (len(lines) < 3 or not wic) and not after:
             die("%s has not built %s (no %s names its image): `wk build %s %s` makes it" % (ws.name, preset.name, webkit.built(preset, out), ws.name, preset.name))
         info("%s: %s onto %s's slot %s%s" % (label, "%s (%s)" % (wic[0], lines[1]) if wic else "the image %s builds" % preset.name, board.name,
