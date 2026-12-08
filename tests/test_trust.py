@@ -64,7 +64,7 @@ class TestNothingDeliversAPersonsCredentialsToAServer(unittest.TestCase):
             text = f.read()
         self.assertNotIn("lookup(", text)
         self.assertNotRegex(text, r"(^|\n)\s*(\.|source) ")
-        self.assertIn("wk_https_push", text)
+        self.assertIn("wk_helpers", text)
 
 
 class TestAPersonsSessionHoldsThemInMemoryAlone(unittest.TestCase):
@@ -97,7 +97,7 @@ class TestGitAsksTheSessionAlone(unittest.TestCase):
             with open(os.path.join(tmp, "gitconfig"), "w") as f:
                 f.write('[credential]\n\thelper = "!f() { echo username=kc; echo password=from-the-keychain; }; f"\n')
             env = dict({"PATH": os.environ.get("PATH", ""), "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
-                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.https_push()))
+                        "GIT_CONFIG_GLOBAL": os.path.join(tmp, "gitconfig")}, **git_env(human.helpers()))
             env.update(marks)
             if token:
                 env["GITHUB_COM_TOKEN"] = token
@@ -171,7 +171,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
     def test_it_starts_marked_with_every_login_variable_unset_and_asks_the_controller_for_nothing(self):
         r = self.w.wk("ai", "pi", "x", tty=True)
         self.assertEqual(len(r.effects), 1)
-        self.assertIn(" ".join("-u " + var for var in human.names()) + " WK_AGENT=pi ", r.effects[0])
+        self.assertIn(" ".join("-u " + var for var in session.unset()) + " WK_AGENT=pi ", r.effects[0])
         self.assertEqual(set(human.names()), {var for var, _ in human.env()})
         self.assertNotIn("[vault]", " ".join(r.calls))
 
@@ -185,7 +185,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
         self.assertEqual((r.code, seen[0].env), (0, None))
         for word in ("ghp_t", "b pw", "me@example.org", "[vault]"):
             self.assertNotIn(word, " ".join(r.calls))
-        self.assertIn(" ".join("-u " + var for var in human.names()) + " WK_AGENT=pi ", r.effects[-1])
+        self.assertIn(" ".join("-u " + var for var in session.unset()) + " WK_AGENT=pi ", r.effects[-1])
 
     def test_typed_in_a_persons_shell_it_still_starts_with_none(self):
         logins = {var: "secret" for var in human.names()}
@@ -213,7 +213,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
                     end += 2 if words[end + 1] == "-u" else 1
                 under = words[first:end + 1]
                 self.assertIn("WK_AGENT=" + agent, under)
-                shell = dict(held, PATH=os.environ.get("PATH", ""), HOME=tmp, GIT_CONFIG_NOSYSTEM="1", WK_WORKSPACE="x", **git_env(human.https_push()))
+                shell = dict(held, PATH=os.environ.get("PATH", ""), HOME=tmp, GIT_CONFIG_NOSYSTEM="1", WK_WORKSPACE="x", **git_env(human.helpers()))
                 has = subprocess.run(under + ["env"], env=shell, capture_output=True, text=True, timeout=20).stdout
                 self.assertEqual([line for line in has.splitlines() if line.split("=")[0] in human.names()], [])
                 for value in held.values():

@@ -29,7 +29,7 @@ JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://githu
 # git as a clone or a fetch of a repository that is not WebKit's types it: the hosts' helpers, for that one command.
 GIT = shlex.join(human.git())
 ASK = "[vault] POST /logins"
-OTHER = ["[lin] %s clone %s %s" % (GIT, JSPI_HTTPS, SRC)] + MAKE[-3:]
+OTHER = ["[lin] %s clone %s %s" % (GIT, JSPI, SRC)] + MAKE[-3:]      # the address as typed: one rule (2026-12-08)
 RESERVE, RELEASE = "[vault] PUT /ws/x", "[vault] DELETE /ws/x"
 WIPE = ["[lin] remove %s/ws/x/.ready" % HOME, "[lin] driver destroy x", "[lin] remove %s/ws/x" % HOME]
 FETCHED = "[lin] git -C %s rev-parse --verify --quiet refs/heads/main" % MIRROR

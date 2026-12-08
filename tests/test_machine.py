@@ -240,6 +240,14 @@ class TestSsh(OnDisk):
         self.assertEqual(Ssh("r", "root", lan=True, password="").stdin, "")
         self.assertNotIn("sudo", Ssh("r", "root", lan=True, password="").argv(["true"])[-1])
 
+    def test_a_command_that_runs_git_as_the_person_is_sent_with_this_machines_ssh_agent_forwarded(self):
+        """One rule for git (2026-12-08): an ssh remote goes with a key of the person's, the agent's for the command alone."""
+        argv = self.m.argv(["wk", "new", "x", "git@github.com:o/n.git"], agent=True)
+        self.assertEqual(argv[-3:-1], ["-A", "srv"])
+        self.assertNotIn("-A", self.m.argv(["wk", "status"]))
+        self.m.run(["true"], agent=True)
+        self.assertIn("-A", self.sent("argv").splitlines())
+
     def test_an_interactive_run_asks_for_a_terminal_on_a_connection_of_its_own_which_ends_with_the_terminal(self):
         """ssh takes the first value given for an option, so the shared connection's path after it is not used."""
         argv = self.m.argv(["wk", "enter", "x"], tty=True)

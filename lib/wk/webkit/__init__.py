@@ -98,9 +98,10 @@ PRESETS = (
 
 def owns(origin):
     """Whether a checkout whose origin is the address `origin` is WebKit's, read as GitHub reads one: in any case, with
-    `.git` or without. The presets, the scripts, the mirror and git-webkit are for such a workspace alone."""
+    `.git` or without, over HTTPS or by either ssh form. The presets, the scripts, the mirror and git-webkit are for
+    such a workspace alone."""
     def key(url):
-        url = url.lower().rstrip("/")
+        url = re.sub(r"^(https://|ssh://[^@/]+@|[^@/]+@)", "", url.lower().rstrip("/")).replace(":", "/", 1)
         return url[:-len(".git")] if url.endswith(".git") else url
     return bool(origin) and key(origin) == key(PROJECT["upstream"])
 

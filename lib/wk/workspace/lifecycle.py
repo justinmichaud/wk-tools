@@ -141,24 +141,29 @@ def logins(inv):
 
 
 def unanswered(inv, origin, held):
-    """The line under a clone or a fetch of `origin` that failed: whose login git could have been answered with, and
-    what gives it one. A public repository needs none, so this is said only once git has failed."""
+    """The line under a clone or a fetch of `origin` that failed: what git could have been answered with, and what
+    gives it that. A public repository needs none, so this is said only once git has failed."""
     host = repo.hosted(origin)
     if not host:
         return "wk holds no login for the host of %s" % origin
     if inv.env.get("WK_AGENT"):
-        return ("an agent's session (%s) is given no login, so it reaches a public repository alone: where %s asks for one, "
-                "this command is a person's to type" % (inv.env["WK_AGENT"], host.name))
+        return ("an agent's session (%s) is given no login and no key, so it reaches a public repository alone: where %s asks for "
+                "one, this command is a person's to type" % (inv.env["WK_AGENT"], host.name))
+    if repo.over_ssh(origin):
+        return ("it is an ssh address, so what reaches %s is a key it knows%s: one in the ssh agent of the workstation "
+                "this is typed on, which wk's line forwards (`ssh-add -l` lists them), or in ~/.ssh on %s"
+                % (host.name, " (%s)" % host.keys if host.keys else "", inv.fleet.hostname))
     if host.token_env[0] not in held:
         return ("this command was given no %s login, so it reaches a public repository alone: `wk key set %s`, typed on %s, "
                 "stores one" % (host.name, host.token.name, inv.fleet.controller.name))
     return ("this command held the %s login: `wk key check`, typed on %s, says whether %s is accepted, and the repository "
-            "may be one it cannot read" % (host.name, inv.fleet.controller.name, host.token.name))
+            "may be one it cannot read (%s): grant the token the repository, or name the repository by its ssh address, "
+            "%s, which a key of yours reaches" % (host.name, inv.fleet.controller.name, host.token.name, host.token_reads, repo.ssh_address(origin)))
 
 
 def make(inv, name, origin=None, typed=None, held=None):
-    """Converge this server on a ready workspace `name`: WebKit's, or with `origin` a plain clone of that address,
-    which the person `typed` as its ssh one, run with the logins `held`. A half-made one is wiped and remade."""
+    """Converge this server on a ready workspace `name`: WebKit's, or with `origin` a plain clone of that address as
+    the person `typed` it, run with the logins `held`. A half-made one is wiped and remade."""
     m, home = inv.here, inv.wk_home
     ws = at(inv, m, name, CREATING)
     store, src, again = mirror.where(home), ws.path + "/src", "`wk new %s` again remakes it" % " ".join(filter(None, [name, typed]))
@@ -169,9 +174,11 @@ def make(inv, name, origin=None, typed=None, held=None):
         die("a `wk new %s` is making it on %s already: wait for it to end" % (name, ws.server))
     with lock:
         if origin:
-            # Another repository: no mirror, the branch its clone checks out, origin alone. The login it may ask for is
-            # that one git process's environment, and the helper that reads it that one command's configuration.
-            lines, saying = [human.git() + ["clone", origin, src]], "cloning %s from %s, its origin: over HTTPS" % (src, origin)
+            # Another repository: no mirror, the branch its clone checks out, origin alone, as typed. The login an HTTPS
+            # address may ask for is that one git process's environment, and the helper that reads it that one command's
+            # configuration; an ssh address is reached with the key the process's own ssh agent holds, and asks nobody.
+            lines = [human.git() + ["clone", origin, src]]
+            saying = "cloning %s from %s, its origin: over %s" % (src, origin, "ssh, with your key" if repo.over_ssh(origin) else "HTTPS, with the store's login")
             again, held = "%s\n    %s" % (unanswered(inv, origin, held or {}), again), held or None
         else:
             held = None

@@ -68,7 +68,9 @@ class Host:
     token_env: tuple    # the session's variables that hold it; the first is the one the credential helper answers git with
     user: Optional[Rule] = None     # the account's name, for a host or a tool that wants it beside the token
     user_env: tuple = ()
-    ssh_port: Optional[int] = None  # the port of its ssh address, which is how a person names a repository; None is ssh's own
+    ssh_port: Optional[int] = None  # the port of its ssh address, which is one way a person names a repository; None is ssh's own
+    keys: str = ""                  # where a person registers an ssh key with it, for a repository named by its ssh address
+    token_reads: str = ""           # what the token wk asks for reads, said where a repository is beyond it
 
 
 def ask(method, url, token=None, body=None, headers=None, timeout=net.TIMEOUT):
@@ -148,6 +150,9 @@ def github_token_probe(value, ctx):
     if status == 403:
         return BAD, "%s refuses this token a pull request (HTTP 403): a classic token needs the public_repo scope" % UPSTREAM
     return unanswered("POST /repos/%s/pulls" % UPSTREAM, status, pulls)
+
+
+GITHUB_READS = "it is asked for the scope public_repo alone, which reads no private repository, and an organization that enforces SSO must authorize it"
 
 
 def bugzilla_user_check(value):
@@ -262,12 +267,15 @@ HOSTS = (
               github_token_check, github_token_probe, page="https://github.com/settings/tokens/new?scopes=public_repo&description=wk"),
          ("GITHUB_COM_TOKEN", "GH_TOKEN"),
          Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
-         ("GITHUB_COM_USERNAME",)),
+         ("GITHUB_COM_USERNAME",),
+         keys="https://github.com/settings/ssh/new registers one, and an organization that enforces SSO authorizes it there too",
+         token_reads=GITHUB_READS),
     Host("Igalia GitLab", "gitlab.igalia.com",
          Rule("igalia-gitlab-token", "a personal access token of gitlab.igalia.com (scopes read_repository and write_repository), which a "
               "person's clone, fetch and push there go with", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com"),
               page="https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository"),
-         ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429),
+         ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429, keys="https://gitlab.igalia.com/-/user_settings/ssh_keys registers one",
+         token_reads="read_repository reads every repository the account can"),
 )
 OTHERS = (
     Rule("bugzilla-user", "your %s login, an email address" % BUGZILLA, bugzilla_user_check,

@@ -22,7 +22,7 @@ NODE = "%s/cache/node-%s/bin" % (HOME, VARS["wk_node"])
 PI = ["sh", "-c", 'PATH="$0:$PATH" exec "$@"', NODE, "%s/cache/agents/pi/%s/node_modules/.bin/pi" % (HOME, VARS["wk_pi_version"])]
 ANSWERED = session.answered(None, SRC)
 # Every login variable a person's shell may hold, unset in the agent's session.
-UNSET = [w for var in human.names() for w in ("-u", var)]
+UNSET = [w for var in session.unset() for w in ("-u", var)]      # the person's ssh agent first, then every login
 
 
 def make(on="lin", state="ready", confs=CONFS):

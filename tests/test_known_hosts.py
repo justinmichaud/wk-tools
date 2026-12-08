@@ -66,6 +66,32 @@ class TestMain(unittest.TestCase):
             code = known_hosts.main(argv)
         return code, out.getvalue(), err.getvalue()
 
+    def test_a_git_host_that_publishes_its_keys_is_answered_them_and_one_that_does_not_answer_fails_loudly(self):
+        """GitHub's /meta (2026-12-08): git's ssh to a host no known_hosts saw, with nobody at a first-use prompt."""
+        doc = {"ssh_keys": ["ssh-ed25519 AAAAC3Nz key", "ecdsa-sha2-nistp256 AAAAE2 key2", "bad\nline", ""]}
+
+        class Answer:
+            def __init__(self, text):
+                self.text = text
+            def read(self):
+                return self.text
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+        asked = []
+        with mock.patch.object(known_hosts.urllib.request, "urlopen", lambda req, timeout: asked.append((req.full_url, timeout)) or Answer(json.dumps(doc).encode())):
+            code, out, err = self.main(["known_hosts.py", "github.com"])
+        self.assertEqual((code, out, err), (0, "github.com ssh-ed25519 AAAAC3Nz key\ngithub.com ecdsa-sha2-nistp256 AAAAE2 key2\n", ""))
+        self.assertEqual(asked, [("https://api.github.com/meta", known_hosts.TIMEOUT)])
+        with mock.patch.object(known_hosts.urllib.request, "urlopen", lambda req, timeout: (_ for _ in ()).throw(OSError("no route"))):
+            code, out, err = self.main(["known_hosts.py", "GitHub.com"])
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("https://api.github.com/meta did not answer, so no host keys for GitHub.com: no route", err)
+        with mock.patch.object(known_hosts.urllib.request, "urlopen", lambda req, timeout: Answer(b"{}")):
+            code, out, err = self.main(["known_hosts.py", "github.com"])
+        self.assertEqual((code, err.strip()), (1, "known_hosts.py: https://api.github.com/meta lists no ssh_keys, so no host keys for github.com"))
+
     def test_it_prints_the_lines_from_tailscales_status(self):
         asked = []
 

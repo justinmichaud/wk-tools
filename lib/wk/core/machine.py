@@ -136,7 +136,7 @@ class Shell(Machine):
 class Local(Shell):
     name = "here"
 
-    def _run(self, argv, **how):
+    def _run(self, argv, agent=False, **how):
         return local_run(argv, **how)
 
     def _lock(self, path, make=True):
@@ -211,18 +211,21 @@ class Ssh(Shell):
         lan = conf.kind == "board" or conf.get("lan") == "yes"
         return cls(conf.name, conf.get("user"), lan, conf.get("password", ""), conf.get("host"), conf.get("sudo") == "yes")
 
-    def argv(self, argv, cwd=None, env=None, tty=False):
+    def argv(self, argv, cwd=None, env=None, tty=False, agent=False):
+        """`agent`: this machine's ssh agent is forwarded (-A), for a command that runs git as the person: a key of
+        theirs then reaches a git host from there for as long as the command runs, and nothing of it stays."""
         remote = shlex.join((["sudo", "-S", "-k", "-p", "", "--"] if self.sudo else [])
                             + (["env"] + ["%s=%s" % kv for kv in sorted(env.items())] if env else []) + list(argv))
         if cwd:
             remote = "cd %s && %s" % (shlex.quote(cwd), remote)
         # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
-        return (["ssh"] + OWN + self.command[1:] + ["-t"] if tty else self.command) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
+        return ((["ssh"] + OWN + self.command[1:] + ["-t"] if tty else self.command) + (["-A"] if agent else [])
+                + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)])
 
-    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False):
+    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, agent=False):
         if self.sudo and not stream:
             input = self.stdin.encode() + (input.encode() if isinstance(input, str) else input or b"")
-        r = local_run(self.argv(argv, cwd, env, tty), input, timeout, env=self.env or None, stream=stream, tty=tty)
+        r = local_run(self.argv(argv, cwd, env, tty, agent), input, timeout, env=self.env or None, stream=stream, tty=tty)
         # 255 is ssh's own failure, never a remote command's answer; on a terminal it is also how ssh reports a far
         # program a signal ended (OpenSSH's exit-signal: a person's ctrl-C), and whatever ssh said is on the terminal.
         if r.rc == 255 and not tty:

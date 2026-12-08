@@ -11,8 +11,11 @@ those, the trust `tailscale ssh` itself gives them (cmd/tailscale/cli/ssh.go). A
 keys as it joins, so nobody edits a known_hosts after a reinstall.
 
 A name is a node's only by the tailnet's own record of it: its MagicDNS name, whole or as the label before this
-tailnet's suffix, or one of its Tailscale addresses; never its self-reported hostname, which any node chooses. A name
-that is no node's prints nothing, and ssh goes on with its files. Standalone: it imports nothing of wk, and ssh runs it
+tailnet's suffix, or one of its Tailscale addresses; never its self-reported hostname, which any node chooses. A git
+host that publishes its own ssh host keys over HTTPS (PUBLISHED: GitHub's /meta, which its documentation names as the
+source of its fingerprints) is answered those, fetched at each connection and kept nowhere, so a clone of an ssh
+address works on a machine whose known_hosts never saw the host and nobody answers a first-use prompt. A name that
+is neither prints nothing, and ssh goes on with its files. Standalone: it imports nothing of wk, and ssh runs it
 twice per connection."""
 
 import ipaddress
@@ -21,11 +24,14 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 
 # Where Tailscale's CLI is when the PATH ssh was given lacks it: the open-source tailscaled's and the macOS app's.
 TAILSCALE = ("tailscale", "/usr/bin/tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale",
              "/Applications/Tailscale.app/Contents/MacOS/Tailscale")
 TIMEOUT = 5
+# A git host's published ssh host keys: the URL of a JSON document whose `ssh_keys` lists them, one "<type> <key>" each.
+PUBLISHED = {"github.com": "https://api.github.com/meta"}
 
 
 def bare(host):
@@ -60,6 +66,20 @@ def lines(status, host):
             if key.strip() and not any(c in key.strip() for c in "\r\n")]
 
 
+def published(host):
+    """The known_hosts lines for a git host in PUBLISHED, from the document it publishes; (None, why) when it did not answer."""
+    url = PUBLISHED[bare(host).lower()]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "wk"}), timeout=TIMEOUT) as r:
+            doc = json.loads(r.read())
+    except (OSError, ValueError) as e:
+        return None, "%s did not answer, so no host keys for %s: %s" % (url, bare(host), e)
+    keys = doc.get("ssh_keys") if isinstance(doc, dict) else None
+    if not isinstance(keys, list):
+        return None, "%s lists no ssh_keys, so no host keys for %s" % (url, bare(host))
+    return ["%s %s" % (host, key.strip()) for key in keys if isinstance(key, str) and key.strip() and not any(c in key for c in "\r\n")], ""
+
+
 def tailscale():
     for candidate in TAILSCALE:
         found = shutil.which(candidate)
@@ -72,6 +92,14 @@ def main(argv):
     if len(argv) != 2:
         sys.stderr.write("usage: %s <host>  (ssh_config: KnownHostsCommand %s %%H)\n" % (argv[0], argv[0]))
         return 2
+    if bare(argv[1]).lower() in PUBLISHED:
+        found, why = published(argv[1])
+        if found is None:
+            sys.stderr.write("%s: %s\n" % (os.path.basename(argv[0]), why))
+            return 1
+        for line in found:
+            print(line)
+        return 0
     cli = tailscale()
     if cli is None:
         sys.stderr.write("%s: no tailscale CLI, so no tailnet host keys\n" % os.path.basename(argv[0]))

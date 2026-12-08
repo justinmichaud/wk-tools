@@ -7,20 +7,23 @@ wpe, fork and forkwpe wired and every one fetched. A mirror that cannot be fetch
 the mirror as it is. It holds a lock on the workspace's `.making` for as long as it runs, so a second `wk new` of the name
 is refused meanwhile. Killed and typed again, it remakes the workspace from wherever it got to.
 
-`wk new <ws> <repo>` makes a workspace of another git repository instead, named by its ssh address on a host wk
-holds a login for: `git@github.com:<owner>/<name>.git`, or `ssh://git@gitlab.igalia.com:4429/<path>.git`. A server
-holds no ssh key, so its origin is the same host and path over HTTPS. Typed by a person, the clone holds their login
-for that host, asked of the controller as `wk enter` asks and held by that one git process, so a repository that
-needs one is cloned; an agent's `wk new` holds none and reaches a public repository alone. `wk enter`, `wk ai`,
-`wk zed` and `wk rm` work in it as in any workspace, and a push from `wk enter` goes to its host with your token;
-`wk build`, `wk run` and `wk test` are WebKit's. A <repo> that is WebKit's own is a workspace of WebKit, as with none."""
+`wk new <ws> <repo>` makes a workspace of another git repository instead, named by its address on a host wk holds
+a login for, which is its origin as typed: `git@github.com:<owner>/<name>.git` or
+`ssh://git@gitlab.igalia.com:4429/<path>.git` goes over ssh with your key (the ssh agent of the workstation this is
+typed on, forwarded by wk's line for this command alone, or the server's own; nothing rests on the server), and
+`https://github.com/<owner>/<name>.git` over HTTPS with the store's login for that host, asked of the controller as
+`wk enter` asks and held by that one git process. The token reads public repositories; a private one is named by
+its ssh address. An agent's `wk new` holds no login and no key, and reaches a public repository alone. `wk enter`,
+`wk ai`, `wk zed` and `wk rm` work in it as in any workspace, and a push from `wk enter` goes the way the origin
+says; `wk build`, `wk run` and `wk test` are WebKit's. A <repo> that is WebKit's own is a workspace of WebKit, as
+with none."""
 
 from wk import webkit
 from wk.api import client
 from wk.core.decl import SERVERS, Command
 from wk.workspace import lifecycle, repo
 
-COMMAND = Command(on=SERVERS, takes=("ws", "repo?"), runs=True)
+COMMAND = Command(on=SERVERS, takes=("ws", "repo?"), runs=True, person=True)
 
 
 def main(args, inv):

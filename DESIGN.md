@@ -103,10 +103,19 @@ two is a bug.
   credential at rest. A person's session on a server asks the controller for
   the git hosts' and Bugzilla's logins (`wk enter`) and holds them in its
   memory alone, as its process's environment: nothing is written, and they
-  leave with the session. A push goes to its host over HTTPS with the
-  session's token. A person's `wk new <ws> <repo>` and `wk sync` of a
-  repository that is not WebKit's ask the same way, and the logins are the
-  environment of the one git process that clones or fetches: a private
+  leave with the session. One rule for git (the person, 2026-12-08: "avoid
+  an explosion in cases"): a repository's address is used as the person gave
+  it, for the clone, every fetch and every push alike. An HTTPS address goes
+  with the session's login for its host through a credential helper; an ssh
+  address goes with a key of the person's, the one in the ssh agent of the
+  workstation the command is typed on, which wk's line forwards to the
+  server for that one command (`ssh -A`; nothing of it rests there), or in
+  the server's own `~/.ssh`. Nothing rewrites one into the other: what the
+  token cannot read (a private repository of an organization it was never
+  granted) is named by its ssh address. A person's `wk new <ws> <repo>` and
+  `wk sync` of a repository that is not WebKit's ask for the logins the same
+  way, and the logins are the environment of the one git process that
+  clones or fetches: a private
   repository's files then rest on the server, in the workspace, where an
   agent started there reads them, as it reads every file of the person's.
   One model on every server, a shared machine included.
@@ -370,7 +379,8 @@ converges. A half-made workspace is wiped, never repaired.
 - Remotes: `origin` (WebKit on GitHub, its main alone, as WebKit's setup has
   it: git-webkit's pre-push hook classifies commits by the remotes' URLs), `wpe`
   (WPE's downstream, WebPlatformForEmbedded/WPEWebKit), `fork` and `forkwpe`
-  (yours of each, pushed to over HTTPS with a person's session's token), the
+  (yours of each, pushed to as their address says: the mirror's are HTTPS,
+  with a person's session's token), the
   last three with every branch. The mirror holds them all (`refs/heads/main`,
   and `refs/remotes/<name>/*` for the others), and the clone takes those refs
   as its own, so every remote is fetched as `wk new` ends, with nothing more
@@ -395,12 +405,18 @@ converges. A half-made workspace is wiped, never repaired.
   itself would take, so another port, or none where the host has one, is
   refused with the address that is right. A repository on any other host is
   refused before the name is reserved, since a person's session could push
-  nothing there. An `https://` address is refused with the ssh one to type,
-  and there is no shorthand. A server holds no ssh key a git host knows (its
-  own reaches a Mac alone: Fleet) and wk's ssh forwards no agent, so the
-  checkout's `origin` is the same host and path over HTTPS,
-  which `wk new` says: a plain `git clone` of it, no mirror, the branch the
-  clone checks out, `origin` alone.
+  nothing there. An `https://` address is taken as well, and there is no
+  shorthand. The checkout's `origin` is the address as typed, which `wk new`
+  says ("over ssh, with your key" or "over HTTPS, with the store's login"):
+  a plain `git clone` of it, no mirror, the branch the clone checks out,
+  `origin` alone. A server holds no ssh key a git host knows (its own
+  reaches a Mac alone: Fleet); for a person's `wk new`, `wk enter` and `wk
+  sync` typed from a workstation, wk's line forwards the workstation's ssh
+  agent to the server (Command.person, `ssh -A`), so a key of theirs reaches
+  the host for as long as the command runs, and GitHub's ssh host keys are
+  wk's known_hosts resolver's answer (its published /meta), so a machine
+  that never saw the host clones all the same. An agent's session is started
+  with no agent socket and no login.
 - **The login a clone and a fetch go with.** One rule for every host: the
   git that clones or fetches a repository that is not WebKit's has its
   prompt off and each host's credential helper as that one command's
@@ -415,13 +431,16 @@ converges. A half-made workspace is wiped, never repaired.
   public repository, and is refused one that asks for a login with the
   helper's words and a line saying the command is a person's. A clone
   refused for want of a login the controller does not hold names the `wk
-  key set` that stores it. This replaces "private repositories never": the
-  person asked for a repository on their work's GitLab, which is private by
-  nature. GitHub's token stays a classic one of scope `public_repo`, which
-  reads no private repository, so on GitHub a public repository alone can
-  still be a workspace, by the token and not by a rule of wk's. A person's
-  push from `wk enter` goes to the origin over HTTPS with the session's
-  token, as every push does.
+  key set` that stores it; one refused with the login held names `wk key
+  check`, what the token reads (GitHub's is asked for `public_repo` alone,
+  and an organization that enforces SSO must authorize it) and the ssh
+  address to name instead; one of an ssh address refused names the key that
+  reaches the host and where to register one. This replaces "private
+  repositories never": the person asked for a repository on their work's
+  GitLab, and for one of an organization on GitHub the token was never
+  granted (tolken, 2026-12-08: HTTP 403 "Write access to repository not
+  granted"), both private by nature. A person's push from `wk enter` goes to
+  the origin as its address says, as every push does.
 - Whether a workspace is WebKit's is read from its checkout's `origin` at
   each command and stored nowhere: the controller's record is a name and its
   server, as before. `wk enter`, `wk zed`, `wk ai`, `wk rm`, `wk gc`, `wk
@@ -860,12 +879,12 @@ nothing done that changes the machine for them.
   account's, which its setup has it log in with by itself: Installing a Mac
   server), and `sudo-password` while a system being replaced asks for one.
 - What a server holds, under `secrets/`: `env.sh` alone, which holds no
-  secret. It configures git to push to GitHub over HTTPS (`pushInsteadOf` for
-  `git@github.com:` and `ssh://git@github.com/`) through a credential helper
-  that answers with the session's token, and with nothing in a shell that has
-  none (an agent's, or one `wk enter` did not open: a plain ssh), where it
-  first says so and names `wk enter <ws>`: git's own words for the refusal
-  name nothing. An interactive shell's rc sources it, and the rc is a
+  secret. It configures git's credential helper for each host, which answers
+  an HTTPS remote with the session's token, and with nothing in a shell that
+  has none (an agent's, or one `wk enter` did not open: a plain ssh), where
+  it first says so and names `wk enter <ws>`: git's own words for the
+  refusal name nothing. It rewrites no address: an ssh remote goes with the
+  key the shell's ssh agent holds. An interactive shell's rc sources it, and the rc is a
   link into the checkout (Provisioning): no line in a dotfile names it.
   pi's `litellm-key` sits in `~/.pi/agent/models.json`.
   A Mac server also holds its own account's password, in root's
@@ -912,7 +931,9 @@ nothing done that changes the machine for them.
   it, so `git push`, `git-webkit pr` and `gh` work in any checkout there with
   no command of wk's and no controller. A changed credential reaches it at
   the workstation's next setup.
-- There are no push keys: the session's token pushes to the forks.
+- There are no push keys at rest: the session's token pushes to the forks
+  (HTTPS remotes), and a push to an ssh remote goes with the person's own
+  agent, forwarded for the command.
 - **A git host is one entry.** The hosts wk holds a login for are a table
   in `lib/wk/creds/rules.py` (`HOSTS`): GitHub, and Igalia's GitLab
   (`gitlab.igalia.com`, ssh on port 4429). An entry is the host's name, where
@@ -920,9 +941,11 @@ nothing done that changes the machine for them.
   ssh's own, its token's name in the store with how it is checked, the
   session's variables that hold it, and the same for an account's name
   where the host or its tools want one (GitHub's; GitLab validates none).
-  Everything wk does for a host is derived from its entry: the ssh address
-  `wk new` accepts and the origin it maps to, the credential helper and
-  `pushInsteadOf` in `env.sh` and on the git line that clones and fetches,
+  Everything wk does for a host is derived from its entry: the addresses
+  `wk new` accepts (its ssh forms and its HTTPS one, each the origin as
+  typed), the credential helper in `env.sh` and on the git line that clones
+  and fetches, where a person registers an ssh key and what its token reads
+  (said when a clone is refused),
   the variables `wk enter` gives a session and a workstation's `env.sh`
   exports, those `wk ai` unsets, and what `wk key set` and `wk key check`
   store and probe. No other code names a host. Adding one is an entry
@@ -1122,8 +1145,8 @@ All of it runs on the controller, typed by the person.
   compiles ends whole, the workspace is built with each of the
   server's check presets (`jsc-release` everywhere, `mac-release` on a Mac),
   `jsc` runs a line, Claude answers a prompt through the injector, an agent's
-  shell is refused a push and a person's dry-run push goes through over HTTPS
-  with the session's token, git-webkit has set the checkout up, the server
+  shell is refused a push and a person's dry-run push to an HTTPS remote goes
+  through with the session's token, git-webkit has set the checkout up, the server
   holds nothing but `env.sh` under `secrets/` and no claude.ai login, `git pull` is GitHub's main,
   the checkout has its four remotes each fetched, one
   JSC stress test passes, the upstream tools typed by hand work (A way

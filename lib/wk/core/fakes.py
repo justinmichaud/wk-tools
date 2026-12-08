@@ -72,6 +72,7 @@ class Call:
     env: object = None
     tty: bool = False
     timeout: object = None
+    agent: bool = False     # this machine's ssh agent forwarded to it
 
 
 class Fake(Machine):
@@ -115,8 +116,8 @@ class Fake(Machine):
         self.journal.read(self.name, shlex.join(argv))
         return self._run(argv, strict=True, **how)
 
-    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, strict=False):
-        call = Call(tuple(argv), input, cwd, env, tty, timeout)
+    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, strict=False, agent=False):
+        call = Call(tuple(argv), input, cwd, env, tty, timeout, agent)
         self.calls.append(call)
         match = max((p for p in self.scripts if call.argv[:len(p)] == p), key=len, default=None)
         if match is None and strict:

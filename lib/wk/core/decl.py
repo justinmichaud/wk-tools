@@ -23,7 +23,10 @@ readonly      it changes nothing; an `act` inside it is a Bug.
 destructive   it removes, overwrites or revokes; it calls `confirm` before its first `act`, or that is a Bug.
 board    `--on <board>` is typed on the board's builder, and args.board is the board's Conf (None without one): the
          command does there what it does for that board. Another command is refused a board. One that takes a
-         positional named `board` names the board there instead of by `--on`."""
+         positional named `board` names the board there instead of by `--on`.
+person   it runs git as the person: typed on another machine, wk's line forwards this one's ssh agent to it (ssh -A),
+         so a key of theirs reaches a repository the stored token cannot, and the agent leaves with the command, as
+         the logins it asks the controller for do."""
 
 import dataclasses
 import types
@@ -59,6 +62,7 @@ class Command:
     runs: bool = False         # runs a process on the machine itself, not a task: refused while a benchmark owns the machine
     more: object = None        # a function of nothing giving lines the help ends its own part with
     board: bool = False        # takes `--on <board>`: runs on the board's builder, for that board (args.board)
+    person: bool = False       # runs git as the person: wk's line forwards the ssh agent of the machine it is typed on
 
 
 def usage(words, cmd):

@@ -169,7 +169,7 @@ class EndToEnd(unittest.TestCase):
     def agent(self, w, name):
         """`wk ai claude x`: started in the login shell `wk enter` opens, with the injector's environment."""
         run = self.ok(w.wk("ai", "claude", "x", tty=True, on=name))
-        inner = ["env"] + [w for var in human.names() for w in ("-u", var)] + ["WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
+        inner = ["env"] + [w for var in session.unset() for w in ("-u", var)] + ["WK_AGENT=claude", "WK_WORKSPACE=x"] + ["%s=%s" % kv for kv in sorted(CLAUDE_ENV.items())] + [CLAUDE] + MODE + ["--remote-control", "x"]
         entered = ["sh", "-c", ENTER, SRC, SECRETS + "/env.sh", "-c", shlex.join(inner)]
         start = EXEC_TTY[name] + ["env", "SHELL=/bin/bash"] + entered if name == "lin" else ["env", "WK_WORKSPACE=x"] + entered
         self.assertEqual(run.effects, ["[%s] write /home/u/.claude.json" % name, "[%s] %s" % (name, shlex.join(start))])
@@ -235,10 +235,10 @@ class TestYourServers(EndToEnd):
         w = world()
         made = self.ok(w.wk("--on", name, "new", "x", JSPI))
         self.assertEqual(made.effects, ["[vault] PUT /ws/x", "[vault] POST /logins", "[%s] lock %s/.making" % (name, WS),
-                                        "[%s] %s clone %s %s" % (name, shlex.join(human.git()), JSPI_HTTPS, SRC),
+                                        "[%s] %s clone %s %s" % (name, shlex.join(human.git()), JSPI, SRC),
                                         "[%s] mkdir -p %s" % (name, OUT)] + (RUN.replace("%s", name).split("\n") if w.confs[name].driver == "container" else [])
                          + ["[%s] write %s/.ready" % (name, WS)])
-        self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", JSPI_HTTPS])
+        self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", JSPI])
         for words in (["build", "x", "jsc-release", "--detach"], ["run", "x", "--", "-e", "1"], ["test", "x"]):
             self.assertIn("is for WebKit's alone: `wk enter x -- <command>`", self.ok(w.wk(*words, on=name), 1).err)
         self.assertEqual(self.ok(w.wk("build", "x", "jsc-release"), 1).effects, [])

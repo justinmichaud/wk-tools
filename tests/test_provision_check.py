@@ -161,9 +161,8 @@ class TestThePlaybook(unittest.TestCase):
         self.assertIn('wk_args: ["{{ wk_check_ws }}-other", "{{ wk_repo }}"]', step)
         self.assertIn('wk_args: [wk, new, "{{ wk_check_ws }}-other", "{{ wk_check_other }}", --force]', text)
         # The address the play types is the ssh one of wk_repo, which wk makes wk_repo again: what the step compares origin with.
-        self.assertIn("wk_check_other: \"{{ 'git@' ~ wk_repo.split('/')[2] ~ ':' ~ (wk_repo.split('/')[3:] | join('/')) }}\"\n", text)
-        parts = VARS["wk_repo"].split("/")
-        self.assertEqual(repo.origin("git@" + parts[2] + ":" + "/".join(parts[3:])), VARS["wk_repo"])
+        self.assertIn('wk_check_other: "{{ wk_repo }}"\n', text)
+        self.assertEqual(repo.origin(VARS["wk_repo"]), VARS["wk_repo"], "the HTTPS address as given, with the token: no key of the person's on a server")
         fake = """#!/bin/sh
 echo "$*" >> "$HOME/typed"
 case "$1" in

@@ -44,10 +44,16 @@ def claude_env(inv, home):
     return dict(creds.agent_env(inv, home), DISABLE_AUTOUPDATER="1")
 
 
+def unset():
+    """The variables an agent is started without: the ssh agent of the person's shell (SSH_AUTH_SOCK, which wk's line
+    forwards into `wk enter` for their pushes over ssh), then every login variable."""
+    return ("SSH_AUTH_SOCK",) + human.names()
+
+
 def env_line(extra, marks=()):
-    """`env` with every login variable unset, then `marks` and `extra` set: what an agent is started under, by `wk ai`
-    on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
-    return ["env"] + [w for var in human.names() for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
+    """`env` with the person's ssh agent and every login variable unset, then `marks` and `extra` set: what an agent is
+    started under, by `wk ai` on a server and by a workstation's `claude` launcher (the inventory's wk_claude_start)."""
+    return ["env"] + [w for var in unset() for w in ("-u", var)] + list(marks) + ["%s=%s" % kv for kv in sorted(extra.items())]
 
 
 def claude(inv, ws, home):

@@ -139,8 +139,8 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         r = self.w.wk("new", "x", JSPI)
         self.assertEqual((r.code, r.effects), (0, [RESERVE, ASK, LOCK] + OTHER))
         self.assertEqual(r.err, "==> this session holds the logins (none) in its memory alone\n"
-                                "==> cloning %s/ws/x/src from %s, its origin: over HTTPS\n"
-                                "==> workspace x is ready on lin: `wk enter x`\n" % (HOME, JSPI_HTTPS))
+                                "==> cloning %s/ws/x/src from %s, its origin: over ssh, with your key\n"
+                                "==> workspace x is ready on lin: `wk enter x`\n" % (HOME, JSPI))
         self.assertEqual([c for c in r.calls if MIRROR in c], [])
         self.assertEqual((self.w.machines["lin"].files[HOME + "/ws/x/.ready"], self.w.machines["vault"].files[RECORD], self.w.made),
                          ("", "lin", {("lin", "x")}))
@@ -150,11 +150,13 @@ class TestNewOfAnotherRepository(unittest.TestCase):
             r = make().wk("new", "x", typed)
             self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + FETCH + MAKE), typed)
 
-    def test_an_address_that_is_not_an_ssh_one_is_refused_before_the_name_is_reserved(self):
+    def test_an_https_address_is_cloned_over_https_with_the_stores_login_and_a_bare_name_is_refused_before_the_name_is_reserved(self):
+        """One rule (the person, 2026-12-08): the address as given; HTTPS with the store's login, ssh with a key of theirs."""
         r = self.w.wk("new", "x", JSPI_HTTPS)
-        self.assertEqual((r.code, r.calls), (1, []))
-        self.assertEqual(r.err, "error: %s is an HTTPS address, and a repository is named by its ssh one: %s\n" % (JSPI_HTTPS, JSPI))
-        self.assertEqual((self.w.wk("new", "x", "justinmichaud/jspi-tests").code, self.w.machines["vault"].files), (1, {}))
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("[lin] %s clone %s %s/ws/x/src" % (GIT, JSPI_HTTPS, HOME), r.effects)
+        self.assertIn("its origin: over HTTPS, with the store's login\n", r.err)
+        self.assertEqual((self.w.wk("new", "y", "justinmichaud/jspi-tests").code, [f for f in self.w.machines["vault"].files if "/y" in f]), (1, []))
 
     def test_a_repository_on_another_host_is_refused_before_the_name_is_reserved(self):
         r = self.w.wk("new", "x", "git@codeberg.org:owner/name.git")
@@ -170,21 +172,32 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         self.assertEqual(self.w.wk("ls").out.split()[3], "broken")
         return r.err.split("told us to quit\n")[1]
 
-    def test_a_clone_refused_for_want_of_a_login_the_controller_does_not_hold_names_the_wk_key_set_to_type_and_leaves_no_ready(self):
-        self.assertEqual(self.refused(IGALIA), "    this command was given no Igalia GitLab login, so it reaches a public repository alone: "
-                                               "`wk key set igalia-gitlab-token`, typed on vault, stores one\n    `wk new x %s` again remakes it\n" % IGALIA)
-        self.assertIn("given no GitHub login, so it reaches a public repository alone: `wk key set github-token`, typed on vault", self.refused())
-
-    def test_one_refused_with_the_login_held_names_wk_key_check(self):
+    def test_a_clone_of_an_ssh_address_refused_names_the_key_that_reaches_it_whatever_login_the_store_holds(self):
+        """One rule: an ssh address goes with a key of the person's, never with the token (the person, 2026-12-08)."""
+        key = ("    it is an ssh address, so what reaches Igalia GitLab is a key it knows (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): "
+               "one in the ssh agent of the workstation this is typed on, which wk's line forwards (`ssh-add -l` lists them), or in ~/.ssh on lin\n"
+               "    `wk new x %s` again remakes it\n" % IGALIA)
+        self.assertEqual(self.refused(IGALIA), key)
         self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
-        self.assertEqual(self.refused(IGALIA), "    this command held the Igalia GitLab login: `wk key check`, typed on vault, says whether "
-                                               "igalia-gitlab-token is accepted, and the repository may be one it cannot read\n"
-                                               "    `wk new x %s` again remakes it\n" % IGALIA)
+        self.assertEqual(self.refused(IGALIA), key)
+        self.assertIn("what reaches GitHub is a key it knows (https://github.com/settings/ssh/new registers one, and an organization that enforces SSO "
+                      "authorizes it there too)", self.refused())
+
+    def test_a_clone_of_an_https_address_refused_names_the_login_to_store_or_the_check_and_the_ssh_address_a_key_reaches(self):
+        """tolken, 2026-12-08: a private repository of an organization the token was never granted (403)."""
+        self.assertEqual(self.refused(JSPI_HTTPS), "    this command was given no GitHub login, so it reaches a public repository alone: "
+                                                   "`wk key set github-token`, typed on vault, stores one\n    `wk new x %s` again remakes it\n" % JSPI_HTTPS)
+        self.w.secrets.values["github-token"] = "ghp_" + "a" * 36
+        self.assertEqual(self.refused(JSPI_HTTPS), "    this command held the GitHub login: `wk key check`, typed on vault, says whether github-token is accepted, "
+                                                   "and the repository may be one it cannot read (it is asked for the scope public_repo alone, which reads no "
+                                                   "private repository, and an organization that enforces SSO must authorize it): grant the token the "
+                                                   "repository, or name the repository by its ssh address, %s, which a key of yours reaches\n"
+                                                   "    `wk new x %s` again remakes it\n" % (JSPI, JSPI_HTTPS))
 
     def test_an_agents_wk_new_asks_for_no_login_and_one_refused_says_the_command_is_a_persons(self):
         self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
         said = self.refused(IGALIA, env={"WK_AGENT": "pi"})
-        self.assertEqual(said, "    an agent's session (pi) is given no login, so it reaches a public repository alone: where Igalia GitLab "
+        self.assertEqual(said, "    an agent's session (pi) is given no login and no key, so it reaches a public repository alone: where Igalia GitLab "
                                "asks for one, this command is a person's to type\n    `wk new x %s` again remakes it\n" % IGALIA)
         r = make().wk("new", "x", JSPI, env={"WK_AGENT": "pi"})
         self.assertEqual((r.code, r.effects), (0, [RESERVE, LOCK] + OTHER))
@@ -192,7 +205,7 @@ class TestNewOfAnotherRepository(unittest.TestCase):
     def test_a_repository_on_igalias_gitlab_is_named_by_its_ssh_address_on_port_4429_and_cloned_with_the_login_by_name_alone(self):
         self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
         r = self.w.wk("new", "x", IGALIA)
-        self.assertEqual((r.code, r.effects[:4]), (0, [RESERVE, ASK, LOCK, "[lin] %s clone https://gitlab.igalia.com/jmichaud/comcast-2026-jsc.git %s/ws/x/src" % (GIT, HOME)]))
+        self.assertEqual((r.code, r.effects[:4]), (0, [RESERVE, ASK, LOCK, "[lin] %s clone ssh://git@gitlab.igalia.com:4429/jmichaud/comcast-2026-jsc.git %s/ws/x/src" % (GIT, HOME)]))
         clone = [c for c in self.w.machines["lin"].calls if "clone" in c.argv][0]
         self.assertEqual(clone.env, {"GITLAB_IGALIA_COM_TOKEN": "glpat-" + "a" * 20})
         self.assertNotIn("glpat-", " ".join(r.calls) + r.err + r.out)
@@ -216,3 +229,6 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         server(w)
         r = w.wk("--on", "lin", "new", "x", JSPI)
         self.assertEqual((r.code, r.effects[-4:]), (0, OTHER))
+        # The workstation's ssh agent goes with the command (Command.person): an ssh address is reached with the person's key.
+        forwarded = [c for c in w.machines["lin"].calls if "new" in c.argv[:3] and c.argv[0] == "wk"]
+        self.assertEqual([c.agent for c in forwarded], [True], forwarded)

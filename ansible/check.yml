@@ -28,8 +28,9 @@
     # An agent's shell: marked as `wk ai` marks one.
     wk_check_agent: 'WK_AGENT=check exec wk "$@"'
     wk_check_push: [git, push, --dry-run, fork, "HEAD:refs/heads/{{ wk_check_ws }}"]
-    # Another repository for a workspace: wk's own, which is public, named as a person names one, by its ssh address.
-    wk_check_other: "{{ 'git@' ~ wk_repo.split('/')[2] ~ ':' ~ (wk_repo.split('/')[3:] | join('/')) }}"
+    # Another repository for a workspace: wk's own, which is public, by its HTTPS address (the one rule: an address is
+    # reached as given; a server holds no key of the person's, so the check's push, a dry run, goes with the token).
+    wk_check_other: "{{ wk_repo }}"
     # Upstream's test script typed by hand in the checkout: its $0 is where the products are under the workspace's
     # build/, then the port and configuration. A Mac's are the whole port's, which Xcode built with the test programs.
     wk_check_tests: 'WEBKIT_OUTPUTDIR="$PWD/../build/$0" exec Tools/Scripts/run-javascriptcore-tests "$@" --no-build --jsc-stress --mozilla-tests --filter=stress/array-push.js'
@@ -83,7 +84,7 @@
         # entered and pushed from as any workspace is, and refused by what is WebKit's. Before the builds: it is quick.
         - name: A workspace of another repository
           block:
-            - name: Make a workspace of wk's own repository, named by its ssh address
+            - name: Make a workspace of wk's own repository, by its HTTPS address
               ansible.builtin.command:
                 argv: "{{ wk_check_argv }}"
               vars:

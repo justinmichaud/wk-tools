@@ -6032,3 +6032,22 @@ from another; every machine is read with `wk doctor` (a board from its builder) 
 not ready ends it with the report and nothing queued; `wk ab <name> --rm` removes every arm workspace on every
 machine after one question (its builds and its results under build/bench go with it). The results stay in the
 workspaces until then; the chain runs under pueue with no one connected, `wk ab <name> --last` reads it.
+
+image-rpi5-64 rebuilt with `usb_max_current_enable=1` in its config.txt (moose, 2026-12-08 11:2x, version
+`rpi5-64bits-mesa bfa68d2efeb47578b49fe9298c754d29`): what `wk board flash rpi5 img` writes into slot a once the
+board is back (a power-cycle, the person's) and held in slot r.
+
+GitHub private repositories (2026-12-08, the person's paste: `wk new full-ui git@github.com:philips-internal/...
+--on tolken` ended 403, "Write access to repository not granted": the store's token, scope public_repo, was never
+granted that organization, and wk had rewritten the ssh address to HTTPS and cloned with the token). One rule now, the
+person's ("avoid an explosion in cases"): an address is used as given, for the clone, every fetch and every push. An
+ssh address goes with a key of the person's (the workstation's ssh agent forwarded by wk's line for `wk new`, `wk
+enter` and `wk sync`, Command.person; or the server's own ~/.ssh), an HTTPS one with the session's login through the
+helper; no insteadOf rewrites anywhere (env.sh, the git line), GitHub's published ssh host keys answered by
+known_hosts.py (on git's own ssh line too), an agent's session started with no ssh agent socket and no login, and a
+refused clone names what reaches the host: the key and where to register one, or `wk key set`/`wk key check`, what the
+token reads and the ssh address to name instead. The check play clones wk's own repository by its HTTPS address (a
+server has no key of the person's; its push, a dry run, goes with the token). A subagent began this and was stopped
+by the person; its half was kept and finished here: the tests of the old rewriting (twenty) rewritten to the rule,
+DESIGN.md's credentials and workspace passages. Live: `wk new full-ui git@github.com:philips-internal/... --on
+tolken` from ante, whose agent holds the person's key, is the reading.

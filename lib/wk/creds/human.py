@@ -1,11 +1,12 @@
 """What a person's session holds and an agent's never does (DESIGN.md, Trust): the logins git-webkit and gh read, as
-its process's environment, and git configured to push to each host wk holds a login for over HTTPS with them. All of
-it is derived from the hosts' table (wk.creds.rules.HOSTS), and Bugzilla's login beside it.
+its process's environment, and git configured to answer each host wk holds a login for with them over HTTPS. All of
+it is derived from the hosts' table (wk.creds.rules.HOSTS), and Bugzilla's login beside it. An address is reached as
+it is given: HTTPS with the session's login through the helper, ssh with the key the session's own ssh agent holds.
 
     logins(inv)             on the controller: {variable: value}, the API's answer to POST /logins
     env()                   each variable and the credential it holds: what a workstation's env.sh exports
     names()                 those variables: what `wk ai` unsets in an agent's session
-    https_push()            git's configuration, as (key, value) pairs: what every env.sh sets
+    helpers()               git's configuration, as (key, value) pairs: what every env.sh sets
     git()                   git with that configuration for one command, asking nobody at a terminal: a clone, a fetch
     agents(m)               the agent sessions running on a server, which can read whatever a person's session holds
 
@@ -15,6 +16,7 @@ env.sh, which the workstation role writes: it works with wk out of the way (DESI
 import re
 import urllib.parse
 
+from wk.core.machine import KNOWN_HOSTS
 from wk.creds import rules
 from wk.webkit import PROJECT
 
@@ -22,9 +24,9 @@ BUGZILLA = urllib.parse.urlsplit(PROJECT["bugzilla"]).hostname.upper().replace("
 # What git-webkit reads Bugzilla's login from (webkitcorepy.credentials: <HOST>_USERNAME and _PASSWORD). It is no git
 # host: nothing is cloned from it or pushed to it, so it is not in the hosts' table.
 BUGZILLA_ENV = ((BUGZILLA + "_USERNAME", "bugzilla-user"), (BUGZILLA + "_PASSWORD", "bugzilla-password"))
-# A push to a host over HTTPS answered with the session's token, read from its environment when git asks, and a refusal
-# when there is none (an agent's session): what every server's and workstation's env.sh configures, so
-# a push and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
+# A fetch of or a push to a host over HTTPS answered with the session's token, read from its environment when git asks,
+# and a refusal when there is none (an agent's session): what every server's and workstation's env.sh configures, so
+# a push to an HTTPS remote and `git-webkit pr` need no key anywhere. The helper is configuration, not a secret.
 # It is the host's one helper: the empty value first drops every helper configured before it, such as the osxkeychain of
 # Xcode's git on a Mac, whose keychain may hold a person's login; and `quit=1` stops git from prompting, which under a
 # terminal waits for an answer nobody gives (measured: the check's agent push on tolken). git's own words for that
@@ -46,11 +48,11 @@ def helper(host):
     return re.sub("@(%s)@" % "|".join(said), lambda found: said[found.group(1)], HELPER)
 
 
-def https_push():
-    """git's configuration for every host: its helper alone, and a push to its ssh address sent over HTTPS."""
+def helpers():
+    """git's configuration for every host: its helper alone. No address is rewritten: an ssh remote is pushed to over
+    ssh, with the key the session's agent holds, as it is fetched."""
     return tuple(pair for host in rules.HOSTS for pair in (
-        [("credential.https://%s.helper" % host.host, ""), ("credential.https://%s.helper" % host.host, helper(host))]
-        + [("url.https://%s/.pushInsteadOf" % host.host, prefix) for prefix in ssh_prefixes(host)]))
+        [("credential.https://%s.helper" % host.host, ""), ("credential.https://%s.helper" % host.host, helper(host))]))
 
 
 def ssh_prefixes(host):
@@ -60,12 +62,20 @@ def ssh_prefixes(host):
     return ["git@%s:" % host.host, "ssh://git@%s/" % host.host]
 
 
+# git's ssh asks nobody either: a key with no agent to hold its passphrase fails with ssh's words instead of a prompt,
+# and a host's key is wk's known_hosts.py's answer (GitHub's published keys; a tailnet node's), so a machine whose
+# known_hosts never saw the host clones all the same.
+GIT_SSH = "ssh -o BatchMode=yes -o KnownHostsCommand=%s %%H" % KNOWN_HOSTS
+
+
 def git():
     """The start of a git line that is answered a login by the hosts' helpers alone, from the environment it is run
     with, and asks nobody at a terminal: what clones and fetches a repository that is not WebKit's. The helpers are that
     one command's configuration, and what they answer with is that one process's environment: nothing is written, and a
-    process given no login is refused by name where a repository asks for one."""
-    return ["env", "GIT_TERMINAL_PROMPT=0", "git"] + [word for key, value in https_push() for word in ("-c", "%s=%s" % (key, value))]
+    process given no login is refused by name where a repository asks for one. An ssh address is reached with the key
+    the process's own ssh agent holds, and asks nobody either."""
+    return (["env", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + GIT_SSH, "git"]
+            + [word for key, value in helpers() for word in ("-c", "%s=%s" % (key, value))])
 
 
 def env():

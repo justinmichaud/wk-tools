@@ -76,13 +76,13 @@ class TestInventory(unittest.TestCase):
             "wk_root": ROOT, "wk_commit": SHA, "wk_project": PROJECT, "wk_controller": "vault", "wk_controller_home": home,
             "wk_store": home + "/secrets", "wk_websocat": home + "/cache/websocat-1.14.0/websocat",
             "wk_claude_placeholder": json.loads(injector.placeholder()), "wk_claude_shell_env": "unset HTTPS_PROXY https_proxy\n",
-            "wk_claude_start": ["env"] + [w for var in human.names() for w in ("-u", var)] + [
+            "wk_claude_start": ["env"] + [w for var in session.unset() for w in ("-u", var)] + [
                 "CLAUDE_ENV_FILE={{ wk_home }}/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
                 "NODE_EXTRA_CA_CERTS={{ wk_home }}/injector-ca.pem", "https_proxy=http://vault:3129"],
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
-            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_https_push": [list(pair) for pair in human.https_push()],
+            "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_helpers": [list(pair) for pair in human.helpers()],
             "wk_logins": [list(pair) for pair in human.env()],
             "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults --merge < /dev/null'],
             "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
@@ -209,9 +209,9 @@ class TestThePlaybook(unittest.TestCase):
         self.assertTrue(PROJECT["fork"].startswith("https://github.com/"))
         with open(os.path.join(ROOT, "ansible", "roles", "credentials", "templates", "env.sh.j2")) as f:
             text = f.read()
-        self.assertIn("{% for key, value in wk_https_push %}", text)
+        self.assertIn("{% for key, value in wk_helpers %}", text)
         self.assertNotIn("{% if", text)
-        self.assertEqual(dict(human.https_push())["credential.https://github.com.helper"], human.helper(rules.HOSTS[0]))
+        self.assertEqual(dict(human.helpers())["credential.https://github.com.helper"], human.helper(rules.HOSTS[0]))
 
     def test_every_module_is_named_in_full(self):
         """A module is a key of its task, beside the task's name; the same word deeper in is a module's own option."""
@@ -668,7 +668,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             with open(self.tmp + "/store/" + name, "w") as f:
                 f.write(value + "\n")
         how = {"wk_store": self.tmp + "/store", "wk_logins": [list(pair) for pair in human.env()],
-               "wk_https_push": [list(pair) for pair in human.https_push()]}
+               "wk_helpers": [list(pair) for pair in human.helpers()]}
         code, out = self.play("logins", **how)
         self.assertEqual(code, 0, out)
         self.assertNotIn("ghp_t", out)

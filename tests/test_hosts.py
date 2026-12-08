@@ -40,7 +40,7 @@ class TestAHostAdded(unittest.TestCase):
 
     def git(self, words, held, input=None, cwd=None):
         with tempfile.TemporaryDirectory() as home:
-            env = dict({"PATH": os.environ["PATH"], "HOME": home, "GIT_CONFIG_NOSYSTEM": "1"}, **git_env(human.https_push()))
+            env = dict({"PATH": os.environ["PATH"], "HOME": home, "GIT_CONFIG_NOSYSTEM": "1"}, **git_env(human.helpers()))
             return subprocess.run(["git"] + words, input=input, env=dict(env, **held), cwd=cwd, capture_output=True, text=True, timeout=20)
 
     def test_the_real_git_is_answered_with_its_token_by_a_session_that_holds_it_and_refused_by_name_in_one_that_does_not(self):
@@ -54,24 +54,24 @@ class TestAHostAdded(unittest.TestCase):
         self.assertIn("wk: this shell holds no the forge login, so git is told to stop: push from `wk enter x`", self.git(["credential", "fill"], {"WK_WORKSPACE": "x"}, asked).stderr)
         self.assertIn("(pi), which is given no the forge login", self.git(["credential", "fill"], {"WK_AGENT": "pi"}, asked).stderr)
 
-    def test_a_host_with_a_token_alone_answers_git_with_it_under_any_name_and_its_push_is_rewritten_from_the_address_with_its_port_alone(self):
+    def test_a_host_with_a_token_alone_answers_git_with_it_under_any_name_and_a_push_goes_to_the_address_as_typed(self):
         r = self.git(["credential", "fill"], {"LAB_TOKEN": "l4b"}, "protocol=https\nhost=lab.example.test\n\n")
         self.assertEqual((r.returncode, r.stdout.splitlines()[-2:]), (0, ["username=wk", "password=l4b"]), r.stderr)
         self.assertEqual(human.env()[-3], ("LAB_TOKEN", "lab-token"))
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.git(["init", "--quiet", tmp], {}).returncode, 0)
-            for typed, pushed in (("ssh://git@lab.example.test:2200/o/n.git", "https://lab.example.test/o/n.git"),
-                                  ("git@lab.example.test:o/n.git", "git@lab.example.test:o/n.git")):
+            for typed, pushed in (("ssh://git@lab.example.test:2200/o/n.git", "ssh://git@lab.example.test:2200/o/n.git"),
+                                  ("git@lab.example.test:o/n.git", "git@lab.example.test:o/n.git")):      # no rewriting: one rule
                 self.git(["-C", tmp, "remote", "add", "r", typed], {})
                 self.assertEqual(self.git(["-C", tmp, "remote", "get-url", "--push", "r"], {}).stdout, pushed + "\n")
                 self.git(["-C", tmp, "remote", "remove", "r"], {})
 
-    def test_the_real_git_sends_a_push_to_its_ssh_address_over_https(self):
+    def test_the_real_git_sends_a_push_to_its_ssh_address_over_ssh_as_typed(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.git(["init", "--quiet", tmp], {}).returncode, 0)
             for typed in ("git@git.example.test:o/n.git", "ssh://git@git.example.test/o/n.git"):
                 self.assertEqual(self.git(["-C", tmp, "remote", "add", "r", typed], {}).returncode, 0)
-                self.assertEqual(self.git(["-C", tmp, "remote", "get-url", "--push", "r"], {}).stdout, "https://git.example.test/o/n.git\n")
+                self.assertEqual(self.git(["-C", tmp, "remote", "get-url", "--push", "r"], {}).stdout, typed + "\n")
                 self.git(["-C", tmp, "remote", "remove", "r"], {})
 
     def test_a_persons_session_is_given_its_login_and_an_agents_is_stripped_of_it(self):
@@ -91,8 +91,8 @@ class TestAHostAdded(unittest.TestCase):
 
     def test_wk_new_makes_a_workspace_of_a_repository_on_each_named_by_its_own_ssh_address_and_refuses_a_host_with_no_entry_naming_those_it_holds(self):
         w = World(here="lin")
-        for name, typed, origin in (("x", "git@git.example.test:o/n.git", "https://git.example.test/o/n.git"),
-                                    ("y", "ssh://git@lab.example.test:2200/o/n.git", "https://lab.example.test/o/n.git")):
+        for name, typed, origin in (("x", "git@git.example.test:o/n.git", "git@git.example.test:o/n.git"),
+                                    ("y", "ssh://git@lab.example.test:2200/o/n.git", "ssh://git@lab.example.test:2200/o/n.git")):
             r = w.wk("new", name, typed)
             self.assertEqual((r.code, r.effects[3]), (0, "[lin] %s clone %s /home/u/wk/ws/%s/src" % (shlex.join(human.git()), origin, name)))
         self.assertIn("is not the ssh address of a repository on the lab, whose ssh is on port 2200: ssh://git@lab.example.test:2200/o/n.git",
@@ -112,7 +112,7 @@ class TestAHostAdded(unittest.TestCase):
 
 class TestTheHostsThereAre(unittest.TestCase):
     def test_with_no_host_added_nothing_is_derived_for_one(self):
-        self.assertEqual([pair for pair in human.https_push() if "example.test" in pair[0]] + [v for v in human.names() if "EXAMPLE" in v], [])
+        self.assertEqual([pair for pair in human.helpers() if "example.test" in pair[0]] + [v for v in human.names() if "EXAMPLE" in v], [])
 
 
 class TestARepositoryThatAsksForALogin(unittest.TestCase):
@@ -178,7 +178,7 @@ class TestARepositoryThatAsksForALogin(unittest.TestCase):
         lifecycle.fetch_other(agent, self.ws("p"), lifecycle.logins(agent))
         self.assertEqual(([login for path, login in self.forge.asked if login], self.git("p", "log", "--format=%s")), ([], (0, "one")))
         said = self.refused(lambda: lifecycle.make(agent, "x", self.private, "typed", lifecycle.logins(agent)))
-        self.assertIn("\n    an agent's session (pi) is given no login, so it reaches a public repository alone: where the forge asks for one, "
+        self.assertIn("\n    an agent's session (pi) is given no login and no key, so it reaches a public repository alone: where the forge asks for one, "
                       "this command is a person's to type\n", said)
 
     def test_a_persons_fetch_brings_what_is_new_with_the_login_and_an_agents_fetch_of_the_same_workspace_is_refused_cleanly(self):
