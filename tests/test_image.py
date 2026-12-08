@@ -282,9 +282,18 @@ class TestTheSlotScript(unittest.TestCase):
         env["WK_AB_ROOT"] = "/dev/sda7"
         r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "b"], env=env, capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, "rpi5-64bits-mesa 0123\n"), "sda7 is slot b's root")
-        env["WK_AB_ROOT"] = "/dev/loop0"
+        # A root /proc/mounts names /dev/root (Yocto's): its block number, through /sys/dev/block, names the partition.
+        os.makedirs(self.tmp + "/block")
+        os.symlink("../../devices/platform/mmc/mmcblk0/mmcblk0p5", self.tmp + "/block/179:5")
+        env.update(WK_AB_ROOT="/dev/root", WK_AB_ROOTNUM=str(179 * 256 + 5), WK_AB_SYS=self.tmp + "/block")
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "a"], env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "rpi5-64bits-mesa 0123\n"), "/dev/root resolved to mmcblk0p5, slot a's root, read directly")
+        env.update(WK_AB_ROOT="/dev/loop0", WK_AB_ROOTNUM="1792")
         r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "b"], env=env, capture_output=True, text=True)
-        self.assertEqual((r.returncode, r.stderr), (1, "wk-ab: the root is /dev/loop0, not a partition of a medium wk knows\n"))
+        self.assertEqual((r.returncode, r.stderr), (1, "wk-ab: the root is /dev/loop0, and /sys names no device for it\n"))
+        os.symlink("../../devices/virtual/block/dm-0", self.tmp + "/block/7:0")
+        r = subprocess.run(["sh", os.path.join(webkit.YOCTO_EXTRAS, "wk-ab.sh"), "version", "b"], env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stderr), (1, "wk-ab: the root is /dev/dm-0, not a partition of a medium wk knows\n"))
         self.assertEqual(self.ab("version", "x")[0], 2)
 
     def test_boot_reboots_once_into_the_arms_boot_partition(self):

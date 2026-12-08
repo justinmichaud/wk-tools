@@ -101,14 +101,17 @@ def image_of(inv, board, ws):
     return lines[1].strip() if len(lines) > 1 and lines[1].strip() else None
 
 
-def on_image(inv, board, want, say, slot=None):
+def on_image(inv, board, want, say, slot=None, known=False):
     """The board runs the image whose version line is `want`, in the slot `slot` where one is named (PLAN.md K21b-23; the
     person, Q35: an A/B on a board is of whole images, arm A in slot a and arm B in slot b, a boot at every change of
     arm): nothing where it does already; else the slot (the one holding the image, `wk-ab version`, where none is named)
     is booted once (`wk-ab boot`), the board waited for until it stops answering and until it answers again
     (wk_boot_wait each), its version file read back, and the hold written again (a boot empties /run). (True where it
     rebooted, None) or (False, why not: the board does not answer, no slot holds the image, it did not reboot, it did
-    not come back, or it came back running another image)."""
+    not come back, or it came back running another image). With `known`, `slot` holds the image by construction (a flash
+    just wrote and read it back, or a first install the whole medium) and is booted without asking the running system
+    what the slot holds (`wk-ab version`, which the running system's script may not answer: the Pi 5's first install,
+    2026-12-08, from a rescue slot whose script could not name its medium)."""
     m = inv.machine(board.name)
     try:
         now = (m.read(guards.VERSION) or "").strip()
@@ -119,6 +122,9 @@ def on_image(inv, board, want, say, slot=None):
         return False, None
     holds = {}
     for s in ("a", "b"):
+        if known and slot:
+            holds[s] = want if s == slot else None
+            continue
         r = m.run(["wk-ab", "version", s])
         holds[s] = r.out.strip() if r.ok else None
     found = [slot] if slot else [s for s, line in holds.items() if line == want]

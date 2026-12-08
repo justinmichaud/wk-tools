@@ -280,7 +280,7 @@ def first(inv, board, version, image):
     if came != "r":
         die("%s came up in slot %s, where the EEPROM's write was to boot the medium's default, slot r" % (board.name, came))
     info("%s runs slot r, the medium's own rescue: the EEPROM is written; slot a next" % board.name)
-    rebooted, failed = run.on_image(inv, board, version, info, slot="a")
+    rebooted, failed = run.on_image(inv, board, version, info, slot="a", known=True)
     if failed:
         die(failed)
     if not rebooted:
@@ -369,7 +369,7 @@ def main(args, inv):
     info(r.out.strip())
     if act.flags.dry_run:
         return 0
-    rebooted, failed = run.on_image(inv, board, version, info)
+    rebooted, failed = run.on_image(inv, board, version, info, slot=other, known=True)
     if failed:
         die(failed + "; the slot is written and whole")
     if not rebooted:

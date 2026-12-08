@@ -105,7 +105,9 @@ class Flash(unittest.TestCase):
         self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot b; held (%s)\n" % (NEW, guards.HOLD)), r.err)
         self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
         self.assertIn("==> slot b written: boot partition 6, root /dev/mmcblk0p7\n", r.err)
-        self.assertIn("==> boots slot b of pi once (%s; it runs %s in slot ?)\n" % (NEW, LINE), r.err)
+        self.assertIn("==> boots slot b of pi once (%s; it runs %s in slot a)\n" % (NEW, LINE), r.err)
+        self.assertEqual([c for c in r.calls if "wk-ab version" in c], ["[pi] wk-ab version b"],
+                         "asked once, whether slot b holds the image already; the slot it then wrote and read back is booted without asking again")
         stream = [list(c.argv) for c in self.lin.calls if list(c.argv[:3]) == ["sh", "-c", board_flash.STREAM]]
         self.assertEqual(len(stream), 1)
         self.assertEqual(stream[0][3:5], [WIC, ""], "the image as it is, nothing before it (the login is root)")
