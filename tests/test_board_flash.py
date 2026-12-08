@@ -11,7 +11,7 @@ import unittest
 
 from tests.test_board_boot import BOARDS, LINE
 from tests.pueue import added, world
-from tests.world import Board
+from tests.world import Board, booted_slot
 from wk.bench import guards
 from wk.cmd import board_flash
 from wk.core.machine import LAN, Result
@@ -49,7 +49,7 @@ class Flash(unittest.TestCase):
         # The write: the image streamed from the builder into the board's LAND_SLOT over ssh (its words in the ssh's last
         # argument), recorded as (the image, the slot).
         self.lin.on(("sh", "-c", board_flash.STREAM), self.write)
-        self.pi.on(("wk-ab", "boot"), self.boot)
+        self.pi.on(("systemctl", "reboot"), self.boot)
         # What the board comes up with: the version line and the slot, 40 s after the reboot.
         self.comes_up, self.after = (NEW, "b"), 40
 
@@ -65,10 +65,10 @@ class Flash(unittest.TestCase):
 
     def boot(self, call):
         self.boots += 1
-        self.booted = call.argv[2]
+        self.booted = booted_slot(call)
         self.pi.down = True
         self.w.clock.after(self.after, self.up)
-        return "booting slot %s once\n" % call.argv[2]
+        return ""
 
     def up(self):
         if self.comes_up is None:
@@ -117,7 +117,7 @@ class Flash(unittest.TestCase):
         self.assertEqual((self.boots, self.booted, self.slot), (1, "b", "b"))
         self.assertEqual(self.pi.files[guards.HOLD], "")
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
-        self.assertEqual([e for e in r.effects if "[pi]" in e][-2:], ["[pi] wk-ab boot b", "[pi] write /run/wk-keep-running"])
+        self.assertEqual([e for e in r.effects if "[pi]" in e][-2:], ["[pi] systemctl reboot --reboot-argument=6", "[pi] write /run/wk-keep-running"])
 
     def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
         self.holds["b"] = NEW
@@ -193,7 +193,7 @@ class Flash(unittest.TestCase):
         self.assertNotIn(guards.HOLD, self.pi.files)
 
     def test_a_board_that_does_not_go_down_did_not_reboot(self):
-        self.pi.on(("wk-ab", "boot"), "booting slot b once\n")
+        self.pi.on(("systemctl", "reboot"), "")
         r = self.flash()
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi still answers after 300 s: it did not reboot; the slot is written and whole"))
 
@@ -250,7 +250,7 @@ class FirstInstall(unittest.TestCase):
             # applies it and boots the medium's rescue, slot r; the Pi 3's rescue boots slot a once.
             rescue.on(("sh", "-c", board_flash.EEPROM), "" if name == "three-rescue" else "staged\n")
             rescue.on(("systemctl", "reboot"), self.rebooted(name, "r"))
-            rescue.on(("systemctl", "reboot", "3"), self.rebooted(name, "a"))
+            rescue.on(("systemctl", "reboot", "--reboot-argument=3"), self.rebooted(name, "a"))
         for board in ("four", "three", "five"):
             self.w.machines[board].down = True
 
@@ -268,10 +268,10 @@ class FirstInstall(unittest.TestCase):
 
             def boot(call):
                 m.down = True
-                self.boots.append(call.argv[2])
-                self.w.clock.after(30, lambda: (b.set(slot=call.argv[2]), m.files.pop(guards.HOLD, None), setattr(m, "down", False)))
-                return "booting slot %s once\n" % call.argv[2]
-            m.on(("wk-ab", "boot"), boot)
+                self.boots.append(booted_slot(call))
+                self.w.clock.after(30, lambda: (b.set(slot=booted_slot(call)), m.files.pop(guards.HOLD, None), setattr(m, "down", False)))
+                return ""
+            m.on(("systemctl", "reboot"), boot)
 
         def answer(call):
             self.w.clock.after(50, up)
@@ -350,7 +350,7 @@ class FirstInstall(unittest.TestCase):
         self.assertIn("13246464,524288,c 13770752,39458816,f", rescue[0])
         self.assertIn("/dev/mmcblk0p8", rescue[1])
         self.assertTrue(rescue[2].endswith(" /dev/mmcblk0p3 /dev/mmcblk0p1"), rescue[2])
-        self.assertEqual(rescue[3], "[three-rescue] systemctl reboot 3")
+        self.assertEqual(rescue[3], "[three-rescue] systemctl reboot --reboot-argument=3")
 
     def test_a_card_whose_rescue_reaches_past_the_images_third_partition_is_refused(self):
         self.w.machines["three-rescue"].on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 16777216, type=83\n")
@@ -373,7 +373,7 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual([e for e in r.effects if "xz -dc" in e], [])
 
     def test_a_board_that_does_not_come_up_under_its_name_names_its_wifi_and_key(self):
-        self.w.machines["three-rescue"].on(("systemctl", "reboot", "3"), "")
+        self.w.machines["three-rescue"].on(("systemctl", "reboot", "--reboot-argument=3"), "")
         r = self.flash("three", "z")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: three did not answer within 300 s of its first boot: the one-shot expired, and its next boot "
                                                               "is the rescue (three-rescue); its Wi-Fi is what to check"))

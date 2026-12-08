@@ -299,10 +299,10 @@ class TestTheSlotScript(unittest.TestCase):
     def test_boot_reboots_once_into_the_arms_boot_partition(self):
         self.assertEqual(self.ab("boot", "b"), (0, "booting slot b once (partition 6); the rescue is the next boot after it\n", ""))
         with open(self.tmp + "/systemctl.argv") as f:
-            self.assertEqual(f.read(), "reboot\n6\n")
+            self.assertEqual(f.read(), "reboot\n--reboot-argument=6\n")
         self.assertEqual(self.ab("boot", "a")[0], 0)
         with open(self.tmp + "/systemctl.argv") as f:
-            self.assertEqual(f.read(), "reboot\n3\n")
+            self.assertEqual(f.read(), "reboot\n--reboot-argument=3\n")
         self.assertEqual(self.ab("boot", "r")[0], 2, "the rescue is never booted by name: it is every unarmed boot")
         self.assertEqual(self.ab()[0], 2)
 

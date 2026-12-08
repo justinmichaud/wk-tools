@@ -5,7 +5,7 @@ import json
 import shlex
 import unittest
 
-from tests.world import CONFS, Board, World
+from tests.world import CONFS, Board, World, booted_slot
 from wk import webkit
 from wk.bench import guards, slot, suites
 from wk.core.machine import LAN, Result, Ssh
@@ -292,10 +292,10 @@ class TwoImages(OnABoard):
         self.b.files[guards.VERSION] = self.X + "\n"
         self.b.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
         self.b.on(("wk-ab", "version"), lambda call: self.holds[call.argv[2]] + "\n")
-        self.b.on(("wk-ab", "boot"), self.boot)
+        self.b.on(("systemctl", "reboot"), self.boot)
 
     def boot(self, call):
-        slot = call.argv[2]
+        slot = booted_slot(call)
         self.boots.append(slot)
         self.b.down = True
 

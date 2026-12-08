@@ -18,7 +18,8 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
      image). A slot is whole: its own firmware, kernel, cmdline and root, so any change of the image is fail-safe;
      the running system's own slot is never written (from the rescue the image goes to slot a, from an arm to the
      other);
-  4. `wk-ab boot <slot>`: the slot, once. The board is waited for as `wk board boot` waits it: until it stops
+  4. the slot booted once (`systemctl reboot --reboot-argument=<its boot partition>`, run.reboot_into). The board is
+     waited for as `wk board boot` waits it: until it stops
      answering, then until it answers again, up to wk_boot_wait each;
   5. it answers in that slot (`wk-ab slot`) with the image's own version line (the `image` guard), and the board is
      held (/run/wk-keep-running) as `wk board boot` holds it. Anything else ends the task failed naming what was read:
@@ -254,7 +255,7 @@ def first(inv, board, version, image):
     else:
         info("the image carries no EEPROM update (%s has no EEPROM): slot a booted once from %s; %s answers %s.local on the LAN"
              % (board.name, name, board.name, board.name))
-        argv = ["systemctl", "reboot", "3"]
+        argv = run.reboot_into("a")
     try:
         rescue.act(argv)
     except Unreachable:

@@ -5,7 +5,7 @@
 # boots partition n exactly once, in registers that survive the reset, so a panic, a hang's watchdog reset or a power
 # cut boots the rescue again. Nothing is ever committed.
 #   slot          prints r, a or b: the boot partition this system was started from (the firmware's device-tree property)
-#   boot a|b      reboots into that arm's boot partition, once
+#   boot a|b      reboots into that arm's boot partition, once (systemd 255 takes the partition as --reboot-argument alone)
 #   version r|a|b prints the version line of the image in that slot (upstream's /usr/share/cross-target-info-version:
 #                 `<target> <hash>`), the running slot's read directly, another's root mounted read-only for the read;
 #                 nothing where the slot holds no image
@@ -47,7 +47,7 @@ boot)
     *) echo "usage: wk-ab boot a|b" >&2; exit 2;;
     esac
     echo "booting slot $2 once (partition $n); the rescue is the next boot after it"
-    exec systemctl reboot "$n";;
+    exec systemctl reboot --reboot-argument="$n";;
 version)
     case ${2-} in r) n=2;; a) n=5;; b) n=7;; *) echo "usage: wk-ab version r|a|b" >&2; exit 2;; esac
     dev=$(root_device) || exit 1

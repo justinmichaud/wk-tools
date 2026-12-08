@@ -6007,3 +6007,12 @@ naming as the first install's ROOT met on the Pi 4): fixed in wk-ab.sh (the bloc
 with seams and tests), and a flash now boots the slot it just wrote and read back without asking (`known`). The
 Pi 4, held in slot r since 08:23, writes its slot a next; the Pi 5 loops unheld until a boot of it is caught. Both
 rescue slots keep the first images' wk-ab.sh (a rescue slot is never benchmarked; its rewrite is a later flash).
+
+The Pi 4's slot a written, live (moose task 48, 2026-12-08 10:xx): from its held rescue slot, the image streamed and
+landed into /dev/sda3 and /dev/sda5 and read back (the rebuilt image, 450d7713...; read on the board: slot a's root
+has its version line). Then the boot: `wk-ab boot a` on the rescue slot's script runs `systemctl reboot "3"`, and
+systemd 255 answers "Too many arguments." (the positional reboot argument is gone; `--reboot-argument=3` is taken, a
+dry run says). So no board of wk's had ever rebooted into a slot: wk now issues the reboot itself,
+`systemctl reboot --reboot-argument=<3|6>` (run.reboot_into), for an arm's boot and the Pi 3's first install, so the
+running system's own script need not be current; wk-ab's boot verb takes the same form for a person. The Pi 4 stays
+held in slot r with slot a whole; the Pi 5 (held in slot r) the same once its write runs.

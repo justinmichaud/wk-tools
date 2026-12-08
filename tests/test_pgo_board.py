@@ -5,6 +5,7 @@ the SDK's llvm-profdata through upstream's helper; a 32-bit board refuses it."""
 import shlex
 import unittest
 
+from tests.world import booted_slot
 from tests.pueue import added, world
 from tests.test_bench_board import BOARDS, HEAD, OnABoard, remote
 from wk import webkit
@@ -31,15 +32,15 @@ class TheCollectionOnItsImage(OnABoard):
         self.b.on(("wk-ab", "version"), lambda call: holds[call.argv[2]] + "\n")
 
         def boot(call):
-            boots.append(call.argv[2])
+            boots.append(booted_slot(call))
             self.b.down = True
 
             def up():
                 self.b.down = False
-                self.b.files[guards.VERSION] = holds[call.argv[2]] + "\n"
+                self.b.files[guards.VERSION] = holds[booted_slot(call)] + "\n"
             self.w.clock.after(30, up)
             return "booting\n"
-        self.b.on(("wk-ab", "boot"), boot)
+        self.b.on(("systemctl", "reboot"), boot)
         self.answer = lambda cmd: ""        # the deploy, the syncs and the legs answer nothing: the boot is what is read
         self.w.tasks("lin").add(["wk"], "x:build:wpe-release-pgo:collect", group="rpi5")
         r = self.w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", env={"PUEUE_GROUP": "rpi5"})

@@ -101,11 +101,22 @@ def image_of(inv, board, ws):
     return lines[1].strip() if len(lines) > 1 and lines[1].strip() else None
 
 
+# The firmware's one-shot boot of a slot's boot partition (a: 3, b: 6): the reboot(2) argument, which systemd 255 takes
+# as `--reboot-argument=` alone ("Too many arguments." to the positional form the documentation still shows: the Pi 4,
+# 2026-12-08), issued by wk itself so that the running system's own wk-ab need not be the current one.
+PARTITION = {"a": 3, "b": 6}
+
+
+def reboot_into(slot):
+    """The command that reboots a board once into `slot`'s boot partition."""
+    return ["systemctl", "reboot", "--reboot-argument=%d" % PARTITION[slot]]
+
+
 def on_image(inv, board, want, say, slot=None, known=False):
     """The board runs the image whose version line is `want`, in the slot `slot` where one is named (PLAN.md K21b-23; the
     person, Q35: an A/B on a board is of whole images, arm A in slot a and arm B in slot b, a boot at every change of
     arm): nothing where it does already; else the slot (the one holding the image, `wk-ab version`, where none is named)
-    is booted once (`wk-ab boot`), the board waited for until it stops answering and until it answers again
+    is booted once (`reboot_into`), the board waited for until it stops answering and until it answers again
     (wk_boot_wait each), its version file read back, and the hold written again (a boot empties /run). (True where it
     rebooted, None) or (False, why not: the board does not answer, no slot holds the image, it did not reboot, it did
     not come back, or it came back running another image). With `known`, `slot` holds the image by construction (a flash
@@ -133,7 +144,7 @@ def on_image(inv, board, want, say, slot=None, known=False):
             board.name, want, " in slot %s" % slot if slot else "", holds["a"] or "no image", holds["b"] or "no image", board.name)
     say("boots slot %s of %s once (%s; it runs %s in slot %s)" % (found[0], board.name, want, now, running or "?"))
     try:
-        m.act(["wk-ab", "boot", found[0]])
+        m.act(reboot_into(found[0]))
     except Unreachable:
         pass     # the reboot cut the session: expected
     wait = VARS["wk_boot_wait"]

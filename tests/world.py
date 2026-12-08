@@ -225,3 +225,8 @@ class Board:
         """`seconds` pass on the board, and the kernel logs `lines` at their end."""
         self.uptime += seconds
         self.dmesg += ["[%12.6f] %s" % (self.uptime, line) for line in lines]
+
+
+def booted_slot(call):
+    """The slot a fake board was told to boot once: the partition in `systemctl reboot --reboot-argument=<n>` (run.reboot_into)."""
+    return {"3": "a", "6": "b"}[call.argv[2].split("=")[1]]
