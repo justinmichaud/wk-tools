@@ -19,8 +19,13 @@ image-dir-uri='file:///home/jmichaud/Downloads'
 copy-clipboard='<Shift><Control>c'
 paste-clipboard='<Shift><Control>v'
 
+[org/gnome/calendar]
+active-view='month'
+window-maximized=true
+window-size=(768, 600)
+
 [org/gnome/control-center]
-last-panel='background'
+last-panel='power'
 window-state=(980, 640, false)
 
 [org/gnome/deja-dup]
@@ -73,7 +78,7 @@ xkb-options=@as []
 clock-format='12h'
 clock-show-seconds=false
 clock-show-weekday=true
-color-scheme='prefer-dark'
+color-scheme='default'
 enable-hot-corners=true
 gtk-theme='Yaru-dark'
 icon-theme='Yaru'
@@ -85,6 +90,9 @@ show-in-lock-screen=false
 
 [org/gnome/desktop/notifications/application/code]
 application-id='code.desktop'
+
+[org/gnome/desktop/notifications/application/dev-zed-zed]
+application-id='dev.zed.Zed.desktop'
 
 [org/gnome/desktop/notifications/application/firefox-esr]
 application-id='firefox-esr.desktop'
@@ -104,11 +112,20 @@ application-id='io.snapcraft.SessionAgent.desktop'
 [org/gnome/desktop/notifications/application/org-gnome-dejadup]
 application-id='org.gnome.DejaDup.desktop'
 
+[org/gnome/desktop/notifications/application/org-gnome-evolution-alarm-notify]
+application-id='org.gnome.Evolution-alarm-notify.desktop'
+
+[org/gnome/desktop/notifications/application/org-gnome-evolution]
+application-id='org.gnome.Evolution.desktop'
+
 [org/gnome/desktop/notifications/application/org-gnome-settings]
 application-id='org.gnome.Settings.desktop'
 
 [org/gnome/desktop/notifications/application/org-gnome-software]
 application-id='org.gnome.Software.desktop'
+
+[org/gnome/desktop/notifications/application/thunderbird]
+application-id='thunderbird.desktop'
 
 [org/gnome/desktop/peripherals/mouse]
 natural-scroll=true
@@ -128,7 +145,7 @@ primary-color='#ffffff'
 secondary-color='#000000'
 
 [org/gnome/desktop/session]
-idle-delay=uint32 60
+idle-delay=uint32 900
 
 [org/gnome/desktop/wm/keybindings]
 activate-window-menu=@as []
@@ -168,6 +185,47 @@ migrated=true
 
 [org/gnome/evolution-data-server/calendar]
 reminders-past=@as []
+
+[org/gnome/evolution]
+default-calendar='ccf4c55713f00a83218e8852f82178c9f49590c8'
+version='3.56.2'
+
+[org/gnome/evolution/calendar]
+allow-direct-summary-edit=false
+allow-event-dnd=true
+confirm-purge=true
+date-navigator-pane-position=16
+primary-calendar='ccf4c55713f00a83218e8852f82178c9f49590c8'
+primary-memos='system-memo-list'
+primary-tasks='system-task-list'
+tag-vpane-position=0.001290322580645209
+time-divisions=30
+week-start-day-name='monday'
+work-day-friday=true
+work-day-monday=true
+work-day-saturday=false
+work-day-sunday=false
+work-day-thursday=true
+work-day-tuesday=true
+work-day-wednesday=true
+
+[org/gnome/evolution/mail]
+browser-close-on-reply-policy='ask'
+forward-style-name='attached'
+image-loading-policy='never'
+paned-size=1465116
+reply-style-name='quoted'
+to-do-bar-width=1150000
+
+[org/gnome/evolution/shell]
+default-component-id='calendar'
+
+[org/gnome/evolution/shell/window]
+height=900
+maximized=true
+width=1440
+x=0
+y=0
 
 [org/gnome/gnome-system-monitor]
 cpu-colors=[(uint32 0, '#e01b24'), (1, '#ff7800'), (2, '#f6d32d'), (3, '#33d17a'), (4, '#26a269'), (5, '#62a0ea'), (6, '#1c71d8'), (7, '#613583'), (8, '#9141ac'), (9, '#c061cb'), (10, '#ffbe6f'), (11, '#f9f06b'), (12, '#8ff0a4'), (13, '#2ec27e'), (14, '#1a5fb4'), (15, '#c061cb'), (16, '#f332a4cd7999'), (17, '#81517999f332'), (18, '#955bf3327999'), (19, '#f3327999b8d7'), (20, '#7999dc52f332'), (21, '#f332e6967999'), (22, '#c31b7999f332'), (23, '#7999f3329f9f'), (24, '#f3327c247999'), (25, '#79999a89f332'), (26, '#be04f3327999'), (27, '#f3327999e17f'), (28, '#7999f332e169'), (29, '#f332bdee7999'), (30, '#9a727999f332'), (31, '#7c3af3327999'), (32, '#f33279999fb6'), (33, '#7999c331f332'), (34, '#e6adf3327999'), (35, '#dc3c7999f332'), (36, '#7999f332b8c0'), (37, '#f33295457999'), (38, '#79998168f332'), (39, '#a4e3f3327999'), (40, '#f3327999c85e'), (41, '#7999ebdaf332'), (42, '#f332d70e7999'), (43, '#b3937999f332'), (44, '#7999f3329018'), (45, '#f33279998695'), (46, '#7999aa10f332'), (47, '#cd8cf3327999'), (48, '#f3327999f107'), (49, '#7999f332d1e1'), (50, '#f332ae667999'), (51, '#8aea7999f332'), (52, '#8bc2f3327999'), (53, '#f3327999af3e'), (54, '#7999d2b9f332'), (55, '#f332f02f7999'), (56, '#ccb47999f332'), (57, '#7999f332a939'), (58, '#f33285bd7999'), (59, '#799990eff332'), (60, '#b46bf3327999'), (61, '#f3327999d7e6'), (62, '#7999f332eb02'), (63, '#f332c7877999'), (64, '#a40b7999f332'), (65, '#7999f3328090'), (66, '#f3327999961d'), (67, '#7999b998f332'), (68, '#dd13f3327999'), (69, '#e5d57999f332'), (70, '#7999f332c259'), (71, '#f3329ede7999'), (72, '#7b637999f332'), (73, '#9b4af3327999'), (74, '#f3327999bec5'), (75, '#7999e241f332'), (76, '#f332e0a87999'), (77, '#bd2c7999f332'), (78, '#7999f33299b1'), (79, '#f33279997cfc')]
