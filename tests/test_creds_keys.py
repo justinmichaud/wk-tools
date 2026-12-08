@@ -39,6 +39,7 @@ class TestKeySet(unittest.TestCase):
                       "Igalia GitLab (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): register its public half there, `ssh-ed25519 AAAAC3Nz wk git`",
                       r.err)
         self.assertNotIn("b3BlbnNzaC1rZXktdjEAAAAA", r.out + r.err + "\n".join(r.calls))
+        self.assertIn("a person's `wk enter`, `wk new` and `wk sync` are given it from here; `wk machine setup <workstation>` copies it there as the backup", r.err)
         r = w.wk("key", "set", "github-token", "--new")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: github-token is made by its issuer, not here: `wk key set github-token`"))
 

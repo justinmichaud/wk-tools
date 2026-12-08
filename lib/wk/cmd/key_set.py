@@ -34,5 +34,7 @@ def main(args, inv):
     # The claude.ai login goes to the injector, here, and to no server.
     here = inv.fleet.here.name
     delivers = ("`wk machine setup %s --stage controller` gives it to the injector; `wk key login`, typed on %s, makes a login, "
-                "stores it and gives it at once" % (here, here) if rule.name == "claude-login" else "`wk machine setup <server>` delivers it")
+                "stores it and gives it at once" % (here, here) if rule.name == "claude-login"
+                else "a person's `wk enter`, `wk new` and `wk sync` are given it from here; `wk machine setup <workstation>` copies it there as the backup"
+                if rule.name == "ssh-key" else "`wk machine setup <server>` delivers it")
     info("%s; %s" % (said, delivers))
