@@ -27,6 +27,9 @@ LOGICAL = "13772800 12582912\n"
 SUMS = "3" * 64 + "\n" + "5" * 64 + "\n"
 TASK = {"PUEUE_GROUP": "pi"}
 WRITTEN = "slot b written: boot partition 6, root /dev/mmcblk0p7\n"
+# The fleet's network as wk writes it on a board: wpa_passphrase's block on 5 GHz first, then on any band.
+WIFI = ("network={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=2\n\tfreq_list=%s\n}\nnetwork={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=1\n}\n"
+        % board_flash.FIVE_GHZ)
 
 
 class Flash(unittest.TestCase):
@@ -43,7 +46,7 @@ class Flash(unittest.TestCase):
         self.lin.files["/home/u/wk/secrets/wifi-ssid"] = "lab\n"
         self.lin.files["/home/u/wk/secrets/wifi-psk"] = "secret\n"
         self.lin.on(("wpa_passphrase", "lab", "secret"), "network={\n\tssid=\"lab\"\n\t#psk=\"secret\"\n\tpsk=abc123\n}\n")
-        self.pi.files[board_flash.WIFI] = "network={\n\tssid=\"lab\"\n\tpsk=abc123\n}\n"
+        self.pi.files[board_flash.WIFI] = WIFI
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.EBR), LOGICAL)
         self.lin.on(("sh", "-c", board_flash.SUMS), SUMS)
@@ -185,19 +188,25 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
         self.assertEqual([e for e in r.effects if "[pi]" in e][-2:], ["[pi] systemctl reboot --reboot-argument=6", "[pi] write /run/wk-keep-running"])
 
-    def test_wkdata_is_given_the_fleets_wifi_where_it_holds_none_before_the_slot_is_booted(self):
+    def test_wkdata_is_given_the_fleets_wifi_where_its_own_differs_and_the_board_boots_once_to_join_on_it(self):
         """The Pi 4, 2026-12-08: the first image's wk-wifi deleted wkdata's network once installed, and the rebuilt slot a
-        came up with no Wi-Fi."""
+        came up with no Wi-Fi. The Pi 5, the same day: on the AP's 2.4 GHz radio, its stream took the link down; the
+        block prefers 5 GHz now, and a board holding the old block gets the new and boots to join on it."""
         r = self.flash()
         self.assertEqual(r.code, 0, r.err)
         self.assertNotIn("[pi] write " + board_flash.WIFI, r.effects)
-        self.setUp()
-        del self.pi.files[board_flash.WIFI]
-        r = self.flash()
-        self.assertEqual(r.code, 0, r.err)
-        self.assertIn("==> the fleet's Wi-Fi put on pi's wkdata (%s), which held none\n" % board_flash.WIFI, r.err)
-        self.assertEqual(self.pi.files[board_flash.WIFI], "network={\n\tssid=\"lab\"\n\tpsk=abc123\n}\n")
-        self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot --reboot-argument=6"))
+        for held, word in ((None, "none"), ("network={\n\tssid=\"lab\"\n\tpsk=abc123\n}\n", "another block")):
+            self.setUp()
+            self.pi.files.pop(board_flash.WIFI, None)
+            if held:
+                self.pi.files[board_flash.WIFI] = held
+            self.sequence = [(LINE, "r"), (NEW, "a")]     # the plain boot lands in slot r; from there slot a is written and booted
+            r = self.flash()
+            self.assertEqual(r.code, 0, r.err)
+            self.assertIn("==> pi: the fleet's Wi-Fi put on its wkdata (%s), which held %s: a plain boot joins as it says\n" % (board_flash.WIFI, word), r.err)
+            self.assertEqual(self.pi.files[board_flash.WIFI], WIFI)
+            self.assertEqual(self.order, ["boot plain", "write held", "boot a"], word)
+            self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot"))
 
     def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
         self.holds["b"] = NEW
@@ -426,11 +435,14 @@ class FirstInstall(unittest.TestCase):
         self.assertIn("/dev/mmcblk0 %d %d" % (offset + 1, offset // board_flash.MIB), stream, "the rescue lands the bytes from the image's third partition on")
         self.assertIn("==> /dev/mmcblk0 written and read back (%s, %d bytes from %d)\n" % (SHA, 27262976000 - offset, offset), r.err)
         rescue = [e for e in r.effects if e.startswith("[three-rescue]")]
-        self.assertEqual(len(rescue), 4, rescue)
+        self.assertEqual(len(rescue), 5, rescue)
         self.assertIn("13246464,524288,c 13770752,39458816,f", rescue[0])
-        self.assertIn("/dev/mmcblk0p8", rescue[1])
-        self.assertTrue(rescue[2].endswith(" /dev/mmcblk0p3 /dev/mmcblk0p1"), rescue[2])
-        self.assertEqual(rescue[3], "[three-rescue] systemctl reboot --reboot-argument=3")
+        self.assertLess(r.effects.index(rescue[0]), r.effects.index(stream), "the entries before the bytes: sfdisk's empty EBR is under the image's")
+        self.assertIn("partx -a --nr 3:", rescue[1])
+        self.assertGreater(r.effects.index(rescue[1]), r.effects.index(stream), "the kernel told after the bytes, the image's EBRs in place")
+        self.assertIn("/dev/mmcblk0p8", rescue[2])
+        self.assertTrue(rescue[3].endswith(" /dev/mmcblk0p3 /dev/mmcblk0p1"), rescue[3])
+        self.assertEqual(rescue[4], "[three-rescue] systemctl reboot --reboot-argument=3")
 
     def test_a_card_whose_rescue_reaches_past_the_images_third_partition_is_refused(self):
         self.w.machines["three-rescue"].on(("sfdisk", "-d", "/dev/mmcblk0"), "/dev/mmcblk0p1 : start= 8192, size= 262144, type=c, bootable\n/dev/mmcblk0p2 : start= 270336, size= 16777216, type=83\n")

@@ -16,6 +16,10 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
      the config is read again and must have the lines. So a change of wk's EEPROM config reaches an installed board
      at its next flash, and the stream below runs under the EEPROM the image wants (the Pi 5, 2026-12-08: its USB
      SSD's current);
+  2b'. the fleet's Wi-Fi (wkdata's wk-wifi.conf, which the slot's boot installs): where the board's block is not the
+     fleet's (none, or one before the 5 GHz preference), the fleet's is written and the board boots once, plainly, to
+     join as the block says, so the stream goes over that link (the Pi 5, 2026-12-08: its 2.4 GHz link fell under
+     the stream to its USB 3 SSD);
   2c. the board held (/run/wk-keep-running, as a bench task holds it before its work; the image's watchdog reboots an
      unheld board ten minutes after its boot, and a boot empties the hold);
   3. the .wic.xz is streamed to the board over wk's ssh as it is (the bytes a first install writes, nothing of wk's
@@ -146,14 +150,19 @@ ROOT = r"""dev=$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)
 case $dev in /dev/sd*|/dev/mmcblk*|/dev/nvme*) ;; *) d=$(stat -c %d /) && n=$(readlink "/sys/dev/block/$((d / 256)):$((d % 256))") && dev=/dev/${n##*/};; esac
 echo "$dev"
 """
-# On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type). What the medium held as 3 and 4
-# goes first (the Pi 3's SD, 2026-12-08: an old extended 3), then the kernel's partitions from 3 up are dropped and
-# added again from the table (partx, the BLKPG calls, which a medium the rescue runs from takes: a whole re-read,
-# BLKRRPART, it refuses as busy, and an update beside stale logicals of the old 3 added nothing). The rescue's own 1 and
-# 2 stay.
+# On the rescue, before the bytes: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type). What the
+# medium held as 3 and 4 goes first (the Pi 3's SD, 2026-12-08: an old extended 3). Before the bytes, since sfdisk
+# writes an empty EBR at the start of the extended partition it creates, over the image's chain of logicals where the
+# bytes are already there (the Pi 3's SD, 2026-12-08: no 5 to 8 in the kernel's view, the EBR sector zeros): the stream
+# then lays the image's EBR over sfdisk's.
 ENTRIES = r"""sfdisk --no-reread --delete "$0" 3 4 > /dev/null 2>&1
-printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null || exit
-partx -d --nr 3: "$0" > /dev/null 2>&1
+printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null
+"""
+# On the rescue, after the bytes: $0 the medium; the kernel's partitions from 3 up dropped and added again from the
+# table and the image's EBRs (partx, the BLKPG calls, which a medium the rescue runs from takes: a whole re-read,
+# BLKRRPART, it refuses as busy, and `partx -u` beside stale logicals of the old 3 added nothing). The rescue's own 1
+# and 2 stay.
+KERNEL = r"""partx -d --nr 3: "$0" > /dev/null 2>&1
 partx -a --nr 3: "$0"
 """
 # On the rescue: $0 wkdata's partition, $1 the Wi-Fi network block, $2 the tailnet line; a mount of its own, unmounted.
@@ -214,10 +223,18 @@ def partitions(inv, image):
 WIFI = "/data/wk-wifi.conf"
 
 
+# The 5 GHz channels (MHz), which a board joins the fleet's network on where it hears it: the Pi 5 (2026-12-08) sat on
+# the AP's 2.4 GHz radio at 13 Mbit/s with the 5 GHz one at -49 dBm beside it, and its USB 3 SSD's stream took the
+# 2.4 GHz link down (wpa_supplicant: "locally_generated=1") under every write. wpa_supplicant 2.10 picks by signal
+# alone; a network block on these frequencies at the higher priority is joined first, the same block on any frequency
+# after it (a Pi 3 B hears no 5 GHz).
+FIVE_GHZ = "5180 5200 5220 5240 5260 5280 5300 5320 5500 5520 5540 5560 5580 5600 5620 5640 5660 5680 5700 5720 5745 5765 5785 5805 5825"
+
+
 def network(inv):
-    """The fleet's one Wi-Fi network as a wpa_supplicant block (wpa_passphrase on the builder, of the store's wifi-ssid and
-    wifi-psk, which the credentials role delivers here), without the plaintext line. Ends the task where the builder
-    lacks either or wpa_passphrase makes none."""
+    """The fleet's one Wi-Fi network as wpa_supplicant blocks (wpa_passphrase on the builder, of the store's wifi-ssid and
+    wifi-psk, which the credentials role delivers here), without the plaintext line: the network on 5 GHz first
+    (FIVE_GHZ), then on any band. Ends the task where the builder lacks either or wpa_passphrase makes none."""
     ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-psk"))
     if not ssid or not password:
         die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-psk` on the controller (the network moose and "
@@ -225,7 +242,26 @@ def network(inv):
     block = inv.here.run(["wpa_passphrase", ssid.strip(), password.strip()])
     if not block.ok or "psk=" not in block.out:
         die("wpa_passphrase on %s made no network block: %s" % (inv.fleet.hostname, guards.said(block, "wpa_passphrase")))
-    return "\n".join(line for line in block.out.splitlines() if not line.strip().startswith("#"))
+    lines = [line for line in block.out.splitlines() if not line.strip().startswith("#")]
+    body = "\n".join(lines[:-1])
+    return "%s\n\tpriority=2\n\tfreq_list=%s\n}\n%s\n\tpriority=1\n}" % (body, FIVE_GHZ, body)
+
+
+def plain_boot(inv, board, c, why):
+    """The board rebooted plainly (into the medium's default, slot r) and waited for, down and up again, for `why`;
+    nothing in a dry run."""
+    info("%s: %s" % (board.name, why))
+    try:
+        c.m.act(["systemctl", "reboot"])
+    except Unreachable:
+        pass     # the reboot cut the session: expected
+    if act.flags.dry_run:
+        return
+    m, wait = inv.machine(board.name), VARS["wk_boot_wait"]
+    if not inv.clock.wait_until(lambda: not run.answers(m), wait, POLL):
+        die("%s still answers after %d s: it did not reboot" % (board.name, wait))
+    if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
+        die("%s did not answer within %d s of its reboot: its Wi-Fi, or the boot order, is what to check" % (board.name, wait))
 
 
 def first(inv, board, version, image):
@@ -265,6 +301,9 @@ def first(inv, board, version, image):
             die("%s runs its rescue on %s, whose partitions 1 and 2 end at sector %s, past the image's third partition at %s: the card is too small for "
                 "the layout behind the rescue" % (name, medium, max(ends) if ends else "?", p3[0]))
         info("%s runs on %s: the image's partitions 3 to 8 go behind its rescue, at the image's own offsets" % (name, medium))
+        r = rescue.act(["sh", "-c", ENTRIES, medium, ",".join(p3), ",".join(p4)])
+        if not r.ok:
+            die("the partition entries 3 and 4 were not written on %s: %s" % (medium, guards.said(r, "sfdisk -N")))
     else:
         info("%s runs on %s: the whole image goes to %s" % (name, root, medium))
     ssh = Ssh.of(inv.fleet.get(name))
@@ -278,9 +317,9 @@ def first(inv, board, version, image):
         die("%s reads back %s, not the image's %s: not booted" % (medium, got or "nothing", want or "nothing"))
     info("%s written and read back (%s, %d bytes from %d)" % (medium, want, size - offset, offset))
     if partial:
-        r = rescue.act(["sh", "-c", ENTRIES, medium, ",".join(p3), ",".join(p4)])
+        r = rescue.act(["sh", "-c", KERNEL, medium])
         if not r.ok:
-            die("the partition entries 3 and 4 were not written on %s: %s" % (medium, guards.said(r, "sfdisk -N")))
+            die("the kernel of %s was not told the partitions of %s: %s" % (name, medium, guards.said(r, "partx -a")))
     r = rescue.act(["sh", "-c", FILES, partition(medium, 8), wifi.strip(), board.name])
     if not r.ok:
         die("the first boot's files were not put on %s: %s" % (partition(medium, 8), guards.said(r, "the mount of wkdata")))
@@ -378,17 +417,9 @@ def eeprom(inv, board, c, image):
     r = inv.here.act(["sh", "-c", STREAM_EEPROM, os.path.dirname(image), ssh.stdin] + to, env=ssh.env or None)
     if not r.ok or r.out.strip() != "staged":
         die("the image's EEPROM update was not put on %s of %s: %s" % (boot, board.name, guards.said(r, "the copy")))
-    try:
-        c.m.act(["systemctl", "reboot"])
-    except Unreachable:
-        pass     # the reboot cut the session: expected
+    plain_boot(inv, board, c, "a plain boot writes the EEPROM")
     if act.flags.dry_run:
         return
-    m, wait = inv.machine(board.name), VARS["wk_boot_wait"]
-    if not inv.clock.wait_until(lambda: not run.answers(m), wait, POLL):
-        die("%s still answers after %d s: it did not reboot to write its EEPROM" % (board.name, wait))
-    if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
-        die("%s did not answer within %d s of the boot that writes its EEPROM: its Wi-Fi, or the boot order, is what to check" % (board.name, wait))
     have = eeprom_of(guards.context(inv, board), board)
     left = sorted(n for n, v in wanted.items() if have.get(n) != v)
     if left:
@@ -452,6 +483,15 @@ def main(args, inv):
     if row.status != OK:
         die("%s does not run its bench image, which alone can write a slot: %s\n    %s" % (board.name, row.detail, row.remedy))
     eeprom(inv, board, c, image)
+    # wkdata holds the network the slot's boot installs; the first image's wk-wifi deleted it once installed (the Pi 4,
+    # 2026-12-08: its slot a came up with no Wi-Fi), and the fleet's block changes (the 5 GHz preference, the same day):
+    # so the board is given the fleet's block whenever its own differs, and boots once to join as the block says, so the
+    # stream below goes over that link.
+    wifi, block = network(inv) + "\n", c.m.read(WIFI)
+    if block != wifi:
+        c.m.write(WIFI, wifi)
+        plain_boot(inv, board, c, "the fleet's Wi-Fi put on its wkdata (%s), which held %s: a plain boot joins as it says"
+                   % (WIFI, "none" if block is None else "another block"))
     c = guards.context(inv, board)
     # Held through the write, as a bench task holds the board before its work: the image's watchdog reboots an unheld
     # board ten minutes after its boot (wk-ab.bb), and a boot empties the hold (the Pi 5, 2026-12-08: unheld since a
@@ -472,11 +512,6 @@ def main(args, inv):
         print("%s: slot %s holds %s already" % (board.name, other, version))
         return 0
     info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
-    # wkdata holds the network the slot's boot installs; the first image's wk-wifi deleted it once installed (the Pi 4,
-    # 2026-12-08: its slot a came up with no Wi-Fi), so it is put back whenever it is missing, before the slot is booted.
-    if c.m.read(WIFI) is None:
-        c.m.write(WIFI, network(inv) + "\n")
-        info("the fleet's Wi-Fi put on %s's wkdata (%s), which held none" % (board.name, WIFI))
     s3, n3, s5, n5 = partitions(inv, image)
     r = inv.here.run(["sh", "-c", SUMS, image, s3, n3, s5, n5])
     sums = r.out.split()

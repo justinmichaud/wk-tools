@@ -6211,3 +6211,29 @@ SD had the image's starts and sizes for 3 and 4 with type 83 for both, and the k
   Also seen there: sfdisk's `--delete 3 4` with no 4 deletes nothing (exit 1); on the real SD the old 3's logicals
   were already overwritten by the image's bytes, so `-N 3` could replace it, which is the case that matters.
 The third run follows the deploy; it writes the 20 GB once more.
+
+**The Pi 3's third run (task 61):** the entries right at last (3 type c, 4 type f, the kernel with 3 and 4), then "the
+first boot's files were not put on /dev/mmcblk0p8: special device does not exist": the kernel and `partx --show` list
+no logicals. Read on the rescue: the SD's sector 13967358, the extended partition's first EBR, is zeros and the
+signature; the image's own holds the two entries (a logical of type 83 and the chain). sfdisk writes an empty EBR at
+the start of the extended partition it creates, and the entries step ran after the bytes had landed, so it wiped the
+image's chain (the two earlier runs had type 83 there, no extended, nothing wiped; the EBR zeros were this run's). The
+step is now two: the entries before the stream (ENTRIES, the stream lays the image's EBR over sfdisk's) and the
+kernel's view after the read-back (KERNEL: `partx -d --nr 3:`, `partx -a --nr 3:`). The test of the Pi 3's path
+asserts the order against the stream. Fourth run after the deploy, the 20 GB once more.
+
+**The Pi 5 never died tonight: its Wi-Fi did** (23:0x). Back on the LAN at 22:59 with `up 1:24`: its boot began at
+21:35:08 (after the last watchdog reboot) and ran through the write of 21:4x and the four minutes it answered no ping.
+Its journal: the stream's ssh opened at 21:46:36, and at 21:48:42 wpa_supplicant said "CTRL-EVENT-DISCONNECTED
+reason=0 locally_generated=1", carrier lost, addresses withdrawn; later it joined again. `iw dev wlan0 link`: the AP's
+2.4 GHz radio, channel 6, 13 Mbit/s each way, -63 dBm; a scan from the board: the same AP's 5 GHz radio at 5580 MHz,
+-49 dBm. wpa_supplicant 2.10 picked by signal and took 2.4 GHz, and a USB 3 SSD's stream is what takes a 2.4 GHz link
+down. So three readings of the day change: the morning's "dark" board (held, idle) and both of the afternoon's writes
+were the link, not the supply; the watchdog reboots were real but separate (fixed earlier tonight).
+The fix is in the fleet's block (board_flash.network): wpa_passphrase's network twice, first at priority 2 with
+`freq_list` of the 5 GHz channels (FIVE_GHZ), then at priority 1 on any band (a Pi 3 B hears no 5 GHz). A flash gives
+a board the fleet's block whenever its own differs (none, or the old one-block form) and boots it once, plainly, so
+the stream goes over the new link (plain_boot, which the EEPROM step uses too); the first install writes the new
+block as before (FILES). Tests: the block's shape, a board with none or with the old block gets it and boots once
+before the write, held again after. PSU_MAX_CURRENT=5000 stays in the EEPROM (harmless, and the config.txt line is
+there): the supply was never shown at fault. The Pi 5's next flash writes the block, boots, and streams over 5 GHz.
