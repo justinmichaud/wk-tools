@@ -576,6 +576,8 @@ class TestTheSlotWrite(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         found = {line.split()[0]: line.split()[1:] for line in r.stdout.splitlines()}
         self.assertEqual((found["3"][:2], found["4"][:2]), ([str(v) for v in self.parts[3]], [str(v) for v in self.parts[4]]))
+        # The types too, which sfdisk prints as one token (`type=c`): the Pi 3's SD got 83 for both without them (STATUS.md, 2026-12-08).
+        self.assertEqual((found["3"][2:], found["4"][2:]), (["c"], ["f"]))
         r = self.sh(board_flash.EBR, self.xz, found["4"][0])
         self.assertEqual((r.returncode, r.stdout.split()), (0, [str(v) for v in self.parts[5]]), r.stderr)
         s3, n3 = found["3"][:2]

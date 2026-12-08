@@ -6184,3 +6184,30 @@ The flash now holds the board (run.hold) after the EEPROM step and before the st
 boots empty its hold as a real one's do (the two tests that read the hold after a failed boot pass as before). The
 supply suspicion of the morning stands unproven: the board that went dark at 09:17 to 10:45 was held and idle;
 PSU_MAX_CURRENT=5000 stays (its SSD has it under every slot now), and the line in config.txt too.
+
+**Held, the Pi 5 still died under the stream** (task 60, 21:4x: "rpi5 held (/run/wk-keep-running) through the write",
+the EEPROM step quiet since the config matched, then "the write did not answer" at 21:49). This time no watchdog: the
+board is off the LAN, no ping for four minutes after, as on the morning's two occasions (held and idle 09:17 to 10:45;
+the write at 16:04). Three hard deaths in a day, two under a stream to the USB SSD and one idle, each ended by the
+person's power-cycle: the supply or its USB-C seating is the one suspect left; PSU_MAX_CURRENT=5000 did not change it.
+Nothing more runs on the Pi 5 until a hand brings it back; its previous boot's journal end (on wkdata) then says
+whether it died abruptly (power) or with a kernel's word (USB reset under load). The chain itself is proven as far as
+the board lets it: the EEPROM step and the hold ran as designed. Not tried, a capped stream rate (a knob for a marginal
+supply; the person's call).
+
+**The Pi 3's second first install (task 59)** wrote the 20 GB again, and the entries step passed, then "the image's
+EEPROM update was not read from /dev/mmcblk0p3: special device does not exist". Read on the rescue: the table on the
+SD had the image's starts and sizes for 3 and 4 with type 83 for both, and the kernel's view was the old one still (no
+3, no 4, the old logicals 5 to 8). Two faults, both wk's:
+- TABLE's awk took the type from the token after `type=`, but sfdisk's dump pads `start=` and `size=` with spaces and
+  prints `type=c` as one token: so no type was ever read, and sfdisk gave the entries its default, 83. Only the Pi 3's
+  path uses ENTRIES (a rescue on the medium itself; the Pi 4 and 5 were written whole, MBR included, so their tables
+  are the image's). TABLE now reads the token itself.
+- `partx -u` beside stale logicals of the old extended 3 adds nothing right. Proven on the rescue with a loop device
+  over a scratch file whose kernel view was an old table (extended 3, logicals 5 and 6) and whose disk held the new
+  (3 primary, 4 extended, 5, 6): `-u` kept 3 at size 1, added no 4 or 5 and resized 6 wrong; `partx -d --nr 3:` then
+  `partx -a --nr 3:` left the kernel with the new 3, 4, 5 and 6 at their sizes. ENTRIES does that now, the rescue's
+  own 1 and 2 untouched; a delete with nothing to delete exits 0, and its status is ignored anyway.
+  Also seen there: sfdisk's `--delete 3 4` with no 4 deletes nothing (exit 1); on the real SD the old 3's logicals
+  were already overwritten by the image's bytes, so `-N 3` could replace it, which is the case that matters.
+The third run follows the deploy; it writes the 20 GB once more.

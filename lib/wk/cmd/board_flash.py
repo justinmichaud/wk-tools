@@ -107,7 +107,7 @@ echo "slot $slot written: boot partition $boot, root $base$root"
 TABLE = r"""xz --robot -l "$0" | awk -F'\t' '$1 == "totals" { print "size", $5 }'
 xz -dc "$0" 2>/dev/null | head -c 1048576 > "$0.mbr"
 sfdisk -d "$0.mbr" 2>/dev/null | awk '$1 ~ /mbr[34]$/ { for (i = 3; i < NF; i++) { gsub(",", "", $(i+1)) }; n = substr($1, length($1)); s = ""; z = ""; y = ""
-    for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i == "type=") y = $(i+1) }; print n, s, z, y }'
+    for (i = 3; i <= NF; i++) { if ($i == "start=") s = $(i+1); if ($i == "size=") z = $(i+1); if ($i ~ /^type=./) { y = $i; sub("type=", "", y) } }; print n, s, z, y }'
 rm -f "$0.mbr"
 """
 # On the builder: $0 the .wic.xz, $1 the extended partition's start sector: the first logical partition's entry, from the
@@ -147,11 +147,14 @@ case $dev in /dev/sd*|/dev/mmcblk*|/dev/nvme*) ;; *) d=$(stat -c %d /) && n=$(re
 echo "$dev"
 """
 # On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type). What the medium held as 3 and 4
-# goes first (the Pi 3's SD, 2026-12-08: an old extended 3 with logicals, whose type `sfdisk -N 3` left as it was), then
-# the kernel is told partition by partition (partx: the BLKPG calls, which a medium the rescue runs from takes; a whole
-# re-read, BLKRRPART, it refuses as busy).
+# goes first (the Pi 3's SD, 2026-12-08: an old extended 3), then the kernel's partitions from 3 up are dropped and
+# added again from the table (partx, the BLKPG calls, which a medium the rescue runs from takes: a whole re-read,
+# BLKRRPART, it refuses as busy, and an update beside stale logicals of the old 3 added nothing). The rescue's own 1 and
+# 2 stay.
 ENTRIES = r"""sfdisk --no-reread --delete "$0" 3 4 > /dev/null 2>&1
-printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null && partx -u "$0"
+printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null || exit
+partx -d --nr 3: "$0" > /dev/null 2>&1
+partx -a --nr 3: "$0"
 """
 # On the rescue: $0 wkdata's partition, $1 the Wi-Fi network block, $2 the tailnet line; a mount of its own, unmounted.
 FILES = r"""m=/run/wk-first && mkdir -p "$m" && mount "$0" "$m" || exit
