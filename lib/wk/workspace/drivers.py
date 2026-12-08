@@ -57,7 +57,10 @@ s=$?
 if [ ! -t 0 ]; then podman exec "$0" sh -c '%s' "$m" > /dev/null 2>&1; fi
 exit $s""" % KILL
 WKDEV_SLEEP = 20                    # wkdev-enter's own seconds between its tries (--sleep-duration)
-ENTER = 'cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && exec "$SHELL" -l "$@"'
+# The person's shell in the checkout, under an ssh agent of its own holding the session's key where it was given one
+# (WK_SSH_KEY, wk.creds.human.KEYED: the variable unset before the shell, the agent gone with it).
+ENTER = ('cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && if [ -n "${WK_SSH_KEY-}" ]; then exec ssh-agent sh -c '
+         '\'printf "%s\\n" "$WK_SSH_KEY" | ssh-add -q - 2>/dev/null; unset WK_SSH_KEY; exec "$SHELL" -l "$@"\' sh "$@"; fi && exec "$SHELL" -l "$@"')
 
 
 def said(r):

@@ -6065,3 +6065,29 @@ forwards it for a person's `wk new`, `wk enter` and `wk sync` on a server. The m
 register one (`ssh-add -L` prints them) where it refuses, unknown where it did not answer. Read on ante: the agent holds
 `wk ante` (ED25519), which GitHub refuses today, as it refuses tolken's own `wk tolken`: registering ante's at
 https://github.com/settings/ssh/new, and authorizing it for the organization, is the person's one step.
+
+The one ssh key, where it lives (the person, 2026-12-08: "stored on alce and forwarded everywhere, plus copied to ante
+as a backup"; "The key never gets sent to an agent!"): a store entry `ssh-key`, made by `wk key set ssh-key --new`
+(ssh-keygen, ed25519, no passphrase), probed by `wk key check` against each git host (`ssh -i` with it; a host that
+refuses it has its public half printed to register, GitHub's with the organization's SSO), delivered by the
+credentials role to a workstation's and the controller's ~/.ssh/wk_git_ed25519 (and no server's), loaded into a
+person's ssh agent by env.sh (never under WK_AGENT), forwarded by wk's line for a person's `wk new`, `wk enter` and
+`wk sync` and never from an agent's session (dispatch). The workstation's doctor row stays as the reading of the agent.
+
+Revised the same day on the person's words ("No, the key needs to reach servers! Humans should get the key, agents
+should not get the key. the key should be securely stored on the controller, and a second copy on ante as backup"):
+no agent forwarding at all (the `-A` line, Command.person and the workstation's doctor rows are gone with their
+tests); the store's `ssh-key` travels to a person's session as WK_SSH_KEY, a login like the tokens, asked of the
+controller by `wk enter`, `wk new` and `wk sync` and never by an agent's session (human.names() unsets it with the
+rest); the entered shell (drivers.ENTER) and every git line of wk's (human.KEYED) run under an ssh agent of their own
+that holds it, started for the shell or the one git process and gone with it, the variable unset before the command
+runs. `wk key check` has the `ssh-key` row (the probe against each host, the public half to register); `wk key set
+ssh-key --new` makes it; the credentials role copies it to a workstation's and the controller's ~/.ssh as the backup
+(env.sh loads that copy into a person's shell's agent) and to no server. The "not stored" line of `wk key check`,
+deployed an hour, is gone.
+
+The Pi 4 runs its bench image in slot a, held (moose task 52, 2026-12-08 13:xx): from the held rescue slot, `wk board
+flash rpi4 img` put the fleet's Wi-Fi back on wkdata (it held none), landed the rebuilt image's two partitions into
+/dev/sda3 and /dev/sda5 from the stream and read them back, rebooted once with `--reboot-argument=3`, and the board
+answered as rpi4.local in slot a with the image's version line (450d7713...), the hold written. The first board of
+the fleet on the layout end to end: image build, first install, EEPROM, slot write, one-shot boot, verification.

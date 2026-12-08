@@ -121,3 +121,6 @@
     path: "{{ wk_injector_dir }}/ca.pem"
     timeout: 60
   when: not ansible_check_mode
+
+- name: Deliver the git hosts' ssh key to the controller's own ~/.ssh
+  ansible.builtin.import_tasks: ../../workstation/tasks/sshkey.yml

@@ -9,9 +9,9 @@ is refused meanwhile. Killed and typed again, it remakes the workspace from wher
 
 `wk new <ws> <repo>` makes a workspace of another git repository instead, named by its address on a host wk holds
 a login for, which is its origin as typed: `git@github.com:<owner>/<name>.git` or
-`ssh://git@gitlab.igalia.com:4429/<path>.git` goes over ssh with your key: the one in the ssh agent of the
-workstation this is typed on, which wk's line forwards for this command alone (nothing rests on the server; one key,
-registered with the host once), and
+`ssh://git@gitlab.igalia.com:4429/<path>.git` goes over ssh with the one ssh key the store holds (`ssh-key`),
+given to this command as the logins are and held by an ssh agent of its own for as long as it runs (nothing rests on
+the server; the key is registered with each host once, `wk key check`), and
 `https://github.com/<owner>/<name>.git` over HTTPS with the store's login for that host, asked of the controller as
 `wk enter` asks and held by that one git process. The token reads public repositories; a private one is named by
 its ssh address. An agent's `wk new` holds no login and no key, and reaches a public repository alone. `wk enter`,
@@ -24,7 +24,7 @@ from wk.api import client
 from wk.core.decl import SERVERS, Command
 from wk.workspace import lifecycle, repo
 
-COMMAND = Command(on=SERVERS, takes=("ws", "repo?"), runs=True, person=True)
+COMMAND = Command(on=SERVERS, takes=("ws", "repo?"), runs=True)
 
 
 def main(args, inv):

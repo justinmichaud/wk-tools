@@ -1,3 +1,4 @@
+from wk.core.machine import Result
 import unittest
 from unittest import mock
 
@@ -19,6 +20,27 @@ class TestKeySet(unittest.TestCase):
         r = self.set("github-token", TOKEN + "\n", GOOD)
         self.assertEqual((r.code, r.effects, self.w.secrets.values), (0, ["[store] secret put github-token"], {"github-token": TOKEN}))
         self.assertIn("==> stored github-token: as me, and it can open a pull request on WebKit/WebKit; `wk machine setup <server>` delivers it\n", r.err)
+
+    def test_new_makes_the_ssh_key_here_stores_it_and_says_what_each_host_answered(self):
+        """The person, 2026-12-08: the one key, made and stored on the controller, probed, then delivered."""
+        w = world()
+        key = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"
+
+        def keygen(call):
+            with open(call.argv[-1], "w") as f:
+                f.write(key + "\n")
+            return ""
+        w.machines["vault"].on(("ssh-keygen", "-q"), keygen)
+        w.machines["vault"].on(("ssh-keygen", "-y"), "ssh-ed25519 AAAAC3Nz wk git\n")
+        w.machines["vault"].on(("ssh",), lambda call: Result(255, "", "%s: Permission denied (publickey).\n" % call.argv[-1]))
+        r = w.wk("key", "set", "ssh-key", "--new")
+        self.assertEqual((r.code, w.secrets.values.get("ssh-key")), (0, key), r.err)
+        self.assertIn("ssh-key is stored; refused by GitHub (https://github.com/settings/ssh/new registers one, and an organization that enforces SSO authorizes it there too); "
+                      "Igalia GitLab (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): register its public half there, `ssh-ed25519 AAAAC3Nz wk git`",
+                      r.err)
+        self.assertNotIn("b3BlbnNzaC1rZXktdjEAAAAA", r.out + r.err + "\n".join(r.calls))
+        r = w.wk("key", "set", "github-token", "--new")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: github-token is made by its issuer, not here: `wk key set github-token`"))
 
     def test_the_value_is_never_in_an_argv_a_log_line_or_the_output(self):
         r = self.set("github-token", TOKEN, GOOD)
@@ -112,13 +134,13 @@ class TestKeyCheck(unittest.TestCase):
         answers[("GET", GH + "/users/me")] = (200, {})
         with Http(answers).patch():
             r = w.wk("key", "check")
-        rows = [line.split(None, 3) for line in r.out.splitlines()[:-1]]      # the last line points at the ssh key, no entry
+        rows = [line.split(None, 3) for line in r.out.splitlines()]
         self.assertEqual((r.code, r.effects, [row[:3] for row in rows]),
                          (0, [], [["github-user", "present", "ok"], ["github-token", "present", "ok"], ["igalia-gitlab-token", "absent", "-"],
                               ["bugzilla-user", "absent", "-"],
                                   ["bugzilla-password", "absent", "-"], ["litellm-key", "absent", "-"], ["claude-login", "absent", "-"],
                                   ["tailnet-auth-key", "present", "unknown"], ["tailnet-api-key", "absent", "-"], ["wifi-ssid", "absent", "-"],
-                                  ["wifi-psk", "absent", "-"], ["sudo-password", "absent", "-"], ["bmc/lin/user", "present", "unknown"]]))
+                                  ["wifi-psk", "absent", "-"], ["sudo-password", "absent", "-"], ["ssh-key", "absent", "-"], ["bmc/lin/user", "present", "unknown"]]))
         self.assertEqual(rows[3][3], "your https://bugs.webkit.org login, an email address: `wk key set bugzilla-user`")
         self.assertNotIn(TOKEN, r.out + r.err)
 
@@ -132,8 +154,3 @@ class TestKeyCheck(unittest.TestCase):
     def test_key_alone_is_key_check(self):
         self.assertEqual(world().wk("key").out, world().wk("key", "check").out)
 
-    def test_the_last_line_points_at_the_ssh_key_which_no_store_holds(self):
-        """The person looked for the key here, 2026-12-08: it is the workstation's agent's, read by `wk doctor` there."""
-        self.assertEqual(world().wk("key", "check").out.splitlines()[-1],
-                         "ssh key                      -        -        not stored: the workstation's ssh agent holds it and wk forwards it; "
-                         "`wk doctor` there says whether each git host accepts it")

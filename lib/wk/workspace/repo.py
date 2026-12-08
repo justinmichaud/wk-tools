@@ -2,8 +2,8 @@
 
 One rule: a repository's address is used as the person gave it, for the clone, every fetch and every push alike. An
 ssh address (`git@<host>:<path>`, `ssh://git@<host>/<path>`, or for a host whose ssh is on a port of its own
-`ssh://git@<host>:<port>/<path>` and no other) goes over ssh with a key of the person's: the ssh agent wk's line
-forwards from the workstation the command is typed on, and nothing of it rests on a server. An
+`ssh://git@<host>:<port>/<path>` and no other) goes over ssh with the store's one ssh key, given to a person's command
+as the logins are and held by an agent of the command's own, and nothing of it rests on a server. An
 `https://` address goes over HTTPS with the login the store holds for its host, which a person's command is given for
 that one git process. Both must be on a host wk holds a login for (wk.creds.rules.HOSTS): any other host is refused.
 There is no rewriting of one into the other: what the token cannot read is named by its ssh address."""

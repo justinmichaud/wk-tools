@@ -66,12 +66,9 @@ class TestDoctor(Toy):
         self.w.machines["vault"].files["/rows/injector"] = "ok|login held|"
         self.assertEqual(self.doctor(on="vault").out, "vault\n  ok       injector       login held\n")
 
-    def test_typed_on_a_workstation_it_reports_the_workstations_own_rows(self):
-        """2026-12-08: the ssh key the git hosts accept is the workstation's, so its doctor runs there (wk.creds.hooks)."""
-        self.w.machines["desk"].on(("ssh",), Result(255, "", "git@github.com: Permission denied (publickey).\n"))
-        r = self.doctor(on="desk")
-        self.assertNotIn("wk doctor runs on", r.err)
-        self.assertEqual((r.code, r.out.splitlines()[0]), (0, "desk"))     # its rows are the credentials' (tests/test_creds_hooks.py)
+    def test_it_is_not_typed_on_a_workstation(self):
+        self.assertIn("error: wk doctor runs on the controller or a Linux server or a Mac server (lin, mac, vault), and this is desk",
+                      self.doctor(on="desk").err)
 
 
 class TestDoctorWorkspace(Toy):

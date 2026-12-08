@@ -107,12 +107,17 @@ two is a bug.
   an explosion in cases"): a repository's address is used as the person gave
   it, for the clone, every fetch and every push alike. An HTTPS address goes
   with the session's login for its host through a credential helper; an ssh
-  address goes with a key of the person's, the one in the ssh agent of the
-  workstation the command is typed on, which wk's line forwards to the
-  server for that one command (`ssh -A`; nothing of it rests there): one
-  key, kept on the workstation and registered with the host once (the
-  person, 2026-12-08: no key made by hand on each machine). Nothing
-  rewrites one into the other: what the
+  address goes with the one ssh key for every git host: the store's
+  `ssh-key` on the controller (`wk key set ssh-key --new` makes it), given
+  to a person's session on any machine as the logins are (`WK_SSH_KEY`,
+  asked of the controller, held by an ssh agent started for that shell or
+  that one git process and gone with it, the variable unset before the
+  command runs), and to no agent's session (the person, 2026-12-08:
+  "Humans should get the key, agents should not"). The credentials role
+  copies it to each workstation's and the controller's `~/.ssh` as the
+  person's backup, where agents do not run, and to no server. It is
+  registered with each host once, its public half, which `wk key check`
+  prints and probes. Nothing rewrites one address into the other: what the
   token cannot read (a private repository of an organization it was never
   granted) is named by its ssh address. A person's `wk new <ws> <repo>` and
   `wk sync` of a repository that is not WebKit's ask for the logins the same
@@ -411,13 +416,11 @@ converges. A half-made workspace is wiped, never repaired.
   shorthand. The checkout's `origin` is the address as typed, which `wk new`
   says ("over ssh, with your key" or "over HTTPS, with the store's login"):
   a plain `git clone` of it, no mirror, the branch the clone checks out,
-  `origin` alone. A server holds no ssh key a git host knows (its own
-  reaches a Mac alone: Fleet); for a person's `wk new`, `wk enter` and `wk
-  sync` typed from a workstation, wk's line forwards the workstation's ssh
-  agent to the server (Command.person, `ssh -A`), so a key of theirs reaches
-  the host for as long as the command runs, and GitHub's ssh host keys are
-  wk's known_hosts resolver's answer (its published /meta), so a machine
-  that never saw the host clones all the same. An agent's session is started
+  `origin` alone. A server holds no ssh key at rest (its own reaches a Mac
+  alone: Fleet); a person's `wk new`, `wk enter` and `wk sync` are given the
+  store's key for the command, and GitHub's ssh host keys are wk's
+  known_hosts resolver's answer (its published /meta), so a machine that
+  never saw the host clones all the same. An agent's session is started
   with no agent socket and no login.
 - **The login a clone and a fetch go with.** One rule for every host: the
   git that clones or fetches a repository that is not WebKit's has its

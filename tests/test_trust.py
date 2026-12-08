@@ -202,7 +202,7 @@ class TestAnAgentStartsWithNone(unittest.TestCase):
             self.skipTest("live: no git here")
         self.w.machines["lin"].files[session.claude_bin(HOME)] = "claude"
         self.w.secrets.values.update({"github-user": "gh-user-7", "github-token": "ghp_t", "bugzilla-user": "bz-7@example.org", "bugzilla-password": "b pw 7",
-                                      "igalia-gitlab-token": "glpat-7"})
+                                      "igalia-gitlab-token": "glpat-7", "ssh-key": "-----BEGIN OPENSSH PRIVATE KEY-----\nk\n-----END OPENSSH PRIVATE KEY-----"})
         held = server.answer(self.w.inv("vault"), "POST", "/logins", None, self.w.confs["lin"])[1]["env"]
         self.assertEqual(set(held), set(human.names()))
         for agent in session.START:

@@ -57,7 +57,7 @@ class TestAHostAdded(unittest.TestCase):
     def test_a_host_with_a_token_alone_answers_git_with_it_under_any_name_and_a_push_goes_to_the_address_as_typed(self):
         r = self.git(["credential", "fill"], {"LAB_TOKEN": "l4b"}, "protocol=https\nhost=lab.example.test\n\n")
         self.assertEqual((r.returncode, r.stdout.splitlines()[-2:]), (0, ["username=wk", "password=l4b"]), r.stderr)
-        self.assertEqual(human.env()[-3], ("LAB_TOKEN", "lab-token"))
+        self.assertIn(("LAB_TOKEN", "lab-token"), human.env())
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(self.git(["init", "--quiet", tmp], {}).returncode, 0)
             for typed, pushed in (("ssh://git@lab.example.test:2200/o/n.git", "ssh://git@lab.example.test:2200/o/n.git"),
@@ -192,3 +192,46 @@ class TestARepositoryThatAsksForALogin(unittest.TestCase):
         lifecycle.fetch_other(self.inv(), self.ws("x"), {"FORGE_TOKEN": "t0ken"})
         self.assertEqual(self.git("x", "log", "--format=%s", "origin/trunk"), (0, "two\none"))
         self.assertEqual(lifecycle.unsaved(Local(), self.ws("x")), "")
+
+
+class TestTheSessionsKey(unittest.TestCase):
+    """The store's ssh key given to a person's command (WK_SSH_KEY) is held by an ssh agent started for the command and gone
+    with it, the variable unset before the command (wk.creds.human.KEYED); with no key the command runs as it is. Run
+    by a real sh, ssh-keygen, ssh-agent and ssh-add."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        path = os.path.join(self.tmp.name, "k")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wk git", "-f", path], check=True)
+        with open(path) as f:
+            self.key = f.read()
+        self.fingerprint = subprocess.run(["ssh-keygen", "-lf", path], capture_output=True, text=True, check=True).stdout.split()[1]
+
+    def run_keyed(self, env):
+        argv = human.keyed(["sh", "-c", 'ssh-add -l 2>&1; echo "var=${WK_SSH_KEY-unset}"; echo "sock=${SSH_AUTH_SOCK-none}"'])
+        return subprocess.run(argv, env=dict(os.environ, **env), capture_output=True, text=True)
+
+    def test_with_the_key_the_command_runs_under_an_agent_that_holds_it_and_the_variable_is_gone(self):
+        r = self.run_keyed({"WK_SSH_KEY": self.key, "SSH_AUTH_SOCK": ""})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(self.fingerprint, r.stdout)
+        self.assertIn("var=unset\n", r.stdout)
+        self.assertNotIn("sock=none", r.stdout)
+        self.assertNotIn(self.key.splitlines()[1], r.stdout + r.stderr, "the key's text is nowhere in the command's words")
+
+    def test_without_the_key_the_command_runs_as_it_is(self):
+        env = {k: v for k, v in os.environ.items() if k not in ("WK_SSH_KEY", "SSH_AUTH_SOCK")}
+        argv = human.keyed(["sh", "-c", 'echo "var=${WK_SSH_KEY-unset}"; echo "sock=${SSH_AUTH_SOCK-none}"'])
+        r = subprocess.run(argv, env=env, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, "var=unset\nsock=none\n"), r.stderr)
+
+    def test_gits_line_is_keyed_and_the_entered_shell_too(self):
+        self.assertEqual(human.git()[:4], ["sh", "-c", human.KEYED, "sh"])
+        self.assertEqual(human.git()[4:7], ["env", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + human.GIT_SSH])
+        from wk.workspace import drivers
+        r = subprocess.run(["sh", "-c", drivers.ENTER, self.tmp.name, self.tmp.name + "/no-env.sh", "-c", 'ssh-add -l; echo "var=${WK_SSH_KEY-unset}"'],
+                           env=dict(os.environ, WK_SSH_KEY=self.key, SHELL="/bin/sh", SSH_AUTH_SOCK=""), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(self.fingerprint, r.stdout)
+        self.assertIn("var=unset", r.stdout)

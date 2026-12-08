@@ -174,14 +174,17 @@ class TestNewOfAnotherRepository(unittest.TestCase):
 
     def test_a_clone_of_an_ssh_address_refused_names_the_key_that_reaches_it_whatever_login_the_store_holds(self):
         """One rule: an ssh address goes with a key of the person's, never with the token (the person, 2026-12-08)."""
-        key = ("    it is an ssh address, so what reaches Igalia GitLab is a key it knows (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): "
-               "the one in the ssh agent of the workstation this is typed on, which wk's line forwards (`ssh-add -l` lists it; `wk doctor` there "
-               "says whether Igalia GitLab accepts it)\n"
-               "    `wk new x %s` again remakes it\n" % IGALIA)
-        self.assertEqual(self.refused(IGALIA), key)
+        none = ("    it is an ssh address, so what reaches Igalia GitLab is the store's ssh key, and this command was given none: "
+                "`wk key set ssh-key --new`, typed on vault, makes and stores one\n    `wk new x %s` again remakes it\n" % IGALIA)
+        self.assertEqual(self.refused(IGALIA), none)
         self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20
-        self.assertEqual(self.refused(IGALIA), key)
-        self.assertIn("what reaches GitHub is a key it knows (https://github.com/settings/ssh/new registers one, and an organization that enforces SSO "
+        self.assertEqual(self.refused(IGALIA), none, "the token is no key")
+        self.w.secrets.values["ssh-key"] = "-----BEGIN OPENSSH PRIVATE KEY-----\nk\n-----END OPENSSH PRIVATE KEY-----"
+        self.assertEqual(self.refused(IGALIA), "    it is an ssh address, so what reaches Igalia GitLab is the store's ssh key, which this command held: "
+                                               "`wk key check`, typed on vault, says whether Igalia GitLab accepts it and prints its public half to register "
+                                               "(https://gitlab.igalia.com/-/user_settings/ssh_keys registers one)\n    `wk new x %s` again remakes it\n" % IGALIA)
+        self.assertIn("what reaches GitHub is the store's ssh key, which this command held: `wk key check`, typed on vault, says whether GitHub accepts it "
+                      "and prints its public half to register (https://github.com/settings/ssh/new registers one, and an organization that enforces SSO "
                       "authorizes it there too)", self.refused())
 
     def test_a_clone_of_an_https_address_refused_names_the_login_to_store_or_the_check_and_the_ssh_address_a_key_reaches(self):
@@ -230,6 +233,3 @@ class TestNewOfAnotherRepository(unittest.TestCase):
         server(w)
         r = w.wk("--on", "lin", "new", "x", JSPI)
         self.assertEqual((r.code, r.effects[-4:]), (0, OTHER))
-        # The workstation's ssh agent goes with the command (Command.person): an ssh address is reached with the person's key.
-        forwarded = [c for c in w.machines["lin"].calls if "new" in c.argv[:3] and c.argv[0] == "wk"]
-        self.assertEqual([c.agent for c in forwarded], [True], forwarded)

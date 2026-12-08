@@ -66,22 +66,37 @@ def ssh_prefixes(host):
 # and a host's key is wk's known_hosts.py's answer (GitHub's published keys; a tailnet node's), so a machine whose
 # known_hosts never saw the host clones all the same.
 GIT_SSH = "ssh -o BatchMode=yes -o KnownHostsCommand=%s %%H" % KNOWN_HOSTS
+# The one ssh key for the git hosts travels to a person's session as WK_SSH_KEY, a login like the tokens (the store's
+# `ssh-key`, asked of the controller, never an agent's: the person, 2026-12-08). A command of the session's that git may
+# run over ssh runs under an ssh agent of its own that holds it, started for the command and gone with it (`ssh-agent
+# <command>`), the variable unset before the command so the key's text is in no process's environment but the
+# agent's memory; with no key in the environment the command runs as it is. $0 is sh's, then the command.
+KEYED = ('if [ -n "${WK_SSH_KEY-}" ]; then exec ssh-agent sh -c \'printf "%s\\n" "$WK_SSH_KEY" | ssh-add -q - 2>/dev/null; unset WK_SSH_KEY; '
+         'exec "$@"\' sh "$@"; fi; exec "$@"')
+
+
+def keyed(argv):
+    """`argv` run under the session's ssh key where the environment carries one (KEYED), as it is where not."""
+    return ["sh", "-c", KEYED, "sh"] + list(argv)
 
 
 def git():
     """The start of a git line that is answered a login by the hosts' helpers alone, from the environment it is run
     with, and asks nobody at a terminal: what clones and fetches a repository that is not WebKit's. The helpers are that
     one command's configuration, and what they answer with is that one process's environment: nothing is written, and a
-    process given no login is refused by name where a repository asks for one. An ssh address is reached with the key
-    the process's own ssh agent holds, and asks nobody either."""
-    return (["env", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + GIT_SSH, "git"]
-            + [word for key, value in helpers() for word in ("-c", "%s=%s" % (key, value))])
+    process given no login is refused by name where a repository asks for one. An ssh address is reached with the
+    session's key (WK_SSH_KEY, KEYED: an agent of the command's own), and asks nobody either."""
+    return keyed(["env", "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=" + GIT_SSH, "git"]
+                 + [word for key, value in helpers() for word in ("-c", "%s=%s" % (key, value))])
+
+
+SSH_KEY_ENV = (("WK_SSH_KEY", "ssh-key"),)
 
 
 def env():
-    """((variable, the credential's name in the store), ...): each host's login, then Bugzilla's."""
+    """((variable, the credential's name in the store), ...): each host's login, then Bugzilla's, then the ssh key."""
     return tuple((var, rule.name) for host in rules.HOSTS for rule, held in ((host.user, host.user_env), (host.token, host.token_env))
-                 if rule for var in held) + BUGZILLA_ENV
+                 if rule for var in held) + BUGZILLA_ENV + SSH_KEY_ENV
 
 
 def names():

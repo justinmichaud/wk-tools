@@ -134,3 +134,6 @@
   ansible.builtin.import_tasks: checkout.yml
   vars:
     wk_workstation_src: "{{ ansible_facts['env']['HOME'] }}/{{ wk_workstation_checkout }}"
+
+- name: Deliver the git hosts' ssh key, the person's backup copy
+  ansible.builtin.import_tasks: sshkey.yml

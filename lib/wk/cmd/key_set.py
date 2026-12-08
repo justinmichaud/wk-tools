@@ -7,25 +7,30 @@ unless its shape is wrong or its issuer refuses it (`--force` stores what an iss
 answer is said so.
 
 The names: github-user, github-token, bugzilla-user, bugzilla-password, litellm-key, claude-login, tailnet-auth-key,
-tailnet-api-key, wifi-ssid, wifi-psk, sudo-password, bmc/<machine>/user, bmc/<machine>/password and
-mac/<machine>/password.
+tailnet-api-key, wifi-ssid, wifi-psk, sudo-password, ssh-key (`--new` makes one here), bmc/<machine>/user,
+bmc/<machine>/password and mac/<machine>/password.
 `wk key check` says what each is for. litellm-key is the one an agent session can read."""
 
 import getpass
 
-from wk.core.act import info
-from wk.core.decl import CONTROLLER, Command
+from wk.core.act import die, info
+from wk.core.decl import CONTROLLER, Command, Opt
 from wk.creds import rules
 
-COMMAND = Command(on=CONTROLLER, takes=("name",))
+COMMAND = Command(on=CONTROLLER, takes=("name",), opts=(Opt("--new", "make a new one here (the ssh key: ssh-keygen) instead of reading one"),))
 
 
 def main(args, inv):
     rule = rules.find(args.name)
-    if rule.page and inv.stdin.isatty():
-        info("%s makes one, its name and scopes filled in: %s" % (rule.name, rule.page))
-    value = (getpass.getpass("%s (%s): " % (rule.name, rule.what)) if inv.stdin.isatty() else inv.stdin.read()).strip()
-    said = rules.keep(inv, rule, value)
+    if args.new:
+        if rule.make is None:
+            die("%s is made by its issuer, not here: %s" % (rule.name, rule.set_by))
+        value = rule.make(rules.context(inv)).strip()
+    else:
+        if rule.page and inv.stdin.isatty():
+            info("%s makes one, its name and scopes filled in: %s" % (rule.name, rule.page))
+        value = (getpass.getpass("%s (%s): " % (rule.name, rule.what)) if inv.stdin.isatty() else inv.stdin.read()).strip()
+    said = rules.keep(inv, rule, value, made=args.new)
     # The claude.ai login goes to the injector, here, and to no server.
     here = inv.fleet.here.name
     delivers = ("`wk machine setup %s --stage controller` gives it to the injector; `wk key login`, typed on %s, makes a login, "

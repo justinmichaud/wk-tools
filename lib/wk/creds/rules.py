@@ -16,6 +16,7 @@ import urllib.parse
 from typing import Callable, Optional
 
 from wk.core.act import barrier, die, warn
+from wk.core.machine import KNOWN_HOSTS
 from wk.creds import injector, net
 from wk.webkit import PROJECT
 
@@ -40,6 +41,7 @@ class Context:
     now: float
     litellm: Optional[str]
     controller: str = "the controller"
+    run: Optional[Callable] = None      # runs a command on the controller (ssh, ssh-keygen): the ssh key's probe and making
 
 
 @dataclasses.dataclass(frozen=True)
@@ -50,6 +52,7 @@ class Rule:
     probe: Callable
     how: str = ""       # how a person stores it, when not `wk key set <name>`
     page: str = ""      # where its issuer makes one, filled in as far as the issuer's URL allows
+    make: Optional[Callable] = None     # makes a new value here (`wk key set <name> --new`), given the Context; None where only an issuer makes one
 
     @property
     def set_by(self):
@@ -258,6 +261,67 @@ def unasked(why):
 
 
 INSTALL_ASKS = "it is first used by `wk machine install`, whose --dry-run asks the store and the BMC"
+
+# The one ssh key for every git host (the person, 2026-12-08: stored on the controller, forwarded everywhere, copied to
+# the workstation as its backup, and never sent to an agent): an OpenSSH private key, made here by ssh-keygen (`wk key
+# set ssh-key --new`), delivered by the credentials role to a workstation's and the controller's ~/.ssh and loaded into
+# their ssh agent by env.sh (a person's shell alone), which wk's line forwards to a server for a person's clone, fetch
+# and push; no server holds it. The probe asks each host with it (`ssh -i <the key> -T git@<host>`) whether it accepts
+# it: a host that refuses wants its public half registered, which the probe prints.
+SSH_KEY_FILE = "wk_git_ed25519"
+KEY_HEAD = "-----BEGIN OPENSSH PRIVATE KEY-----"
+
+
+def ssh_key_check(value):
+    lines = value.strip().splitlines()
+    return None if len(lines) >= 3 and lines[0] == KEY_HEAD and lines[-1] == "-----END OPENSSH PRIVATE KEY-----" else \
+        "an OpenSSH private key starts with %s; `wk key set ssh-key --new` makes one" % KEY_HEAD
+
+
+def ssh_key_probe(value, ctx):
+    if ctx.run is None:
+        return UNKNOWN, "no way to run ssh here"
+    import os, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, SSH_KEY_FILE)
+        with open(path, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(value.strip() + "\n")
+        public = ctx.run(["ssh-keygen", "-y", "-f", path])
+        if not public.ok:
+            return BAD, "ssh-keygen reads no key in it: %s" % (public.err.strip() or "exit %d" % public.rc)
+        accepted, refused, unknown = [], [], []
+        for host in HOSTS:
+            if not host.greets:
+                continue
+            argv = (["ssh", "-i", path, "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                     "-o", "KnownHostsCommand=%s %%H" % KNOWN_HOSTS] + (["-p", str(host.ssh_port)] if host.ssh_port else []) + ["-T", "git@" + host.host])
+            r = ctx.run(argv)
+            said = (r.out + r.err).strip()
+            if host.greets in said:
+                accepted.append(host.name)
+            elif "Permission denied" in said:
+                refused.append("%s (%s)" % (host.name, host.keys))
+            else:
+                unknown.append("%s: %s" % (host.name, said.splitlines()[-1][:120] if said else "nothing said"))
+    pub = public.out.strip()
+    if refused:
+        return BAD, "refused by %s: register its public half there, `%s`%s" % ("; ".join(refused), pub, "; accepted by %s" % ", ".join(accepted) if accepted else "")
+    if unknown:
+        return UNKNOWN, "%s did not answer: %s%s" % ("one host" if len(unknown) == 1 else "hosts", "; ".join(unknown), "; accepted by %s" % ", ".join(accepted) if accepted else "")
+    return OK, "accepted by %s; its public half is `%s`" % (", ".join(accepted), pub)
+
+
+def ssh_key_make(ctx):
+    """A new ed25519 key with no passphrase (the agent holds it; a passphrase would ask at every forwarded use), as its text."""
+    import os, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, SSH_KEY_FILE)
+        r = ctx.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wk git", "-f", path])
+        if not r.ok:
+            die("ssh-keygen made no key: %s" % (r.err.strip() or "exit %d" % r.rc))
+        with open(path) as f:
+            return f.read()
 # The variables are those git-webkit reads a host's login from (webkitcorepy.credentials: <HOST>_USERNAME, <HOST>_TOKEN),
 # and gh's own.
 # Igalia's GitLab (measured from ante, moose and tolken, 2026-12-02: HTTPS on 443 answers a clone with `401`, `Basic
@@ -293,6 +357,8 @@ OTHERS = (
     Rule("wifi-psk", "that WiFi network's passphrase", wifi_psk_check, unasked(INSTALL_ASKS)),
     Rule("sudo-password", "the password sudo asks for on a server whose system `wk machine install` replaces; one it installed asks for none",
          one_line, unasked(INSTALL_ASKS)),
+    Rule("ssh-key", "the one ssh key the git hosts accept: a workstation's agent holds it and wk forwards it for a person's clone, fetch "
+         "and push over ssh; never a server's, never an agent's", ssh_key_check, ssh_key_probe, "`wk key set ssh-key --new` makes one", make=ssh_key_make),
 )
 BMC_WHAT = "one half of the login of a server's BMC, which `wk machine install` installs it through"
 MAC_WHAT = "the password of a Mac server's account, which `wk machine setup` has the Mac log in with by itself"
@@ -301,18 +367,21 @@ SETUP_ASKS = "it is first used by `wk machine setup`, and `wk doctor` on the Mac
 
 def context(inv):
     store = inv.secrets()
-    return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name)
+    return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name, inv.here.run)
 
 
-def keep(inv, rule, value):
+def keep(inv, rule, value, made=False):
     """Store `value` as `rule`'s credential, after checking it: refused when its shape is wrong, a barrier when its
-    issuer refuses it, stored and said to be unverified when the issuer did not answer. Returns what to say: "stored
-    <name>" and the probe's verdict."""
+    issuer refuses it, stored and said to be unverified when the issuer did not answer. One `made` here (`--new`, the
+    ssh key) is stored whatever the hosts answer: none knows it yet, and the probe's words say what to register where.
+    Returns what to say: "stored <name>" and the probe's verdict."""
     why = rule.check(value)
     if why:
         die("that is not %s: %s\n    nothing is stored" % (rule.what, why))
     verdict, detail = rule.probe(value, context(inv))
-    if verdict == BAD:
+    if verdict == BAD and made:
+        warn("%s is stored; %s" % (rule.name, detail))
+    elif verdict == BAD:
         barrier("%s: %s\n    nothing is stored" % (rule.name, detail))
     if verdict == UNKNOWN:
         warn("%s is stored unverified: %s" % (rule.name, detail))

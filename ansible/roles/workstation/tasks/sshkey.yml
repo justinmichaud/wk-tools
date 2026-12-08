@@ -1,0 +1,28 @@
+---
+# The one ssh key for the git hosts (the store's `ssh-key`; the person, 2026-12-08: stored on the controller, a second
+# copy on the workstation as backup, where agents do not run): to a workstation's and the controller's ~/.ssh as
+# wk_git_ed25519, its public half beside it, which env.sh loads into a person's shell's agent. A person's session on a
+# server is given it by the controller for the session alone (wk enter, wk new, wk sync: WK_SSH_KEY); no server holds
+# it, and an agent's session is given none. Imported by the workstation's and the controller's roles alone (the trust
+# tests read no person's credential in a server's playbook).
+- name: Deliver the git hosts' ssh key to where a person types
+  when: "(wk_store ~ '/ssh-key') is file"
+  no_log: true
+  block:
+    - name: Make ~/.ssh
+      ansible.builtin.file:
+        path: "{{ ansible_facts['env']['HOME'] }}/.ssh"
+        state: directory
+        mode: "0700"
+
+    - name: Write the key
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.file', wk_store ~ '/ssh-key') }}\n"
+        dest: "{{ ansible_facts['env']['HOME'] }}/.ssh/wk_git_ed25519"
+        mode: "0600"
+      diff: false
+
+    - name: Write its public half
+      ansible.builtin.shell:
+        cmd: 'ssh-keygen -y -f "$HOME/.ssh/wk_git_ed25519" > "$HOME/.ssh/wk_git_ed25519.pub.new" && mv "$HOME/.ssh/wk_git_ed25519.pub.new" "$HOME/.ssh/wk_git_ed25519.pub"'
+      changed_when: false

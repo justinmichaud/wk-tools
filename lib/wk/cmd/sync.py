@@ -11,7 +11,7 @@ from wk.core.act import info
 from wk.core.decl import SERVERS, Command
 from wk.workspace import lifecycle, mirror
 
-COMMAND = Command(on=SERVERS, takes=("ws?",), runs=True, person=True)
+COMMAND = Command(on=SERVERS, takes=("ws?",), runs=True)
 
 
 def main(args, inv):

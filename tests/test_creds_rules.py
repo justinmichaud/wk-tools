@@ -7,6 +7,7 @@ import unittest
 from tests.credsworld import TOKEN, URL, Http, login
 from wk.agent import session
 from wk.core.errors import Refused
+from wk.core.machine import Result
 from wk.creds import injector, net, rules
 from wk.creds.rules import BAD, OK, UNKNOWN
 
@@ -38,12 +39,12 @@ class Rules(unittest.TestCase):
 class TestFind(Rules):
     def test_every_rule_says_what_it_is_for(self):
         self.assertEqual([r.name for r in rules.every()], ["github-user", "github-token", "igalia-gitlab-token", "bugzilla-user", "bugzilla-password", "litellm-key",
-                                                         "claude-login", "tailnet-auth-key", "tailnet-api-key", "wifi-ssid", "wifi-psk", "sudo-password"])
+                                                         "claude-login", "tailnet-auth-key", "tailnet-api-key", "wifi-ssid", "wifi-psk", "sudo-password", "ssh-key"])
         self.assertTrue(all(r.what for r in rules.every()))
 
     def test_an_unknown_name_is_refused_naming_the_names(self):
         for name in ("bogus", "deploy-key/o/r", "rotate-key"):
-            with self.assertRaisesRegex(Refused, "no credential is named %s: the names are github-user, .*, sudo-password, "
+            with self.assertRaisesRegex(Refused, "no credential is named %s: the names are github-user, .*, ssh-key, "
                                                  r"bmc/<machine>/user\|password and mac/<machine>/password" % name):
                 rules.find(name)
 
@@ -227,3 +228,58 @@ class TestInstall(Rules):
                 rules.find(name)
 
 
+KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"
+
+
+class TestSshKey(Rules):
+    """The one ssh key for the git hosts (2026-12-08): checked for its shape, probed against each host with it, made here."""
+
+    def runs(self, answers):
+        calls = []
+
+        def run(argv):
+            calls.append(list(argv))
+            if argv[0] == "ssh-keygen" and argv[1] == "-y":
+                return Result(0, "ssh-ed25519 AAAAC3Nz wk git\n")
+            return answers.get(argv[-1], Result(255, "", "ssh: connect to host: Network is unreachable\n"))
+        return run, calls
+
+    def test_its_shape_is_an_openssh_private_key(self):
+        self.assertIsNone(rules.ssh_key_check(KEY))
+        self.assertIn("starts with -----BEGIN OPENSSH PRIVATE KEY-----; `wk key set ssh-key --new` makes one", rules.ssh_key_check("ghp_abc"))
+        self.assertIn("an OpenSSH private key", rules.ssh_key_check("-----BEGIN OPENSSH PRIVATE KEY-----\n"))
+
+    def test_the_probe_asks_each_host_with_the_key_in_a_file_of_its_own_and_prints_the_public_half_to_register_where_refused(self):
+        run, calls = self.runs({"git@github.com": Result(1, "", "Hi me! You've successfully authenticated, but GitHub does not provide shell access.\n"),
+                                "git@gitlab.igalia.com": Result(255, "", "git@gitlab.igalia.com: Permission denied (publickey).\n")})
+        ctx = rules.Context(lambda n: None, 0, None, "vault", run)
+        verdict, detail = rules.ssh_key_probe(KEY, ctx)
+        self.assertEqual(verdict, rules.BAD)
+        self.assertEqual(detail, "refused by Igalia GitLab (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): register its public "
+                                 "half there, `ssh-ed25519 AAAAC3Nz wk git`; accepted by GitHub")
+        ssh = [c for c in calls if c[0] == "ssh"]
+        self.assertEqual([c[-1] for c in ssh], ["git@github.com", "git@gitlab.igalia.com"])
+        self.assertEqual(ssh[0][1:6], ["-i", ssh[0][2], "-o", "IdentitiesOnly=yes", "-o"])
+        self.assertTrue(ssh[0][2].endswith("/wk_git_ed25519"), "the key in a file of the probe's own, gone after")
+        self.assertFalse(os.path.exists(ssh[0][2]))
+        self.assertEqual(ssh[1][-4:], ["-p", "4429", "-T", "git@gitlab.igalia.com"])
+        run, _ = self.runs({"git@github.com": Result(1, "", "successfully authenticated\n"), "git@gitlab.igalia.com": Result(0, "Welcome to GitLab, @me!\n")})
+        self.assertEqual(rules.ssh_key_probe(KEY, rules.Context(lambda n: None, 0, None, "vault", run)),
+                         (rules.OK, "accepted by GitHub, Igalia GitLab; its public half is `ssh-ed25519 AAAAC3Nz wk git`"))
+        run, _ = self.runs({"git@github.com": Result(1, "", "successfully authenticated\n")})
+        verdict, detail = rules.ssh_key_probe(KEY, rules.Context(lambda n: None, 0, None, "vault", run))
+        self.assertEqual((verdict, detail), (rules.UNKNOWN, "one host did not answer: Igalia GitLab: ssh: connect to host: Network is unreachable; accepted by GitHub"))
+
+    def test_it_is_made_here_by_ssh_keygen_with_no_passphrase(self):
+        calls = []
+
+        def run(argv):
+            calls.append(list(argv))
+            with open(argv[-1], "w") as f:
+                f.write(KEY + "\n")
+            return Result(0, "")
+        self.assertEqual(rules.ssh_key_make(rules.Context(lambda n: None, 0, None, "vault", run)), KEY + "\n")
+        self.assertEqual(calls[0][:8], ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "wk git"])
+        self.assertFalse(os.path.exists(calls[0][-1]), "the file is gone with the directory")
+        self.assertEqual(rules.find("ssh-key").make, rules.ssh_key_make)
+        self.assertEqual(rules.find("ssh-key").set_by, "`wk key set ssh-key --new` makes one")
