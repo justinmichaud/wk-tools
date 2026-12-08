@@ -5984,3 +5984,10 @@ image an arm's write made on it (8.5 GB of real bytes), so `wk board flash` now 
 LAND_SLOT lands the two partitions from the stream (the builder's TABLE, EBR and SUMS give their offsets and sha256s,
 read back on the board); nothing is stored on the board; a real-sh test on a miniature image of the layout.
 rpi4.conf's address line is gone (the next install is a first install, by name).
+
+image-rpi4-64 rebuilt with the fixed units (moose task 42, 2026-12-08 01:5x, version `rpi4-64bits-mesa
+094c82c3f5fd85ce428aa12c5b948718`): wk-data.service with `DefaultDependencies=no` and `Before=local-fs.target`,
+wk-hostname by `cp /data/hostname /etc/hostname && hostname -F`, wk-wifi installing from wkdata, no
+etc-wpa_supplicant.mount; the EEPROM files as before. It is what the Pi 4's next first install writes, once a hand has
+let its SD rescue boot (the SSD unplugged for one power-cycle, then back): a watcher on moose's view of the tailnet
+queues `wk board flash rpi4 img` when the rescue answers with the SSD on its bus.
