@@ -6016,3 +6016,10 @@ dry run says). So no board of wk's had ever rebooted into a slot: wk now issues 
 `systemctl reboot --reboot-argument=<3|6>` (run.reboot_into), for an arm's boot and the Pi 3's first install, so the
 running system's own script need not be current; wk-ab's boot verb takes the same form for a person. The Pi 4 stays
 held in slot r with slot a whole; the Pi 5 (held in slot r) the same once its write runs.
+
+The Pi 5 went dark between 09:17 (held in slot r, up 5 min, no failed units) and 10:45 (its write found nothing at
+rpi5.local, then nothing at its address, the NVMe system offline too): no ping, no neighbour entry, no tailnet. Idle,
+held, on the rebuilt image. The one suspect wk can name is its bus-powered USB SSD under the Pi 5's 600 mA USB
+budget (the NVMe Ubuntu had `usb_max_current_enable=1`; the image had not): the image gains it for the Pi 5 (ab.conf).
+A hand again for the board itself: power-cycle it (and the supply had better be the 5 A one); it boots the SSD's
+rescue slot and `wk board flash rpi5 img` writes slot a once the image with the line is built.
