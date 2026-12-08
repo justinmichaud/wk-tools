@@ -166,6 +166,23 @@ class Local(Shell):
 # host keys are the ones the tailnet publishes for it (known_hosts.py), so a reinstalled server is known at once and
 # nothing is taken on first use; a shared machine off the tailnet is known by its known_hosts, as its ssh config says.
 KNOWN_HOSTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "known_hosts.py")
+# Tailscale's CLI, where a machine keeps it: on the PATH, or where the Linux package and the macOS app put it (the app's
+# own binary, which a PATH set by ansible over ssh never has: tolken's setup, 2026-12-08, `wk gc` "No such file or
+# directory: 'tailscale'"). Resolved by sh on the machine the command runs on, so a remote's is a remote's.
+TAILSCALE_SH = ('for c in tailscale /usr/bin/tailscale /usr/local/bin/tailscale /opt/homebrew/bin/tailscale '
+                '"/Applications/Tailscale.app/Contents/MacOS/Tailscale"; do if command -v "$c" >/dev/null 2>&1; then exec "$c" "$@"; fi; done; '
+                'echo "wk: no tailscale CLI on this machine (the PATH, /usr/local/bin, /opt/homebrew/bin, /Applications)" >&2; exit 127')
+
+
+def tailscale(words):
+    """The argv of `tailscale <words>` on whatever machine runs it (TAILSCALE_SH)."""
+    return ["sh", "-c", TAILSCALE_SH, "tailscale"] + list(words)
+
+
+def shown(argv):
+    """`argv` as a person reads it: `tailscale <words>` for the wrapper tailscale() makes, else as it is."""
+    argv = list(argv)
+    return argv[3:] if argv[:3] == ["sh", "-c", TAILSCALE_SH] else argv
 ALIVE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "KnownHostsCommand=%s %%H" % KNOWN_HOSTS]
 SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60"]
 # A command on a terminal has a connection of its own (ssh takes the first value given for an option): when the

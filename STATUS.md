@@ -6091,3 +6091,10 @@ flash rpi4 img` put the fleet's Wi-Fi back on wkdata (it held none), landed the 
 /dev/sda3 and /dev/sda5 from the stream and read them back, rebooted once with `--reboot-argument=3`, and the board
 answered as rpi4.local in slot a with the image's version line (450d7713...), the hold written. The first board of
 the fleet on the layout end to end: image build, first install, EEPROM, slot write, one-shot boot, verification.
+
+Tolken's setup ended twice at its last step, `wk gc --yes`, with "the controller, alce, did not answer (`tailscale ip
+-4 alce` said [Errno 2] No such file or directory: 'tailscale')": under ansible's ssh a Mac's PATH has no `tailscale`,
+only the app's own binary. Every `tailscale` wk runs (the API client and server, the doctor's row) now goes through
+machine.tailscale(), an sh line that takes the CLI from the PATH, /usr/bin, /usr/local/bin, /opt/homebrew/bin or the
+app bundle on whatever machine runs it, and says so when none is there; the fake world sees the words through it, so
+the tests' scripts stay as they were; the doctor's "did not answer" names the words.

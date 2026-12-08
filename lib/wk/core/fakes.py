@@ -6,7 +6,7 @@ import dataclasses
 import shlex
 import sys
 
-from wk.core import act, seams
+from wk.core import act, machine, seams
 from wk.core.clock import Clock
 from wk.core.errors import Unreachable
 from wk.core.machine import Machine, Result
@@ -74,6 +74,11 @@ class Call:
     timeout: object = None
 
 
+def unwrapped(argv):
+    """`tailscale <words>` as the scripts name it, where `argv` is machine.tailscale's wrapper of it."""
+    return machine.shown(argv)
+
+
 class Fake(Machine):
     """A machine in memory.
 
@@ -112,10 +117,12 @@ class Fake(Machine):
 
     def run(self, argv, **how):
         self._up()
+        argv = unwrapped(argv)
         self.journal.read(self.name, shlex.join(argv))
         return self._run(argv, strict=True, **how)
 
     def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, strict=False):
+        argv = unwrapped(argv)
         call = Call(tuple(argv), input, cwd, env, tty, timeout)
         self.calls.append(call)
         match = max((p for p in self.scripts if call.argv[:len(p)] == p), key=len, default=None)

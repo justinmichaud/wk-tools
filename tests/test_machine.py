@@ -17,6 +17,7 @@ from unittest import mock
 from tests import REACHED, ROOT
 from wk.core import act, machine
 from wk.core.errors import Refused, Unreachable
+from wk.core import machine
 from wk.core.machine import OWN, SSH, Local, Ssh
 
 
@@ -239,6 +240,22 @@ class TestSsh(OnDisk):
         self.assertEqual(self.sent("stdin"), "1\n")
         self.assertEqual(Ssh("r", "root", lan=True, password="").stdin, "")
         self.assertNotIn("sudo", Ssh("r", "root", lan=True, password="").argv(["true"])[-1])
+
+    def test_tailscales_cli_is_found_where_the_machine_keeps_it_or_the_line_says_there_is_none(self):
+        """tolken's setup, 2026-12-08: under ansible's PATH a Mac has no `tailscale`, only the app's binary."""
+        with open(os.path.join(self.dir, "tailscale"), "w") as f:
+            f.write('#!/bin/sh\necho "cli $*"\n')
+        os.chmod(os.path.join(self.dir, "tailscale"), 0o755)
+        r = Local().run(machine.tailscale(["ip", "-4", "alce"]))
+        self.assertEqual((r.rc, r.out), (0, "cli ip -4 alce\n"), r.err)
+        # None anywhere: the candidates' paths pointed off this machine (which has one at /usr/bin), the PATH holding sh alone.
+        nots = os.path.join(self.dir, "nots")
+        os.makedirs(nots)
+        os.symlink("/bin/sh", os.path.join(nots, "sh"))
+        script = machine.TAILSCALE_SH.replace("/usr/bin/", "/nonexistent/").replace("/usr/local/bin/", "/nonexistent/").replace("/opt/homebrew/bin/", "/nonexistent/").replace("/Applications/", "/nonexistent/")
+        with mock.patch.dict(os.environ, {"PATH": nots}):
+            r = Local().run(["sh", "-c", script, "tailscale", "ip", "-4"])
+        self.assertEqual((r.rc, r.err.strip()), (127, "wk: no tailscale CLI on this machine (the PATH, /usr/local/bin, /opt/homebrew/bin, /Applications)"))
 
     def test_an_interactive_run_asks_for_a_terminal_on_a_connection_of_its_own_which_ends_with_the_terminal(self):
         """ssh takes the first value given for an option, so the shared connection's path after it is not used."""

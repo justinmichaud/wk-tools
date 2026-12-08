@@ -10,6 +10,7 @@ A request that changes the record is printed, not sent, under --dry-run. A share
 the Unix socket <wk home>/run/api.sock, which the controller's tunnel forwards to the API (DESIGN.md, Shared machines)."""
 
 from wk.core import act
+from wk.core import machine
 from wk.core.act import barrier, die, info, warn
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
@@ -28,7 +29,7 @@ def controller_address(inv, m=None):
     """(the controller's tailnet address, None), or (None, why), as machine m (this one) has it. On the controller its
     own name is loopback's, from /etc/hosts, where nothing listens: the tailnet is asked for the address, everywhere."""
     name = inv.fleet.controller.name
-    r = (m or inv.here).run(["tailscale", "ip", "-4", name], timeout=ADDRESS_TIMEOUT)
+    r = (m or inv.here).run(machine.tailscale(["ip", "-4", name]), timeout=ADDRESS_TIMEOUT)
     if not r.ok or not r.out.split():
         return None, "`tailscale ip -4 %s` said %s" % (name, (r.err or r.out).strip() or "nothing")
     return r.out.split()[0], None

@@ -7,6 +7,7 @@ import re
 import shlex
 
 from wk.core import hooks
+from wk.core import machine
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.agent import session
 from wk.core.machine import TIMED_OUT
@@ -31,7 +32,7 @@ def tool(m, name, argv, remedy, timeout=30, env=None):
     r = m.run(argv, timeout=timeout, env=env)
     said = (r.out or r.err).strip().split("\n")[0]
     if r.rc == TIMED_OUT:
-        return DoctorRow(name, UNKNOWN, "`%s` did not answer in %ds" % (shlex.join(argv), timeout), remedy)
+        return DoctorRow(name, UNKNOWN, "`%s` did not answer in %ds" % (shlex.join(machine.shown(argv)), timeout), remedy)
     return DoctorRow(name, OK if r.ok else MISSING, said, remedy)
 
 
@@ -272,7 +273,7 @@ def controller(inv, conf):
     return [tool(m, "ssh", ["ssh", "-V"], apt % "openssh-client"),
             host_keys(m, conf.name, inv.root, "wk machine setup %s --stage controller" % conf.name, apt % "openssh-client"),
             tool(m, "git", ["git", "--version"], apt % "git"),
-            tool(m, "tailscale", ["tailscale", "status", "--peers=false"], "install Tailscale, then `tailscale up`", TAILSCALE_TIMEOUT),
+            tool(m, "tailscale", machine.tailscale(["status", "--peers=false"]), "install Tailscale, then `tailscale up`", TAILSCALE_TIMEOUT),
             tool(m, "ansible", ["ansible-playbook", "--version"], ansible.INSTALL, env=ansible.LOCALE),
             tool(m, "xorriso", ["xorriso", "-version"], apt % "xorriso"),
             tool(m, "qemu-nbd", ["qemu-nbd", "--version"], apt % "qemu-utils"),

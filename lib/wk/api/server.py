@@ -20,6 +20,7 @@ import threading
 from wk.api import client, names
 from wk.core.act import die, info
 from wk.core.conf import THE
+from wk.core import machine
 from wk.core.errors import NEEDS_PERSON, Refused
 from wk.creds import human
 from wk.workspace.lifecycle import NAME
@@ -31,7 +32,7 @@ IDLE_TIMEOUT = 30
 
 def caller(inv, address):
     """The asker's conf, or why there is none."""
-    r = inv.here.run(["tailscale", "whois", "--json", address], timeout=WHOIS_TIMEOUT)
+    r = inv.here.run(machine.tailscale(["whois", "--json", address]), timeout=WHOIS_TIMEOUT)
     try:
         node = json.loads(r.out)["Node"]["Name"].split(".")[0]
     except (ValueError, KeyError, TypeError, AttributeError):
@@ -139,7 +140,7 @@ def alone(inv):
 
 
 def serve(inv):
-    r = inv.here.run(["tailscale", "ip", "-4"], timeout=WHOIS_TIMEOUT)
+    r = inv.here.run(machine.tailscale(["ip", "-4"]), timeout=WHOIS_TIMEOUT)
     if not r.ok or not r.out.split():
         die("this machine has no tailnet address to serve on: `tailscale ip -4` said %s\n    check `tailscale status`"
             % (r.err or r.out).strip(), NEEDS_PERSON)
