@@ -6170,3 +6170,17 @@ The boards, 2026-12-08 evening (the person: "pi 5 is power cycled, go. What is t
   file on moose with the old table. A hand-run of the step on the rescue for its full output was refused by the
   session's classifier; the task's next run is the reading. The first install writes the 20 GB again (one mechanism).
 - The Pi 5's chain and the Pi 3's rerun follow this commit's deploy to moose.
+
+**The Pi 5's writes died of its own watchdog, not its supply** (21:2x). The second run after the deploy: the EEPROM
+step worked end to end ("rpi5's EEPROM has PSU_MAX_CURRENT=nothing ... goes on /dev/sda1", the plain boot, "rpi5's
+EEPROM is written: BOOT_ORDER=0xf614 BOOT_WATCHDOG_TIMEOUT=60 PSU_MAX_CURRENT=5000", `vcgencmd` agreeing), then the
+stream to slot a ended "the write did not answer" again, and the board answered a minute later, up 1 min, throttled
+0x0. Its journal is on wkdata (persistent), and the previous boot's end is an orderly shutdown at 604 s: "Starting wk:
+reboot unless a task holds /run/wk-keep-running", wk-watchdog.timer. The boots before it, since the person's
+power-cycle, each lasted ten minutes too: a power-cycle holds nothing, the EEPROM's plain boot empties /run, and a
+flash never held the board before its stream of twenty minutes (a bench task holds it first, run.hold). So the
+morning's write at 16:04 died the same way, under a board that had rebooted itself every ten minutes all afternoon.
+The flash now holds the board (run.hold) after the EEPROM step and before the stream, says so, and the fake board's
+boots empty its hold as a real one's do (the two tests that read the hold after a failed boot pass as before). The
+supply suspicion of the morning stands unproven: the board that went dark at 09:17 to 10:45 was held and idle;
+PSU_MAX_CURRENT=5000 stays (its SSD has it under every slot now), and the line in config.txt too.

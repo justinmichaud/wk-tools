@@ -16,6 +16,8 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
      the config is read again and must have the lines. So a change of wk's EEPROM config reaches an installed board
      at its next flash, and the stream below runs under the EEPROM the image wants (the Pi 5, 2026-12-08: its USB
      SSD's current);
+  2c. the board held (/run/wk-keep-running, as a bench task holds it before its work; the image's watchdog reboots an
+     unheld board ten minutes after its boot, and a boot empties the hold);
   3. the .wic.xz is streamed to the board over wk's ssh as it is (the bytes a first install writes, nothing of wk's
      cut from them) and the board lands the other arm's slot from the stream with its own tools (LAND_SLOT, typed
      over ssh as the guards' scripts are): the image's slot a boot partition and root (its partitions 3 and 5, which
@@ -448,6 +450,13 @@ def main(args, inv):
         die("%s does not run its bench image, which alone can write a slot: %s\n    %s" % (board.name, row.detail, row.remedy))
     eeprom(inv, board, c, image)
     c = guards.context(inv, board)
+    # Held through the write, as a bench task holds the board before its work: the image's watchdog reboots an unheld
+    # board ten minutes after its boot (wk-ab.bb), and a boot empties the hold (the Pi 5, 2026-12-08: unheld since a
+    # power-cycle and since the EEPROM's plain boot, it rebooted under two streams, "the write did not answer").
+    unheld = run.hold(inv, board)
+    if unheld:
+        die(unheld)
+    info("%s held (%s) through the write" % (board.name, guards.HOLD))
     now = slot_of(c)
     # The slot named, else from the rescue slot a and from an arm the other arm; never the running system's own.
     other = args.slot or ("b" if now == "a" else "a")

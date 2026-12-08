@@ -72,7 +72,7 @@ class Flash(unittest.TestCase):
         slot = words[0]
         self.assertEqual(words[1:], ["13246464", "524288", "13772800", "12582912", "3" * 64, "5" * 64 + "'"], "the offsets and the sums go with the slot")
         self.written.append((call.argv[3], slot))
-        self.order.append("write")
+        self.order.append("write" + (" held" if guards.HOLD in self.pi.files else " unheld"))
         self.holds[slot] = NEW      # the slot now holds the image
         return Result(0, WRITTEN)
 
@@ -88,6 +88,7 @@ class Flash(unittest.TestCase):
 
     def boot(self, call):
         self.boots += 1
+        self.pi.files.pop(guards.HOLD, None)       # a boot empties /run, the hold with it
         self.booted = booted_slot(call) if len(call.argv) > 2 else "plain"
         self.order.append("boot " + self.booted)
         self.pi.down = True
@@ -142,7 +143,7 @@ class Flash(unittest.TestCase):
         pi = [e for e in r.effects if "[pi]" in e]
         self.assertEqual([e for e in pi if "systemctl" in e], ["[pi] systemctl reboot", "[pi] systemctl reboot --reboot-argument=3"],
                          "the plain boot that writes the EEPROM, then the slot's")
-        self.assertEqual(self.order, ["stage", "boot plain", "write", "boot a"])
+        self.assertEqual(self.order, ["stage", "boot plain", "write held", "boot a"], "held again after the plain boot, which empties the hold")
         self.assertEqual((self.boots, self.booted, self.slot), (2, "a", "a"))
 
     def test_a_board_whose_eeprom_has_the_images_lines_or_an_image_with_no_config_stages_nothing(self):
@@ -177,6 +178,7 @@ class Flash(unittest.TestCase):
         self.assertEqual(stream[0][3:5], [WIC, ""], "the image as it is, nothing before it (the login is root)")
         self.assertEqual(stream[0][5:5 + len(LAN) + 1], ["ssh"] + LAN)
         self.assertEqual(self.written, [(WIC, "b")])
+        self.assertEqual(self.order, ["write held", "boot b"], "held before the stream (the slot's boot empties the hold, written again after)")
         self.assertEqual([c for c in self.lin.calls if c.argv[0] == "rsync"], [], "nothing is stored on the board")
         self.assertEqual((self.boots, self.booted, self.slot), (1, "b", "b"))
         self.assertEqual(self.pi.files[guards.HOLD], "")
