@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import pwd
 import shlex
@@ -39,7 +40,7 @@ class TestBuild(unittest.TestCase):
         preset = webkit.resolve("jsc-release", "linux")
         line = webkit.build_argv(preset, HOME, OUT, 16)
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release",
-                                                    webkit.PATCHES, webkit.patches()] + line])
+                                                    webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))] + line])
         self.assertEqual([c for c in r.calls if c.startswith("[lin] fake-exec ")], ["[lin] fake-exec x %s %s" % (SRC, shlex.join(sizing.PROBE))])
 
     def test_detach_returns_once_queued_and_says_how_to_learn_the_outcome(self):
@@ -52,7 +53,7 @@ class TestBuild(unittest.TestCase):
     def test_on_a_mac_it_builds_with_xcode_sized_from_total_memory(self):
         w = held("mac")
         r = w.wk("build", "x", "mac-release", "--detach")
-        self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["sh", "-c", webkit.RECORD, OUT + "/Release/wk-built", "mac-release", webkit.PATCHES, webkit.patches(), "env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
+        self.assertEqual((r.code, added(w, "mac")[0][3:]), (0, ["sh", "-c", webkit.RECORD, OUT + "/Release/wk-built", "mac-release", webkit.PATCHES, webkit.patches(webkit.resolve("mac-release", "mac")), "env", "WEBKIT_OUTPUTDIR=" + OUT + "/Release", "Tools/Scripts/build-webkit", "--release", "-jobs", "10"]))
 
     def test_a_macs_jsc_is_a_cmake_build_including_the_file_in_the_servers_tools_sized_as_a_jsc_only_build(self):
         w = held("mac")
@@ -333,6 +334,39 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
 
 # The upstream commit wk's patches are made against (PLAN.md, Patches), in the person's checkout of WebKit.
 UPSTREAM, PATCHED_AT = os.path.join(pwd.getpwuid(os.getuid()).pw_dir, "src", "WebKit"), "c192da3a"
+
+
+class TestWhichPatchesABuildTakes(unittest.TestCase):
+    """A patch is applied where what it touches is read (the person, 2026-12-08): one of Tools/yocto alone by an image's and
+    a cross build, never by a Mac's or a Linux build, whose checkout it only dirtied (tolken's jspi-mac)."""
+
+    def test_a_patch_of_tools_yocto_alone_is_an_image_and_cross_builds_alone(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        yocto = ("From 1 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] a target\n\n---\n"
+                 "diff --git a/Tools/yocto/targets.conf b/Tools/yocto/targets.conf\n--- a/Tools/yocto/targets.conf\n+++ b/Tools/yocto/targets.conf\n"
+                 "@@ -1 +1,2 @@\n [a]\n+[b]\n"
+                 "diff --git a/Tools/yocto/rpi/local-b.conf b/Tools/yocto/rpi/local-b.conf\nnew file mode 100644\n--- /dev/null\n+++ b/Tools/yocto/rpi/local-b.conf\n@@ -0,0 +1 @@\n+MACHINE = b\n")
+        cmake = ("From 2 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] flags\n\n---\n"
+                 "diff --git a/Source/cmake/WebKitCommon.cmake b/Source/cmake/WebKitCommon.cmake\n--- a/Source/cmake/WebKitCommon.cmake\n+++ b/Source/cmake/WebKitCommon.cmake\n"
+                 "@@ -1 +1,2 @@\n a\n+b\n"
+                 "diff --git a/Tools/yocto/x.conf b/Tools/yocto/x.conf\n--- a/Tools/yocto/x.conf\n+++ b/Tools/yocto/x.conf\n@@ -1 +1,2 @@\n a\n+b\n")
+        for name, text in (("0001-flags.patch", cmake), ("0002-target.patch", yocto)):
+            with open(os.path.join(tmp.name, name), "w") as f:
+                f.write(text)
+        wpe = webkit.resolve("wpe-release", "linux")
+        CROSS = dataclasses.replace(wpe, flags=wpe.flags + (webkit.CROSS_TARGET + "rpi5-64bits-mesa",))
+        with mock.patch.object(webkit, "PATCHES", tmp.name):
+            every = webkit.patches()
+            self.assertEqual([w.split(":")[0] for w in every.split()], ["0001-flags.patch", "0002-target.patch"])
+            for name, kind in (("jsc-release", "linux"), ("mac-release", "mac"), ("gtk-release", "linux"), ("image-rpi3-32-buildroot", "linux")):
+                self.assertEqual(webkit.patches(webkit.resolve(name, kind)), every.split()[0], name)
+            for preset in (webkit.resolve("image-rpi4-64", "linux"), webkit.resolve("image-rpi5-32", "linux"), CROSS):
+                self.assertEqual(webkit.patches(preset), every, preset.name)
+            # The record of a Linux build names the one patch, and is current for it; the record of a cross build both.
+            self.assertTrue(webkit.same_patches(every.split()[0], webkit.resolve("jsc-release", "linux")))
+            self.assertFalse(webkit.same_patches(every, webkit.resolve("jsc-release", "linux")))
+            self.assertTrue(webkit.same_patches(every, CROSS))
 
 
 class TestWksPatchesApplyUpstream(unittest.TestCase):

@@ -186,8 +186,9 @@ least maintained here; never a hack; as few branches as possible; everything wel
 **Patches** (the person, 2026-12-06: "For changes needed upstream, maintain them as patches that wk applies for
 now"). A change WebKit needs that wk cannot do without is an upstream-shaped patch in `patches/` (a `git format-patch`
 file: its subject, a body saying why, the date and the symptom or the bug), never a workaround in wk's code. `wk build`
-applies each to the workspace's checkout before every build, in the task, fresh: every path a patch touches (`git apply
---numstat`) is first put back as HEAD has it (checked out from HEAD, or removed where HEAD lacks it, a file the patch
+applies each to the workspace's checkout before every build that reads what it touches (a patch of Tools/yocto alone
+is an image's and a cross build's, never a Mac's or a Linux build's: the person, 2026-12-08), in the task, fresh:
+every path a patch touches (`git apply --numstat`) is first put back as HEAD has it (checked out from HEAD, or removed where HEAD lacks it, a file the patch
 adds), so the working tree differs from HEAD only by the patches whatever an earlier build, an older revision of a
 patch or `wk ab`'s forced checkout left (2026-12-06: tolken's aa chain, STATUS.md); one that does not apply ends the
 build NOT BUILT naming it. `wk-built` records the patches by

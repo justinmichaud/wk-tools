@@ -194,7 +194,8 @@ def build_argv(preset, home, out, jobs):
 
 BUILT = "wk-built"
 # wk's patches to upstream (PLAN.md, Patches): `git format-patch` files in wk's repository, in the order of their names,
-# each applied to the checkout before every build until it lands upstream, when it is deleted here.
+# each applied to the checkout before every build that reads what it touches (patches()) until it lands upstream, when
+# it is deleted here.
 PATCHES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "patches")
 # Each patch of the words after it (`<name>:<sha256>`, in $d) applied fresh to the checkout. First every path a patch
 # touches (`git apply --numstat`) is put back as HEAD has it: checked out from HEAD where HEAD has the file, removed where
@@ -223,27 +224,42 @@ RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 d=$2 l=$3; shift 3; ' + AP
           + '"$@" || exit; printf "%s %s%s\\n" "$c" "$p" "${pr:+ $pr}" >"$f"')
 
 
-def patches():
-    """wk's patches, as a build records them: `<name>:<sha256>` each, in order, one string."""
+YOCTO_TREE = "Tools/yocto/"
+
+
+def patches(preset=None):
+    """wk's patches for a build of `preset`, as the build records them: `<name>:<sha256>` each, in order, one string. A
+    patch is applied where what it touches is read: one that touches Tools/yocto alone (the Pi 5's 32-bit target) by
+    the builds the cross-toolchain-helper runs, an image's and a cross build's (those with a target), and by no other
+    (the person, 2026-12-08: no Yocto change in a Mac or a Linux build, whose checkout it only dirtied). With no preset,
+    every patch (the live check of each against upstream)."""
     names = sorted(n for n in os.listdir(PATCHES) if n.endswith(".patch")) if os.path.isdir(PATCHES) else []
-    def sha(name):
+    def read(name):
         with open(os.path.join(PATCHES, name), "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
-    return " ".join("%s:%s" % (name, sha(name)) for name in names)
+            return f.read()
+    def yocto_alone(text):
+        paths = re.findall(r"^diff --git a/(\S+) b/", text.decode(errors="replace"), re.M)
+        return bool(paths) and all(path.startswith(YOCTO_TREE) for path in paths)
+    kept = [(name, read(name)) for name in names]
+    if preset is not None and not target(preset):
+        kept = [(name, text) for name, text in kept if not yocto_alone(text)]
+    return " ".join("%s:%s" % (name, hashlib.sha256(text).hexdigest()) for name, text in kept)
 
 
-def same_patches(recorded):
-    """Whether a build's record of wk's patches (`record`'s third) is of wk's patches as they are: each by name in order,
-    and each applied one at its sha256; a skipped one (`<name>:skipped`, its Since commit not in the checkout) by name,
-    since none of its text was built, and a checkout that came to contain the commit is another HEAD than the record's."""
-    now, then = patches().split(), recorded.split()
+def same_patches(recorded, preset=None):
+    """Whether a build's record of wk's patches (`record`'s third) is of wk's patches as they are for `preset`: each by
+    name in order, and each applied one at its sha256; a skipped one (`<name>:skipped`, its Since commit not in the
+    checkout) by name, since none of its text was built, and a checkout that came to contain the commit is another
+    HEAD than the record's."""
+    now, then = patches(preset).split(), recorded.split()
     return len(now) == len(then) and all(a == b or b == a.split(":")[0] + ":skipped" for a, b in zip(now, then))
 
 
-def current(record, head):
-    """Whether a build's record (`record`'s) is of the commit `head` with wk's patches as they are: the products guard's
-    judgement (wk.bench.guards.built), which a PGO phase reads of its own products before building (wk.bench.pgo)."""
-    return record is not None and record[0] == head and same_patches(record[2])
+def current(record, head, preset=None):
+    """Whether a build's record (`record`'s) is of the commit `head` with wk's patches as they are for `preset`: the
+    products guard's judgement (wk.bench.guards.built), which a PGO phase reads of its own products before building
+    (wk.bench.pgo)."""
+    return record is not None and record[0] == head and same_patches(record[2], preset)
 
 
 def built(preset, out):
@@ -257,8 +273,8 @@ def recorded(preset, out, argv):
     SDK's version line after it (CROSS). A failed build leaves the last one's record, which is of the products still
     there."""
     if target(preset):
-        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS, PATCHES, patches()] + list(argv)
-    return ["sh", "-c", RECORD, built(preset, out), preset.name, PATCHES, patches()] + list(argv)
+        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS, PATCHES, patches(preset)] + list(argv)
+    return ["sh", "-c", RECORD, built(preset, out), preset.name, PATCHES, patches(preset)] + list(argv)
 
 
 def record(text):
@@ -393,9 +409,9 @@ def image_argv(preset, home, out, jobs):
     """An image's build, in the checkout."""
     if preset.system == BUILDROOT:
         return (["sh", "-c", BUILDROOT_IMAGE, output(preset, out), preset.name, preset.flags[0], BR_EXTERNAL,
-                 "%s/buildroot/%s" % (out, preset.name), "%s/cache/buildroot" % home, str(jobs), PATCHES, patches()])
+                 "%s/buildroot/%s" % (out, preset.name), "%s/cache/buildroot" % home, str(jobs), PATCHES, patches(preset)])
     return (["env"] + yocto_env(home, jobs) + ["sh", "-c", IMAGE, output(preset, out), preset.name, target(preset), YOCTO_EXTRAS,
-                                               PATCHES, patches()])
+                                               PATCHES, patches(preset)])
 
 
 # Upstream's CMake PGO ([CMake][GLIB] Support PGO features in regular CMake builds with clang, 2026-04-10; in 2.52 and

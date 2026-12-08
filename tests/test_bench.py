@@ -41,7 +41,7 @@ class Bench(unittest.TestCase):
             mac(self.m)
         self.w.workspace("x", on=self.here)
         self.m.files[JSC[self.here]] = ""
-        self.m.files[BUILT[self.here]] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
+        self.m.files[BUILT[self.here]] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         self.m.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
 
     def bench(self, *words, **how):
@@ -102,7 +102,7 @@ class TestTheGuardsBeforeQueuing(Bench):
     def test_screen_recording_which_the_panels_images_need_refuses_every_suite_a_browsers_and_the_shells(self):
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.m.files[PORT % "x"] = ""
-        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo %s\n" % (HEAD, webkit.patches())
+        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         for suite in ("sp3", "js3"):
             r = self.bench("bench", "x", suite)
             self.assertEqual(r.code, 1)
@@ -114,7 +114,7 @@ class TestTheGuardsBeforeQueuing(Bench):
     def test_a_panel_on_screen_is_dismissed_at_the_start_for_every_suite_and_the_accessibility_it_needs_refuses(self):
         self.m.on(tuple(guards.PANELS), "panel\tNotification Center\tNotification Center\nread 7\n")
         self.m.files[PORT % "x"] = ""
-        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo %s\n" % (HEAD, webkit.patches())
+        self.m.files["/home/u/wk/ws/x/build/Release-pgo/wk-built"] = "%s mac-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         for suite in ("sp3", "js3"):
             r = self.bench("--dry-run", "bench", "x", suite)
             self.assertEqual(r.code, 0, r.err)
@@ -221,7 +221,7 @@ class TestTheProductsGuard(Bench):
 
     def test_products_of_another_commit_than_the_checkouts_or_of_none_recorded_refuse_and_a_build_is_the_remedy(self):
         self.assertEqual(self.w.wk("--dry-run", "bench", "x", "js3").code, 0)
-        self.m.files[BUILT["mac"]] = "%s jsc-release-pgo %s\n" % (OLD, webkit.patches())
+        self.m.files[BUILT["mac"]] = "%s jsc-release-pgo %s\n" % (OLD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         self.assertEqual(self.products(), "error: mac is not as a benchmark needs it:\n    products: %s is of decadedecade, and x is at c0ffeec0ffee\n"
                                           "        fix: wk build x jsc-release-pgo\n    --force crosses this\n" % JSC["mac"])
         # wk's patches are part of what was built: a build of the commit without them, or with other versions, is not this one.
@@ -471,7 +471,7 @@ class AB(Task):
         super().setUp()
         self.w.workspace("y", on=self.here)
         self.m.files[JSC[self.here].replace("/x/", "/y/")] = ""
-        self.m.files[BUILT[self.here].replace("/x/", "/y/")] = "%s jsc-release-pgo %s\n" % (OLD, webkit.patches())
+        self.m.files[BUILT[self.here].replace("/x/", "/y/")] = "%s jsc-release-pgo %s\n" % (OLD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         self.m.on(("git", "-C", "/home/u/wk/ws/y/src", "rev-parse", "HEAD"), OLD + "\n")
 
 
@@ -481,7 +481,7 @@ class TestAnAB(AB):
         self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:bench:micro: /home/u/wk/bin/wk bench x micro --preset jsc-release-pgo --rounds 3 "
                                                 "--against y -- a"]))
         self.assertIn("==> x:bench:micro: JSTests/microbenchmarks through run-jsc-benchmarks of jsc-release-pgo against y, 3 rounds\n", r.err)
-        self.m.files[BUILT["mac"].replace("/x/", "/y/")] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches())
+        self.m.files[BUILT["mac"].replace("/x/", "/y/")] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
         r = self.bench("bench", "x", "micro", "--against", "y")
         self.assertEqual((r.code, r.err), (1, "error: mac is not as a benchmark needs it:\n    products: %s is of c0ffeec0ffee, and y is at "
                                               "decadedecade\n        fix: wk build y jsc-release-pgo\n    --force crosses this\n" % JSC["mac"].replace("/x/", "/y/")))
@@ -550,7 +550,7 @@ class TestTheBrowserSuites(AB):
         super().setUp()
         for ws, head in (("x", HEAD), ("y", OLD)):
             self.m.files[PORT % ws] = ""
-            self.m.files["/home/u/wk/ws/%s/build/Release-pgo/wk-built" % ws] = "%s mac-release-pgo %s\n" % (head, webkit.patches())
+            self.m.files["/home/u/wk/ws/%s/build/Release-pgo/wk-built" % ws] = "%s mac-release-pgo %s\n" % (head, webkit.patches(webkit.resolve("jsc-release", "linux")))
 
     def run_benchmark(self, ws, plan, out, leg, copy=None):
         return (["python3", suites.HARNESS, "--plan", plan, "--browser", "minibrowser", "--platform", "osx", "--build-directory", PORT % ws]

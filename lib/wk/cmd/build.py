@@ -3,7 +3,8 @@
 `wk build <ws> <preset>` sizes the job count from the cores and free memory of the place it builds in, queues the build
 and follows its log. A server runs one task of wk's at a time, a build, a test or a benchmark: a second waits its turn. With no <preset> it repeats
 the one the workspace built last. The task first applies wk's patches to upstream (patches/, PLAN.md Patches) to the
-checkout, each fresh (the paths it touches put back as HEAD has them first); one that does not apply ends it, NOT BUILT,
+checkout, each fresh (the paths it touches put back as HEAD has them first; a patch of Tools/yocto alone is for an
+image's or a cross build, and a Mac's or a Linux build leaves it alone); one that does not apply ends it, NOT BUILT,
 before anything is built. A build that succeeds writes the commit it built, its preset and the patches in its output
 directory (`wk-built`), which `wk bench` reads. An unknown preset is refused with the list of them. A PGO preset
 (jsc-release-pgo, mac-release-pgo; wpe-release-pgo for a 64-bit board) is three tasks, each after the one before and
@@ -141,7 +142,7 @@ def already(inv, ws, preset, board):
     if record is None or not any(line.startswith("profile ") for line in text.splitlines()):
         return None
     head = inv.here.run(["git", "-C", ws.path + "/src", "rev-parse", "HEAD"])
-    if not head.ok or not webkit.current(record, head.out.strip()):
+    if not head.ok or not webkit.current(record, head.out.strip(), preset):
         return None
     where = webkit.output(preset, out)
     if board:

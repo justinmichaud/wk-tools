@@ -5991,3 +5991,9 @@ wk-hostname by `cp /data/hostname /etc/hostname && hostname -F`, wk-wifi install
 etc-wpa_supplicant.mount; the EEPROM files as before. It is what the Pi 4's next first install writes, once a hand has
 let its SD rescue boot (the SSD unplugged for one power-cycle, then back): a watcher on moose's view of the tailnet
 queues `wk board flash rpi4 img` when the rescue answers with the SSD on its bus.
+
+A patch is applied where what it touches is read (the person, 2026-12-08: "It doesn't make sense to do yocto changes
+in a mac build, or a regular linux build"; tolken's jspi-mac checkout showed patch 0002's Tools/yocto files
+unstaged after a Mac build): `webkit.patches(preset)` leaves a patch of Tools/yocto alone out of every build but an
+image's and a cross build's (those with a target), and the records, `same_patches` and `current` judge by the same
+list; with no preset, every patch (the live check). Tests.

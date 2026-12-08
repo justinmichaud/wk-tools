@@ -34,7 +34,7 @@ class TestTheTask(unittest.TestCase):
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.BUILDROOT_IMAGE, OUT + "/image-rpi3-32-buildroot",
                                             "image-rpi3-32-buildroot", "raspberrypi3_wpe_2_46_cog_defconfig", webkit.BR_EXTERNAL,
                                             OUT + "/buildroot/image-rpi3-32-buildroot", HOME + "/cache/buildroot", "13",
-                                            webkit.PATCHES, webkit.patches()]])
+                                            webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))]])
 
     def test_each_image_names_its_defconfig_of_wks_external_tree(self):
         presets = [p for p in webkit.PRESETS if p.system == webkit.BUILDROOT]

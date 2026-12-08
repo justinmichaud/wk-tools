@@ -548,7 +548,7 @@ def built(c, ws):
     if record[0] != head:
         return DoctorRow("products", BAD, "%s is of %s, and %s is at %s" % (path, record[0][:12], ws.name, head[:12]), rebuild)
     # wk's patches are part of what was built (webkit.PATCHES): a build with others, or other versions of them, is not this one.
-    if not webkit.same_patches(record[2]):
+    if not webkit.same_patches(record[2], c.preset):
         return DoctorRow("products", BAD, "%s was built with wk's patches as they were (%s), not as they are" % (path, record[2] or "none"), rebuild)
     return DoctorRow("products", OK, "%s, of %s" % (path, head[:12]))
 

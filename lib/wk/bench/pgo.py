@@ -341,7 +341,7 @@ class Build:
         head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
         if not head.ok:
             return "git rev-parse HEAD in %s exited %d: %s" % (self.src, head.rc, (head.err or head.out).strip())
-        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip()):
+        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip(), preset):
             return None
         self.m.remove(where)
         self.say("removed %s: no complete record" % where)
@@ -404,7 +404,7 @@ class Build:
         if webkit.record(gen) is None:
             return "gen"
         head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
-        if not head.ok or not webkit.current(webkit.record(gen), head.out.strip()):
+        if not head.ok or not webkit.current(webkit.record(gen), head.out.strip(), self.preset):
             return "gen"
         if self.recorded() and self.m.read(self.base + "/collected") == gen:
             return "use"
