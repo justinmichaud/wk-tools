@@ -50,6 +50,10 @@ class TestDoctor(unittest.TestCase):
         del said["git@github.com"]
         rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
         self.assertEqual((rows[0].status, rows[0].detail), (UNKNOWN, "GitHub did not answer `ssh -T git@github.com`: ssh: connect to host: Network is unreachable"))
+        said["git@gitlab.igalia.com"] = Result(255, "", "Host key verification failed.\n")
+        rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
+        self.assertEqual((rows[1].status, rows[1].detail, rows[1].remedy), (UNKNOWN, "Igalia GitLab's host key is not in this machine's known_hosts",
+                                                                            "accept it once, from here: `ssh -p 4429 -T git@gitlab.igalia.com`"))
 
     def test_a_server_with_everything_delivered_and_no_login_at_rest_is_two_ok_rows(self):
         for name in ("lin", "mac"):

@@ -124,6 +124,11 @@ def ssh_key(inv, host, m):
         return DoctorRow(name, OK, "%s accepts a key in the ssh agent, which wk forwards to a server for a person's clone, fetch and push" % host.name)
     if "Permission denied" in said:
         return DoctorRow(name, MISSING, "%s accepts no key the ssh agent holds (`ssh-add -L`)" % host.name, remedy)
+    if "Host key verification failed" in said:
+        # A host whose keys wk's resolver cannot answer (GitHub's are published; a GitLab's are not): the person's own ssh
+        # takes it on first use, once, into their known_hosts, which git's ssh reads too.
+        return DoctorRow(name, UNKNOWN, "%s's host key is not in this machine's known_hosts" % host.name,
+                         "accept it once, from here: `ssh %s-T git@%s`" % ("-p %d " % host.ssh_port if host.ssh_port else "", host.host))
     return DoctorRow(name, UNKNOWN, "%s did not answer `ssh -T git@%s`: %s" % (host.name, host.host, said.splitlines()[-1][:200] if said else "nothing said"), remedy)
 
 
