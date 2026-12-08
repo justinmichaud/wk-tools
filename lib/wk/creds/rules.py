@@ -71,6 +71,7 @@ class Host:
     ssh_port: Optional[int] = None  # the port of its ssh address, which is one way a person names a repository; None is ssh's own
     keys: str = ""                  # where a person registers an ssh key with it, for a repository named by its ssh address
     token_reads: str = ""           # what the token wk asks for reads, said where a repository is beyond it
+    greets: str = ""                # what its ssh says to a key it knows (`ssh -T git@<host>`), the workstation's doctor's reading
 
 
 def ask(method, url, token=None, body=None, headers=None, timeout=net.TIMEOUT):
@@ -269,13 +270,13 @@ HOSTS = (
          Rule("github-user", "your GitHub account name, which git-webkit sends with the token", one_word, github_user_probe),
          ("GITHUB_COM_USERNAME",),
          keys="https://github.com/settings/ssh/new registers one, and an organization that enforces SSO authorizes it there too",
-         token_reads=GITHUB_READS),
+         token_reads=GITHUB_READS, greets="successfully authenticated"),
     Host("Igalia GitLab", "gitlab.igalia.com",
          Rule("igalia-gitlab-token", "a personal access token of gitlab.igalia.com (scopes read_repository and write_repository), which a "
               "person's clone, fetch and push there go with", gitlab_token_check, gitlab_token_probe("gitlab.igalia.com"),
               page="https://gitlab.igalia.com/-/user_settings/personal_access_tokens?name=wk&scopes=read_repository,write_repository"),
          ("GITLAB_IGALIA_COM_TOKEN",), ssh_port=4429, keys="https://gitlab.igalia.com/-/user_settings/ssh_keys registers one",
-         token_reads="read_repository reads every repository the account can"),
+         token_reads="read_repository reads every repository the account can", greets="Welcome to GitLab"),
 )
 OTHERS = (
     Rule("bugzilla-user", "your %s login, an email address" % BUGZILLA, bugzilla_user_check,

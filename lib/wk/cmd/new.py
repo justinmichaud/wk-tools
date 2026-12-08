@@ -9,8 +9,9 @@ is refused meanwhile. Killed and typed again, it remakes the workspace from wher
 
 `wk new <ws> <repo>` makes a workspace of another git repository instead, named by its address on a host wk holds
 a login for, which is its origin as typed: `git@github.com:<owner>/<name>.git` or
-`ssh://git@gitlab.igalia.com:4429/<path>.git` goes over ssh with your key (the ssh agent of the workstation this is
-typed on, forwarded by wk's line for this command alone, or the server's own; nothing rests on the server), and
+`ssh://git@gitlab.igalia.com:4429/<path>.git` goes over ssh with your key: the one in the ssh agent of the
+workstation this is typed on, which wk's line forwards for this command alone (nothing rests on the server; one key,
+registered with the host once), and
 `https://github.com/<owner>/<name>.git` over HTTPS with the store's login for that host, asked of the controller as
 `wk enter` asks and held by that one git process. The token reads public repositories; a private one is named by
 its ssh address. An agent's `wk new` holds no login and no key, and reaches a public repository alone. `wk enter`,

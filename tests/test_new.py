@@ -175,7 +175,8 @@ class TestNewOfAnotherRepository(unittest.TestCase):
     def test_a_clone_of_an_ssh_address_refused_names_the_key_that_reaches_it_whatever_login_the_store_holds(self):
         """One rule: an ssh address goes with a key of the person's, never with the token (the person, 2026-12-08)."""
         key = ("    it is an ssh address, so what reaches Igalia GitLab is a key it knows (https://gitlab.igalia.com/-/user_settings/ssh_keys registers one): "
-               "one in the ssh agent of the workstation this is typed on, which wk's line forwards (`ssh-add -l` lists them), or in ~/.ssh on lin\n"
+               "the one in the ssh agent of the workstation this is typed on, which wk's line forwards (`ssh-add -l` lists it; `wk doctor` there "
+               "says whether Igalia GitLab accepts it)\n"
                "    `wk new x %s` again remakes it\n" % IGALIA)
         self.assertEqual(self.refused(IGALIA), key)
         self.w.secrets.values["igalia-gitlab-token"] = "glpat-" + "a" * 20

@@ -6056,3 +6056,12 @@ A slot write puts the fleet's Wi-Fi back on wkdata where it holds none (board_fl
 had deleted it once installed, and the rebuilt slot a came up with no network; the board, unheld, rebooted back to
 its rescue slot, where it was caught and held again at 10:57 (wkdata: no wk-wifi.conf). `wk board flash rpi4 img`
 now restores the network, rewrites slot a (the rescue slot's old script cannot say what it holds) and boots it.
+
+The one ssh key (the person, 2026-12-08: "wk should just forward a key that works for all repos instead, and that key
+remains hidden on ante"): no key is made on any machine for git; the workstation's ssh agent holds it and wk's line
+forwards it for a person's `wk new`, `wk enter` and `wk sync` on a server. The messages and the design say so alone (no
+"or the server's own"), and the workstation's `wk doctor` gains a row per git host, "ssh key: <host>", read by
+`ssh -T git@<host>` with wk's host-key resolver: ok where the host greets a key the agent holds, MISSING with where to
+register one (`ssh-add -L` prints them) where it refuses, unknown where it did not answer. Read on ante: the agent holds
+`wk ante` (ED25519), which GitHub refuses today, as it refuses tolken's own `wk tolken`: registering ante's at
+https://github.com/settings/ssh/new, and authorizing it for the organization, is the person's one step.

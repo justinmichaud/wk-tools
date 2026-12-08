@@ -31,6 +31,26 @@ class TestDoctor(unittest.TestCase):
         with Http(answers or {}).patch():
             return hooks.doctor(self.inv, self.w.confs[name], None)
 
+    def test_a_workstation_asks_each_git_host_whether_it_accepts_a_key_in_its_ssh_agent_the_one_wk_forwards(self):
+        """The person, 2026-12-08: one key, kept on the workstation and forwarded by wk's line, never made on each machine."""
+        desk, said = self.w.machines["desk"], {}
+        desk.on(("ssh",), lambda c: said.get(c.argv[-1], Result(255, "", "ssh: connect to host: Network is unreachable\n")))
+        said["git@github.com"] = Result(1, "", "Hi me! You've successfully authenticated, but GitHub does not provide shell access.\n")
+        said["git@gitlab.igalia.com"] = Result(255, "", "git@gitlab.igalia.com: Permission denied (publickey).\n")
+        rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
+        self.assertEqual([(r.name, r.status) for r in rows], [("ssh key: GitHub", OK), ("ssh key: Igalia GitLab", MISSING)])
+        self.assertEqual(rows[0].detail, "GitHub accepts a key in the ssh agent, which wk forwards to a server for a person's clone, fetch and push")
+        self.assertEqual((rows[1].detail, rows[1].remedy), ("Igalia GitLab accepts no key the ssh agent holds (`ssh-add -L`)",
+                                                            "register a key the agent holds (`ssh-add -L` prints them): https://gitlab.igalia.com/-/user_settings/ssh_keys registers one"))
+        asked = [list(c.argv) for c in desk.calls if c.argv[0] == "ssh"]
+        self.assertEqual(asked[0][-2:], ["-T", "git@github.com"])
+        self.assertEqual(asked[0][1:5], ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"])
+        self.assertIn("KnownHostsCommand=", asked[0][6])
+        self.assertEqual(asked[1][-4:], ["-p", "4429", "-T", "git@gitlab.igalia.com"], "GitLab's ssh is on its own port")
+        del said["git@github.com"]
+        rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
+        self.assertEqual((rows[0].status, rows[0].detail), (UNKNOWN, "GitHub did not answer `ssh -T git@github.com`: ssh: connect to host: Network is unreachable"))
+
     def test_a_server_with_everything_delivered_and_no_login_at_rest_is_two_ok_rows(self):
         for name in ("lin", "mac"):
             fix = "wk machine setup %s --stage credentials, typed on vault" % name

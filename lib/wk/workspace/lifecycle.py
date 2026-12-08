@@ -150,9 +150,9 @@ def unanswered(inv, origin, held):
         return ("an agent's session (%s) is given no login and no key, so it reaches a public repository alone: where %s asks for "
                 "one, this command is a person's to type" % (inv.env["WK_AGENT"], host.name))
     if repo.over_ssh(origin):
-        return ("it is an ssh address, so what reaches %s is a key it knows%s: one in the ssh agent of the workstation "
-                "this is typed on, which wk's line forwards (`ssh-add -l` lists them), or in ~/.ssh on %s"
-                % (host.name, " (%s)" % host.keys if host.keys else "", inv.fleet.hostname))
+        return ("it is an ssh address, so what reaches %s is a key it knows%s: the one in the ssh agent of the workstation "
+                "this is typed on, which wk's line forwards (`ssh-add -l` lists it; `wk doctor` there says whether %s accepts it)"
+                % (host.name, " (%s)" % host.keys if host.keys else "", host.name))
     if host.token_env[0] not in held:
         return ("this command was given no %s login, so it reaches a public repository alone: `wk key set %s`, typed on %s, "
                 "stores one" % (host.name, host.token.name, inv.fleet.controller.name))

@@ -109,8 +109,10 @@ two is a bug.
   with the session's login for its host through a credential helper; an ssh
   address goes with a key of the person's, the one in the ssh agent of the
   workstation the command is typed on, which wk's line forwards to the
-  server for that one command (`ssh -A`; nothing of it rests there), or in
-  the server's own `~/.ssh`. Nothing rewrites one into the other: what the
+  server for that one command (`ssh -A`; nothing of it rests there): one
+  key, kept on the workstation and registered with the host once (the
+  person, 2026-12-08: no key made by hand on each machine). Nothing
+  rewrites one into the other: what the
   token cannot read (a private repository of an organization it was never
   granted) is named by its ssh address. A person's `wk new <ws> <repo>` and
   `wk sync` of a repository that is not WebKit's ask for the logins the same

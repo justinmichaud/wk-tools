@@ -1,6 +1,7 @@
 """Credentials in `wk doctor`: what delivery leaves on a server, and the store and the injector on the controller."""
 
 from wk.core import hooks
+from wk.core import machine
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.api import client
 from wk.creds import agent, injector, net, rules
@@ -107,10 +108,31 @@ def proven(inv, m):
     return rules.BAD, "a request through the injector was answered HTTP %d%s" % (status, said and ": " + said[0][:300] or "")
 
 
+# The one ssh key for every git host (the person, 2026-12-08: "wk should just forward a key that works for all repos
+# instead, and that key remains hidden on ante"): in the workstation's ssh agent, forwarded by wk's line to the server a
+# person's `wk new`, `wk enter` or `wk sync` runs on, never copied. The workstation's doctor asks each host whether it
+# accepts a key the agent holds (`ssh -T git@<host>`, which greets a known key and refuses any other), with wk's
+# known_hosts resolver for the host's key and no prompt.
+def ssh_key(inv, host, m):
+    argv = (["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "KnownHostsCommand=%s %%H" % machine.KNOWN_HOSTS]
+            + (["-p", str(host.ssh_port)] if host.ssh_port else []) + ["-T", "git@" + host.host])
+    r = m.run(argv)
+    said = (r.out + r.err).strip()
+    name = "ssh key: " + host.name
+    remedy = "register a key the agent holds (`ssh-add -L` prints them): " + host.keys
+    if host.greets and host.greets in said:
+        return DoctorRow(name, OK, "%s accepts a key in the ssh agent, which wk forwards to a server for a person's clone, fetch and push" % host.name)
+    if "Permission denied" in said:
+        return DoctorRow(name, MISSING, "%s accepts no key the ssh agent holds (`ssh-add -L`)" % host.name, remedy)
+    return DoctorRow(name, UNKNOWN, "%s did not answer `ssh -T git@%s`: %s" % (host.name, host.host, said.splitlines()[-1][:200] if said else "nothing said"), remedy)
+
+
 def doctor(inv, conf, ws):
     if ws is not None:
         return []
     m = inv.machine(conf.name)
+    if conf.kind == "workstation":
+        return [ssh_key(inv, host, m) for host in rules.HOSTS if host.greets]
     if conf.holds_workspaces and conf.gateway:
         good, detail, answered = through_tunnel(inv)
         setup = "wk machine setup %s --stage controller" % inv.fleet.controller.name
