@@ -5997,3 +5997,13 @@ in a mac build, or a regular linux build"; tolken's jspi-mac checkout showed pat
 unstaged after a Mac build): `webkit.patches(preset)` leaves a patch of Tools/yocto alone out of every build but an
 image's and a cross build's (those with a target), and the records, `same_patches` and `current` judge by the same
 list; with no preset, every patch (the live check). Tests.
+
+The Pi 5's first install, live (moose task 44, 2026-12-08 08:0x to 08:5x): from its NVMe Ubuntu as the person through
+sudo (the stream after the password's line), the whole image to /dev/sda in about 30 minutes, read back the same,
+the EEPROM update on the NVMe's partition 1, the plain reboot, the bootloader's self-update from NVMe took
+(`BOOT_ORDER=0xf614`), the SSD's partition 1 booted and the board came up as rpi5.local with the fixed units. Then
+`run.on_image` asked the running system `wk-ab version a` and the script said "the root is /dev/root" (the same
+naming as the first install's ROOT met on the Pi 4): fixed in wk-ab.sh (the block number through /sys/dev/block,
+with seams and tests), and a flash now boots the slot it just wrote and read back without asking (`known`). The
+Pi 4, held in slot r since 08:23, writes its slot a next; the Pi 5 loops unheld until a boot of it is caught. Both
+rescue slots keep the first images' wk-ab.sh (a rescue slot is never benchmarked; its rewrite is a later flash).
