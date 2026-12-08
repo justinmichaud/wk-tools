@@ -65,7 +65,9 @@ def ssh_prefixes(host):
 # git's ssh asks nobody either: a key with no agent to hold its passphrase fails with ssh's words instead of a prompt,
 # and a host's key is wk's known_hosts.py's answer (GitHub's published keys; a tailnet node's), so a machine whose
 # known_hosts never saw the host clones all the same.
-GIT_SSH = "ssh -o BatchMode=yes -o KnownHostsCommand=%s %%H" % KNOWN_HOSTS
+# GIT_SSH_COMMAND is a shell line (git hands it to sh -c), so the option with a space in it is quoted, or ssh takes `%H`
+# for the host (tolken, 2026-12-08: "Could not resolve hostname %H").
+GIT_SSH = "ssh -o BatchMode=yes -o 'KnownHostsCommand=%s %%H'" % KNOWN_HOSTS
 # The one ssh key for the git hosts travels to a person's session as WK_SSH_KEY, a login like the tokens (the store's
 # `ssh-key`, asked of the controller, never an agent's: the person, 2026-12-08). A command of the session's that git may
 # run over ssh runs under an ssh agent of its own that holds it, started for the command and gone with it (`ssh-agent

@@ -189,8 +189,8 @@ def fetched(inv, conf, ws, ref, src):
     else:
         there = inv.machine(at(conf)[0])
         known = "%s/tools/lib/wk/core/known_hosts.py" % inv.wk_home_on(there)
-        ssh = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o KnownHostsCommand=%s%%20%%H" % known
-        argv = ["env", "GIT_SSH_COMMAND=" + ssh.replace("%20", " "), "git", "fetch", "--quiet", "%s@%s:%s" % (here.get("user") or inv.env.get("USER", ""), here.name, path), ref]
+        ssh = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o 'KnownHostsCommand=%s %%H'" % known
+        argv = ["env", "GIT_SSH_COMMAND=" + ssh, "git", "fetch", "--quiet", "%s@%s:%s" % (here.get("user") or inv.env.get("USER", ""), here.name, path), ref]
     info("%s: fetches %s from %s on %s" % (ws, ref, src, here.name))
     r = run(inv, conf, ["enter", ws, "--"] + argv)
     return r.ok
