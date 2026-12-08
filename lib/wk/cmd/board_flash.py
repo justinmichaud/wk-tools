@@ -122,12 +122,16 @@ SUMS = r"""xz -dc "$0" 2>/dev/null | { dd bs=512 skip="$1" count="$2" iflag=full
 STREAM = r"""{ printf '%s' "$1"; cat "$0"; } | { shift 1; exec "$@"; }"""
 # On the builder: $0 the image's directory, holding the EEPROM update wk-ab.bb deployed beside it (the image's build
 # copies it out): the three files sent as one tar, after the login line as STREAM sends the image.
-STREAM_EEPROM = r"""{ printf '%s' "$1"; tar -C "$0" -cf - wk-pieeprom.upd wk-pieeprom.sig wk-recovery.bin; } | { shift 1; exec "$@"; }"""
+# The tar carries root's ownership and one mode: a FAT partition takes no other (the Pi 5, 2026-12-08: "Cannot change
+# ownership to uid 1000", the builder's user, and nothing staged).
+STREAM_EEPROM = r"""{ printf '%s' "$1"; tar -C "$0" --owner=0 --group=0 --mode=0644 -cf - wk-pieeprom.upd wk-pieeprom.sig wk-recovery.bin; } | { shift 1; exec "$@"; }"""
 # On the board, as root, the tar on stdin: $0 the medium's first partition, the boot partition the bootloader reads by
 # default (slot r's), where the update goes under the bootloader's own names for the next plain boot to apply, as the
-# first install puts it on the rescue's (EEPROM). Mounted here: the running system mounts no boot partition.
-STAGE_EEPROM = r"""b=/run/wk-eeprom && mkdir -p "$b" && mount "$0" "$b" || exit
-tar -xf - -C "$b" && mv "$b/wk-pieeprom.upd" "$b/pieeprom.upd" && mv "$b/wk-pieeprom.sig" "$b/pieeprom.sig" && mv "$b/wk-recovery.bin" "$b/recovery.bin" && sync && umount "$b" && echo staged"""
+# first install puts it on the rescue's (EEPROM). Mounted here, and unmounted however it ends: the running system
+# mounts no boot partition, and a run that failed leaves nothing mounted for the next.
+STAGE_EEPROM = r"""b=/run/wk-eeprom && mkdir -p "$b" && { umount "$b" 2>/dev/null; mount "$0" "$b"; } || exit
+trap 'umount "$b" 2>/dev/null' EXIT
+tar -xf - -C "$b" --no-same-owner --no-same-permissions && mv "$b/wk-pieeprom.upd" "$b/pieeprom.upd" && mv "$b/wk-pieeprom.sig" "$b/pieeprom.sig" && mv "$b/wk-recovery.bin" "$b/recovery.bin" && sync && umount "$b" && echo staged"""
 EEPROM_CONFIG = "wk-eeprom.txt"
 # On the rescue: the .wic.xz on stdin; $0 the medium, $1 the first byte to write (1-based, tail's), $2 the MiB it lands at.
 LAND = r"""xz -dc | tail -c +"$1" | dd of="$0" bs=1M seek="$2" conv=fsync,notrunc"""
@@ -140,8 +144,12 @@ ROOT = r"""dev=$(awk '$2 == "/" { print $1 }' /proc/mounts | head -n 1)
 case $dev in /dev/sd*|/dev/mmcblk*|/dev/nvme*) ;; *) d=$(stat -c %d /) && n=$(readlink "/sys/dev/block/$((d / 256)):$((d % 256))") && dev=/dev/${n##*/};; esac
 echo "$dev"
 """
-# On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type), then the partition table re-read.
-ENTRIES = r"""printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null && blockdev --rereadpt "$0"
+# On the rescue: $0 the medium, $1 and $2 the image's entries 3 and 4 (start,size,type). What the medium held as 3 and 4
+# goes first (the Pi 3's SD, 2026-12-08: an old extended 3 with logicals, whose type `sfdisk -N 3` left as it was), then
+# the kernel is told partition by partition (partx: the BLKPG calls, which a medium the rescue runs from takes; a whole
+# re-read, BLKRRPART, it refuses as busy).
+ENTRIES = r"""sfdisk --no-reread --delete "$0" 3 4 > /dev/null 2>&1
+printf '%s\n' "$1" | sfdisk --no-reread -N 3 "$0" > /dev/null && printf '%s\n' "$2" | sfdisk --no-reread -N 4 "$0" > /dev/null && partx -u "$0"
 """
 # On the rescue: $0 wkdata's partition, $1 the Wi-Fi network block, $2 the tailnet line; a mount of its own, unmounted.
 FILES = r"""m=/run/wk-first && mkdir -p "$m" && mount "$0" "$m" || exit

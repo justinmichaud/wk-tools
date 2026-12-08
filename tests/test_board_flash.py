@@ -80,7 +80,8 @@ class Flash(unittest.TestCase):
         remote = call.argv[-1]
         self.assertIn("root@pi.local", call.argv)
         self.assertEqual(call.argv[3], OUT, "the update is taken beside the image")
-        self.stagings.append(remote[remote.index(board_flash.STAGE_EEPROM) + len(board_flash.STAGE_EEPROM):].split())
+        self.assertIn("pieeprom.upd", remote, "the board's STAGE_EEPROM, its partition the last word")
+        self.stagings.append(remote.split()[-1:])
         self.staged = True
         self.order.append("stage")
         return Result(0, "staged\n")

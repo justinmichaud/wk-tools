@@ -6139,3 +6139,34 @@ current. Nothing was done by hand; the board waits for the person's hand.
   profile). The second `--` is run-minibrowser's own: what follows it reaches MiniBrowser (`--headless` is WPE's).
 - The tests: the Mac refusal's test became the app's line (test_samply), the real-process test as before. DESIGN.md
   and the command's docstring say what the profile holds on a Mac.
+
+The boards, 2026-12-08 evening (the person: "pi 5 is power cycled, go. What is the status of pi 4 and pi 3?").
+- **Pi 4:** held in slot a on 450d7713, every doctor row ok (EEPROM BOOT_ORDER=0xf14 BOOT_WATCHDOG_TIMEOUT=60).
+- **Pi 5, back on the SSD's slot r** (the SSD was plugged at the power-cycle, so the NVMe rescue never booted): a slot
+  write under that image would die as the morning's did. So the budget moves into the EEPROM, which every slot's image
+  is under: wk-ab.bb gives the Pi 5's config `PSU_MAX_CURRENT=5000` (the bootloader skips USB-PD and takes the supply
+  for 5 A, 1.6 A to the ports: Raspberry Pi's USB-PD white paper; the config.txt line stays too). And a flash brings an
+  installed board's EEPROM to the image's before it writes a slot (board_flash.eeprom): the image's build now copies
+  wk-ab.bb's wk-eeprom.txt and the update beside the image (webkit.IMAGE, from the deploy's bootfiles/); where the
+  board's `vcgencmd bootloader_config` lacks a line of the config's last [all] block, the three files go as one tar
+  (STREAM_EEPROM) onto the medium's first partition, the default boot's (STAGE_EEPROM, the medium read from the
+  running root as ROOT reads a rescue's), a plain `systemctl reboot` writes the EEPROM and lands in slot r, the config
+  is read again and must have the lines; an image without the config (the Pi 3's, or one built before) stages nothing.
+  Tests: the stage, the plain boot, the write and the slot's boot in that order; nothing where the board has the lines;
+  an update that did not take ends the flash with nothing written. image-rpi5-64 rebuilt (845e6e2a, wk-eeprom.txt
+  beside it with the line). First live run: the step engaged ("rpi5's EEPROM has PSU_MAX_CURRENT=nothing ... goes on
+  /dev/sda1"), and tar on the FAT partition failed, "Cannot change ownership to uid 1000": the tar is now made with
+  root's ownership and one mode and extracted with neither (GNU tar 1.35 on the image), and the stage script unmounts
+  whatever way it ends (the failed run had left /dev/sda1 mounted at /run/wk-eeprom; unmounted by hand once, which the
+  script now does itself). Second run after this commit.
+- **Pi 3, its first install at last** (`wk board flash rpi3 img`, moose task 55: the rescue rpi3-rescue, a Yocto system
+  of the old tools on the SD itself, util-linux 2.39.3): the image's partitions 3 to 8 written behind the rescue and
+  read back (20040384512 bytes from 6798966784, sha256 985ddecc, about 30 min), then "the partition entries 3 and 4
+  were not written: Re-reading the partition table failed: Device or resource busy ... blockdev: ioctl error on
+  BLKRRPART": a medium the rescue runs from takes no whole re-read. And the table read afterwards had the image's
+  start and size for 3 and 4 with the old types (5, an extended with the old tools' logicals 5 to 8, and 83): `sfdisk
+  -N 3` left an extended partition's type. ENTRIES now deletes what the medium held as 3 and 4 first, writes the two,
+  and tells the kernel with `partx -u` (BLKPG per partition, which a busy medium takes); the sequence proven on a 64 GB
+  file on moose with the old table. A hand-run of the step on the rescue for its full output was refused by the
+  session's classifier; the task's next run is the reading. The first install writes the 20 GB again (one mechanism).
+- The Pi 5's chain and the Pi 3's rerun follow this commit's deploy to moose.
