@@ -6051,3 +6051,8 @@ server has no key of the person's; its push, a dry run, goes with the token). A 
 by the person; its half was kept and finished here: the tests of the old rewriting (twenty) rewritten to the rule,
 DESIGN.md's credentials and workspace passages. Live: `wk new full-ui git@github.com:philips-internal/... --on
 tolken` from ante, whose agent holds the person's key, is the reading.
+
+A slot write puts the fleet's Wi-Fi back on wkdata where it holds none (board_flash.py, WIFI): the Pi 4's first image
+had deleted it once installed, and the rebuilt slot a came up with no network; the board, unheld, rebooted back to
+its rescue slot, where it was caught and held again at 10:57 (wkdata: no wk-wifi.conf). `wk board flash rpi4 img`
+now restores the network, rewrites slot a (the rescue slot's old script cannot say what it holds) and boots it.

@@ -40,6 +40,10 @@ class Flash(unittest.TestCase):
         self.board = Board(self.pi)
         self.pi.files[guards.VERSION] = LINE + "\n"
         self.slot, self.written, self.boots = "a", [], 0
+        self.lin.files["/home/u/wk/secrets/wifi-ssid"] = "lab\n"
+        self.lin.files["/home/u/wk/secrets/wifi-psk"] = "secret\n"
+        self.lin.on(("wpa_passphrase", "lab", "secret"), "network={\n\tssid=\"lab\"\n\t#psk=\"secret\"\n\tpsk=abc123\n}\n")
+        self.pi.files[board_flash.WIFI] = "network={\n\tssid=\"lab\"\n\tpsk=abc123\n}\n"
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.EBR), LOGICAL)
         self.lin.on(("sh", "-c", board_flash.SUMS), SUMS)
@@ -118,6 +122,20 @@ class Flash(unittest.TestCase):
         self.assertEqual(self.pi.files[guards.HOLD], "")
         self.assertEqual(self.w.clock.now() - start, self.after, "polled until it answered, and no longer")
         self.assertEqual([e for e in r.effects if "[pi]" in e][-2:], ["[pi] systemctl reboot --reboot-argument=6", "[pi] write /run/wk-keep-running"])
+
+    def test_wkdata_is_given_the_fleets_wifi_where_it_holds_none_before_the_slot_is_booted(self):
+        """The Pi 4, 2026-12-08: the first image's wk-wifi deleted wkdata's network once installed, and the rebuilt slot a
+        came up with no Wi-Fi."""
+        r = self.flash()
+        self.assertEqual(r.code, 0, r.err)
+        self.assertNotIn("[pi] write " + board_flash.WIFI, r.effects)
+        self.setUp()
+        del self.pi.files[board_flash.WIFI]
+        r = self.flash()
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> the fleet's Wi-Fi put on pi's wkdata (%s), which held none\n" % board_flash.WIFI, r.err)
+        self.assertEqual(self.pi.files[board_flash.WIFI], "network={\n\tssid=\"lab\"\n\tpsk=abc123\n}\n")
+        self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot --reboot-argument=6"))
 
     def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
         self.holds["b"] = NEW

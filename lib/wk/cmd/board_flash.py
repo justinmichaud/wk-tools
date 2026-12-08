@@ -17,7 +17,8 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
      by, each read back by sha256 against the builder's. Nothing is stored on the board (wkdata is smaller than the
      image). A slot is whole: its own firmware, kernel, cmdline and root, so any change of the image is fail-safe;
      the running system's own slot is never written (from the rescue the image goes to slot a, from an arm to the
-     other);
+     other); wkdata is given the fleet's Wi-Fi network where it holds none (wk-ab.bb's wk-wifi installs it at every
+     boot);
   4. the slot booted once (`systemctl reboot --reboot-argument=<its boot partition>`, run.reboot_into). The board is
      waited for as `wk board boot` waits it: until it stops
      answering, then until it answers again, up to wk_boot_wait each;
@@ -180,6 +181,24 @@ def partitions(inv, image):
     return found["3"][0], found["3"][1], words[0], words[1]
 
 
+# On the board: where wkdata holds the fleet's Wi-Fi network for wk-wifi.service (wk-ab.bb), which every boot installs.
+WIFI = "/data/wk-wifi.conf"
+
+
+def network(inv):
+    """The fleet's one Wi-Fi network as a wpa_supplicant block (wpa_passphrase on the builder, of the store's wifi-ssid and
+    wifi-psk, which the credentials role delivers here), without the plaintext line. Ends the task where the builder
+    lacks either or wpa_passphrase makes none."""
+    ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-psk"))
+    if not ssid or not password:
+        die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-psk` on the controller (the network moose and "
+            "tolken are on), which its setup delivers here" % inv.fleet.hostname)
+    block = inv.here.run(["wpa_passphrase", ssid.strip(), password.strip()])
+    if not block.ok or "psk=" not in block.out:
+        die("wpa_passphrase on %s made no network block: %s" % (inv.fleet.hostname, guards.said(block, "wpa_passphrase")))
+    return "\n".join(line for line in block.out.splitlines() if not line.strip().startswith("#"))
+
+
 def first(inv, board, version, image):
     """The first install of `image` (the .wic.xz on the builder, of the version line `version`) onto `board`, by its rescue:
     the board's own node is then up in slot a, held. Ends the task on any failure, naming it; the rescue stays as it was,
@@ -188,14 +207,7 @@ def first(inv, board, version, image):
     medium = board.get("medium")
     if not medium:
         die("%s has no medium= in its conf: the device its rescue writes (/dev/sda, /dev/mmcblk0, /dev/nvme0n1)" % board.name)
-    ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-psk"))
-    if not ssid or not password:
-        die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-psk` on the controller (the network moose and "
-            "tolken are on), which its setup delivers here" % inv.fleet.hostname)
-    block = inv.here.run(["wpa_passphrase", ssid.strip(), password.strip()])
-    if not block.ok or "psk=" not in block.out:
-        die("wpa_passphrase on %s made no network block: %s" % (inv.fleet.hostname, guards.said(block, "wpa_passphrase")))
-    wifi = "\n".join(line for line in block.out.splitlines() if not line.strip().startswith("#"))
+    wifi = network(inv)
     rescue = inv.machine(name)
     r = inv.here.run(["sh", "-c", TABLE, image])
     found = {}
@@ -357,6 +369,11 @@ def main(args, inv):
         print("%s: slot %s holds %s already" % (board.name, other, version))
         return 0
     info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
+    # wkdata holds the network the slot's boot installs; the first image's wk-wifi deleted it once installed (the Pi 4,
+    # 2026-12-08: its slot a came up with no Wi-Fi), so it is put back whenever it is missing, before the slot is booted.
+    if c.m.read(WIFI) is None:
+        c.m.write(WIFI, network(inv) + "\n")
+        info("the fleet's Wi-Fi put on %s's wkdata (%s), which held none" % (board.name, WIFI))
     s3, n3, s5, n5 = partitions(inv, image)
     r = inv.here.run(["sh", "-c", SUMS, image, s3, n3, s5, n5])
     sums = r.out.split()
