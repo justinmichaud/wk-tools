@@ -382,6 +382,15 @@ class FirstInstall(unittest.TestCase):
                                                               "since whether the image goes whole to /dev/mmcblk0 or behind the rescue depends on it"))
         self.assertEqual([e for e in r.effects if "xz" in e or "dd" in e], [])
 
+    def test_a_rescue_that_does_not_answer_is_named_with_its_address_and_nothing_is_written(self):
+        """The Pi 4's SD rescue, 2026-12-08: behind a bootable SSD in the boot order, it no longer boots."""
+        self.w.machines["four-rescue"].down = True
+        r = self.flash("four", "x")
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: four-rescue, four's rescue, does not answer ssh at root@four-rescue.local: the first "
+                                                              "install needs it up (its conf's host= and password=; an old SD rescue boots only while no bench "
+                                                              "medium is bootable ahead of it in the boot order)"))
+        self.assertEqual([e for e in r.effects if "xz" in e], [])
+
     def test_an_update_that_cannot_be_copied_ends_before_any_boot(self):
         self.w.machines["four-rescue"].on(("sh", "-c", board_flash.EEPROM), Result(1, "", "mount: /dev/sda3: can't read superblock\n"))
         r = self.flash("four", "x")

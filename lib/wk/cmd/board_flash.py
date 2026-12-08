@@ -208,7 +208,8 @@ def first(inv, board, version, image):
     try:
         root = rescue.run(["sh", "-c", ROOT]).out.strip()
     except Unreachable:
-        die("%s, %s's rescue, does not answer ssh: the first install needs it (its host key known to wk, root's login alce's)" % (name, board.name))
+        die("%s, %s's rescue, does not answer ssh at %s: the first install needs it up (its conf's host= and password=; an old SD rescue "
+            "boots only while no bench medium is bootable ahead of it in the boot order)" % (name, board.name, Ssh.of(inv.fleet.get(name)).to))
     if not root.startswith(("/dev/sd", "/dev/mmcblk", "/dev/nvme")):
         die("%s does not say which device its root is on (%s): nothing written, since whether the image goes whole to %s or behind the rescue "
             "depends on it" % (name, root or "nothing", medium))
