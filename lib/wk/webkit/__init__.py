@@ -502,20 +502,33 @@ def syms(out):
     return out + "/profile.json.syms.json"
 
 
+def mac_app_env(built):
+    """What run-minibrowser's webkitdirs.pm (setupMacWebKitEnvironment) sets before it starts a Mac app of the products
+    `built`: the frameworks' paths, each with the `__XPC_` copy XPC strips the prefix from and hands the app's XPC
+    services (the web processes), and the word that has WebKit leave the framework path alone."""
+    return ["DYLD_FRAMEWORK_PATH=" + built, "__XPC_DYLD_FRAMEWORK_PATH=" + built, "DYLD_LIBRARY_PATH=" + built,
+            "__XPC_DYLD_LIBRARY_PATH=" + built, "WEBKIT_UNSET_DYLD_FRAMEWORK_PATH=YES"]
+
+
 def record_argv(preset, home, out, args):
     """`run_argv` started by `samply record`, which saves the profile when the program ends and serves nothing."""
-    if preset.kinds == MAC and not preset.jsc_only:
-        # Measured on tolken (macOS 27.2.1, samply 0.13.1): `samply record -- /usr/bin/env <program>` and
-        # `-- /bin/sh -c 'exec <program>'` both end "Could not obtain the root task". samply is handed a process's task
-        # port by a library it has dyld insert, and macOS strips that from a system program's environment.
-        die("samply cannot record %s on a Mac: the browser is started by run-minibrowser, a script of the system's perl, and macOS "
-            "lets samply into nothing a system program starts\n    a jsc preset is recorded: `--preset jsc-release`" % preset.name)
     # The profile holds addresses, and samply writes what it resolved of every frame beside it: an agent reads the two
     # with no browser, and `samply load` answers the profiler from the second. On Linux nothing else could: the program
     # runs in the workspace's container and the profile is served outside it, where the image's libraries are not
     # (measured on ante with the SDK's image: the container's libc resolved with it and not without). The flag is
     # samply's own word for it at the pinned version.
-    return run_argv(preset, out, args, [samply_bin(home), "record", "--save-only", "--unstable-presymbolicate", "--output", profile(out), "--"])
+    samply = [samply_bin(home), "record", "--save-only", "--unstable-presymbolicate", "--output", profile(out), "--"]
+    if preset.kinds == MAC and not preset.jsc_only:
+        # Measured on tolken (macOS 27.2.1, samply 0.13.1): `samply record -- /usr/bin/env <program>` and
+        # `-- /bin/sh -c 'exec <program>'` both end "Could not obtain the root task". samply is handed a process's task
+        # port by a library it has dyld insert, and macOS strips that from a system program's environment: so not
+        # run-minibrowser, a script of the system's perl, but the app's own binary, with the environment the script
+        # would have set (and none of its flags, which are build-webkit's). samply sets its own two variables with
+        # `__XPC_` copies too (its src/mac/process_launcher.rs), so the web processes, XPC services of the app, are in
+        # the profile with the app.
+        built = products(preset, out)
+        return ["env"] + mac_app_env(built) + samply + [built + "/MiniBrowser.app/Contents/MacOS/MiniBrowser"] + list(args)
+    return run_argv(preset, out, args, samply)
 
 
 def serve_argv(home, out, address):

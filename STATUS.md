@@ -6098,3 +6098,16 @@ only the app's own binary. Every `tailscale` wk runs (the API client and server,
 machine.tailscale(), an sh line that takes the CLI from the PATH, /usr/bin, /usr/local/bin, /opt/homebrew/bin or the
 app bundle on whatever machine runs it, and says so when none is there; the fake world sees the words through it, so
 the tests' scripts stay as they were; the doctor's "did not answer" names the words.
+
+The Pi 5's slot write, 2026-12-08 16:04 (moose, task 53, `wk board flash rpi5 img` queued after moose's setup): "rpi5
+runs slot r, rpi5-64bits-mesa 79af96547ecde261ddc0d2a726ec133b; slot a holds no image; the image goes there", then
+nothing for the write's ten minutes and "slot a of rpi5 was not written: `the write` did not answer", exit 1. The
+board is gone from the LAN (moose: no ping at rpi5 or 192.168.1.45, the neighbour entry INCOMPLETE; the NVMe system
+too). Held idle in slot r it had answered for a day; it died within the first minute of a stream written to its
+bus-powered USB SSD, under slot r's image, the first one, which has no `usb_max_current_enable=1` (the rebuilt image
+bfa68d2e has it, and was what the write carried). So the slot write is where the budget bites, and no slot write can
+run under the first image. The way through is the process already there, run once more with the image that has the
+line: with the SSD unplugged, power-cycle the board (its order 0xf614 then boots the NVMe rescue); plug the SSD in;
+`wk board flash rpi5 img` finds rpi5 not answering and its rescue, and does the first install again (LAND writes the
+whole medium, the rescue slot with the line). Then its slot writes run under an image that allows the SSD its
+current. Nothing was done by hand; the board waits for the person's hand.

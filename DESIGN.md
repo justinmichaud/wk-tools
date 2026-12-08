@@ -737,12 +737,16 @@ converges. A half-made workspace is wiped, never repaired.
     moose's 80 cores), both the samply role's; where it does not, the
     command is refused naming the stage, or, on a shared machine, its
     admins (buildbox4's is 3: nothing is recorded there).
-  - **On a Mac** a jsc preset alone is recorded. samply is handed a
-    process's task port by a library it has dyld insert, which macOS strips
-    from a system program's environment: jsc is started by samply itself,
-    its framework path set outside it, and the whole port, which
-    `run-minibrowser` starts with the system's perl, is refused. No `samply
-    setup` is needed for a program samply starts.
+  - **On a Mac** samply is handed a process's task port by a library it
+    has dyld insert, which macOS strips from a system program's
+    environment: so samply starts the program itself, its framework path
+    set outside it, and never `run-minibrowser`, a script of the system's
+    perl. jsc is the built jsc; the whole port is MiniBrowser.app's own
+    binary with the environment `webkitdirs.pm` would have set (the
+    framework paths and their `__XPC_` copies, which XPC hands the web
+    processes), and samply's own `__XPC_` copies of its two variables put
+    the web processes in the profile with the app. No `samply setup` is
+    needed for a program samply starts.
   - **Serving needs a tailnet address,** asked for before anything is
     recorded. It is the source of the machine's route to the tailnet (a
     datagram socket connected to Tailscale's 100.100.100.100, which sends

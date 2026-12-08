@@ -99,11 +99,15 @@ class TestSamply(unittest.TestCase):
             "[mac] fake-exec -t x %s env DYLD_FRAMEWORK_PATH=%s/cmake-mac/Release %s -- %s/cmake-mac/Release/jsc --validateOptions=1 -e 'print(1+1)'"
             % (SRC, OUT, RECORD, OUT), SERVE % "mac"]))
 
-    def test_a_macs_whole_port_is_refused_because_samply_is_let_into_nothing_a_system_program_starts(self):
-        r = server(made("mac-release", "mac"), on="mac").wk("samply", "x", tty=True)
-        self.assertEqual((r.code, r.effects), (1, []))
-        self.assertEqual(r.err, "error: samply cannot record mac-release on a Mac: the browser is started by run-minibrowser, a script of the system's perl, "
-                                "and macOS lets samply into nothing a system program starts\n    a jsc preset is recorded: `--preset jsc-release`\n")
+    def test_a_macs_whole_port_is_the_apps_own_binary_with_the_launchers_environment_set_outside_samply(self):
+        # Not run-minibrowser, a script of the system's perl, into which macOS lets samply nothing: the app itself, the
+        # framework paths with the __XPC_ copies XPC hands the web processes, and none of the preset's build flags.
+        r = server(made("mac-release", "mac"), on="mac").wk("samply", "x", "--", "https://webkit.org", tty=True)
+        built = OUT + "/Release/Release"
+        self.assertEqual((r.code, r.effects), (0, [line % "mac" for line in WIPE] + [
+            "[mac] fake-exec -t x %s env DYLD_FRAMEWORK_PATH=%s __XPC_DYLD_FRAMEWORK_PATH=%s DYLD_LIBRARY_PATH=%s __XPC_DYLD_LIBRARY_PATH=%s "
+            "WEBKIT_UNSET_DYLD_FRAMEWORK_PATH=YES %s -- %s/MiniBrowser.app/Contents/MacOS/MiniBrowser https://webkit.org"
+            % (SRC, built, built, built, built, RECORD, built), SERVE % "mac"]))
 
     def test_without_a_terminal_it_records_the_same_program_prints_where_the_profile_is_and_ends_serving_nothing(self):
         for on, rc in (("lin", 0), ("mac", 3)):

@@ -17,8 +17,9 @@ local network; Firefox refuses it as mixed content while `security.mixed_content
 about:config. Inside a workspace's container on Linux it is the same: the container is in the server's network.
 A shared machine off the tailnet serves nothing (no device reaches it).
 
-The exit code is `samply record`'s: the program's on a Mac, and 0 on Linux whatever the program's was. On a Mac a
-jsc preset alone is recorded."""
+The exit code is `samply record`'s: the program's on a Mac, and 0 on Linux whatever the program's was. A Mac's whole
+port is MiniBrowser.app's own binary started by samply, not run-minibrowser (a script of the system's perl, into
+which macOS lets samply nothing), with the environment that script sets, its web processes recorded with it."""
 
 import contextlib
 import signal
