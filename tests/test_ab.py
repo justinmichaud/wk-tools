@@ -17,7 +17,7 @@ A, B = "c0ffee" * 6 + "abcd", "decade" * 6 + "1234"
 class Ab(unittest.TestCase):
     def setUp(self):
         self.w = World(confs=BOARDS)       # typed on the workstation; lin, mac and box are the servers, lin the boards' builder
-        self.typed, self.read, self.refs, self.heads, self.live, self.before = {}, [], {}, {}, [], set()
+        self.typed, self.read, self.refs, self.heads, self.live, self.before, self.known, self.fetched = {}, [], {}, {}, [], set(), {A, B}, set()
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
 
@@ -33,8 +33,20 @@ class Ab(unittest.TestCase):
                 if call.argv[-1] == "HEAD":
                     return Result(0, self.heads.get(call.argv[2], "?") + "\n")
                 ref = call.argv[-1][:-len("^{commit}")]
-                sha = self.refs.get(ref, ref if len(ref) == 40 else None)
+                # A full sha resolves to itself where the mirror holds it (A, B, and what a fetch brought), a ref by the test's table.
+                sha = self.refs.get(ref, ref if len(ref) == 40 and (ref in self.known or (name, call.argv[2], ref) in self.fetched) else None)
                 return Result(0, sha + "\n") if sha else Result(1, "")
+            if call.argv[1] == "doctor":
+                # The machine's readiness, read before anything is queued: ok unless the test says otherwise.
+                self.read.append((name, " ".join(call.argv[1:])))
+                return self.doctor.get(name, Result(0, "lin\n  ok  sdk  present\n")) if hasattr(self, "doctor") else Result(0, "")
+            if "fetch" in call.argv:
+                # A ref fetched from the workspace wk ab is typed in: known from then on.
+                self.typed.setdefault(name, []).append(" ".join(call.argv[1:]))
+                if call.argv[-1] in getattr(self, "fetchable", {}):
+                    self.fetched.add((name, call.argv[2], call.argv[-1]))
+                    return Result(0, "")
+                return Result(128, "", "fatal: couldn't find remote ref\n")
             if call.argv[1] == "status" and "--json" in call.argv:
                 # The workspace's tasks there: those the test says have not ended.
                 self.read.append((name, " ".join(call.argv[1:])))
@@ -67,8 +79,12 @@ class Ab(unittest.TestCase):
         self.refs = {"main": A, "origin/fix": B}
         r = self.w.wk("ab", "aa", "main", "origin/fix", "--suites", "js3", "--machines", "mac,lin")
         self.assertEqual(r.code, 0, r.err)
+        # Resolved once, in the first workspace; every other arm workspace is asked whether it holds the commit (fetched else).
         self.assertEqual([read for read in self.read if "rev-parse" in read[1]], [("mac", "enter aa-mac-a -- git rev-parse --verify --quiet main^{commit}"),
-                                     ("mac", "enter aa-mac-a -- git rev-parse --verify --quiet origin/fix^{commit}")])
+                                     ("mac", "enter aa-mac-a -- git rev-parse --verify --quiet origin/fix^{commit}"),
+                                     ("mac", "enter aa-mac-b -- git rev-parse --verify --quiet %s^{commit}" % B),
+                                     ("lin", "enter aa-lin-a -- git rev-parse --verify --quiet %s^{commit}" % A),
+                                     ("lin", "enter aa-lin-b -- git rev-parse --verify --quiet %s^{commit}" % B)])
         self.assertIn("==> a: main = %s\n==> b: origin/fix = %s\n" % (A, B), r.err)
         for name in ("mac", "lin"):
             self.assertEqual([t for t in self.typed[name] if "checkout" in t],
@@ -83,9 +99,60 @@ class Ab(unittest.TestCase):
     def test_a_ref_that_names_no_commit_queues_nothing(self):
         r = self.w.wk("ab", "aa", A, "no-such-branch", "--suites", "js3", "--machines", "lin,mac")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: b: no-such-branch names no commit in aa-lin-a on lin "
-                                                               "(`git rev-parse --verify no-such-branch^{commit}`): nothing is queued"))
+                                                               "(`git rev-parse --verify no-such-branch^{commit}`); typed in a workspace that holds it, "
+                                                               "it is fetched from there: nothing is queued"))
         self.assertEqual(self.typed["lin"], ["ls", "new aa-lin-a"])
         self.assertNotIn("mac", self.typed)
+
+    def test_a_commit_the_mirror_lacks_is_fetched_from_the_workspace_wk_ab_is_typed_in_on_every_machine(self):
+        """tolken, 2026-12-08: an A/B of a branch's own commit, in no remote; typed in the workspace that holds it."""
+        local = "2a0abfbb34d757a983208006d3b9aa1370398b22"
+        self.fetchable = {local: local}
+        r = self.w.wk("ab", "aa", local, B, "--suites", "js3", "--machines", "lin,mac", env={"WK_WORKSPACE": "jspi"})
+        self.assertEqual(r.code, 0, r.err)
+        home = self.w.machines["desk"].home if hasattr(self.w.machines["desk"], "home") else "/home/u"
+        self.assertIn("==> aa-lin-a: fetches %s from jspi on desk\n" % local, r.err)
+        self.assertIn("==> a: %s = %s\n" % (local, local), r.err)
+        fetches = [(m, c) for m, calls in self.typed.items() for c in calls if "fetch" in c]
+        # Every arm workspace that lacks the commit fetches it (the A arms: B's commit is the mirror's): from desk over wk's
+        # ssh (desk's own path), the sha by name.
+        self.assertEqual(sorted(m for m, _ in fetches), ["lin", "mac"])
+        self.assertTrue(all("git fetch --quiet" in c and local in c and "@desk:" in c and "/wk/ws/jspi/src" in c and "GIT_SSH_COMMAND=ssh -o BatchMode=yes" in c for _, c in fetches), fetches)
+        self.assertEqual([c for c in self.typed["lin"] if c.startswith("enter aa-lin-a -- git checkout")], ["enter aa-lin-a -- git checkout --force --detach " + local])
+
+    def test_a_fetch_on_the_same_machine_is_by_path_and_a_commit_nowhere_ends_it_naming_the_source(self):
+        local = "2a0abfbb34d757a983208006d3b9aa1370398b22"
+        self.fetchable = {local: local}
+        r = self.w.wk("ab", "aa", local, B, "--suites", "js3", "--machines", "lin", on="lin", env={"WK_WORKSPACE": "jspi"})
+        self.assertEqual(r.code, 0, r.err)
+        fetches = [c for c in self.typed["lin"] if "fetch" in c]
+        self.assertEqual(fetches, ["enter aa-lin-a -- git fetch --quiet /home/u/wk/ws/jspi/src " + local])
+        self.setUp()
+        r = self.w.wk("ab", "aa", "no-such", B, "--suites", "js3", "--machines", "lin", env={"WK_WORKSPACE": "jspi"})
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: a: no-such names no commit in aa-lin-a on lin (`git rev-parse --verify no-such^{commit}`)"
+                                                              " nor in jspi, where this is typed: nothing is queued"))
+
+    def test_a_machine_that_is_not_ready_ends_it_with_the_doctors_report_and_nothing_queued_anywhere(self):
+        """The person, 2026-12-08: validate, then walk away confident it will work."""
+        self.doctor = {"mac": Result(1, "mac\n  MISSING  lid  closed\n    fix: open it\n")}
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "lin,mac")
+        self.assertEqual((r.code, r.err.splitlines()[-4:]), (1, ["error: mac is not ready (`wk doctor` on mac exited 1): nothing is queued", "mac", "  MISSING  lid  closed", "    fix: open it"]))
+        self.assertEqual(self.typed, {}, "nothing typed on any machine: every machine is read first")
+        self.assertEqual([x for x in self.read if x[1] == "doctor"], [("lin", "doctor"), ("mac", "doctor")])
+
+    def test_rm_removes_every_arm_workspace_after_one_question(self):
+        self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "lin,mac")
+        self.typed.clear()
+        for name in ("lin", "mac"):
+            self.said = getattr(self, "said", {})
+            self.said[(name, "ls", "")] = Result(0, "aa-%s-a   %s   container   ready\naa-%s-b   %s   container   ready\nother   %s   container   ready\n" % (name, name, name, name, name))
+        r = self.w.wk("ab", "aa", "--rm", "--machines", "lin,mac", "--yes")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(self.typed["lin"], ["ls", "rm aa-lin-a --yes", "rm aa-lin-b --yes"])
+        self.assertEqual(self.typed["mac"], ["ls", "rm aa-mac-a --yes", "rm aa-mac-b --yes"])
+        r = self.w.wk("ab", "aa", "--rm", "--machines", "lin,mac", stdin="n\n", tty=True)
+        self.assertEqual(r.code, 1)
+        self.assertTrue(r.err.splitlines()[-1].endswith("[y/N] error: declined: nothing is changed"), r.err)
 
     def test_typed_again_it_makes_no_workspace_that_is_ready_checks_both_out_again_and_queues_the_builds_and_benches(self):
         # The person, 2026-12-06: "You shouldn't do anything manually!": a second `wk ab` is the same command.
@@ -226,11 +293,13 @@ class Ab(unittest.TestCase):
 
 class ABoardsChainThroughTheCommands(unittest.TestCase):
     def test_typed_on_the_workstation_it_is_forwarded_to_the_builder_whose_queue_holds_the_three_task_builds_and_the_benches_after_them(self):
-        # The board is off: nothing of the chain reads it before its tasks run (the collection holds it first).
+        # The board is read first (`wk doctor --on rpi5` on its builder, ready here); off, it would end wk ab unqueued.
+        # Nothing else of the chain reads it before its tasks run (the collection holds it first).
         w = world(confs=BOARDS)
         w.machines["rpi5"].down = True
         for ws in ("aa-rpi5-a", "aa-rpi5-b"):
             w.workspace(ws, on="lin")
+        w.machines["lin"].on(("wk", "doctor"), "rpi5\n  ok  image  rpi5-64bits-mesa 0123\n")
         w.machines["lin"].on(("wk", "enter"), lambda call: call.argv[-1][:40] + "\n" if "rev-parse" in call.argv else "")
         r = w.wk("ab", "aa", A, B, "--machines", "rpi5", "--suites", "js3,sp3", "--rounds", "3")
         self.assertEqual(r.code, 0, r.err)

@@ -6023,3 +6023,12 @@ held, on the rebuilt image. The one suspect wk can name is its bus-powered USB S
 budget (the NVMe Ubuntu had `usb_max_current_enable=1`; the image had not): the image gains it for the Pi 5 (ab.conf).
 A hand again for the board itself: power-cycle it (and the supply had better be the 5 A one); it boots the SSD's
 rescue slot and `wk board flash rpi5 img` writes slot a once the image with the line is built.
+
+`wk ab`, the person's three asks of 2026-12-08 (tolken: `wk ab gethostfunction ... <sha> <sha>` ended "names no commit
+in gethostfunction-tolken-a": a branch's own commit, in no remote; "validate (~30s) then walk away"; "cleaning up
+should also be easy"): a ref the mirror lacks is fetched into each arm's workspace from the workspace `wk ab` is
+typed in (WK_WORKSPACE of a `wk enter` shell, or the directory under ws/), by path on the same machine, over wk's ssh
+from another; every machine is read with `wk doctor` (a board from its builder) before anything is queued, and one
+not ready ends it with the report and nothing queued; `wk ab <name> --rm` removes every arm workspace on every
+machine after one question (its builds and its results under build/bench go with it). The results stay in the
+workspaces until then; the chain runs under pueue with no one connected, `wk ab <name> --last` reads it.

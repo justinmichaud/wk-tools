@@ -29,10 +29,16 @@ A bench board named in --machines (K21b-8) is measured from its builder, a Linux
 as `<name>-<board>-a` and `-b`, built with the preset every suite measures on the board (wpe-release-pgo on a 64-bit
 board, wpe-release on a 32-bit one) by `wk build <ws> <preset> --on <board>` (a PGO build's collection runs in the board's
 group, its other phases in the builder's build group; each build deploys its slot), and benchmarked by `wk bench <a>
-<suite> --against <b> --on <board>` in the board's group, after both builds. A board that is off does not stop `wk ab`:
-the builds and benchmarks queue, and the first task that needs the board ends unrun naming `wk board boot <board>` (the
-collection or the deploy, which pueue then fails the benchmarks after; a benchmark's task at its start, NOT RUN).
-The command returns once everything is queued.
+<suite> --against <b> --on <board>` in the board's group, after both builds.
+
+Before anything is queued anywhere, every machine is read (`wk doctor`, of a board from its builder: its guards): one
+with a row MISSING or unknown, a board that is off among them (`wk board boot <board>`), ends `wk ab` with the
+doctor's report and nothing queued (the person, 2026-12-08: "wait for it to validate (~30s) then walk away and be
+confident it will work"). A ref the mirror lacks, a branch's own commit, is fetched into each arm's workspace from
+the workspace `wk ab` is typed in (a `wk enter` shell's, or the directory's): by path on the same machine, over wk's
+ssh from another. Once queued, the chain runs under pueue on each machine with no one connected; the results stay in
+each arm's build/bench/ until `wk ab <name> --rm` removes the A/B's workspaces on every machine (`wk rm` of each, after
+one question), with their builds and results. The command returns once everything is queued.
 
 Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
 ready is not made again (`wk new` would refuse it), only checked out at its ref again; one half-made is given to `wk
@@ -57,7 +63,7 @@ import re
 
 from wk import webkit
 from wk.bench import suites
-from wk.core.act import die, info
+from wk.core.act import confirm, die, info
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
 from wk.core.errors import BUSY
 from wk.core.vars import VARS
@@ -67,7 +73,9 @@ COMMAND = Command(on=CONTROLLER + WORKSTATION + SERVERS, takes=("name", "ref_a?"
                         Opt("--suites", "the suites to run, comma-separated (every suite the machine has by default)", "names"),
                         Opt("--rounds", "rounds of one upstream run per arm, alternated (wk_bench_rounds by default)", "n"),
                         Opt("--wait", "wait for every machine's chain, then print the report"),
-                        Opt("--last", "print the report without waiting")))
+                        Opt("--last", "print the report without waiting"),
+                        Opt("--rm", "remove the A/B's workspaces on every machine, with their builds and results")),
+                  destructive=True)
 BAD = ("NOT MEASURED", "NOT RUN", "NOT BUILT", "FAILED")
 
 
@@ -159,16 +167,86 @@ def step(inv, conf, argv):
         die("%s: `wk %s` exited %d; what was queued before it stays queued" % (conf.name, " ".join(argv), rc), rc)
 
 
-def pinned(inv, conf, ws, named):
-    """{arm: the commit its ref names}, resolved once in `ws` on `conf` and printed; a ref that names none ends `wk ab`."""
+def source(inv):
+    """The workspace `wk ab` is typed in, on this machine (a `wk enter` shell's WK_WORKSPACE, or the directory under
+    <wk home>/ws/<name>): where a ref the mirror lacks is fetched from. None where it is typed in none."""
+    name = inv.env.get("WK_WORKSPACE")
+    if not name:
+        pwd = inv.env.get("PWD", "")
+        root = inv.wk_home + "/ws/"
+        name = pwd[len(root):].split("/")[0] if pwd.startswith(root) else ""
+    return name or None
+
+
+def fetched(inv, conf, ws, ref, src):
+    """`ref` fetched into the workspace `ws` on `conf` from the workspace `src` on this machine (the person's own commits,
+    which the mirror lacks: tolken, 2026-12-08, an A/B of a branch's commit): by path on the same machine, over wk's ssh
+    from another (git's ssh is wk's, so this machine's host key is the tailnet's)."""
+    here = inv.fleet.here
+    path = "%s/ws/%s/src" % (inv.wk_home, src)
+    if at(conf)[0] == here.name:
+        argv = ["git", "fetch", "--quiet", path, ref]
+    else:
+        there = inv.machine(at(conf)[0])
+        known = "%s/tools/lib/wk/core/known_hosts.py" % inv.wk_home_on(there)
+        ssh = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o KnownHostsCommand=%s%%20%%H" % known
+        argv = ["env", "GIT_SSH_COMMAND=" + ssh.replace("%20", " "), "git", "fetch", "--quiet", "%s@%s:%s" % (here.get("user") or inv.env.get("USER", ""), here.name, path), ref]
+    info("%s: fetches %s from %s on %s" % (ws, ref, src, here.name))
+    r = run(inv, conf, ["enter", ws, "--"] + argv)
+    return r.ok
+
+
+def present(inv, conf, ws, ref, src):
+    """The commit `ref` names in `ws` on `conf`, fetched from `src` first where the workspace lacks it; None where none."""
+    sha = resolve(inv, conf, ws, ref)
+    if sha is None and src and src != ws and fetched(inv, conf, ws, ref, src):
+        sha = resolve(inv, conf, ws, ref)
+    return sha
+
+
+def pinned(inv, conf, ws, named, src):
+    """{arm: the commit its ref names}, resolved once in `ws` on `conf` and printed; a ref that names none, there or in the
+    workspace `wk ab` is typed in, ends `wk ab`."""
     refs = {}
     for arm, ref in named.items():
-        refs[arm] = resolve(inv, conf, ws, ref)
+        refs[arm] = present(inv, conf, ws, ref, src)
         if refs[arm] is None:
-            die("%s: %s names no commit in %s on %s (`git rev-parse --verify %s^{commit}`): nothing is queued"
-                % (arm, ref, ws, at(conf)[0], ref))
+            die("%s: %s names no commit in %s on %s (`git rev-parse --verify %s^{commit}`)%s: nothing is queued"
+                % (arm, ref, ws, at(conf)[0], ref, (" nor in %s, where this is typed" % src) if src else "; typed in a workspace that holds it, it is fetched from there"))
         info("%s: %s = %s" % (arm, ref, refs[arm]))
     return refs
+
+
+def ready(inv, conf):
+    """`wk doctor` of `conf` (of a board, from its builder), before anything is queued on it: a row MISSING or unknown ends
+    `wk ab` with the doctor's report (the person, 2026-12-08: "wait for it to validate, then walk away and be confident it
+    will work"); what waits (a rest, a load) is a benchmark's own to wait for."""
+    r = run(inv, conf, ["doctor"] + at(conf)[1])
+    if r.rc:
+        die("%s is not ready (`wk doctor%s` on %s exited %d): nothing is queued\n%s"
+            % (conf.name, " " + " ".join(at(conf)[1]) if at(conf)[1] else "", at(conf)[0], r.rc, (r.out + r.err).rstrip("\n")), r.rc)
+    info("%s: ready" % conf.name)
+
+
+def remove(inv, args):
+    """The A/B's workspaces removed on every machine (`wk rm <ws> --yes` on each, after wk ab's one question), with their
+    builds and their results under build/bench; one that `wk rm` refuses (a task of its still queued or running) is
+    said and the rest go on. 0 when every workspace is gone."""
+    found = []
+    for conf in machines(inv, args.machines):
+        existing = made(inv, conf)
+        found += [(conf, ws) for _, ws in arms(args.name, conf) if ws in existing]
+    if not found:
+        info("%s has no workspace on %s" % (args.name, ", ".join(c.name for c in machines(inv, args.machines))))
+        return 0
+    confirm("remove %s: %s, with their builds and results?" % (args.name, ", ".join("%s on %s" % (ws, at(conf)[0]) for conf, ws in found)))
+    bad = 0
+    for conf, ws in found:
+        rc = typed(inv, conf, ["rm", ws, "--yes"])
+        if rc:
+            info("%s on %s stays (`wk rm %s` exited %d: a task of its may still run; `wk status %s --on %s`)" % (ws, at(conf)[0], ws, rc, ws, at(conf)[0]))
+            bad = 1
+    return bad
 
 
 def queue(inv, args):
@@ -177,19 +255,25 @@ def queue(inv, args):
     rounds = args.rounds or str(VARS["wk_bench_rounds"])
     if not rounds.isdigit() or int(rounds) < 1:
         die("--rounds takes a number of runs, at least 1: %s is not one" % rounds)
-    named, refs = {"a": args.ref_a, "b": args.ref_b}, None
+    named, refs, src = {"a": args.ref_a, "b": args.ref_b}, None, source(inv)
+    wanted_machines = [conf for conf in machines(inv, args.machines) if chosen(conf, args.suites)[0]]
+    # Every machine is read before anything is queued on any: a machine that is not ready ends it with nothing queued.
+    for conf in wanted_machines:
+        ready(inv, conf)
     for conf in machines(inv, args.machines):
         have, lacks = chosen(conf, args.suites)
         if lacks:
             info("%s: %s has no %s, left out" % (conf.name, conf.kind, ", ".join(lacks)))
         if not have:
             continue
-        ready = made(inv, conf)
+        existing = made(inv, conf)
         for arm, ws in arms(args.name, conf):
-            if ws not in ready:
+            if ws not in existing:
                 step(inv, conf, ["new", ws])
             if refs is None:
-                refs = pinned(inv, conf, ws, named)
+                refs = pinned(inv, conf, ws, named, src)
+            elif present(inv, conf, ws, refs[arm], src) is None:
+                die("%s: %s is not in %s on %s%s: what was queued before it stays queued" % (arm, refs[arm], ws, at(conf)[0], (" nor fetched from %s" % src) if src else ""))
             step(inv, conf, ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]])
         on = at(conf)[1]
         kind = "linux" if conf.kind == "board" else conf.kind
@@ -268,6 +352,8 @@ def report(inv, args, wait):
 
 
 def main(args, inv):
+    if args.rm:
+        return remove(inv, args)
     if args.wait or args.last:
         return report(inv, args, args.wait)
     return queue(inv, args)
