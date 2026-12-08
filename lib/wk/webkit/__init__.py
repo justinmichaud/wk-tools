@@ -328,6 +328,7 @@ wd=WebKitBuild/CrossToolChains/$t
     Tools/Scripts/cross-toolchain-helper --cross-target="$t" $a || exit
 done
 rm -rf "$out" && mkdir -p "$out" && cp "$wd"/build/image/* "$out"/ || exit
+for f in "$wd"/build/tmp/deploy/images/*/bootfiles/wk-*; do [ -e "$f" ] && { cp "$f" "$out"/ || exit; }; done
 files=$(ls "$out") || exit
 printf '%s %s%s\n%s\n%s\n' "$c" "$p" "${pr:+ $pr}" "$(cat "$wd/.target-info-version")" "$files" > "$out/wk-built"
 """

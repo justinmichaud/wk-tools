@@ -54,8 +54,16 @@ class Flash(unittest.TestCase):
         # argument), recorded as (the image, the slot).
         self.lin.on(("sh", "-c", board_flash.STREAM), self.write)
         self.pi.on(("systemctl", "reboot"), self.boot)
-        # What the board comes up with: the version line and the slot, 40 s after the reboot.
-        self.comes_up, self.after = (NEW, "b"), 40
+        # What the board comes up with: the version line and the slot, 40 s after the reboot; `sequence`, where set, one
+        # pair for each boot in turn.
+        self.comes_up, self.after, self.sequence = (NEW, "b"), 40, []
+        # The board's EEPROM config as vcgencmd reports it; an update staged by STREAM_EEPROM is applied by the next boot,
+        # leaving `applied`.
+        self.eeprom = "[all]\nBOOT_ORDER=0xf614\nBOOT_WATCHDOG_TIMEOUT=60\n"
+        self.applied, self.staged, self.stagings, self.order = self.eeprom + "PSU_MAX_CURRENT=5000\n", False, [], []
+        self.pi.on(("vcgencmd", "bootloader_config"), lambda call: self.eeprom)
+        self.pi.on(("sh", "-c", board_flash.ROOT), "/dev/mmcblk0p5\n")
+        self.lin.on(("sh", "-c", board_flash.STREAM_EEPROM), self.stage)
 
     def write(self, call):
         remote = call.argv[-1]
@@ -64,17 +72,32 @@ class Flash(unittest.TestCase):
         slot = words[0]
         self.assertEqual(words[1:], ["13246464", "524288", "13772800", "12582912", "3" * 64, "5" * 64 + "'"], "the offsets and the sums go with the slot")
         self.written.append((call.argv[3], slot))
+        self.order.append("write")
         self.holds[slot] = NEW      # the slot now holds the image
         return Result(0, WRITTEN)
 
+    def stage(self, call):
+        remote = call.argv[-1]
+        self.assertIn("root@pi.local", call.argv)
+        self.assertEqual(call.argv[3], OUT, "the update is taken beside the image")
+        self.stagings.append(remote[remote.index(board_flash.STAGE_EEPROM) + len(board_flash.STAGE_EEPROM):].split())
+        self.staged = True
+        self.order.append("stage")
+        return Result(0, "staged\n")
+
     def boot(self, call):
         self.boots += 1
-        self.booted = booted_slot(call)
+        self.booted = booted_slot(call) if len(call.argv) > 2 else "plain"
+        self.order.append("boot " + self.booted)
         self.pi.down = True
         self.w.clock.after(self.after, self.up)
         return ""
 
     def up(self):
+        if self.staged:
+            self.eeprom, self.staged = self.applied, False
+        if self.sequence:
+            self.comes_up = self.sequence.pop(0)
         if self.comes_up is None:
             return
         line, self.slot = self.comes_up
@@ -102,6 +125,42 @@ class Flash(unittest.TestCase):
     def test_typed_on_the_workstation_it_is_typed_on_the_builder(self):
         r = self.w.wk("board", "flash", "pi", "x", "--detach", on="desk")
         self.assertEqual((r.code, r.calls[0]), (0, "[lin] wk board flash pi x --detach"))
+
+    def test_a_boards_eeprom_without_the_images_lines_is_written_by_a_plain_boot_before_the_slot_is(self):
+        # The image's config beside it: the firmware's own block, then wk's. The board's EEPROM lacks the last line.
+        self.lin.files[OUT + "/wk-eeprom.txt"] = "[all]\nBOOT_UART=1\n\n[all]\nBOOT_ORDER=0xf614\nBOOT_WATCHDOG_TIMEOUT=60\nPSU_MAX_CURRENT=5000\n"
+        self.sequence = [(LINE, "r"), (NEW, "a")]     # the plain boot lands in slot r; from there slot a is written and booted
+        r = self.flash()
+        self.assertEqual((r.code, r.out), (0, "pi runs its bench image, %s, slot a; held (%s)\n" % (NEW, guards.HOLD)), r.err)
+        self.assertIn("==> pi's EEPROM has PSU_MAX_CURRENT=nothing, and the image's config PSU_MAX_CURRENT=5000: the image's update goes on "
+                      "/dev/mmcblk0p1, the default boot partition, and a plain boot writes it\n", r.err)
+        self.assertIn("==> pi's EEPROM is written: BOOT_ORDER=0xf614 BOOT_WATCHDOG_TIMEOUT=60 PSU_MAX_CURRENT=5000\n", r.err)
+        self.assertIn("==> pi runs slot r, %s; slot a holds %s; the image goes there\n" % (LINE, LINE), r.err, "slot a, where it ran before the plain boot")
+        self.assertEqual([words[-1] for words in self.stagings], ["/dev/mmcblk0p1'"], "the update goes on the medium's first partition")
+        self.assertEqual(self.written, [(WIC, "a")])
+        pi = [e for e in r.effects if "[pi]" in e]
+        self.assertEqual([e for e in pi if "systemctl" in e], ["[pi] systemctl reboot", "[pi] systemctl reboot --reboot-argument=3"],
+                         "the plain boot that writes the EEPROM, then the slot's")
+        self.assertEqual(self.order, ["stage", "boot plain", "write", "boot a"])
+        self.assertEqual((self.boots, self.booted, self.slot), (2, "a", "a"))
+
+    def test_a_board_whose_eeprom_has_the_images_lines_or_an_image_with_no_config_stages_nothing(self):
+        for config in (None, "[all]\nBOOT_UART=1\n\n[all]\nBOOT_ORDER=0xf614\nBOOT_WATCHDOG_TIMEOUT=60\n"):
+            self.setUp()
+            if config:
+                self.lin.files[OUT + "/wk-eeprom.txt"] = config
+            r = self.flash()
+            self.assertEqual(r.code, 0, r.err)
+            self.assertEqual((self.stagings, self.boots, [e for e in r.effects if e == "[pi] systemctl reboot"]), ([], 1, []))
+            self.assertEqual([c for c in r.calls if "vcgencmd" in c], ["[pi] vcgencmd bootloader_config"] if config else [], "read where the image has a config")
+
+    def test_an_eeprom_the_plain_boot_did_not_write_ends_the_flash_with_nothing_written(self):
+        self.lin.files[OUT + "/wk-eeprom.txt"] = "[all]\nBOOT_ORDER=0xf614\nBOOT_WATCHDOG_TIMEOUT=60\nPSU_MAX_CURRENT=5000\n"
+        self.applied, self.sequence = self.eeprom, [(LINE, "r")]
+        r = self.flash()
+        self.assertEqual((r.code, self.written), (1, []))
+        self.assertEqual(r.err.splitlines()[-1], "error: pi rebooted and its EEPROM still has PSU_MAX_CURRENT=nothing: the update on /dev/mmcblk0p1 did not take "
+                                                 "(the bootloader renames one it applied)")
 
     def test_the_task_sends_the_image_writes_the_other_slot_tries_it_waits_verifies_commits_and_holds(self):
         start = self.w.clock.now()

@@ -93,7 +93,9 @@ echo "$WEBKIT_CROSS_IMAGE_EXTRAS $*" >> ../helper.calls
 w=WebKitBuild/CrossToolChains/rpi5-64bits-mesa
 mkdir -p $w/build/image
 echo "rpi5-64bits-mesa 0123456789abcdef0123456789abcdef" > $w/.target-info-version
-case "$*" in *--build-image*) for e in tar.xz wic.xz wic.bmap; do echo $e > $w/build/image/webkit-dev-ci-tools.$e; done;; esac
+case "$*" in *--build-image*) for e in tar.xz wic.xz wic.bmap; do echo $e > $w/build/image/webkit-dev-ci-tools.$e; done
+    b=$w/build/tmp/deploy/images/raspberrypi5/bootfiles; mkdir -p $b; echo "[all]\nboot_partition=1" > $b/autoboot.txt
+    for e in wk-eeprom.txt wk-pieeprom.upd wk-pieeprom.sig wk-recovery.bin; do echo $e > $b/$e; done;; esac
 exit ${HELPER_EXIT:-0}
 """
 
@@ -167,10 +169,13 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(self.read(self.tmp + "/helper.calls"),
                          "bench+ab --cross-target=rpi5-64bits-mesa --build-toolchain\n"
                          "bench+ab --cross-target=rpi5-64bits-mesa --build-image\n")
-        self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz", "wk-built"])
+        # The image's files, and the EEPROM update and its config wk-ab.bb deploys beside the boot files (a flash reads the
+        # config, and stages the update on a board whose EEPROM differs); the boot files themselves stay where they are.
+        self.assertEqual(sorted(os.listdir(self.out)), ["webkit-dev-ci-tools.tar.xz", "webkit-dev-ci-tools.wic.bmap", "webkit-dev-ci-tools.wic.xz",
+                                                        "wk-built", "wk-eeprom.txt", "wk-pieeprom.sig", "wk-pieeprom.upd", "wk-recovery.bin"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"
-                                "webkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\n" % self.sha)
+                                "webkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\nwk-eeprom.txt\nwk-pieeprom.sig\nwk-pieeprom.upd\nwk-recovery.bin\n" % self.sha)
         self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64", ""))
 
     def test_wks_patches_are_applied_before_the_helper_runs_and_named_in_wk_built(self):

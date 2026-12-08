@@ -33,6 +33,11 @@ WK_EEPROM:raspberrypi4 = "2711"
 WK_EEPROM:raspberrypi5 = "2712"
 WK_BOOT_ORDER:raspberrypi4 = "0xf14"
 WK_BOOT_ORDER:raspberrypi5 = "0xf614"
+# The Pi 5's supply (the person's, 2026-12-08: the board died within a minute of a stream to its bus-powered USB SSD under
+# an image without usb_max_current_enable=1): the bootloader told to skip USB-PD and take the supply for a 5 A one, which
+# lets the ports 1.6 A, from the EEPROM and so under every slot's image, the first one too. The Pi 4 has no such limit.
+WK_PSU_MAX_CURRENT ?= ""
+WK_PSU_MAX_CURRENT:raspberrypi5 = "5000"
 DEPENDS:append:raspberrypi4 = " rpi-eeprom"
 DEPENDS:append:raspberrypi5 = " rpi-eeprom"
 inherit python3native
@@ -47,8 +52,9 @@ do_deploy() {
         firmware=${STAGING_DIR_HOST}${base_libdir}/firmware/raspberrypi/bootloader-${WK_EEPROM}/latest
         image=$(ls ${firmware}/pieeprom-*.bin | sort | tail -n 1)
         out=${DEPLOYDIR}/${BOOTFILES_DIR_NAME}
-        ${PYTHON} ${STAGING_BINDIR}/rpi-eeprom-config ${image} | sed '/^BOOT_ORDER=/d; /^BOOT_WATCHDOG_TIMEOUT=/d' > ${out}/wk-eeprom.txt
+        ${PYTHON} ${STAGING_BINDIR}/rpi-eeprom-config ${image} | sed '/^BOOT_ORDER=/d; /^BOOT_WATCHDOG_TIMEOUT=/d; /^PSU_MAX_CURRENT=/d' > ${out}/wk-eeprom.txt
         printf '\n[all]\nBOOT_ORDER=%s\nBOOT_WATCHDOG_TIMEOUT=60\n' "${WK_BOOT_ORDER}" >> ${out}/wk-eeprom.txt
+        [ -z "${WK_PSU_MAX_CURRENT}" ] || printf 'PSU_MAX_CURRENT=%s\n' "${WK_PSU_MAX_CURRENT}" >> ${out}/wk-eeprom.txt
         ${PYTHON} ${STAGING_BINDIR}/rpi-eeprom-config --out ${out}/wk-pieeprom.upd --config ${out}/wk-eeprom.txt ${image}
         env -u SOURCE_DATE_EPOCH sh ${STAGING_BINDIR}/rpi-eeprom-digest -i ${out}/wk-pieeprom.upd -o ${out}/wk-pieeprom.sig
         install -m 0644 ${firmware}/recovery.bin ${out}/wk-recovery.bin

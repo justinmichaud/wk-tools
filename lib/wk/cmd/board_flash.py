@@ -9,6 +9,13 @@ time there, so nothing else touches the board meanwhile; the command is re-enter
   2. which system the board runs (`wk-ab slot`, lib/wk/bench/yocto/wk-ab.sh: the rescue, a or b) and what the slot to
      write holds (`wk-ab version`): the slot named by --slot, else the other arm's (from the rescue, a), never the
      running one's own; a slot that holds this image's hash already is left as it is;
+  2b. the EEPROM (the Pi 4 and 5): where the board's config (`vcgencmd bootloader_config`) lacks a line of the
+     image's (wk-eeprom.txt beside the image: wk-ab.bb's boot order, watchdog, the Pi 5's PSU_MAX_CURRENT), the
+     image's update is put on the medium's first partition, the default boot's, under the bootloader's names
+     (STAGE_EEPROM, the three files streamed as one tar) and a plain boot writes it, the board coming back in slot r;
+     the config is read again and must have the lines. So a change of wk's EEPROM config reaches an installed board
+     at its next flash, and the stream below runs under the EEPROM the image wants (the Pi 5, 2026-12-08: its USB
+     SSD's current);
   3. the .wic.xz is streamed to the board over wk's ssh as it is (the bytes a first install writes, nothing of wk's
      cut from them) and the board lands the other arm's slot from the stream with its own tools (LAND_SLOT, typed
      over ssh as the guards' scripts are): the image's slot a boot partition and root (its partitions 3 and 5, which
@@ -113,6 +120,15 @@ SUMS = r"""xz -dc "$0" 2>/dev/null | { dd bs=512 skip="$1" count="$2" iflag=full
 # the bytes (Ssh.stdin: the sudo password's line on a rescue whose login is not root, nothing elsewhere), then that ssh
 # and its LAND.
 STREAM = r"""{ printf '%s' "$1"; cat "$0"; } | { shift 1; exec "$@"; }"""
+# On the builder: $0 the image's directory, holding the EEPROM update wk-ab.bb deployed beside it (the image's build
+# copies it out): the three files sent as one tar, after the login line as STREAM sends the image.
+STREAM_EEPROM = r"""{ printf '%s' "$1"; tar -C "$0" -cf - wk-pieeprom.upd wk-pieeprom.sig wk-recovery.bin; } | { shift 1; exec "$@"; }"""
+# On the board, as root, the tar on stdin: $0 the medium's first partition, the boot partition the bootloader reads by
+# default (slot r's), where the update goes under the bootloader's own names for the next plain boot to apply, as the
+# first install puts it on the rescue's (EEPROM). Mounted here: the running system mounts no boot partition.
+STAGE_EEPROM = r"""b=/run/wk-eeprom && mkdir -p "$b" && mount "$0" "$b" || exit
+tar -xf - -C "$b" && mv "$b/wk-pieeprom.upd" "$b/pieeprom.upd" && mv "$b/wk-pieeprom.sig" "$b/pieeprom.sig" && mv "$b/wk-recovery.bin" "$b/recovery.bin" && sync && umount "$b" && echo staged"""
+EEPROM_CONFIG = "wk-eeprom.txt"
 # On the rescue: the .wic.xz on stdin; $0 the medium, $1 the first byte to write (1-based, tail's), $2 the MiB it lands at.
 LAND = r"""xz -dc | tail -c +"$1" | dd of="$0" bs=1M seek="$2" conv=fsync,notrunc"""
 SUM = r"""xz -dc "$0" | tail -c +"$1" | sha256sum | cut -d' ' -f1"""
@@ -303,6 +319,71 @@ def first(inv, board, version, image):
     return 0
 
 
+def eeprom_wanted(inv, image):
+    """wk's lines of the image's EEPROM config, the [all] block wk-ab.bb appends to the firmware's own (BOOT_ORDER, the
+    watchdog, the Pi 5's PSU_MAX_CURRENT), as {name: value}, read beside `image` on the builder; {} where the image
+    carries none (the Pi 3's, or one built before the build copied it out)."""
+    text = inv.here.read(os.path.join(os.path.dirname(image), EEPROM_CONFIG))
+    if text is None or "[all]" not in text:
+        return {}
+    block = text[text.rindex("[all]") + len("[all]"):]
+    return dict(line.strip().split("=", 1) for line in block.splitlines() if "=" in line)
+
+
+def eeprom_of(c, board):
+    """The board's EEPROM config as the bootloader reports it, {name: value}: a reading, the last line of a name wins."""
+    r = c.m.run(["vcgencmd", "bootloader_config"])
+    if not r.ok:
+        die("the EEPROM config of %s was not read: %s" % (board.name, guards.said(r, "vcgencmd bootloader_config")))
+    return dict(line.strip().split("=", 1) for line in r.out.splitlines() if "=" in line)
+
+
+def eeprom(inv, board, c, image):
+    """The board's EEPROM brought to the image's config before a slot is written, where it differs (the Pi 5, 2026-12-08:
+    its first image's EEPROM let the ports 600 mA, and the stream to its USB SSD took the board down; the config gained
+    PSU_MAX_CURRENT, which no slot write could reach under the old EEPROM). The image's update is put on the medium's
+    default boot partition, a plain boot applies it (the bootloader's self-update, which then boots the default, slot
+    r), and the config is read again. Nothing where the image carries no config or the board's has its lines."""
+    wanted = eeprom_wanted(inv, image)
+    if not wanted:
+        return
+    have = eeprom_of(c, board)
+    differs = sorted(n for n, v in wanted.items() if have.get(n) != v)
+    if not differs:
+        return
+    # The medium is the running system's root's, read as the first install reads a rescue's (ROOT), not the conf's
+    # medium=, which names what the rescue writes.
+    r = c.m.run(["sh", "-c", ROOT])
+    root = r.out.strip()
+    if not r.ok or not root.startswith("/dev/"):
+        die("the medium %s runs from was not read: %s" % (board.name, guards.said(r, "the root's device")))
+    boot = partition(medium_of(root), 1)
+    info("%s's EEPROM has %s, and the image's config %s: the image's update goes on %s, the default boot partition, and a plain boot writes it"
+         % (board.name, " ".join("%s=%s" % (n, have.get(n, "nothing")) for n in differs), " ".join("%s=%s" % (n, wanted[n]) for n in differs), boot))
+    ssh = Ssh.of(board)
+    to = ssh.argv(["sh", "-c", STAGE_EEPROM, boot])
+    r = inv.here.act(["sh", "-c", STREAM_EEPROM, os.path.dirname(image), ssh.stdin] + to, env=ssh.env or None)
+    if not r.ok or r.out.strip() != "staged":
+        die("the image's EEPROM update was not put on %s of %s: %s" % (boot, board.name, guards.said(r, "the copy")))
+    try:
+        c.m.act(["systemctl", "reboot"])
+    except Unreachable:
+        pass     # the reboot cut the session: expected
+    if act.flags.dry_run:
+        return
+    m, wait = inv.machine(board.name), VARS["wk_boot_wait"]
+    if not inv.clock.wait_until(lambda: not run.answers(m), wait, POLL):
+        die("%s still answers after %d s: it did not reboot to write its EEPROM" % (board.name, wait))
+    if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
+        die("%s did not answer within %d s of the boot that writes its EEPROM: its Wi-Fi, or the boot order, is what to check" % (board.name, wait))
+    have = eeprom_of(guards.context(inv, board), board)
+    left = sorted(n for n, v in wanted.items() if have.get(n) != v)
+    if left:
+        die("%s rebooted and its EEPROM still has %s: the update on %s did not take (the bootloader renames one it applied)"
+            % (board.name, " ".join("%s=%s" % (n, have.get(n, "nothing")) for n in left), boot))
+    info("%s's EEPROM is written: %s" % (board.name, " ".join("%s=%s" % (n, wanted[n]) for n in sorted(wanted))))
+
+
 def slot_of(c):
     """The system the board runs now, by its `wk-ab slot`: r (the rescue), a or b."""
     r = c.m.run(["wk-ab", "slot"])
@@ -357,6 +438,8 @@ def main(args, inv):
         die("%s does not answer ssh: `wk board boot %s` first" % (board.name, board.name))
     if row.status != OK:
         die("%s does not run its bench image, which alone can write a slot: %s\n    %s" % (board.name, row.detail, row.remedy))
+    eeprom(inv, board, c, image)
+    c = guards.context(inv, board)
     now = slot_of(c)
     # The slot named, else from the rescue slot a and from an arm the other arm; never the running system's own.
     other = args.slot or ("b" if now == "a" else "a")
