@@ -64,7 +64,7 @@ class TestSync(unittest.TestCase):
         lin.on(tuple(human.git()) + ("-C",), lambda call: Result(0) if call.env else Result(128, "", "fatal: credential helper told us to quit\n"))
         r = self.w.wk("sync", "jspi", env={"WK_AGENT": "pi"})
         self.assertEqual((r.code, r.effects, lin.calls[-1].env), (1, [other("jspi")], None))
-        self.assertIn("told us to quit\n    an agent's session (pi) is given no login, so it reaches a public repository alone: where Igalia GitLab "
+        self.assertIn("told us to quit\n    an agent's session (pi) is given no login and no key, so it reaches a public repository alone: where Igalia GitLab "
                       "asks for one, this command is a person's to type\n    `wk sync jspi` again\n", r.err)
         self.assertEqual(self.w.wk("sync", "jspi").code, 0)
 
