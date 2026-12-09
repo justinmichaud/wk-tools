@@ -10,8 +10,10 @@ Open now, in order:
    partition written, the root not). With country=ES seven of nine boots joined 5 GHz at once; two fell to 2.4 GHz
    and stayed. The person's choices: Ethernet, the SSD on a USB 2 port or away from the antenna, the AP's 5 GHz on
    channel 36 to 48. Do not flash it again before one is done. Then slot a held, then `wk ab` on three boards.
-2. **The Mac samply fix waits on the person's choice**: a wk patch dropping app-sandbox from MiniBrowser's
-   entitlements (every Mac build), or a re-signed copy for `wk samply` alone.
+2. **Done (evening):** `wk samply` records a Mac's MiniBrowser through the samply role's sandbox interposer (the
+   person's idea); STATUS.md's last entry. Open there: the app's start under 1000 Hz sampling is sometimes 46 s.
+   The person also asked why a new repo's ssh push URL on tolken became https: nothing in tolken's git config, env or
+   wk rewrites one; the repo's path was asked for.
 3. Unchanged: `wk stop`, `wk status --clear` (unconfirmed); PLAN.md K21b-14b, K21b-20, K14.
 4. Seen, not chased: a flash typed inside an unheld board's ten-minute self-reboot takes it for absent (task 79).
 
