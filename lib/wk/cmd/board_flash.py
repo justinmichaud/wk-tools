@@ -249,10 +249,13 @@ def network(inv):
 
 def plain_boot(inv, board, c, why):
     """The board rebooted plainly (into the medium's default, slot r) and waited for, down and up again, for `why`;
-    nothing in a dry run."""
+    nothing in a dry run. Forced: the manager's own reboot waits for every unit's stop, which took the Pi 5 ten minutes
+    under a failing link (2026-12-08 23:23 to 23:33, timesyncd and the user manager timing out), past the wait here; a
+    board keeps nothing a forced reboot would lose (the journal and the holds are on wkdata, synced and unmounted by
+    it all the same)."""
     info("%s: %s" % (board.name, why))
     try:
-        r = c.m.act(["systemctl", "reboot"])
+        r = c.m.act(["systemctl", "reboot", "--force"])
     except Unreachable:
         r = None     # the reboot cut the session: expected
     if r is not None and not r.ok:

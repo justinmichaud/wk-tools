@@ -92,7 +92,7 @@ class Flash(unittest.TestCase):
     def boot(self, call):
         self.boots += 1
         self.pi.files.pop(guards.HOLD, None)       # a boot empties /run, the hold with it
-        self.booted = booted_slot(call) if len(call.argv) > 2 else "plain"
+        self.booted = booted_slot(call) if "--reboot-argument" in call.argv[-1] else "plain"
         self.order.append("boot " + self.booted)
         self.pi.down = True
         self.w.clock.after(self.after, self.up)
@@ -144,7 +144,7 @@ class Flash(unittest.TestCase):
         self.assertEqual([words[-1] for words in self.stagings], ["/dev/mmcblk0p1'"], "the update goes on the medium's first partition")
         self.assertEqual(self.written, [(WIC, "a")])
         pi = [e for e in r.effects if "[pi]" in e]
-        self.assertEqual([e for e in pi if "systemctl" in e], ["[pi] systemctl reboot", "[pi] systemctl reboot --reboot-argument=3"],
+        self.assertEqual([e for e in pi if "systemctl" in e], ["[pi] systemctl reboot --force", "[pi] systemctl reboot --reboot-argument=3"],
                          "the plain boot that writes the EEPROM, then the slot's")
         self.assertEqual(self.order, ["stage", "boot plain", "write held", "boot a"], "held again after the plain boot, which empties the hold")
         self.assertEqual((self.boots, self.booted, self.slot), (2, "a", "a"))
@@ -156,7 +156,7 @@ class Flash(unittest.TestCase):
                 self.lin.files[OUT + "/wk-eeprom.txt"] = config
             r = self.flash()
             self.assertEqual(r.code, 0, r.err)
-            self.assertEqual((self.stagings, self.boots, [e for e in r.effects if e == "[pi] systemctl reboot"]), ([], 1, []))
+            self.assertEqual((self.stagings, self.boots, [e for e in r.effects if e == "[pi] systemctl reboot --force"]), ([], 1, []))
             self.assertEqual([c for c in r.calls if "vcgencmd" in c], ["[pi] vcgencmd bootloader_config"] if config else [], "read where the image has a config")
 
     def test_an_eeprom_the_plain_boot_did_not_write_ends_the_flash_with_nothing_written(self):
@@ -206,7 +206,7 @@ class Flash(unittest.TestCase):
             self.assertIn("==> pi: the fleet's Wi-Fi put on its wkdata (%s), which held %s: a plain boot joins as it says\n" % (board_flash.WIFI, word), r.err)
             self.assertEqual(self.pi.files[board_flash.WIFI], WIFI)
             self.assertEqual(self.order, ["boot plain", "write held", "boot a"], word)
-            self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot"))
+            self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot --force"))
 
     def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
         self.holds["b"] = NEW

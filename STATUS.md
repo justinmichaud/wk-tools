@@ -6237,3 +6237,21 @@ the stream goes over the new link (plain_boot, which the EEPROM step uses too); 
 block as before (FILES). Tests: the block's shape, a board with none or with the old block gets it and boots once
 before the write, held again after. PSU_MAX_CURRENT=5000 stays in the EEPROM (harmless, and the config.txt line is
 there): the supply was never shown at fault. The Pi 5's next flash writes the block, boots, and streams over 5 GHz.
+
+**Fourth round, 2026-12-09 00:xx.** The Pi 5's flash (task 62) wrote the two-block Wi-Fi and asked the plain boot:
+"rpi5 still answers after 300 s: it did not reboot", exit 1. The board's journal: the reboot was taken at 23:23:55
+(wk-data.service stopped) and systemd-logind said "The system will reboot now!" at 23:33:53, ten minutes of unit stops
+under a failing link (timesyncd timing out, the user manager stopped at 23:29). A plain boot is now `systemctl reboot
+--force`, and ends the flash where the command itself fails. After that boot the board held the two blocks and
+wpa_supplicant tried the 5 GHz radio first: "Trying to associate with ...:9e (freq=5580 MHz)", "CTRL-EVENT-ASSOC-REJECT
+status_code=16" twice, the BSS ignored for 10 s, then 2.4 GHz joined (the fallback block, as designed): the AP's
+5 GHz radio sits on channel 116 (5580 MHz), a DFS channel, under regulatory domain ES (DFS-ETSI, from the AP's
+country IE), and the board's association there times out. So the 5 GHz preference holds but gives nothing here
+until the AP's 5 GHz radio is on a non-DFS channel (36 to 48, 5180 to 5240 MHz), or the board is on Ethernet (the Pi 5
+has the port). The 2.4 GHz link measured 6.5 Mbit/s receive, 19.5 send, at -66 dBm: a stream of 2.2 GB over it is
+hopeless even without the drops. Unheld after the failed task, the board rebooted itself every ten minutes again.
+The Pi 3's fourth run (task 63): the entries before the bytes, the kernel told, wkdata given the files, slot a booted
+once, "rpi3 did not answer within 300 s of its first boot". Neither rpi3.local nor its rescue answers twenty minutes
+later: with no EEPROM the Pi 3 has no boot watchdog, and the image's own watchdog runs only once the image is up, so a
+slot a that did not boot stays where it is. A hand: power-cycle the Pi 3; the SD's default boot is its rescue, which
+then answers, and slot a's journal, if it booted at all, is on wkdata. The Pi 3's model and band were not read.
