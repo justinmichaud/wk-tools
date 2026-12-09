@@ -6317,3 +6317,15 @@ same boot. Nothing in wk's flash is left for this link: the remedies are the per
 a USB 2 port or a cable that keeps it away from the board's antenna (a USB 3 stream's noise at 2.4 GHz is a known
 Raspberry Pi fault; USB 2 is still faster than this link), or the AP's 5 GHz radio on a non-DFS channel (36 to 48).
 The Pi 5 is not flashed again until one of them is done.
+
+**Why a Mac profile lacks MiniBrowser's own process: the App Sandbox** (tolken, 2026-12-09 17:2x). samply's preload
+library (samply-mac-preload 0.13.1, read) registers from a dyld constructor: it reads SAMPLY_BOOTSTRAP_SERVER_NAME,
+`bootstrap_look_up`s that name and sends its task port; every failure on the way returns silently. MiniBrowser.app is
+signed with com.apple.security.app-sandbox (upstream's MiniBrowser.entitlements, chosen unconditionally by
+MiniBrowser.xcconfig unless USE_INTERNAL_SDK), and a sandboxed app may not look up an arbitrary Mach service, so its
+registration never leaves it; the web processes enter their own sandbox only after their initialisers, and register.
+Proven: the same samply line over jspi-mac's Release MiniBrowser recorded GPU, Networking and WebContent only; a copy
+of the app re-signed ad hoc with the same entitlements less app-sandbox, run the same way, recorded MiniBrowser too.
+(The copy was a scratch directory on tolken, deleted; the build was not touched.) Not fixed: the ways are a wk patch of
+MiniBrowser's entitlements (every Mac build's MiniBrowser unsandboxed), or a re-signed copy for `wk samply` alone; the
+person chooses.
