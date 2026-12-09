@@ -6292,3 +6292,13 @@ slot boot alike, not by the board going silent; the fake machine counts a boot e
 4 s inside one poll. The Pi 5's flash runs again after the deploy, over 5 GHz.
 `wk status <ws> --wait` now exits with how the tasks it waited on ended, not with the workspace's latest-added task's
 (the build that ended well under a later flash of the workspace that had failed; open item 5 of the handoff).
+
+**The Pi 5's name was taken by its own avahi** (15:3x). The next flash (task 79) began during the board's ten-minute
+self-reboot (unheld: boots at 15:00, 15:10, 15:21, 15:31) and took it for absent ("its first install, from its rescue";
+none is up). The one after it (task 80) found the board up and on 5 GHz, but `rpi5.local` resolved nowhere: in that
+boot DHCP was slow, dhcpcd took a link-local 169.254 address, the lease came at 15:31:40 while avahi was probing, and
+avahi said "Host name conflict, retrying with rpi5-2", then rpi5-3.local. An mDNS query on the LAN found nobody else
+answering rpi5.local: the conflict was the board's own address flip. The six boots before had no conflict. The image's
+dhcpcd now runs with --noipv4ll (a drop-in of wk-ab.bb, beside avahi's); image-rpi5-64 is rebuilt with it before the
+next flash. The first fault (a flash typed in a board's own reboot window) is not chased: the board's next answer
+decides, and a board held is never in that window.

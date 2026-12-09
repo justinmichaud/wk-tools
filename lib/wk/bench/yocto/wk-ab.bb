@@ -119,6 +119,12 @@ UNIT
     done
     install -d ${D}${systemd_system_unitdir}/avahi-daemon.service.d
     printf '[Unit]\nRequiresMountsFor=%s\n' "${DATA}" > ${D}${systemd_system_unitdir}/avahi-daemon.service.d/wk-ab.conf
+    # dhcpcd without its link-local fallback: where the lease is slow it takes a 169.254 address, then the lease's while
+    # avahi is still probing its name, and avahi takes that flip for another host's and renames itself (the Pi 5,
+    # 2026-12-09 15:31: "Host name conflict, retrying with rpi5-2", then rpi5-3.local, which no builder asks for; nobody
+    # else answered rpi5.local). The unit's own command, with --noipv4ll.
+    install -d ${D}${systemd_system_unitdir}/dhcpcd.service.d
+    printf '[Service]\nExecStart=\nExecStart=/sbin/dhcpcd -q --nobackground --noipv4ll\n' > ${D}${systemd_system_unitdir}/dhcpcd.service.d/wk-ab.conf
     # The board's name (K21b-25): wkdata's hostname, which the first install writes (the conf's name), set before avahi
     # announces <name>.local: /etc/hostname and the kernel's, by hostname(1), not hostnamectl (which waits on dbus and
     # hostnamed, neither up this early: the Pi 4's first boot, 2026-12-08); and the Wi-Fi, the fleet's one network as
