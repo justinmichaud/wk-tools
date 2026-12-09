@@ -6255,3 +6255,14 @@ once, "rpi3 did not answer within 300 s of its first boot". Neither rpi3.local n
 later: with no EEPROM the Pi 3 has no boot watchdog, and the image's own watchdog runs only once the image is up, so a
 slot a that did not boot stays where it is. A hand: power-cycle the Pi 3; the SD's default boot is its rescue, which
 then answers, and slot a's journal, if it booted at all, is on wkdata. The Pi 3's model and band were not read.
+
+**The Pi 3 booted its image and joined 5 GHz; its name was the fault** (00:3x, read from its rescue, which the image's
+watchdog brought back ten minutes after the one-shot boot). wkdata's journal of slot a's boot (its clock at the
+image's 2025-05-29, no RTC and no NTP yet): a Raspberry Pi 3 Model B Plus; wpa_supplicant took the fleet's new block,
+"Trying to associate with ...:9e (freq=5580 MHz)", "Associated", CONNECTED, dhcpcd offered 192.168.1.37: the 3 B+
+joins the AP's DFS channel the Pi 5 is rejected on. But "Hostname set to <raspberrypi3>" and "Failed to start
+Hostname Service" ("Failed to spawn 'start' task: Not a directory"): the image was built 2026-12-07 22:10, before the
+wk-hostname and wk-wifi fixes of 2026-12-08 (the old bind of /etc/wpa_supplicant to wkdata, wk-wifi.conf consumed, the
+hostname unit broken), so the board answered as raspberrypi3.local and the flash waited for rpi3 in vain. The image
+is rebuilt (moose task 64) and the Pi 3's first install runs again after it; the Pi 5 is flashed once more with the
+forced boot deployed, over its 2.4 GHz link, for the record.
