@@ -72,6 +72,36 @@
   changed_when: false
   failed_when: wk_samply_says.rc != 0 or wk_samply_version not in wk_samply_says.stdout.split()
 
+# A Mac's MiniBrowser is sandboxed, and samply's library cannot register its process from inside the sandbox: the two
+# small programs in files/ let `wk samply` start it with the sandbox's entry skipped (unsandbox.c says how). They are
+# built here, beside the pinned samply, so they go with it; a source that changed is built again.
+- name: Put the unsandbox sources beside samply
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ wk_samply_dir }}/{{ item }}"
+    mode: "0644"
+  loop: [unsandbox.c, unsandbox-exec.c]
+  register: wk_unsandbox_sources
+  when: ansible_facts['system'] == 'Darwin'
+
+- name: Look for the built unsandbox library and exec
+  ansible.builtin.stat:
+    path: "{{ wk_samply_dir }}/{{ item }}"
+  loop: [libunsandbox.dylib, unsandbox-exec]
+  register: wk_unsandbox_built
+  when: ansible_facts['system'] == 'Darwin'
+
+- name: Build the unsandbox library and its exec
+  ansible.builtin.command:
+    argv: "{{ item.argv }}"
+    chdir: "{{ wk_samply_dir }}"
+  loop:
+    - {argv: [clang, -O2, -Wall, -dynamiclib, -o, libunsandbox.dylib, unsandbox.c]}
+    - {argv: [clang, -O2, -Wall, -o, unsandbox-exec, unsandbox-exec.c]}
+  when: >-
+    ansible_facts['system'] == 'Darwin' and not ansible_check_mode and
+    (wk_unsandbox_sources is changed or not (wk_unsandbox_built.results | map(attribute='stat.exists') | min))
+
 # Linux lets a user open perf events on their own processes only where kernel.perf_event_paranoid is 1 or lower, and
 # Ubuntu's kernel starts at 4, Debian's at 3: at 4 samply refused to record on moose, on the server and in a
 # container alike (STATUS.md). The file is the setting at the kernel's next start. The running kernel is asked, and

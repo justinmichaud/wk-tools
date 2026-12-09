@@ -746,9 +746,11 @@ converges. A half-made workspace is wiped, never repaired.
     framework paths and their `__XPC_` copies, which XPC hands the web
     processes), and samply's own `__XPC_` copies of its two variables put
     the web processes in the profile (GPU, Networking, every WebContent:
-    measured on tolken; the app's own process is not in it, its registration
-    never arriving though samply's library loads there). No `samply setup`
-    is needed for a program samply starts.
+    measured on tolken). The app itself is sandboxed by its entitlements,
+    and samply's library cannot register it from inside: it is started
+    through the samply role's `unsandbox-exec`, which inserts a library
+    that interposes the sandbox's entry and skips it, in the app alone.
+    No `samply setup` is needed for a program samply starts.
   - **Serving needs a tailnet address,** asked for before anything is
     recorded. It is the source of the machine's route to the tailnet (a
     datagram socket connected to Tailscale's 100.100.100.100, which sends

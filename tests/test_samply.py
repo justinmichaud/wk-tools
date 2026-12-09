@@ -25,6 +25,7 @@ from wk.core.vars import VARS
 from wk.workspace.drivers import INSIDE
 
 SAMPLY = "%s/cache/samply-%s/samply" % (HOME, VARS["wk_samply_version"])
+PINNED = SAMPLY.rsplit("/", 1)[0]     # the samply role builds the Mac's unsandbox-exec and its library there
 PROFILE, SYMS = OUT + "/profile.json.gz", OUT + "/profile.json.syms.json"
 ADDRESS = "100.64.0.7"
 ASK = ("python3", "-I", "-c", ROUTE)        # this machine's tailnet address, the source of its route to the tailnet
@@ -101,13 +102,15 @@ class TestSamply(unittest.TestCase):
 
     def test_a_macs_whole_port_is_the_apps_own_binary_with_the_launchers_environment_set_outside_samply(self):
         # Not run-minibrowser, a script of the system's perl, into which macOS lets samply nothing: the app itself, the
-        # framework paths with the __XPC_ copies XPC hands the web processes, and none of the preset's build flags.
+        # framework paths with the __XPC_ copies XPC hands the web processes, and none of the preset's build flags; and
+        # through the samply role's unsandbox-exec, whose library keeps the app out of its sandbox, where samply's library
+        # could not register it (tolken, 2026-12-09).
         r = server(made("mac-release", "mac"), on="mac").wk("samply", "x", "--", "https://webkit.org", tty=True)
         built = OUT + "/Release/Release"
         self.assertEqual((r.code, r.effects), (0, [line % "mac" for line in WIPE] + [
             "[mac] fake-exec -t x %s env DYLD_FRAMEWORK_PATH=%s __XPC_DYLD_FRAMEWORK_PATH=%s DYLD_LIBRARY_PATH=%s __XPC_DYLD_LIBRARY_PATH=%s "
-            "WEBKIT_UNSET_DYLD_FRAMEWORK_PATH=YES %s -- %s/MiniBrowser.app/Contents/MacOS/MiniBrowser https://webkit.org"
-            % (SRC, built, built, built, built, RECORD, built), SERVE % "mac"]))
+            "WEBKIT_UNSET_DYLD_FRAMEWORK_PATH=YES %s -- %s/unsandbox-exec %s/libunsandbox.dylib %s/MiniBrowser.app/Contents/MacOS/MiniBrowser "
+            "https://webkit.org" % (SRC, built, built, built, built, RECORD, PINNED, PINNED, built), SERVE % "mac"]))
 
     def test_without_a_terminal_it_records_the_same_program_prints_where_the_profile_is_and_ends_serving_nothing(self):
         for on, rc in (("lin", 0), ("mac", 3)):

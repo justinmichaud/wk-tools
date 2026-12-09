@@ -19,9 +19,10 @@ A shared machine off the tailnet serves nothing (no device reaches it).
 
 The exit code is `samply record`'s: the program's on a Mac, and 0 on Linux whatever the program's was. A Mac's whole
 port is MiniBrowser.app's own binary started by samply, not run-minibrowser (a script of the system's perl, into
-which macOS lets samply nothing), with the environment that script sets: the profile holds its web processes (GPU,
-Networking, every WebContent), where the page's work is, and not the app's own process (tolken, 2026-12-08: samply's
-library loads there and the process never registers with samply; why is not known)."""
+which macOS lets samply nothing), with the environment that script sets, through the samply role's unsandbox-exec:
+the app is sandboxed, and samply's library could not register it from inside its sandbox, so a library of the role's
+skips the sandbox's entry in the app alone. The profile holds the app, its web processes (GPU, Networking, every
+WebContent) in their own sandboxes as ever, and unsandbox-exec itself, the root samply launched (tolken, 2026-12-09)."""
 
 import contextlib
 import signal

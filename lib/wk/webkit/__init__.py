@@ -487,6 +487,12 @@ def linux_jsc(built, args):
             "--validateOptions=1"] + list(args)
 
 
+def unsandbox(home):
+    """On a Mac, the samply role's unsandbox-exec and the library it inserts, built beside the pinned samply."""
+    where = os.path.dirname(samply_bin(home))
+    return where + "/unsandbox-exec", where + "/libunsandbox.dylib"
+
+
 def samply_bin(home):
     """The pinned samply, in the wk home's cache (the samply role). A Linux workspace's container holds the wk home at
     the server's own path, so it is the same program inside."""
@@ -526,10 +532,12 @@ def record_argv(preset, home, out, args):
         # run-minibrowser, a script of the system's perl, but the app's own binary, with the environment the script
         # would have set (and none of its flags, which are build-webkit's). samply sets its own two variables with
         # `__XPC_` copies too (its src/mac/process_launcher.rs), so the web processes, XPC services of the app, are in
-        # the profile (tolken, 2026-12-08: GPU, Networking and the WebContents, and not the app's own process, which
-        # never registers with samply though the library loads in it).
+        # the profile. The app's own process is sandboxed (its entitlements) and its registration was denied, so it was
+        # missing (tolken, 2026-12-08): it is started through the samply role's unsandbox-exec, which inserts the
+        # role's library that skips the sandbox's entry in the app alone (ansible/roles/samply/files/unsandbox.c).
         built = products(preset, out)
-        return ["env"] + mac_app_env(built) + samply + [built + "/MiniBrowser.app/Contents/MacOS/MiniBrowser"] + list(args)
+        exec_, library = unsandbox(home)
+        return ["env"] + mac_app_env(built) + samply + [exec_, library, built + "/MiniBrowser.app/Contents/MacOS/MiniBrowser"] + list(args)
     return run_argv(preset, out, args, samply)
 
 
