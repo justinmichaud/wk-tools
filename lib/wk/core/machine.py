@@ -25,6 +25,9 @@ from wk.core import act as gate
 from wk.core.errors import Refused, Unreachable
 
 TIMED_OUT = 124
+# The kernel's id of the running boot (random, new at every boot): a reboot is seen by it, not by the machine going
+# silent, which a forced reboot of under 30 s slips between two polls (the Pi 5, 2026-12-09).
+BOOT_ID = "/proc/sys/kernel/random/boot_id"
 
 
 class Result:

@@ -85,7 +85,8 @@ class Fake(Machine):
     files     {path: text or bytes}; a directory exists while a file is under it
     modes     {path: mode} as written
     calls     every Call run or acted, in order
-    down      True makes every method raise Unreachable
+    down      True makes every method raise Unreachable; set back to False, the machine has booted again: a new
+              machine.BOOT_ID (`boots`, counted)
     locks     the paths locked now; a test holds `lock(path)` itself to be the other process
     on(prefix, answer)   scripts every command whose argv starts with `prefix` (the longest match wins). `answer` is
               a str (its stdout), a Result, or a function of the Call returning either or None; the function may
@@ -93,7 +94,17 @@ class Fake(Machine):
 
     def __init__(self, name, journal=None):
         self.name, self.journal, self._home = name, journal or Journal(), "/home/u"
+        self._down, self.boots = False, 0
         self.files, self.modes, self.calls, self.scripts, self.down, self.locks = {}, {}, [], {}, False, set()
+
+    @property
+    def down(self):
+        return self._down
+
+    @down.setter
+    def down(self, value):
+        self.boots += bool(self._down and not value)
+        self._down = value
 
     def on(self, prefix, answer):
         self.scripts[tuple(prefix)] = answer
@@ -140,7 +151,7 @@ class Fake(Machine):
 
     def read(self, path, raw=False):
         self._up()
-        data = self.files.get(path)
+        data = self.files.get(path, "boot %d\n" % self.boots if path == machine.BOOT_ID else None)
         if data is None:
             return None
         return (data.encode() if isinstance(data, str) else data) if raw else (data if isinstance(data, str) else data.decode(errors="replace"))

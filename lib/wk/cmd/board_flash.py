@@ -256,6 +256,7 @@ def plain_boot(inv, board, c, why):
     board keeps nothing a forced reboot would lose (the journal and the holds are on wkdata, synced and unmounted by
     it all the same)."""
     info("%s: %s" % (board.name, why))
+    before = run.boot_of(c.m)
     try:
         r = c.m.act(["systemctl", "reboot", "--force"])
     except Unreachable:
@@ -264,11 +265,9 @@ def plain_boot(inv, board, c, why):
         die("%s did not take `systemctl reboot`: %s" % (board.name, guards.said(r, "systemctl reboot")))
     if act.flags.dry_run:
         return
-    m, wait = inv.machine(board.name), VARS["wk_boot_wait"]
-    if not inv.clock.wait_until(lambda: not run.answers(m), wait, POLL):
-        die("%s still answers after %d s: it did not reboot" % (board.name, wait))
-    if not inv.clock.wait_until(lambda: run.answers(m), wait, POLL):
-        die("%s did not answer within %d s of its reboot: its Wi-Fi, or the boot order, is what to check" % (board.name, wait))
+    late = run.rebooted(inv, inv.machine(board.name), before)
+    if late:
+        die("%s %s%s" % (board.name, late, ": its Wi-Fi, or the boot order, is what to check" if late.startswith("did not answer") else ""))
 
 
 def first(inv, board, version, image):

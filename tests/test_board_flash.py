@@ -208,6 +208,25 @@ class Flash(unittest.TestCase):
             self.assertEqual(self.order, ["boot plain", "write held", "boot a"], word)
             self.assertLess(r.effects.index("[pi] write " + board_flash.WIFI), r.effects.index("[pi] systemctl reboot --force"))
 
+    def test_a_reboot_shorter_than_a_poll_is_seen_by_the_boards_boot_id(self):
+        """The Pi 5, 2026-12-09: its forced plain boot was down and up again in under 30 s, between two polls, and the
+        flash ended "pi still answers after 300 s: it did not reboot" while the board ran its new boot."""
+        self.pi.files.pop(board_flash.WIFI, None)
+        self.sequence = [(LINE, "r"), (NEW, "a")]
+
+        def boot(call):
+            self.boots += 1
+            self.pi.files.pop(guards.HOLD, None)
+            self.booted = booted_slot(call) if "--reboot-argument" in call.argv[-1] else "plain"
+            self.order.append("boot " + self.booted)
+            self.w.clock.after(1, lambda: setattr(self.pi, "down", True))
+            self.w.clock.after(4, self.up)
+            return ""
+        self.pi.on(("systemctl", "reboot"), boot)
+        r = self.flash()
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual(self.order, ["boot plain", "write held", "boot a"])
+
     def test_the_slot_named_is_written_unless_it_holds_the_image_already_and_never_the_running_one(self):
         self.holds["b"] = NEW
         r = self.flash("--slot", "b")
@@ -276,15 +295,15 @@ class Flash(unittest.TestCase):
         self.comes_up = None
         start = self.w.clock.now()
         r = self.flash()
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi did not answer within 300 s of its reboot: the one-shot expired, and its next "
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi did not answer within 600 s of its reboot: the one-shot expired, and its next "
                                                               "boot is the rescue; the slot is written and whole"))
-        self.assertEqual(self.w.clock.now() - start, 300)
+        self.assertEqual(self.w.clock.now() - start, 600)
         self.assertNotIn(guards.HOLD, self.pi.files)
 
     def test_a_board_that_does_not_go_down_did_not_reboot(self):
         self.pi.on(("systemctl", "reboot"), "")
         r = self.flash()
-        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi still answers after 300 s: it did not reboot; the slot is written and whole"))
+        self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi still runs the boot it had after 600 s: it did not reboot; the slot is written and whole"))
 
     def test_a_board_back_on_its_old_slot_or_another_image_is_not_committed(self):
         self.comes_up = (LINE, "r")

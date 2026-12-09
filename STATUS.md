@@ -6278,3 +6278,17 @@ ended well: a failed flash task of the workspace's was in its view; not chased.)
 **The Pi 5, once more over 2.4 GHz** (task 65, the forced boot deployed, the EEPROM and the block matching, held):
 "the write did not answer" again. Its link is the person's to change (the AP's 5 GHz radio off DFS, or Ethernet);
 nothing in wk's flash is left to fix for it.
+
+**The Pi 5 joins the AP's 5 GHz radio with country=ES** (2026-12-09 15:0x). The fleet's block now begins with
+`country=ES` (wk_wifi_country; the person: "Make sure the region in the pi is set to Spain, not Canada"; nothing in wk
+or on the boards had named Canada, the images started in the world domain). The flash (moose task 73) wrote it on
+wkdata and booted the board once, forced; the board's journal of that boot: "CTRL-EVENT-REGDOM-CHANGE init=USER
+type=COUNTRY alpha2=ES", then "Trying to associate with ...:9e (freq=5580 MHz)", "Associated", CONNECTED, at the first
+try: the DFS channel's rejection (status 16) was the world domain's. But the flash ended "rpi5 still answers after
+300 s: it did not reboot" while the board ran its new boot: the forced reboot was down and up in under 30 s (kernel at
+15:00:27, moose's ssh accepted at 15:00:50), between two polls. A reboot is now seen by the kernel's boot id
+(/proc/sys/kernel/random/boot_id; run.rebooted, within twice wk_boot_wait), for the flash's plain boot and the bench's
+slot boot alike, not by the board going silent; the fake machine counts a boot each time it comes up. Test: a reboot of
+4 s inside one poll. The Pi 5's flash runs again after the deploy, over 5 GHz.
+`wk status <ws> --wait` now exits with how the tasks it waited on ended, not with the workspace's latest-added task's
+(the build that ended well under a later flash of the workspace that had failed; open item 5 of the handoff).

@@ -35,7 +35,7 @@ from wk.bench import guards
 from wk.core import act, seams
 from wk.core.act import logged
 from wk.core.errors import Unreachable
-from wk.core.machine import Ssh
+from wk.core.machine import BOOT_ID, Ssh
 from wk.core.hooks import OK, UNKNOWN
 from wk.core.vars import VARS
 
@@ -93,6 +93,26 @@ def answers(m):
         return False
 
 
+def boot_of(m):
+    """The board `m`'s boot id (machine.BOOT_ID), or None where it does not answer ssh."""
+    try:
+        return (m.read(BOOT_ID) or "").strip()
+    except Unreachable:
+        return None
+
+
+def rebooted(inv, m, before):
+    """None once the board `m` answers with a boot other than `before` (its boot_of when told to reboot), within twice
+    wk_boot_wait (the time it had to go down and the time to come up); else why not, after the board's name: it still
+    runs that boot, or it does not answer."""
+    wait = 2 * VARS["wk_boot_wait"]
+    if inv.clock.wait_until(lambda: boot_of(m) not in (None, before), wait, POLL):
+        return None
+    if boot_of(m) == before:
+        return "still runs the boot it had after %d s: it did not reboot" % wait
+    return "did not answer within %d s of its reboot" % wait
+
+
 def image_of(inv, board, ws):
     """The version line of the image `ws` built for `board` (its image preset's `wk-built`, line two), or None where it
     built none: then a bench of it runs on whatever image the board runs (K21b-23)."""
@@ -143,17 +163,16 @@ def on_image(inv, board, want, say, slot=None, known=False):
         return False, "no slot of %s holds %s%s (a: %s; b: %s): `wk board flash %s <ws> --slot a|b` puts it there" % (
             board.name, want, " in slot %s" % slot if slot else "", holds["a"] or "no image", holds["b"] or "no image", board.name)
     say("boots slot %s of %s once (%s; it runs %s in slot %s)" % (found[0], board.name, want, now, running or "?"))
+    before = boot_of(m)
     try:
         m.act(reboot_into(found[0]))
     except Unreachable:
         pass     # the reboot cut the session: expected
-    wait = VARS["wk_boot_wait"]
     if act.flags.dry_run:
         return True, None
-    if not inv.clock.wait_until(lambda: not answers(m), wait, POLL):
-        return False, "%s still answers after %d s: it did not reboot" % (board.name, wait)
-    if not inv.clock.wait_until(lambda: answers(m), wait, POLL):
-        return False, "%s did not answer within %d s of its reboot: the one-shot expired, and its next boot is the rescue" % (board.name, wait)
+    why = rebooted(inv, m, before)
+    if why:
+        return False, "%s %s%s" % (board.name, why, ": the one-shot expired, and its next boot is the rescue" if why.startswith("did not answer") else "")
     now = (m.read(guards.VERSION) or "").strip()
     if now != want:
         return False, "%s came back running %s, not %s" % (board.name, now, want)
