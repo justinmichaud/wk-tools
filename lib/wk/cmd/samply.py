@@ -22,7 +22,8 @@ port is MiniBrowser.app's own binary started by samply, not run-minibrowser (a s
 which macOS lets samply nothing), with the environment that script sets, through the samply role's unsandbox-exec:
 the app is sandboxed, and samply's library could not register it from inside its sandbox, so a library of the role's
 skips the sandbox's entry in the app alone. The profile holds the app, its web processes (GPU, Networking, every
-WebContent) in their own sandboxes as ever, and unsandbox-exec itself, the root samply launched (tolken, 2026-12-09)."""
+WebContent) in their own sandboxes as ever, and unsandbox-exec itself, the app's parent and the root samply launched
+(tolken, 2026-12-09)."""
 
 import contextlib
 import signal
