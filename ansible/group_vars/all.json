@@ -74,6 +74,7 @@
   "wk_bench_timeout": 14400,
   "wk_consent_wait": 600,
   "wk_boot_wait": 300,
+  "wk_wifi_country": "ES",
   "wk_flash_wait": 7200,
   "wk_board_task_wait": 21600,
   "wk_leg_temp": 55,

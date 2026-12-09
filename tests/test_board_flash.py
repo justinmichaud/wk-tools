@@ -27,8 +27,8 @@ LOGICAL = "13772800 12582912\n"
 SUMS = "3" * 64 + "\n" + "5" * 64 + "\n"
 TASK = {"PUEUE_GROUP": "pi"}
 WRITTEN = "slot b written: boot partition 6, root /dev/mmcblk0p7\n"
-# The fleet's network as wk writes it on a board: wpa_passphrase's block on 5 GHz first, then on any band.
-WIFI = ("network={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=2\n\tfreq_list=%s\n}\nnetwork={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=1\n}\n"
+# The fleet's network as wk writes it on a board: the country, then wpa_passphrase's block on 5 GHz first, then on any band.
+WIFI = ("country=ES\nnetwork={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=2\n\tfreq_list=%s\n}\nnetwork={\n\tssid=\"lab\"\n\tpsk=abc123\n\tpriority=1\n}\n"
         % board_flash.FIVE_GHZ)
 
 

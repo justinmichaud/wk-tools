@@ -232,9 +232,11 @@ FIVE_GHZ = "5180 5200 5220 5240 5260 5280 5300 5320 5500 5520 5540 5560 5580 560
 
 
 def network(inv):
-    """The fleet's one Wi-Fi network as wpa_supplicant blocks (wpa_passphrase on the builder, of the store's wifi-ssid and
-    wifi-psk, which the credentials role delivers here), without the plaintext line: the network on 5 GHz first
-    (FIVE_GHZ), then on any band. Ends the task where the builder lacks either or wpa_passphrase makes none."""
+    """The fleet's one Wi-Fi network as a wpa_supplicant config (wpa_passphrase on the builder, of the store's wifi-ssid
+    and wifi-psk, which the credentials role delivers here), without the plaintext line: the regulatory country first
+    (wk_wifi_country, the person's: Spain; a board starts in the world domain otherwise, where the 5 GHz DFS channels
+    take no association until an AP's country IE arrives over 2.4 GHz), then the network on 5 GHz (FIVE_GHZ), then on
+    any band. Ends the task where the builder lacks either or wpa_passphrase makes none."""
     ssid, password = (inv.here.read("%s/secrets/%s" % (inv.wk_home, key)) for key in ("wifi-ssid", "wifi-psk"))
     if not ssid or not password:
         die("the fleet's Wi-Fi is not on %s: `wk key set wifi-ssid` and `wk key set wifi-psk` on the controller (the network moose and "
@@ -244,7 +246,7 @@ def network(inv):
         die("wpa_passphrase on %s made no network block: %s" % (inv.fleet.hostname, guards.said(block, "wpa_passphrase")))
     lines = [line for line in block.out.splitlines() if not line.strip().startswith("#")]
     body = "\n".join(lines[:-1])
-    return "%s\n\tpriority=2\n\tfreq_list=%s\n}\n%s\n\tpriority=1\n}" % (body, FIVE_GHZ, body)
+    return "country=%s\n%s\n\tpriority=2\n\tfreq_list=%s\n}\n%s\n\tpriority=1\n}" % (VARS["wk_wifi_country"], body, FIVE_GHZ, body)
 
 
 def plain_boot(inv, board, c, why):
