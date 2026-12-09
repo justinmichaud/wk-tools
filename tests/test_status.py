@@ -150,6 +150,18 @@ class TestStatus(unittest.TestCase):
         self.assertEqual([c for c in r.calls if "wait" in c or "status" in c],
                          ["[lin] %s status --json" % PUEUE, "[lin] %s wait --quiet 0" % PUEUE] + ["[lin] %s status --json" % PUEUE] * 2)
 
+    def test_wait_exits_with_how_the_tasks_it_waited_on_ended_not_with_a_later_task_that_failed_before(self):
+        # Measured: `wk status img --wait` exited 1 after its image build had ended well, as a flash of the workspace's,
+        # added after the build, had failed before it ended.
+        w = busy()
+        w.pueue["lin"].client.add(["true"], "x:flash:rpi5", "pi")
+        w.pueue["lin"].finish(2, rc=1)
+        w.clock.after(95, lambda: w.pueue["lin"].finish(0))
+        r = w.wk("status", "x", "--wait")
+        self.assertEqual((r.code, r.out), (0, "x:build:jsc-release            done     0m00s ago\n"
+                                              "x:flash:rpi5                   failed   1m36s ago, exit 1\n"))
+        self.assertEqual(w.wk("status", "x").code, 1)
+
     def test_wait_reads_the_rows_every_300_s_and_stops_waiting_for_a_task_that_stalls(self):
         w = busy()
         r = w.wk("status", "x", "--wait")

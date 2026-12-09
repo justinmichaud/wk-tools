@@ -8,7 +8,9 @@ is called silent, and after 1800 s stalled.
 
 --log prints the end of the workspace's latest log, --follow streams it until the task ends, --wait blocks while
 anything is queued or running: it blocks in pueue on one such task at a time, and reads the rows again when that
-ends or every 300 s (a task is called stalled from silence, which only a reading sees).
+ends or every 300 s (a task is called stalled from silence, which only a reading sees). Its exit code is then how the
+tasks it waited on ended, not the workspace's latest task's (measured: `wk status img --wait` exited 1 after its image
+build ended well, as a flash of the workspace's, added after the build, had failed before it ended).
 
 Exit code: 0 idle or done, 1 failed or killed, 2 busy, 3 stalled."""
 
@@ -18,7 +20,7 @@ from wk.core.act import die, info, normalise, warn
 from wk.api import client
 from wk.core import dispatch
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
-from wk.core.errors import BUSY, Usage
+from wk.core.errors import BUSY, STALLED, Usage
 from wk.tasks import status
 
 LOG_LINES = 100
@@ -59,7 +61,9 @@ def main(args, inv):
         else:
             print("\n".join(normalise(tasks.log(mine[-1].id)).rstrip("\n").split("\n")[-LOG_LINES:]))
     rows = read(inv, args.ws)
+    waited = set()
     while args.wait and status.code(rows) == BUSY:
+        waited |= {row["id"] for row in rows if row["state"] in status.LIVE}
         inv.tasks(inv.here).wait(next(row["id"] for row in rows if row["state"] in status.LIVE), timeout=status.WARN)
         rows = read(inv, args.ws)
     if args.json:
@@ -71,4 +75,5 @@ def main(args, inv):
                 warn("%s has printed nothing for %ds: after %ds it is called stalled" % (row["label"], row["silent"], status.STALL))
         if not rows:
             info("no tasks on %s" % inv.fleet.hostname)
-    return status.code(rows)
+    mine = [status.CODES[row["state"]] for row in rows if row["id"] in waited]
+    return max(mine) if mine and status.code(rows) != STALLED else status.code(rows)
