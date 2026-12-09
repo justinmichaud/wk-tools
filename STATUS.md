@@ -6302,3 +6302,18 @@ answering rpi5.local: the conflict was the board's own address flip. The six boo
 dhcpcd now runs with --noipv4ll (a drop-in of wk-ab.bb, beside avahi's); image-rpi5-64 is rebuilt with it before the
 next flash. The first fault (a flash typed in a board's own reboot window) is not chased: the board's next answer
 decides, and a board held is never in that window.
+
+**The Pi 5's write over 2.4 GHz, once more, with the country line** (task 82, 16:2x to 16:57). The image rebuilt with
+dhcpcd's --noipv4ll (image-rpi5-64 7b0cbcf5; `wk status img --wait` on moose exited 0 for it with the failed flash of
+the workspace in view: the --wait fix, live). The flash held the board and streamed; but the boot it streamed into
+(16:22:46, the board's own ten-minute reboot at 16:22:30, the hold written into the new boot) was rejected twice on
+5 GHz (status 16) and joined 2.4 GHz. The bands since the country line, by boot: seven of nine joined 5580 MHz at the
+first try, two fell to 2.4 GHz after two rejects and stayed there (before it, one boot joined 5 GHz after five
+rejects). The stream lasted 28 min this time (342 MB compressed in its first 5 min, about 1.1 MB/s), wrote slot a's
+boot partition (/dev/sda3, read back), and died in the root: moose's ssh timed out at 16:56:45, the board's sshd at
+16:57:04, and at 16:57:49 the AP deauthenticated it ("CTRL-EVENT-DISCONNECTED reason=6", not locally generated); then
+both radios rejected its association (status 16) for five minutes, and it joined 2.4 GHz again at 17:02:33, held,
+same boot. Nothing in wk's flash is left for this link: the remedies are the person's, Ethernet to the Pi 5, the SSD on
+a USB 2 port or a cable that keeps it away from the board's antenna (a USB 3 stream's noise at 2.4 GHz is a known
+Raspberry Pi fault; USB 2 is still faster than this link), or the AP's 5 GHz radio on a non-DFS channel (36 to 48).
+The Pi 5 is not flashed again until one of them is done.
