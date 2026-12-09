@@ -1,3 +1,22 @@
+# Handoff, 2026-12-09 17:3x UTC (updated by the session that followed the 01:5x one)
+
+Since the 01:5x handoff, all published (HEAD on alce's origin, moose deployed): country=ES in the fleet's Wi-Fi block;
+a reboot seen by the kernel's boot id (run.rebooted), not by the board going silent; the images' dhcpcd without its
+IPv4LL fallback (image-rpi5-64 rebuilt, 7b0cbcf5); `wk status --wait` exits with the tasks it waited on (proven live);
+the Mac samply gap explained (MiniBrowser's App Sandbox). STATUS.md's last four entries say what was measured.
+
+Open now, in order:
+1. **The Pi 5 waits on the person's hand**: its stream over 2.4 GHz died again after 28 min (task 82; slot a's boot
+   partition written, the root not). With country=ES seven of nine boots joined 5 GHz at once; two fell to 2.4 GHz
+   and stayed. The person's choices: Ethernet, the SSD on a USB 2 port or away from the antenna, the AP's 5 GHz on
+   channel 36 to 48. Do not flash it again before one is done. Then slot a held, then `wk ab` on three boards.
+2. **The Mac samply fix waits on the person's choice**: a wk patch dropping app-sandbox from MiniBrowser's
+   entitlements (every Mac build), or a re-signed copy for `wk samply` alone.
+3. Unchanged: `wk stop`, `wk status --clear` (unconfirmed); PLAN.md K21b-14b, K21b-20, K14.
+4. Seen, not chased: a flash typed inside an unheld board's ten-minute self-reboot takes it for absent (task 79).
+
+The 01:5x handoff follows, for its procedure and the boards' facts; its "first step" is done.
+
 # Handoff, 2026-12-09 01:5x (written by the previous agent's session, for the next)
 
 You are continuing work on `wk` (`/home/jmichaud/wk/tools`, branch `rewrite`, on ante). Read this file, then
