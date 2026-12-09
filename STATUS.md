@@ -6329,3 +6329,24 @@ of the app re-signed ad hoc with the same entitlements less app-sandbox, run the
 (The copy was a scratch directory on tolken, deleted; the build was not touched.) Not fixed: the ways are a wk patch of
 MiniBrowser's entitlements (every Mac build's MiniBrowser unsandboxed), or a re-signed copy for `wk samply` alone; the
 person chooses.
+
+**`wk samply` records a Mac's MiniBrowser itself** (tolken, 2026-12-09 evening; the person: "Do a dyld interpose to
+disable the sandbox maybe?", after asking whether WebKit's environment variable for it works: it does not on a Mac,
+WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS is read by the GTK and WPE ports alone, and a run with it and its `__XPC_` copy
+recorded the web processes only). The samply role builds two small programs on a Mac beside the pinned samply
+(ansible/roles/samply/files): libunsandbox.dylib interposes `__mac_syscall` and skips the "Sandbox" policy's call 0,
+the sandbox's entry from libsystem_secinit, which runs before any inserted constructor (its other calls pass through:
+skipping all of them was tried first); unsandbox-exec runs the app with that library ahead of samply's in
+DYLD_INSERT_LIBRARIES, which samply sets over any value given, and the XPC copy untouched, so the web processes keep
+their sandboxes. It spawns the app and waits rather than exec'ing it: as an exec, samply's root (the first registered
+task, unsandbox-exec) ended before the app registered, samply waited half a second with no live task and ended the
+profile (the first live run through wk recorded `unsandbox-exec` alone). It ignores SIGINT as system(3) does, passes
+SIGTERM and SIGHUP on, and exits as the app did (130 after a SIGINT; before it, `wk samply` exited 0 for the same end).
+Live through `wk samply jspi-mac --preset mac-release -- https://example.org </dev/null`, MiniBrowser ended by SIGINT
+after 45 s, twice: MiniBrowser 1654 and 1638 samples, GPU, Networking and WebContent beside it, unsandbox-exec 3,
+nothing left running. Measured on the way (scratch copies, deleted): the sandboxed app's samply library never
+registered (the wrapper with an empty library, three runs); unsandboxed, it did in every run. Not fixed: sampled at
+samply's default 1000 Hz, the app's own start is sometimes slow, its main thread loading its window under the
+sampler's suspensions (`sample` showed it busy in nib loading and objc's lock at 12 s): the first WebContent came
+after 0.6 to 0.9 s in nine runs of ten and after 46.6 s in one (and two of eight 40 s runs had none); at 250 Hz, twelve
+of twelve within 1.1 s. Not enough runs to call the rate the cause; the rate is samply's default, unchanged.
