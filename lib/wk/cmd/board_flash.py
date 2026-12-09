@@ -252,9 +252,11 @@ def plain_boot(inv, board, c, why):
     nothing in a dry run."""
     info("%s: %s" % (board.name, why))
     try:
-        c.m.act(["systemctl", "reboot"])
+        r = c.m.act(["systemctl", "reboot"])
     except Unreachable:
-        pass     # the reboot cut the session: expected
+        r = None     # the reboot cut the session: expected
+    if r is not None and not r.ok:
+        die("%s did not take `systemctl reboot`: %s" % (board.name, guards.said(r, "systemctl reboot")))
     if act.flags.dry_run:
         return
     m, wait = inv.machine(board.name), VARS["wk_boot_wait"]
