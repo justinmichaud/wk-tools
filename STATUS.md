@@ -6350,3 +6350,20 @@ samply's default 1000 Hz, the app's own start is sometimes slow, its main thread
 sampler's suspensions (`sample` showed it busy in nib loading and objc's lock at 12 s): the first WebContent came
 after 0.6 to 0.9 s in nine runs of ten and after 46.6 s in one (and two of eight 40 s runs had none); at 250 Hz, twelve
 of twelve within 1.1 s. Not enough runs to call the rate the cause; the rate is samply's default, unchanged.
+
+**The slow starts under samply: samply's 512-byte path read** (tolken, 2026-12-09 night; the person: "We should figure
+out the slow starts now"). Caught live: samply at 100% CPU, MiniBrowser at 0.3%, samply's sampler thread three
+quarters in `DyldInfoManager::check_for_changes` and `get_dyld_image_info` (1140 images loaded). samply 0.13.1's code
+(proc_maps.rs, identical on main): each sample compares dyld's infoArrayChangeTimestamp with the one saved; on a change
+it suspends the task and re-reads every image (its entry, a fixed 512-byte read of its path, its header), and saves
+the timestamp only when every read succeeded; an error is dropped by the caller (`if let Ok(...)`), so one image that
+cannot be read makes every later sample a full re-read under suspension, and the app barely runs. A probe library
+inside the app doing samply's reads every 20 ms (scratch, deleted) found it at once in a slow start: "the 512-byte path
+read at 0x10488ff82 failed (1): /System/Library/PrivateFrameworks/InAppMessages.framework/...", the path 126 bytes
+before the end of its region; in the fast start before it, no read failed. So the slow start is a samply bug, made
+likely by where dyld happens to put a path, not the rate (20 runs each: 1 slow at 1000 Hz, 2 at 500, 0 at 250) and
+not the interposer as such (the sandboxed app was never sampled, so it never met it). Not fixed: samply would read
+the path up to its region's end (or skip an unreadable image instead of failing the list); wk could also work around
+it in libunsandbox (map a page after a region that ends within 512 bytes of an image path). The person chooses.
+Building samply from source on tolken was refused by the session's permission check (a Rust toolchain installed in a
+scratch directory), so the fix was not tried in samply itself.
