@@ -6266,3 +6266,15 @@ wk-hostname and wk-wifi fixes of 2026-12-08 (the old bind of /etc/wpa_supplicant
 hostname unit broken), so the board answered as raspberrypi3.local and the flash waited for rpi3 in vain. The image
 is rebuilt (moose task 64) and the Pi 3's first install runs again after it; the Pi 5 is flashed once more with the
 forced boot deployed, over its 2.4 GHz link, for the record.
+
+**The Pi 3 is on its bench image** (01:3x): image-rpi3-32 rebuilt on moose (task 64, version `rpi3-32bits-mesa
+5b500012b1a085dc97ee464dc17c673a`), then `wk board flash rpi3 img` (task 66) end to end: the entries before the
+bytes, 20040384512 bytes written behind the rescue and read back (bf6dcb52), the kernel told, wkdata given the fleet's
+block and the hostname, "slot a booted once from rpi3-rescue", and "rpi3 runs its bench image, 5b500012, slot a; held
+(/run/wk-keep-running); its rescue rpi3-rescue is the next boot after it". Five runs of the Pi 3's first install
+found four faults of wk's (the type token, the kernel's view, the EBR under sfdisk's, the old image's hostname),
+each fixed in the process and in the tests. (`wk status img --wait` for the build exited 1 while the build itself
+ended well: a failed flash task of the workspace's was in its view; not chased.)
+**The Pi 5, once more over 2.4 GHz** (task 65, the forced boot deployed, the EEPROM and the block matching, held):
+"the write did not answer" again. Its link is the person's to change (the AP's 5 GHz radio off DFS, or Ethernet);
+nothing in wk's flash is left to fix for it.
