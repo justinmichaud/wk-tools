@@ -35,3 +35,26 @@
     src: claude.j2
     dest: "{{ wk_home }}/bin/claude"
     mode: "0755"
+
+# The pinned binary typed by hand, or a launcher whose injector did not answer before its updater was off, installs a
+# second Claude Code by its own updater: a link in ~/.local/bin, which is on PATH behind bin, to a copy under
+# ~/.local/share/claude, with its staging and locks. The workstation's Claude Code is the pinned one alone, so the copy
+# and its link are removed; a ~/.local/bin/claude that is no link into that copy is the person's and is left.
+- name: Look for a Claude Code its own updater installed
+  ansible.builtin.stat:
+    path: "{{ ansible_facts['env']['HOME'] }}/.local/bin/claude"
+    follow: false
+  register: wk_claude_updated
+
+- name: Remove its link
+  when: wk_claude_updated.stat.islnk | default(false)
+        and wk_claude_updated.stat.lnk_target.startswith(ansible_facts['env']['HOME'] ~ '/.local/share/claude/')
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/.local/bin/claude"
+    state: absent
+
+- name: Remove its copy, its staging and its locks
+  ansible.builtin.file:
+    path: "{{ ansible_facts['env']['HOME'] }}/{{ item }}"
+    state: absent
+  loop: [.local/share/claude, .cache/claude, .local/state/claude]

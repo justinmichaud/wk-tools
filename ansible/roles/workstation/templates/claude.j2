@@ -7,4 +7,11 @@
 # through the controller.
 # Remote Control starts with every session, by Claude Code's own setting, given in a file of wk's beside the person's own
 # ~/.claude/settings.json, which stays theirs.
-exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"
+# When the injector does not answer (the controller is down, and Claude is what recovers it), the same Claude Code is
+# started without it (wk_claude_direct): its /login rests in ~/.claude/.credentials.json, which the workstation's next
+# setup removes. Its updater stays off, so it leaves no second Claude Code in ~/.local.
+if curl -s -o /dev/null --max-time 3 {{ wk_injector_url | quote }}; then
+  exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"
+fi
+echo {{ ("claude: the injector (" ~ wk_injector_url ~ ") does not answer, so Claude Code starts without it: /login signs it in, and the login rests in ~/.claude/.credentials.json until `wk machine setup " ~ inventory_hostname ~ "`, typed on " ~ wk_controller ~ ", removes it") | quote }} >&2
+exec {{ wk_claude_direct | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"

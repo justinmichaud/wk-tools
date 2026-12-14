@@ -1036,9 +1036,18 @@ nothing done that changes the machine for them.
   wk's: typed at the command line, in any directory, with Claude Code's
   normal permission prompts. It is given no login variable, and none of an
   agent's instructions, settings, `WK_AGENT` mark or Remote Control. When the
-  injector cannot serve, the way through is the pinned binary typed by its
-  path and `/login`; `wk machine setup <workstation>` removes the login that
-  leaves at rest.
+  injector does not answer (the controller is down, and Claude is what would
+  recover it), `claude` says so and starts the same pinned binary without the
+  injector's variables and with its updater off, and `/login` signs it in; the
+  login rests in `~/.claude/.credentials.json`, which
+  `wk machine setup <workstation>` removes, and the next `claude` once the
+  injector answers goes through it again. The setup also removes a second
+  Claude Code that its own updater installed (the pinned one started by
+  hand updates itself into `~/.local`, behind `bin` on `PATH`): its link in
+  `~/.local/bin`, when it points into its copy, the copy, its staging and
+  its locks. When the injector answers but
+  cannot serve (its login refused), `wk key login` on the controller is the
+  way, typed over ssh.
 - An agent's instructions say to build, run and test WebKit through `wk`,
   which is what sizes the jobs, and that a workspace of another repository
   is built with that repository's own tools, sized by the agent. The kernel

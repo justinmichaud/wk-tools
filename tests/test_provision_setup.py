@@ -2,6 +2,7 @@
 
 import getpass
 import hashlib
+import http.server
 import json
 import os
 import plistlib
@@ -79,6 +80,9 @@ class TestInventory(unittest.TestCase):
             "wk_claude_start": ["env"] + [w for var in session.unset() for w in ("-u", var)] + [
                 "CLAUDE_ENV_FILE={{ wk_home }}/claude-env.sh", "CLAUDE_SECURESTORAGE_CONFIG_DIR={{ wk_home }}/claude-login", "DISABLE_AUTOUPDATER=1", "HTTPS_PROXY=http://vault:3129",
                 "NODE_EXTRA_CA_CERTS={{ wk_home }}/injector-ca.pem", "https_proxy=http://vault:3129"],
+            "wk_claude_direct": ["env"] + [w for var in ("CLAUDE_ENV_FILE", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "https_proxy")
+                                          + session.unset() for w in ("-u", var)] + ["DISABLE_AUTOUPDATER=1"],
+            "wk_injector_url": "http://vault:3129/",
             "ansible_ssh_common_args": "-o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 "
                                        "-o 'KnownHostsCommand=%s/lib/wk/core/known_hosts.py %%H'" % ROOT,
             "ansible_python_interpreter": "/usr/bin/python3",
@@ -584,9 +588,30 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         self.assertEqual((code, "changed=0" in out, os.path.exists(self.tmp + "/dconf")), (0, True, False), out)
         self.assertRegex(out, r"\w+ has no session bus on localhost, so the GNOME settings are not loaded: log in there, then wk machine setup localhost again")
 
-    def claude(self, *extra, installed=True):
+    def injector(self):
+        """The URL of an HTTP server that answers every request as the injector answers a plain one, with a 400."""
+        class Refuse(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_error(400)
+
+            def log_message(self, *args):
+                pass
+        server = http.server.HTTPServer(("127.0.0.1", 0), Refuse)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return "http://127.0.0.1:%d/" % server.server_port
+
+    def nothing(self):
+        """The URL of a port nothing listens on."""
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return "http://127.0.0.1:%d/" % s.getsockname()[1]
+
+    def claude(self, *extra, installed=True, url=None):
         """claude.yml played with the inventory's own variables, the injector's CA in a controller's home of the test's,
-        and, when `installed`, a Claude Code that prints its environment and its words where the pinned one is."""
+        and, when `installed`, a Claude Code that prints its environment and its words where the pinned one is. The
+        launcher asks for the injector at `url`, the inventory's own when none is given."""
         w = World(here="vault")
         checkout(w.machines["vault"])
         controller(w.machines["vault"])
@@ -597,8 +622,8 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             with open(path, "w") as f:
                 f.write(text)
             os.chmod(path, mode)
-        return self.play("claude", *extra, wk_controller="vault", wk_controller_home=self.tmp + "/vault",
-                         **{name: shared[name] for name in ("wk_claude_placeholder", "wk_claude_start", "wk_claude_shell_env")})
+        return self.play("claude", *extra, wk_controller="vault", wk_controller_home=self.tmp + "/vault", wk_injector_url=url or shared["wk_injector_url"],
+                         **{name: shared[name] for name in ("wk_claude_placeholder", "wk_claude_start", "wk_claude_direct", "wk_claude_shell_env")})
 
     def test_live_the_workstations_claude_launcher_starts_the_pinned_claude_code_as_wk_ai_claude_starts_it_on_a_server(self):
         code, out = self.claude()
@@ -614,28 +639,47 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         ran = shlex.split(w.wk("ai", "claude", "x", tty=True).calls[-1])
         self.assertEqual(ran[-3:], session.MODE + ["--remote-control", "x"])
         on_a_server = [word.replace("/home/u/wk", home) for word in ran[ran.index("env"):-3] if not word.startswith(("WK_AGENT=", "WK_WORKSPACE="))]
-        self.assertEqual((launcher[0], launcher[-1]), ("#!/bin/sh", 'exec %s --settings %s "$@"' % (shlex.join(on_a_server), home + "/claude-settings.json")))
-        with open(home + "/claude-settings.json") as f:
+        settings = home + "/claude-settings.json"
+        url = "http://vault:3128/"
+        message = ("claude: the injector (%s) does not answer, so Claude Code starts without it: /login signs it in, and the login rests in "
+                   "~/.claude/.credentials.json until `wk machine setup localhost`, typed on vault, removes it" % url)
+        # Without the injector, the same line with the injector's variables unset instead of set.
+        injectors = ("CLAUDE_ENV_FILE", "CLAUDE_SECURESTORAGE_CONFIG_DIR", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS", "https_proxy")
+        direct = ["env"] + [w for var in injectors for w in ("-u", var)] + [word for word in on_a_server[1:] if not word.startswith(tuple(v + "=" for v in injectors))]
+        self.assertEqual([line for line in launcher if not line.startswith("# ")], [
+            "#!/bin/sh",
+            "if curl -s -o /dev/null --max-time 3 %s; then" % url,
+            '  exec %s --settings %s "$@"' % (shlex.join(on_a_server), settings),
+            "fi",
+            "echo %s >&2" % shlex.quote(message),
+            'exec %s --settings %s "$@"' % (shlex.join(direct), settings)])
+        with open(settings) as f:
             self.assertEqual(json.load(f), {"remoteControlAtStartup": True})
-        self.assertEqual([line for line in launcher[1:-1] if not line.startswith("# ")], [])
         self.assertEqual(os.stat(home + "/bin/claude").st_mode & 0o777, 0o755)
         code, out = self.claude()
         self.assertEqual((code, "changed=0" in out), (0, True), out)
 
-    def test_live_the_launcher_gives_claude_the_injector_and_no_login_whatever_the_shell_it_is_typed_in_holds(self):
-        code, out = self.claude()
-        self.assertEqual(code, 0, out)
+    def typed(self):
+        """The launcher typed in a shell that holds logins and another proxy: (its exit, what it printed on stderr, the
+        environment Claude Code was given less a shell's own, and Claude Code's words)."""
         home = self.tmp + "/wk"
         typed_in = dict({name: "a login" for name in human.names()}, PATH=REAL_PATH, HOME=self.tmp, KEPT="kept",
                         HTTPS_PROXY="http://elsewhere:1", https_proxy="http://elsewhere:1", NODE_EXTRA_CA_CERTS="/elsewhere.pem",
                         CLAUDE_SECURESTORAGE_CONFIG_DIR="/elsewhere")
         ran = subprocess.run([home + "/bin/claude", "-p", "say OK"], env=typed_in, capture_output=True, text=True)
-        self.assertEqual((ran.returncode, ran.stderr), (0, ""))
         lines = ran.stdout.splitlines()
         got = dict(line.split("=", 1) for line in lines if not line.startswith("word: "))
         # A shell's own, which sh sets for whatever it runs.
         for own in ("PWD", "OLDPWD", "SHLVL", "_"):
             got.pop(own, None)
+        return ran.returncode, ran.stderr, got, [line for line in lines if line.startswith("word: ")]
+
+    def test_live_the_launcher_gives_claude_the_injector_and_no_login_whatever_the_shell_it_is_typed_in_holds(self):
+        code, out = self.claude(url=self.injector())
+        self.assertEqual(code, 0, out)
+        home = self.tmp + "/wk"
+        code, err, got, words = self.typed()
+        self.assertEqual((code, err), (0, ""))
         self.assertEqual(got, {"PATH": REAL_PATH, "HOME": self.tmp, "KEPT": "kept", "DISABLE_AUTOUPDATER": "1",
                                "HTTPS_PROXY": "http://vault:3128", "https_proxy": "http://vault:3128",
                                "NODE_EXTRA_CA_CERTS": home + "/injector-ca.pem", "CLAUDE_SECURESTORAGE_CONFIG_DIR": home + "/claude-login",
@@ -644,7 +688,18 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         sourced = subprocess.run(["sh", "-c", '. "$CLAUDE_ENV_FILE" && echo "${HTTPS_PROXY-none} ${https_proxy-none} $NODE_EXTRA_CA_CERTS"'],
                                  env=dict(got, PATH=REAL_PATH), capture_output=True, text=True)
         self.assertEqual(sourced.stdout, "none none %s/injector-ca.pem\n" % home)
-        self.assertEqual([line for line in lines if line.startswith("word: ")], ["word: --settings", "word: " + home + "/claude-settings.json", "word: -p", "word: say OK"])
+        self.assertEqual(words, ["word: --settings", "word: " + home + "/claude-settings.json", "word: -p", "word: say OK"])
+
+    def test_live_when_the_injector_does_not_answer_the_launcher_says_so_and_starts_claude_without_it_and_without_its_updater(self):
+        url = self.nothing()
+        code, out = self.claude(url=url)
+        self.assertEqual(code, 0, out)
+        home = self.tmp + "/wk"
+        code, err, got, words = self.typed()
+        self.assertEqual((code, err), (0, "claude: the injector (%s) does not answer, so Claude Code starts without it: /login signs it in, and the "
+                                          "login rests in ~/.claude/.credentials.json until `wk machine setup localhost`, typed on vault, removes it\n" % url))
+        self.assertEqual(got, {"PATH": REAL_PATH, "HOME": self.tmp, "KEPT": "kept", "DISABLE_AUTOUPDATER": "1"})
+        self.assertEqual(words, ["word: --settings", "word: " + home + "/claude-settings.json", "word: -p", "word: say OK"])
 
     def test_live_a_workstation_is_given_the_ca_and_the_placeholder_and_nothing_of_a_servers_agents_and_keeps_no_claude_login(self):
         at_rest = os.environ["HOME"] + "/.claude/.credentials.json"
@@ -661,6 +716,27 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         # Nothing of an agent's on a server: no instructions, no settings, no pi, no env.sh.
         self.assertEqual((sorted(os.listdir(home)), os.listdir(os.path.dirname(at_rest))), (["bin", "cache", "claude-env.sh", "claude-login", "claude-settings.json", "injector-ca.pem"], []))
         self.assertEqual((os.listdir(home + "/bin"), os.listdir(home + "/cache")), (["claude"], ["agents"]))
+
+    def test_live_a_claude_code_its_own_updater_installed_is_removed_and_a_persons_own_claude_is_left(self):
+        home = os.environ["HOME"]
+        for under in (".local/share/claude", ".cache/claude", ".local/state/claude", ".local/bin"):
+            os.makedirs(home + "/" + under, exist_ok=True)
+            self.addCleanup(shutil.rmtree, home + "/" + under.split("/")[0] + "/" + under.split("/")[1], True)
+        os.makedirs(home + "/.local/share/claude/versions")
+        os.makedirs(home + "/.cache/claude/staging")
+        with open(home + "/.local/share/claude/versions/2.1.346", "w") as f:
+            f.write("a Claude Code\n")
+        os.symlink(home + "/.local/share/claude/versions/2.1.346", home + "/.local/bin/claude")
+        code, out = self.claude()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([os.path.lexists(home + "/" + path) for path in (".local/bin/claude", ".local/share/claude", ".cache/claude", ".local/state/claude")],
+                         [False] * 4)
+        with open(home + "/.local/bin/claude", "w") as f:
+            f.write("the person's own\n")
+        code, out = self.claude()
+        self.assertEqual(code, 0, out)
+        with open(home + "/.local/bin/claude") as f:
+            self.assertEqual(f.read(), "the person's own\n")
 
     def test_live_a_workstations_env_sh_holds_the_logins_the_store_has_and_gits_push_is_answered_with_the_token(self):
         os.makedirs(self.tmp + "/store")
