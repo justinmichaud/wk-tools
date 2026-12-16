@@ -360,6 +360,12 @@ def counts(run, name):
     return Step(typed(run, ["cat", there(run, name) + "/perf.txt"]), "%s/%s/perf.txt" % (run.base, name), name="the read of %s's counts on %s" % (name, run.board.name))
 
 
+# On the board, a leg: its directory ($0) and the browser's tmpfs ($1) made anew, then the leg's argv (the rest) under perf
+# stat, from its directory. $1 is shifted off before the exec: unshifted, "$@" began with the tmpfs and perf ran a
+# directory ("Workload failed: Permission denied", the Pi 5's first collection, 2026-12-16).
+LEG = 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && shift && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"'
+
+
 def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
     """A leg's steps on the run's board: upstream's run-benchmark of `plan` in MiniBrowser of the slot `built`, of the
     pinned payload `copy` where the plan names none, with `timeout` and the run-benchmark arguments `more`, the slot's
@@ -370,7 +376,7 @@ def on_board(run, plan, copy, name, built, timeout, env=None, more=()):
     # The browser's profile (its cache and data: upstream's linux driver gives each launch a fresh HOME under TMPDIR)
     # on tmpfs (TMP, under /run), never the card: an SD card's garbage-collection stalls are no WebKit change's (K21b-17).
     env = dict(slot.env(built), PATH=built + "/bin:" + PATH, TMPDIR=TMP, **slot.WESTON, **pad(run, name), **(env or {}))
-    return [Step(typed(run, ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, TMP,
+    return [Step(typed(run, ["sh", "-c", LEG, at, TMP,
                              "python3", tools(run) + "/Tools/Scripts/run-benchmark",
                              "--plan", plan, "--browser", "minibrowser-wpe", "--platform", "linux", "--timeout", str(timeout)] + list(more)
                        + local + ["--diagnose-directory", at + "/diagnose", "--output-file", at + "/result.json"], env=env),

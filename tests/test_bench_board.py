@@ -133,7 +133,7 @@ class TheSteps(OnABoard):
         slot_y = slot.path("y", "wpe-release-pgo")
         env = ["LD_LIBRARY_PATH=%s/lib" % slot_y, "PATH=%s/bin:%s" % (slot_y, suites.PATH), "TMPDIR=" + suites.TMP, "WAYLAND_DISPLAY=wayland-1",
                "WEBKIT_EXEC_PATH=%s/bin" % slot_y, "WEBKIT_INJECTED_BUNDLE_PATH=%s/lib" % slot_y, "XDG_RUNTIME_DIR=/run/user/1000"]
-        self.assertEqual(benchmarks[k], (None, ["env"] + env + ["sh", "-c", 'rm -rf "$0" "$1" && mkdir -p "$0" "$1" && cd "$0" && exec perf stat -x, -e cycles,task-clock -o "$0/perf.txt" -- "$@"', at, suites.TMP, "python3",
+        self.assertEqual(benchmarks[k], (None, ["env"] + env + ["sh", "-c", suites.LEG, at, suites.TMP, "python3",
                                                                  "/var/wk/tools/x/Tools/Scripts/run-benchmark", "--plan", "speedometer3", "--browser",
                                                                  "minibrowser-wpe", "--platform", "linux", "--timeout", str(VARS["wk_bench_timeout"]),
                                                                  "--local-copy", "/var/wk/payloads/" + SPEEDOMETER, "--diagnose-directory", at + "/diagnose",
