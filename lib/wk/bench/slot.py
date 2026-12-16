@@ -12,7 +12,8 @@ under bin/ and lib/ are hashed into `manifest`, then `bin`, `lib`, `manifest` an
 `<slot>.part`, checked there with `sha256sum -c manifest`, and only then moved to `<slot>`: a copy cut short, or one
 whose files differ, is never a slot (the `.part` is left, and the next deploy removes it). Static archives (`*.a`: lib/
 holds WebCore's and the other static libraries the link consumed) are left out: nothing loads them, and they would be
-most of the bytes sent to the board.
+most of the bytes sent to the board. So is bin/TestWebKitAPI, the API tests' binaries, which no benchmark or collection
+runs: 2.5 GB of the Pi 5's 4.6 GB instrumented slot, whose /data (5.8 GB) two such slots overfilled (2026-12-15).
 
 `manifest` is `sha256sum` lines alone (`<sha256>  bin/WPEWebProcess`), sorted by path. The build's commit, preset and the
 SDK's version line are `wk-built`, the build's own record (webkit.CROSS), copied beside it; K21b-7 adds the profile's sha
@@ -38,8 +39,8 @@ MANIFEST = "manifest"
 # written whole before the pipe starts, so a failed find stops it; the pipe's status is ssh's, and a tar cut short shows
 # on the board as files that fail the check.
 PUSH = r"""cd "$0" || exit
-find bin lib -type f ! -name '*.a' -exec sha256sum {} + > manifest.part && LC_ALL=C sort -k 2 manifest.part > manifest && rm manifest.part || exit
-tar -cf - --exclude='*.a' bin lib manifest wk-built | "$@"
+find bin lib -path bin/TestWebKitAPI -prune -o -type f ! -name '*.a' -exec sha256sum {} + > manifest.part && LC_ALL=C sort -k 2 manifest.part > manifest && rm manifest.part || exit
+tar -cf - --exclude='*.a' --exclude=bin/TestWebKitAPI bin lib manifest wk-built | "$@"
 """
 # On the board, as root, the slot $0: the whole copy into <slot>.part, checked, then moved into place. sha256sum's OK lines
 # are dropped and its failures kept.

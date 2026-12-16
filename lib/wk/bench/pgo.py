@@ -58,6 +58,7 @@ from wk import webkit
 from wk.bench import guards, run, slot, suites
 from wk.core import seams
 from wk.core.act import die, logged
+from wk.core.errors import Unreachable
 from wk.core.hooks import OK
 from wk.core.machine import Ssh
 from wk.core.vars import VARS
@@ -393,7 +394,20 @@ class Build:
             for name, said in guards.fix(self.inv, machine, "restore"):
                 self.say("restores the %s: %s" % (name, said))
             if self.board:
+                self.say(self.unslot())
                 self.say(run.release(self.inv, self.board))
+
+    def unslot(self):
+        """The instrumented slot removed from the board, the collection over, whatever its end: nothing but the collection
+        runs it, a chain typed again deploys it anew, and two arms' would fill the Pi 5's /data (5.8 GB) beside the measured
+        slots (2026-12-15: "No space left on device" in the second arm's deploy); the line that says so."""
+        gen = slot.path(self.ws.name, self.gen.name)
+        try:
+            for path in (gen, gen + ".part"):
+                self.inv.machine(self.board.name).remove(path)
+            return "removes %s from %s" % (gen, self.board.name)
+        except Unreachable:
+            return "cannot remove %s from %s, which does not answer ssh: the next deploy of it replaces it" % (gen, self.board.name)
 
     def resume(self):
         """The phase a chain typed again starts at (PLAN.md K21c, the second half): `use` where the instrumented products

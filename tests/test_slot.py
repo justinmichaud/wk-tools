@@ -103,6 +103,17 @@ class TheScripts(unittest.TestCase):
             check = subprocess.run([busybox, "sha256sum", "-c", slot.MANIFEST], cwd=self.slot, capture_output=True, text=True)
             self.assertEqual(check.returncode, 0, "BusyBox's sha256sum takes it too: " + check.stdout + check.stderr)
 
+    def test_the_api_tests_binaries_are_left_out(self):
+        os.makedirs(self.products + "/bin/TestWebKitAPI/WPE")
+        with open(self.products + "/bin/TestWebKitAPI/WPE/TestWebKitSettings", "wb") as f:
+            f.write(b"an api test")
+        r = self.deploy()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(self.slot + "/bin/TestWebKitAPI"))
+        with open(self.slot + "/" + slot.MANIFEST) as f:
+            self.assertNotIn("TestWebKitAPI", f.read())
+        self.assertTrue(os.path.exists(self.slot + "/bin/MiniBrowser"))
+
     def test_a_copy_that_does_not_match_its_manifest_is_never_the_slot(self):
         self.assertEqual(self.deploy().returncode, 0)
         with open(self.products + "/bin/jsc", "wb") as f:

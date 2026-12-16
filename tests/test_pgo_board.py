@@ -202,9 +202,22 @@ class InTheTasks(OnABoard):
         # The board held, fixed and put back as a bench's task does; the log is the two tasks' one after the other.
         self.assertIn("holds rpi5 (%s)\n" % guards.HOLD, r.out)
         self.assertIn("sets the governor: performance, the floor at 2400000 kHz\n", r.out)
-        self.assertIn("restores the clock: chronyd started\nreleases rpi5 (%s)\n" % guards.HOLD, r.out)
+        self.assertIn("restores the clock: chronyd started\nremoves %s from rpi5\nreleases rpi5 (%s)\n" % (gen_slot, guards.HOLD), r.out)
         self.assertNotIn(guards.HOLD, self.b.files)
         self.assertTrue(self.m.files[BASE + "/log"].startswith("x:build:wpe-release-pgo:gen on lin"))
+
+    def test_the_instrumented_slot_is_removed_once_the_collection_ends_well_or_not(self):
+        gen_slot = slot.path("x", "wpe-release-pgo-gen")
+        self.b.files[gen_slot + ".part/bin/jsc"] = "a cut copy"
+        r = self.collected()
+        self.assertEqual(r.code, 0, r.out)
+        self.assertFalse([f for f in self.b.files if f.startswith(gen_slot)], "neither the slot nor a .part is left")
+        self.assertIn("removes %s from rpi5\nreleases rpi5" % gen_slot, r.out)
+        self.functions = 200
+        r = self.collected()
+        self.assertEqual(r.code, 1)
+        self.assertFalse([f for f in self.b.files if f.startswith(gen_slot)])
+        self.assertIn("removes %s from rpi5\n" % gen_slot, r.out)
 
     def test_a_thin_profile_ends_collect_not_built_and_the_board_is_put_back(self):
         self.functions = 200
