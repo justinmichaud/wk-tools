@@ -186,6 +186,14 @@ def build_argv(preset, home, out, jobs):
     # BUILD_WEBKIT_ARGS (targets.conf; a second --cmakeargs, which build-webkit appends) and sources the SDK's
     # environment, whose clang the CC above selects. No LTO: that is the PGO preset's measured phase (K21b-7).
     env += yocto_env(home, jobs) if target(preset) else []
+    # A cross build's --cmakeargs takes single quotes: the helper rejoins build-webkit's argv into one bash line,
+    # wrapping an argument with a space in bare double quotes (cross-toolchain-helper, maybe_quote_run_cmd), so a double
+    # quote inside ends it there. `-DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG"` reached CMake as `=-O3` and every
+    # flag after it was lost: the CXX flags, DEBUG_FISSION, ENABLE_WPE_PLATFORM, and a PGO preset's
+    # ENABLE_LLVM_PROFILE_GENERATION, USE_PGO_PROFILE and LTO (the Pi 5's instrumented build had none, 2026-12-16).
+    # build-webkit hands cmake's arguments to a shell, which reads single quotes as it read the double.
+    if target(preset):
+        cmake = cmake.replace('"', "'")
     # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes
     # cold silently. A jsc preset builds jsc alone, as a Mac's does: --makeargs is handed to ninja, which takes a target.
     jsc = ["--makeargs=jsc"] if preset.jsc_only else []

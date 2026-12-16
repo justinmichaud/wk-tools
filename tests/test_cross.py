@@ -12,6 +12,8 @@ from tests.pueue import added, world
 from tests.test_image import HELPER, target_patch
 from tests.world import CONFS
 from wk import webkit
+from wk.bench import pgo
+from wk.core import conf
 
 HOME, SRC, OUT = "/home/u/wk", "/home/u/wk/ws/x/src", "/home/u/wk/ws/x/build"
 PRODUCTS = OUT + "/WPE/Release_rpi5-64bits-mesa"
@@ -52,7 +54,32 @@ class TestTheBuild(unittest.TestCase):
             "DL_DIR=%s/cache/yocto/downloads" % HOME, "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
             "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--wpe", "--release", "--cross-target=rpi5-64bits-mesa",
-            "--cmakeargs=" + webkit.COMMON + " " + webkit.RELEASE + " -DENABLE_WPE_PLATFORM=ON"]])
+            "--cmakeargs=" + (webkit.COMMON + " " + webkit.RELEASE + " -DENABLE_WPE_PLATFORM=ON").replace('"', "'")]])
+
+    def test_every_cmake_argument_survives_the_helpers_rejoining_of_the_argv(self):
+        """cross-toolchain-helper's maybe_quote_run_cmd (upstream, copied as it is) joins build-webkit's argv into one bash
+        line, an argument with a space in bare double quotes; bash then splits it. The --cmakeargs build-webkit gets back
+        is wk's whole, a PGO preset's profile and LTO flags too."""
+        def maybe_quote_run_cmd(argv):
+            command = argv[0]
+            for arg in argv[1:]:
+                command += ' "%s"' % arg if " " in arg else " " + arg
+            return command
+
+        pi, pgo_preset = conf.parse("pi", BOARDS["pi"]), webkit.resolve("wpe-release-pgo", "linux")
+        last = {"wpe-release": "-DENABLE_WPE_PLATFORM=ON", "wpe-release-pgo-gen": "-DENABLE_LLVM_PROFILE_GENERATION=ON",
+                "wpe-release-pgo": "-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld -Wl,-z,now"}
+        for preset in (webkit.cross(webkit.resolve("wpe-release", "linux"), pi), pgo.instrumented(pgo_preset, "linux", pi),
+                       pgo.measured(pgo_preset, "linux", "/p", "/p/merged.profdata", pi)):
+            argv = webkit.build_argv(preset, HOME, OUT, 4)
+            sent = [a for a in argv if a.startswith("--cmakeargs=")]
+            got = subprocess.run(["bash", "-c", maybe_quote_run_cmd(["printf", "%s:::"] + sent)], capture_output=True, text=True,
+                                 env={"PATH": REAL_PATH}).stdout.split(":::")[:-1]
+            self.assertEqual(got, sent, preset.name)
+            # build-webkit hands them to a shell, which reads the quotes: the flags with spaces arrive whole.
+            words = shlex.split(sent[0][len("--cmakeargs="):])
+            self.assertIn("-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3 -g -DNDEBUG", words, preset.name)
+            self.assertEqual(words[-1], last[preset.name], "the last flag arrives: nothing after a quote was cut")
 
     def test_each_board_builds_for_its_own_images_target(self):
         w = held()
