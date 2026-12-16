@@ -36,5 +36,14 @@ def main(args, inv):
     delivers = ("`wk machine setup %s --stage controller` gives it to the injector; `wk key login`, typed on %s, makes a login, "
                 "stores it and gives it at once" % (here, here) if rule.name == "claude-login"
                 else "a person's `wk enter`, `wk new` and `wk sync` are given it from here; `wk machine setup <workstation>` copies it there as the backup"
-                if rule.name == "ssh-key" else "`wk machine setup <server>` delivers it")
+                if rule.name == "ssh-key" else "`wk machine setup <server>` delivers it" + at_rest(inv))
     info("%s; %s" % (said, delivers))
+
+
+def at_rest(inv):
+    """A workstation holds a person's logins at rest in its env.sh, written by its setup: until the next one its shells
+    push with the old value (measured on ante, 2026-12-16: a day of 401s after the token was replaced here)."""
+    workstations = [c.name for c in inv.fleet.machines() if c.kind == "workstation"]
+    if not workstations:
+        return ""
+    return ", and `wk machine setup %s --stage workstation` rewrites the env.sh that holds the old one until then" % " / ".join(workstations)

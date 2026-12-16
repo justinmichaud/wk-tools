@@ -130,10 +130,11 @@
 - name: Give the person's shells their logins
   ansible.builtin.import_tasks: logins.yml
 
+# The key goes before the checkout: its fetch reaches a remote the person named by its ssh address with it.
+- name: Deliver the git hosts' ssh key, the person's backup copy
+  ansible.builtin.import_tasks: sshkey.yml
+
 - name: Make and fetch the person's WebKit checkout
   ansible.builtin.import_tasks: checkout.yml
   vars:
     wk_workstation_src: "{{ ansible_facts['env']['HOME'] }}/{{ wk_workstation_checkout }}"
-
-- name: Deliver the git hosts' ssh key, the person's backup copy
-  ansible.builtin.import_tasks: sshkey.yml

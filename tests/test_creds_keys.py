@@ -19,7 +19,7 @@ class TestKeySet(unittest.TestCase):
     def test_a_value_its_issuer_accepts_is_stored_from_stdin(self):
         r = self.set("github-token", TOKEN + "\n", GOOD)
         self.assertEqual((r.code, r.effects, self.w.secrets.values), (0, ["[store] secret put github-token"], {"github-token": TOKEN}))
-        self.assertIn("==> stored github-token: as me, and it can open a pull request on WebKit/WebKit; `wk machine setup <server>` delivers it\n", r.err)
+        self.assertIn("==> stored github-token: as me, and it can open a pull request on WebKit/WebKit; `wk machine setup <server>` delivers it, and `wk machine setup desk --stage workstation` rewrites the env.sh that holds the old one until then\n", r.err)
 
     def test_new_makes_the_ssh_key_here_stores_it_and_says_what_each_host_answered(self):
         """The person, 2026-12-08: the one key, made and stored on the controller, probed, then delivered."""
@@ -87,7 +87,7 @@ class TestKeySet(unittest.TestCase):
         r = self.set("github-token", TOKEN, {("GET", GH + "/user"): net.NoAnswer("down")})
         self.assertEqual((r.code, self.w.secrets.values), (0, {"github-token": TOKEN}))
         self.assertIn("warning: github-token is stored unverified: GET /user did not answer (down)\n", r.err)
-        self.assertIn("==> stored github-token; `wk machine setup <server>` delivers it\n", r.err)
+        self.assertIn("==> stored github-token; `wk machine setup <server>` delivers it, and `wk machine setup desk --stage workstation` rewrites the env.sh that holds the old one until then\n", r.err)
 
     def test_a_multi_line_value_is_piped_in(self):
         r = self.set("claude-login", login() + "\n", {("GET", "https://api.anthropic.com/v1/models?limit=1"): (200, {})})

@@ -73,8 +73,15 @@
   when: wk_checkout_set_up.stdout != 'true' and not ansible_check_mode
   no_log: true
 
+# A remote the person named by its ssh address (`git@github.com:...`, as a fork often is) is fetched with the git hosts'
+# key, which sshkey.yml put in ~/.ssh before this: a setup's git has no agent of the person's to ask (measured on ante,
+# 2026-12-16: "Permission denied (publickey)" for fork and forkwpe, and the setup failed there).
 - name: Fetch every remote of the checkout
   ansible.builtin.command:
     argv: [git, -C, "{{ wk_workstation_src }}", fetch, --all, --prune, --jobs=4]
+  environment:
+    GIT_SSH_COMMAND: >-
+      ssh -o BatchMode=yes{{ (' -o IdentitiesOnly=yes -i ' ~ ansible_facts['env']['HOME'] ~ '/.ssh/wk_git_ed25519')
+      if (wk_store ~ '/ssh-key') is file else '' }}
   changed_when: false
   when: not ansible_check_mode

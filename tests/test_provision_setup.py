@@ -790,16 +790,23 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
         run("-C", store, "symbolic-ref", "HEAD", "refs/heads/main")
         for name, _ in mirror.REMOTES:
             run("-C", store, "fetch", "--quiet", ups[name], "+refs/heads/*:refs/remotes/%s/*" % name)
+        # The fork is named by its ssh address, as a person's often is: its fetch goes through this ssh, which says what it was
+        # given (the key) and serves the path, as the seed's copy goes through it.
+        ups["fork"] = "ssh://git@seedhost" + ups["fork"]
         with open(self.tmp + "/bin/ssh", "w") as f:
-            f.write('#!/bin/sh\nfor last; do :; done\ncd %s && exec sh -c "$last"\n' % shlex.quote(self.tmp + "/seed"))
+            f.write('#!/bin/sh\necho "$*" >> %s\nfor last; do :; done\ncd %s && exec sh -c "$last"\n'
+                    % (shlex.quote(self.tmp + "/ssh.said"), shlex.quote(self.tmp + "/seed")))
         os.chmod(self.tmp + "/bin/ssh", 0o755)
         with open(self.tmp + "/gitconfig", "w") as f:
             f.write("".join('[url "%s"]\n\tinsteadOf = %s\n' % (ups[name], url) for name, url in urls.items()))
         os.makedirs(self.tmp + "/wk/secrets")
         with open(self.tmp + "/wk/secrets/env.sh", "w") as f:
             f.write("export GITHUB_COM_TOKEN=ghp_t\n")
+        with open(self.tmp + "/wk/secrets/ssh-key", "w") as f:
+            f.write("-----BEGIN OPENSSH PRIVATE KEY-----\nnot one\n-----END OPENSSH PRIVATE KEY-----\n")
         src = self.tmp + "/home/src/WebKit"
         how = {"wk_workstation_src": src, "wk_project": PROJECT, "wk_seed": "seedhost", "wk_users": {"seedhost": "jm"}, "wk_controller": "vault",
+               "wk_store": self.tmp + "/wk/secrets",
                "wk_checkout": lifecycle.checkout(self.tmp + "/wk/git/" + PROJECT["mirror"], src), "wk_git_webkit_setup": webkit.SETUP_ARGV}
         return git, src, how
 
@@ -816,6 +823,11 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             # As `wk new` leaves a workspace's: GitHub's URLs, every remote's branches there, nothing borrowed.
             self.assertEqual({name: said("config", "--get", "remote.%s.url" % name) for name in ("origin", "wpe", "fork", "forkwpe")},
                              dict(mirror.REMOTES, origin=PROJECT["upstream"]))
+            # The fork, an ssh address, was fetched with the git hosts' key the store holds, through no agent (measured on
+            # ante, 2026-12-16: without it, "Permission denied (publickey)" ended the setup).
+            with open(self.tmp + "/ssh.said") as f:
+                fetched = [line for line in f.read().splitlines() if "git-upload-pack" in line]
+            self.assertTrue(fetched and all("-o BatchMode=yes -o IdentitiesOnly=yes -i " in line and "/.ssh/wk_git_ed25519 " in line for line in fetched), fetched)
             # (git 2.48 and newer also record each remote's HEAD at the setup's fetch.)
             self.assertEqual([ref for ref in said("for-each-ref", "--format=%(refname)", "refs/remotes").split() if not ref.endswith("/HEAD")],
                              ["refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/origin/main",
