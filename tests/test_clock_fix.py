@@ -21,9 +21,10 @@ class ClockFix(unittest.TestCase):
                 with open(path, "w") as f:
                     f.write("#!/bin/sh\n" + body + "\n")
                 os.chmod(path, 0o755)
-            # sh and its builtins only: a PATH of the stubs and the system's sh, with no chronyc of the host's.
-            env = {"PATH": bin + ":/bin:/usr/bin"}
-            r = subprocess.run(guards.CHRONYD_FIX, env=env, capture_output=True, text=True)
+            # The stubs alone on the PATH, sh named by its path, so a host's own chronyc (alce has one in /usr/bin) is not
+            # found; the fix adds /usr/sbin and /sbin, which a host may hold it in too (skipped there).
+            argv = ["/bin/sh"] + guards.CHRONYD_FIX[1:]
+            r = subprocess.run(argv, env={"PATH": bin}, capture_output=True, text=True)
             seen = ""
             if os.path.exists(log):
                 with open(log) as f:
@@ -40,6 +41,7 @@ class ClockFix(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(log, "chronyc waitsync 60 0.1\n")
 
+    @unittest.skipIf(any(os.path.exists(d + "/chronyc") for d in ("/usr/sbin", "/sbin")), "this host's chronyc is on the fix's own PATH")
     def test_without_chronyc_chronyd_is_stopped_all_the_same(self):
         r, log = self.run_fix(chronyc=None)
         self.assertEqual((r.returncode, r.stdout), (0, "synchronised, chronyd stopped\n"))
