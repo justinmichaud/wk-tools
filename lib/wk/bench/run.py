@@ -27,6 +27,7 @@ is waited for before every leg (`each`: the board's temperature) is waited for a
 At its end it releases the hold, unless another task waits in the board's group, which would find the board rebooting."""
 
 import json
+import os
 import re
 import sys
 
@@ -127,6 +128,17 @@ def image_of(inv, board, ws):
 PARTITION = {"a": 3, "b": 6}
 
 
+# wk-ab (lib/wk/bench/yocto/wk-ab.sh) as this checkout holds it, typed to the board, not the copy the running system's
+# image installed: the Pi 5's rescue (slot r) is the first install's image, whose wk-ab predates its /dev/root fix, so
+# from it every slot read "the root is /dev/root" and a collection ended "no slot of rpi5 holds ..." (2026-12-16).
+WK_AB = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "yocto", "wk-ab.sh")).read()
+
+
+def wk_ab(*args):
+    """The argv that runs this checkout's wk-ab with `args` on a board."""
+    return ["sh", "-c", WK_AB, "wk-ab"] + list(args)
+
+
 def reboot_into(slot):
     """The command that reboots a board once into `slot`'s boot partition."""
     return ["systemctl", "reboot", "--reboot-argument=%d" % PARTITION[slot]]
@@ -148,7 +160,7 @@ def on_image(inv, board, want, say, slot=None, known=False):
         now = (m.read(guards.VERSION) or "").strip()
     except Unreachable:
         return False, "%s does not answer ssh: `wk board boot %s`" % (board.name, board.name)
-    running = m.run(["wk-ab", "slot"]).out.strip() if slot else None
+    running = m.run(wk_ab("slot")).out.strip() if slot else None
     if now == want and (slot is None or running == slot):
         return False, None
     holds = {}
@@ -156,7 +168,7 @@ def on_image(inv, board, want, say, slot=None, known=False):
         if known and slot:
             holds[s] = want if s == slot else None
             continue
-        r = m.run(["wk-ab", "version", s])
+        r = m.run(wk_ab("version", s))
         holds[s] = r.out.strip() if r.ok else None
     found = [slot] if slot else [s for s, line in holds.items() if line == want]
     if not found or holds.get(found[0]) != want:

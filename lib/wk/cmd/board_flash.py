@@ -436,7 +436,7 @@ def eeprom(inv, board, c, image):
 
 def slot_of(c):
     """The system the board runs now, by its `wk-ab slot`: r (the rescue), a or b."""
-    r = c.m.run(["wk-ab", "slot"])
+    r = c.m.run(run.wk_ab("slot"))
     words = r.out.split()
     if not r.ok or len(words) != 1 or words[0] not in ("r", "a", "b"):
         die("%s does not say which slot it runs: %s" % (c.conf.name, guards.said(r, "wk-ab slot")))
@@ -511,7 +511,7 @@ def main(args, inv):
     other = args.slot or ("b" if now == "a" else "a")
     if other == now:
         die("%s runs slot %s, which cannot be written from itself: `--slot %s`, or from the rescue" % (board.name, now, "b" if now == "a" else "a"))
-    held = c.m.run(["wk-ab", "version", other])
+    held = c.m.run(run.wk_ab("version", other))
     if held.ok and held.out.strip() == version:
         info("%s: slot %s holds %s already: nothing written" % (board.name, other, version))
         c.m.write(guards.HOLD, "") if now == other else None

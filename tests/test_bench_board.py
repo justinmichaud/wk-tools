@@ -7,7 +7,7 @@ import unittest
 
 from tests.world import CONFS, Board, World, booted_slot
 from wk import webkit
-from wk.bench import guards, slot, suites
+from wk.bench import guards, run, slot, suites
 from wk.core.machine import LAN, Result, Ssh
 from wk.core.vars import VARS
 
@@ -290,8 +290,8 @@ class TwoImages(OnABoard):
             self.m.files[webkit.built(preset, "%s/%s/build" % (WS, ws))] = "c0ffee image-rpi5-64\n%s\nwebkit-dev-ci-tools.wic.xz\n" % line
         self.holds, self.slot, self.boots = {"a": self.X, "b": self.Y}, "a", []
         self.b.files[guards.VERSION] = self.X + "\n"
-        self.b.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
-        self.b.on(("wk-ab", "version"), lambda call: self.holds[call.argv[2]] + "\n")
+        self.b.on(tuple(run.wk_ab("slot")), lambda call: self.slot + "\n")
+        self.b.on(tuple(run.wk_ab("version")), lambda call: self.holds[call.argv[-1]] + "\n")
         self.b.on(("systemctl", "reboot"), self.boot)
 
     def boot(self, call):

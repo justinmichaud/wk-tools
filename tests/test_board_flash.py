@@ -12,7 +12,7 @@ import unittest
 from tests.test_board_boot import BOARDS, LINE
 from tests.pueue import added, world
 from tests.world import Board, booted_slot
-from wk.bench import guards
+from wk.bench import guards, run
 from wk.cmd import board_flash
 from wk.core.machine import LAN, Result
 from wk.core.vars import VARS
@@ -50,9 +50,9 @@ class Flash(unittest.TestCase):
         self.lin.on(("sh", "-c", board_flash.TABLE), TABLE)
         self.lin.on(("sh", "-c", board_flash.EBR), LOGICAL)
         self.lin.on(("sh", "-c", board_flash.SUMS), SUMS)
-        self.pi.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
+        self.pi.on(tuple(run.wk_ab("slot")), lambda call: self.slot + "\n")
         self.holds = {"a": LINE, "b": None}      # what each slot holds (None: no image)
-        self.pi.on(("wk-ab", "version"), lambda call: Result(0, self.holds[call.argv[2]] + "\n") if self.holds.get(call.argv[2]) else Result(1, "", "no image\n"))
+        self.pi.on(tuple(run.wk_ab("version")), lambda call: Result(0, self.holds[call.argv[-1]] + "\n") if self.holds.get(call.argv[-1]) else Result(1, "", "no image\n"))
         # The write: the image streamed from the builder into the board's LAND_SLOT over ssh (its words in the ssh's last
         # argument), recorded as (the image, the slot).
         self.lin.on(("sh", "-c", board_flash.STREAM), self.write)
@@ -174,7 +174,7 @@ class Flash(unittest.TestCase):
         self.assertIn("==> pi runs slot a, %s; slot b holds no image; the image goes there\n" % LINE, r.err)
         self.assertIn("==> slot b written: boot partition 6, root /dev/mmcblk0p7\n", r.err)
         self.assertIn("==> boots slot b of pi once (%s; it runs %s in slot a)\n" % (NEW, LINE), r.err)
-        self.assertEqual([c for c in r.calls if "wk-ab version" in c], ["[pi] wk-ab version b"],
+        self.assertEqual([c for c in r.calls if c.endswith(("wk-ab version a", "wk-ab version b"))], ["[pi] " + shlex.join(run.wk_ab("version", "b"))],
                          "asked once, whether slot b holds the image already; the slot it then wrote and read back is booted without asking again")
         stream = [list(c.argv) for c in self.lin.calls if list(c.argv[:3]) == ["sh", "-c", board_flash.STREAM]]
         self.assertEqual(len(stream), 1)
@@ -372,7 +372,7 @@ class FirstInstall(unittest.TestCase):
             b.slot = slot
             m.files[guards.VERSION] = NEW + "\n"
             for s in "ab":
-                m.on(("wk-ab", "version", s), NEW + "\n")        # every slot of a first install holds the image
+                m.on(tuple(run.wk_ab("version", s)), NEW + "\n")        # every slot of a first install holds the image
 
             def boot(call):
                 m.down = True

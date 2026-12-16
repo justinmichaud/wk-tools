@@ -9,7 +9,7 @@ from tests.world import booted_slot
 from tests.pueue import added, world
 from tests.test_bench_board import BOARDS, HEAD, OnABoard, remote
 from wk import webkit
-from wk.bench import guards, pgo, slot, suites
+from wk.bench import guards, pgo, run, slot, suites
 from wk.core.machine import LAN
 from wk.core.vars import VARS
 from wk.tasks import sizing
@@ -29,7 +29,7 @@ class TheCollectionOnItsImage(OnABoard):
         self.m.files[webkit.built(preset, WS + "/x/build")] = "c0ffee image-rpi5-64\nrpi5-64bits-mesa 2222\nwebkit-dev-ci-tools.wic.xz\n"
         self.b.files[guards.VERSION] = "rpi5-64bits-mesa 1111\n"
         holds, boots = {"a": "rpi5-64bits-mesa 1111", "b": "rpi5-64bits-mesa 2222"}, []
-        self.b.on(("wk-ab", "version"), lambda call: holds[call.argv[2]] + "\n")
+        self.b.on(tuple(run.wk_ab("version")), lambda call: holds[call.argv[-1]] + "\n")
 
         def boot(call):
             boots.append(booted_slot(call))

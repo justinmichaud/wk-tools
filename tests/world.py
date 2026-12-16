@@ -24,7 +24,7 @@ from unittest import mock
 import wk.cmd
 from tests import ROOT
 from wk.api import client, server
-from wk.bench import guards
+from wk.bench import guards, run
 from wk.core import act, conf, dispatch, fakes, seams
 from wk.core.vars import VARS
 from wk.core.fleet import Fleet
@@ -191,7 +191,7 @@ class Board:
         machine.files[g.VERSION] = target + " 0123456789abcdef0123456789abcdef\n"
         # The system the board runs (wk-ab.sh, K21b-21): slot a, unless a test says otherwise.
         self.slot = "a"
-        machine.on(("wk-ab", "slot"), lambda call: self.slot + "\n")
+        machine.on(tuple(run.wk_ab("slot")), lambda call: self.slot + "\n")
         machine.files["/proc/swaps"] = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
         machine.files["/proc/meminfo"] = "MemTotal:       16384000 kB\nMemFree:        15000000 kB\nMemAvailable:   15500000 kB\n"
         machine.on(("sh", "-c", g.RUNNING), lambda call: "read\n")
