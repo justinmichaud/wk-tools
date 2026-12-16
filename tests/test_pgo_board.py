@@ -237,8 +237,9 @@ class InTheTasks(OnABoard):
         build, deploy = self.ran
         self.assertEqual(build[3:5], [USE + "/wk-built", "wpe-release-pgo"])
         self.assertIn("WEBKIT_OUTPUTDIR=" + USE, build)
-        self.assertTrue(build[-1].endswith(" -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/merged.profdata -DLTO_MODE=full %s" % (BASE, pgo.LINK)), build[-1])
-        self.assertIn('-DCMAKE_SHARED_LINKER_FLAGS="-fuse-ld=lld -Wl,-z,now"', build[-1])
+        # A cross build's --cmakeargs in single quotes (webkit.build_argv: the helper's double quotes would cut it).
+        self.assertTrue(build[-1].endswith(" -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/merged.profdata -DLTO_MODE=full %s" % (BASE, pgo.LINK.replace('"', "'"))), build[-1])
+        self.assertIn("-DCMAKE_SHARED_LINKER_FLAGS='-fuse-ld=lld -Wl,-z,now'", build[-1])
         self.assertNotIn("PROFILE_GENERATION", build[-1])
         self.assertEqual(self.m.files[USE + "/wk-built"], "%s wpe-release-pgo %s\n%s 0123\nprofile merged.profdata:%s\n" % (HEAD, webkit.patches(), T, SHA))
         self.assertEqual(deploy[:4], ["sh", "-c", slot.PUSH, USE])
