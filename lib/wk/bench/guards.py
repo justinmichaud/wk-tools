@@ -661,8 +661,11 @@ awk '/brcmfmac|mmc|xhci/ { n = 0; for (i = 2; i <= NF && $i ~ /^[0-9]+$/; i++) n
 """
 CHRONYD = ["systemctl", "is-active", "chronyd"]
 # NTP slews CLOCK_MONOTONIC, which performance.now() and JSC's MonotonicTime read (chrony's maxslewrate is 83333 ppm): the
-# clock is synchronised first (up to 60 tries, 0.1 s), then chronyd stops for the run and starts at its end.
-CHRONYD_FIX = ["sh", "-c", "chronyc waitsync 60 0.1 && systemctl stop chronyd && echo synchronised, chronyd stopped"]
+# clock is synchronised first (up to 60 tries, 0.1 s) where chronyc is there to wait with (a board's image may not have it,
+# or have it outside a login's PATH: the Pi 5's run of 2026-12-15 died on "chronyc: command not found"), then chronyd stops
+# for the run and starts at its end. A sync that never comes still fails the fix.
+CHRONYD_FIX = ["sh", "-c", "PATH=$PATH:/usr/sbin:/sbin; if command -v chronyc >/dev/null; then chronyc waitsync 60 0.1; fi "
+               "&& systemctl stop chronyd && echo synchronised, chronyd stopped"]
 CHRONYD_RESTORE = ["sh", "-c", "systemctl start chronyd && echo chronyd started"]
 # What else may run on a bench board is nothing: every process of another login (a terminal's: whatever holds a pts; a
 # task's ssh holds none), and any browser left (cog, the image's own; MiniBrowser and the WPE processes; netdata), the
