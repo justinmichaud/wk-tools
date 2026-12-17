@@ -36,6 +36,23 @@ class TestRm(unittest.TestCase):
     def test_a_yes_at_the_terminal_removes_it(self):
         self.assertEqual(self.w.wk("rm", "x", stdin="y\n", tty=True).effects, WIPE + [RELEASE])
 
+    def test_on_a_mac_xcodes_derived_data_of_the_checkout_goes_with_it(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 6): 42 GB of removed workspaces' DerivedData stayed.
+        w = World(here="mac")
+        w.workspace("x", on="mac")
+        m = w.machines["mac"]
+        derived = m.home + "/Library/Developer/Xcode/DerivedData"
+        for name, path in (("WebKit-aaaa", "/home/u/wk/ws/x/src/WebKit.xcworkspace"), ("WebKit-bbbb", "/home/u/wk/ws/xy/src/WebKit.xcworkspace"),
+                           ("WebKit-cccc", "/home/u/wk/ws/x/src")):
+            m.files["%s/%s/info.plist" % (derived, name)] = path
+            m.on(("plutil", "-extract", "WorkspacePath", "raw", "-o", "-", "%s/%s/info.plist" % (derived, name)), path + "\n")
+        m.files[derived + "/ModuleCache.noindex/x"] = ""
+        m.on(("plutil", "-extract", "WorkspacePath", "raw", "-o", "-", derived + "/ModuleCache.noindex/info.plist"), Result(1, "", "no such file"))
+        r = w.wk("rm", "x", "--yes")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual([e for e in r.effects if "DerivedData" in e], ["[mac] remove %s/WebKit-aaaa" % derived, "[mac] remove %s/WebKit-cccc" % derived])
+        self.assertIn("==> removed %s/WebKit-aaaa, Xcode's DerivedData of x\n" % derived, r.err)
+
     def test_without_a_terminal_it_declines(self):
         r = self.w.wk("rm", "x")
         self.assertEqual((r.code, r.effects), (4, []))
