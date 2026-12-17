@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Justin Michaud <jmichaud@igalia.com>
+Date: Wed, 17 Dec 2026 09:30:00 +0000
+Subject: [PATCH] [run-benchmark] Terminate the Linux browser and its children
+ before killing them, so an instrumented build writes its profile
+
+The Linux driver's close_browsers() sends SIGKILL to the browser and to
+every child of it. A build with ENABLE_LLVM_PROFILE_GENERATION writes its
+.profraw on exit and, in an auxiliary process, on SIGTERM
+(Source/WebKit/Shared/unix/AuxiliaryProcessMain.cpp dumps the profile
+from a SIGTERM handler for that reason); on SIGKILL it writes nothing.
+So `run-benchmark --browser minibrowser-wpe` of an instrumented WPE
+build ran Speedometer 3 to its end and left no profile at all (a
+Raspberry Pi 5, 2026-12-16: "0 .profraw files", LLVM_PROFILE_FILE set
+for every process).
+
+Send SIGTERM to the browser and its children first, give them
+TERMINATE_TIMEOUT seconds to end, and SIGKILL only those still alive.
+---
+diff --git a/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py b/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py
+--- a/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py
++++ b/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py
+@@ -74,30 +74,42 @@
+     def restore_env_after_all_testing(self):
+         pass
+ 
++    # How long the browser and its children are given to end on SIGTERM before SIGKILL: an instrumented build
++    # (ENABLE_LLVM_PROFILE_GENERATION) writes its profile on SIGTERM (AuxiliaryProcessMain.cpp) and on exit, never on SIGKILL.
++    TERMINATE_TIMEOUT = 15
++
+     def close_browsers(self):
+         if self._browser_process:
+             if self._browser_process.poll() is None:  # still running
+                 if 'psutil' in sys.modules:
+                     main_browser_process = psutil.Process(self._browser_process.pid)
+                     browser_children = main_browser_process.children(recursive=True)
+-                    _log.info('Killing browser {browser_name} with pid {browser_pid} and cmd: {browser_cmd}'.format(
++                    _log.info('Terminating browser {browser_name} with pid {browser_pid} and cmd: {browser_cmd}'.format(
+                                browser_name=self.browser_name, browser_pid=self._browser_process.pid,
+                                browser_cmd=' '.join(main_browser_process.cmdline()).strip() or main_browser_process.name()))
+-                    main_browser_process.kill()
+-                    for browser_child in browser_children:
+-                        if browser_child.is_running():
+-                            try:
+-                                browser_child.kill()
+-                                _log.info('Killed still alive {browser_name} child with pid {browser_pid} and cmd: {browser_cmd}'.format(
+-                                          browser_name=self.browser_name, browser_pid=browser_child.pid,
+-                                          browser_cmd=' '.join(browser_child.cmdline()).strip() or browser_child.name()))
+-                            except psutil.NoSuchProcess:
+-                                # There can be a race condition where the child ends in the interval between the is_running() and kill() calls.
+-                                pass
++                    for browser_process in [main_browser_process] + browser_children:
++                        try:
++                            browser_process.terminate()
++                        except psutil.NoSuchProcess:
++                            pass
++                    _, alive = psutil.wait_procs([main_browser_process] + browser_children, timeout=self.TERMINATE_TIMEOUT)
++                    for browser_process in alive:
++                        try:
++                            browser_process.kill()
++                            _log.info('Killed still alive {browser_name} process with pid {browser_pid} and cmd: {browser_cmd}'.format(
++                                      browser_name=self.browser_name, browser_pid=browser_process.pid,
++                                      browser_cmd=' '.join(browser_process.cmdline()).strip() or browser_process.name()))
++                        except psutil.NoSuchProcess:
++                            # There can be a race condition where the process ends in the interval between wait_procs() and kill().
++                            pass
+                 else:
+-                    _log.info('Killing browser {browser_name} with pid {browser_pid}'.format(
++                    _log.info('Terminating browser {browser_name} with pid {browser_pid}'.format(
+                                browser_name=self.browser_name, browser_pid=self._browser_process.pid))
+-                    self._browser_process.kill()
++                    self._browser_process.terminate()
++                    try:
++                        self._browser_process.wait(self.TERMINATE_TIMEOUT)
++                    except subprocess.TimeoutExpired:
++                        self._browser_process.kill()
+                     _log.warning('python psutil not found, can\'t check for '
+                                  'still-alive browser children to kill.')
+             else:
