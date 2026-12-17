@@ -268,7 +268,7 @@ class TestStop(unittest.TestCase):
 
     def test_bare_it_is_refused_with_the_usage(self):
         r = world().wk("stop")
-        self.assertEqual((r.code, r.err), (1, "error: say what to stop: a workspace, `wk stop <ws>`, or --tasks for every task\nusage: wk stop [<ws>] [--tasks]\n"))
+        self.assertEqual((r.code, r.err), (1, "error: say what to stop: a workspace, `wk stop <ws>`, or --tasks for every task\nusage: wk stop [--tasks] [<ws>]\n"))
 
     def test_it_converges_killed_at_any_point_and_its_dry_run_is_its_plan(self):
         converges(self, busy, "stop", "--tasks", "--yes")

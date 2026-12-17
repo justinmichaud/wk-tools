@@ -167,6 +167,30 @@ class Ab(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: a: no-such names no commit in aa-lin-a on lin (`git rev-parse --verify no-such^{commit}`)"
                                                               ", nor in jspi, where this is typed: nothing is queued"))
 
+    def test_a_machine_a_benchmark_owns_is_not_read_and_the_ab_is_queued_behind_it(self):
+        # tolken, 2026-12-11 (extra-tooling-issues.md 11): `wk doctor` refused beside a running benchmark ended `wk ab` unqueued.
+        self.doctor = {"mac": Result(1, "", "error: a benchmark owns mac: sv-mac-a:bench:sp3 runs (task 7), and `wk doctor` would run beside it, "
+                                            "in its numbers; `wk status --wait` is its end\n    --force crosses this\n")}
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "mac")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> mac: a benchmark owns mac: sv-mac-a:bench:sp3 runs (task 7), and `wk doctor` would run beside it, in its numbers; "
+                      "`wk status --wait` is its end; the A/B is queued behind it\n", r.err)
+        self.assertEqual(self.typed["mac"][-1], "bench aa-mac-a js3 --against aa-mac-b --rounds %d --detach" % VARS["wk_bench_rounds"])
+
+    def test_a_boards_row_that_did_not_answer_ssh_is_read_once_more_before_refusing(self):
+        # moose, 2026-12-16 (TOOLING-ISSUES.md 3, 14): "rpi5 does not answer ssh" on a row, and fine a minute later.
+        reads = []
+        self.w.machines["lin"].on(("wk", "doctor"), lambda call: (reads.append(self.w.clock.now()), Result(4, "rpi5\n  unknown  image  rpi5 does not answer ssh\n")
+                                                                  if len(reads) == 1 else Result(0, "rpi5\n  ok  image  rpi5-64bits-mesa 0123\n"))[1])
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "rpi5")
+        self.assertEqual((r.code, len(reads), reads[1] - reads[0]), (0, 2, 15), r.err)
+        self.assertIn("==> rpi5: a row did not answer; read again in 15 s\n==> rpi5: ready\n", r.err)
+        reads.clear()
+        self.w.machines["lin"].on(("wk", "doctor"), lambda call: (reads.append(1), Result(4, "rpi5\n  unknown  image  rpi5 does not answer ssh\n"))[1])
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "rpi5")
+        self.assertEqual((r.code, len(reads)), (4, 2))
+        self.assertIn("error: rpi5 is not ready (`wk doctor --on rpi5` on lin exited 4): nothing is queued", r.err)
+
     def test_a_machine_that_is_not_ready_ends_it_with_the_doctors_report_and_nothing_queued_anywhere(self):
         """The person, 2026-12-08: validate, then walk away confident it will work."""
         self.doctor = {"mac": Result(1, "mac\n  MISSING  lid  closed\n    fix: open it\n")}
@@ -183,8 +207,9 @@ class Ab(unittest.TestCase):
             self.said[(name, "ls", "")] = Result(0, "aa-%s-a   %s   container   ready\naa-%s-b   %s   container   ready\nother   %s   container   ready\n" % (name, name, name, name, name))
         r = self.w.wk("ab", "aa", "--rm", "--machines", "lin,mac", "--yes")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual(self.typed["lin"], ["ls", "rm aa-lin-a --yes", "rm aa-lin-b --yes"])
-        self.assertEqual(self.typed["mac"], ["ls", "rm aa-mac-a --yes", "rm aa-mac-b --yes"])
+        # Each arm's own tasks end first (extra-tooling-issues.md 8), then the workspace goes.
+        self.assertEqual(self.typed["lin"], ["ls", "stop aa-lin-a --yes", "rm aa-lin-a --yes", "stop aa-lin-b --yes", "rm aa-lin-b --yes"])
+        self.assertEqual(self.typed["mac"], ["ls", "stop aa-mac-a --yes", "rm aa-mac-a --yes", "stop aa-mac-b --yes", "rm aa-mac-b --yes"])
         r = self.w.wk("ab", "aa", "--rm", "--machines", "lin,mac", stdin="n\n", tty=True)
         self.assertEqual(r.code, 1)
         self.assertTrue(r.err.splitlines()[-1].endswith("[y/N] error: declined: nothing is changed"), r.err)
@@ -284,7 +309,7 @@ class Ab(unittest.TestCase):
         self.typed.clear()
         self.said[("lin", "ls", "")] = Result(0, "aa-rpi5-a   lin   container   ready\naa-rpi5-b   lin   container   ready\n")
         r = self.w.wk("ab", "aa", "--rm", "--yes")
-        self.assertEqual((r.code, self.typed), (0, {"lin": ["ls", "rm aa-rpi5-a --yes", "rm aa-rpi5-b --yes"]}), r.err)
+        self.assertEqual((r.code, self.typed), (0, {"lin": ["ls", "stop aa-rpi5-a --yes", "rm aa-rpi5-a --yes", "stop aa-rpi5-b --yes", "rm aa-rpi5-b --yes"]}), r.err)
         r = self.w.wk("ab", "nope", "--last")
         self.assertEqual((r.code, r.err), (1, "error: no machine holds a workspace of nope (none named nope-<machine>-a): `wk ab nope <ref-a> <ref-b>` queues it\n"))
 

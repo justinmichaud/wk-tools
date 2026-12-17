@@ -34,11 +34,13 @@ group, its other phases in the builder's build group; each build deploys its slo
 Before anything is queued anywhere, every machine is read (`wk doctor`, of a board from its builder: its guards): one
 with a row MISSING or unknown, a board that is off among them (`wk board boot <board>`), ends `wk ab` with the
 doctor's report and nothing queued (the person, 2026-12-08: "wait for it to validate (~30s) then walk away and be
-confident it will work"). A ref the mirror lacks (a branch of the person's own, its short sha) is resolved by git in
+confident it will work"); a board a row of which did not answer ssh is read once more, 15 s later, first. A machine a
+benchmark owns, where `wk doctor` is refused, is not read: the A/B is queued behind the benchmark, and its tasks read
+the guards at their start. A ref the mirror lacks (a branch of the person's own, its short sha) is resolved by git in
 the workspace `wk ab` is typed in (a `wk enter` shell's, or the directory's) and fetched by its full sha into each arm's
 workspace from there: by path on the same machine, over wk's ssh from another. Once queued, the chain runs under pueue on each machine with no one connected; the results stay in
-each arm's build/bench/ until `wk ab <name> --rm` removes the A/B's workspaces on every machine (`wk rm` of each, after
-one question), with their builds and results. The command returns once everything is queued.
+each arm's build/bench/ until `wk ab <name> --rm` removes the A/B's workspaces on every machine (`wk stop <ws>` then
+`wk rm` of each, after one question: the A/B's own tasks end, nobody else's), with their builds and results. The command returns once everything is queued.
 
 Under --dry-run each command is typed with --dry-run, so the wk there prints what it would do and makes nothing (a ref a
 workspace it did not make cannot resolve stands as typed). Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
@@ -82,6 +84,7 @@ COMMAND = Command(on=CONTROLLER + WORKSTATION + SERVERS, takes=("name", "ref_a?"
                         Opt("--rm", "remove the A/B's workspaces on every machine, with their builds and results")),
                   destructive=True)
 BAD = ("NOT MEASURED", "NOT RUN", "NOT BUILT", "FAILED")
+OWNED, ABSENT = "a benchmark owns", "does not answer ssh"
 
 
 def machines(inv, named):
@@ -276,6 +279,17 @@ def ready(inv, conf):
     `wk ab` with the doctor's report (the person, 2026-12-08: "wait for it to validate, then walk away and be confident it
     will work"); what waits (a rest, a load) is a benchmark's own to wait for."""
     r = run(inv, conf, ["doctor"] + at(conf)[1])
+    if r.rc and OWNED in r.err:
+        # A benchmark owns the machine, and `wk doctor` would run beside it (wk.core.dispatch.owned): the A/B is queued
+        # behind it, and its tasks read the guards at their start (tolken, 2026-12-11, extra-tooling-issues.md 11).
+        info("%s: %s; the A/B is queued behind it" % (conf.name, r.err.strip().split("\n")[0].replace("error: ", "", 1)))
+        return
+    if r.rc and ABSENT in r.out + r.err and at(conf)[1]:
+        # A board's row read "does not answer ssh" between rows that answered (moose, 2026-12-16, TOOLING-ISSUES.md 3 and
+        # 14: its Wi-Fi, or the ssh master of a session its reboot cut): read once more before refusing.
+        info("%s: a row did not answer; read again in 15 s" % conf.name)
+        inv.clock.sleep(15)
+        r = run(inv, conf, ["doctor"] + at(conf)[1])
     if r.rc:
         die("%s is not ready (`wk doctor%s` on %s exited %d): nothing is queued\n%s"
             % (conf.name, " " + " ".join(at(conf)[1]) if at(conf)[1] else "", at(conf)[0], r.rc, (r.out + r.err).rstrip("\n")), r.rc)
@@ -296,7 +310,9 @@ def remove(inv, args):
     confirm("remove %s: %s, with their builds and results?" % (args.name, ", ".join("%s on %s" % (ws, at(conf)[0]) for conf, ws in found)))
     bad = 0
     for conf, ws in found:
-        rc = typed(inv, conf, ["rm", ws, "--yes"])
+        # Its own tasks first (tolken, 2026-12-10, extra-tooling-issues.md 8: `wk rm` refused the queued arm, and `wk stop
+        # --tasks` would have killed everything on the server).
+        rc = typed(inv, conf, ["stop", ws, "--yes"]) or typed(inv, conf, ["rm", ws, "--yes"])
         if rc:
             info("%s on %s stays (`wk rm %s` exited %d: a task of its may still run; `wk status %s --on %s`)" % (ws, at(conf)[0], ws, rc, ws, at(conf)[0]))
             bad = 1
