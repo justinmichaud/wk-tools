@@ -10,7 +10,8 @@ directory (`wk-built`), which `wk bench` reads. An unknown preset is refused wit
 (jsc-release-pgo, mac-release-pgo; wpe-release-pgo for a 64-bit board) is three tasks, each after the one before and
 each re-entering wk (lib/wk/bench/pgo.py), labelled <ws>:build:<preset>:gen, :collect and :use: the instrumented build,
 the collection of its profile under the benchmark guards (on a board, in the board's group, the legs on the board), and
-the measured build with full LTO (on a board then deployed as the slot). A task that fails fails the ones after it;
+the measured build with full LTO (on a board then deployed as the slot); on a board the first is queued after the
+workspace's image build and flashes still queued, where its instrumented products stand too (a chain typed again). A task that fails fails the ones after it;
 `wk build <ws> --kill` kills all three. A checkout before upstream's CMake PGO (94556bd2, 2026-04-10:
 2.46 is) is refused a PGO preset, naming the plain one (the person, 2026-12-06: "only to 2.52 onward").
 
@@ -60,7 +61,7 @@ once the build is queued, and `wk status <ws> --wait` is the outcome."""
 import os
 
 from wk import webkit
-from wk.bench import pgo, slot
+from wk.bench import guards, pgo, slot
 from wk.core.act import barrier, die, info
 from wk.core import act, seams
 from wk.core.decl import SERVERS, Command, Opt
@@ -168,10 +169,18 @@ def chain(inv, tasks, ws, preset, args):
     else:
         info("a profile-guided build whose %s of this commit: it resumes at %s, %s" % (
             "instrumented products stand" if first == "collect" else "instrumented products and profile stand", first, ", ".join(labels)))
+    # A board's chain is queued after the workspace's image build and its flashes to the board that have not ended (`wk ab`
+    # types those first): without that, a chain typed again whose instrumented products stood resumed at `collect`, which
+    # pueue ran at once, before the image it needed was flashed (moose, 2026-12-16, TOOLING-ISSUES.md 18); a fresh chain's
+    # gen was ordered behind the image build by the build group alone.
+    ahead = [t.id for t in guards.ahead(inv, inv.here, ws, webkit.resolve(args.board.get("image"), inv.fleet.here.kind))] if args.board else []
+    if ahead:
+        info("queued after %s" % ", ".join(t.label for t in inv.tasks(inv.here).status() if t.id in ahead))
     ids = []
     for phase, label in zip(phases, labels):
         group = args.board.name if args.board and phase == "collect" else GROUP
-        ids.append(tasks.add(launch.bounded(argv, VARS["wk_board_task_wait"]) if group != GROUP else argv, label, group=group, after=ids[-1:]))
+        ids.append(tasks.add(launch.bounded(argv, VARS["wk_board_task_wait"]) if group != GROUP else argv, label, group=group,
+                             after=ids[-1:] or ahead))
         if ids[-1] is None:
             ids = []        # --dry-run: what would follow names no task to wait for
     if not ids:

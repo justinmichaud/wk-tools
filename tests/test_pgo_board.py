@@ -80,6 +80,26 @@ class TheTasks(unittest.TestCase):
         r = w.wk("build", "x", "--kill", "--on", "rpi5")
         self.assertEqual(r.err, "==> killed x:build:wpe-release-pgo:gen, x:build:wpe-release-pgo:collect, x:build:wpe-release-pgo:use\n")
 
+    def test_a_chain_is_queued_after_the_workspaces_image_build_and_flash_resumed_or_not(self):
+        # moose, 2026-12-16 (TOOLING-ISSUES.md 18): a second `wk ab aa` found the gen products standing, resumed at collect,
+        # and pueue ran the collection at once, before the image build and flash queued ahead of it had rebuilt the slot.
+        for resumed in (False, True):
+            w = world(here="lin", confs=BOARDS)
+            w.workspace("x", on="lin")
+            lin = w.machines["lin"]
+            lin.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
+            gen = pgo.instrumented(webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), w.confs["rpi5"]), "linux", w.confs["rpi5"])
+            if resumed:
+                lin.files[webkit.built(gen, "/home/u/wk/ws/x/build")] = "%s wpe-release-gen %s\nrpi5-64bits-mesa 0123\n" % (HEAD, webkit.patches(gen))
+            image = w.pueue["lin"].client.add(["wk"], "x:build:image-rpi5-64", group="build")
+            flash = w.pueue["lin"].client.add(["wk"], "x:flash:rpi5", group="rpi5", after=[image])
+            r = w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach")
+            self.assertEqual(r.code, 0, r.err)
+            self.assertIn("it resumes at collect" if resumed else "three tasks each after the one before", r.err)
+            self.assertIn("==> queued after x:build:image-rpi5-64, x:flash:rpi5\n", r.err)
+            chain = [(t["label"].rsplit(":", 1)[1], t["dependencies"]) for t in w.pueue["lin"].tasks.values() if "pgo" in t["label"]]
+            self.assertEqual(chain, [("collect", [image, flash]), ("use", [2])] if resumed else [("gen", [image, flash]), ("collect", [2]), ("use", [3])])
+
     def test_a_32_bit_board_refuses_it_and_without_a_board_it_names_the_boards(self):
         w = world(here="lin", confs=BOARDS)
         w.workspace("x", on="lin")
