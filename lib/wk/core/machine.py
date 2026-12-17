@@ -63,6 +63,7 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
     return Result(p.returncode, (out or b"").decode(errors="replace"), (err or b"").decode(errors="replace"), out or b"")
 
 
+
 class Machine:
     """The interface. An implementation supplies _run, _write, _create, _remove, read, exists, listdir and home; one a
     command runs on, `Local`, also _lock and locked: a lock is one host's."""
@@ -246,5 +247,10 @@ class Ssh(Shell):
         # 255 is ssh's own failure, never a remote command's answer; on a terminal it is also how ssh reports a far
         # program a signal ended (OpenSSH's exit-signal: a person's ctrl-C), and whatever ssh said is on the terminal.
         if r.rc == 255 and not tty:
+            if self.lan:
+                # The master of a board's session, which its reboot cut, answers nothing until its keepalives give it up
+                # (45 s): the next read starts a new one (moose, 2026-12-16, TOOLING-ISSUES.md 14: doctor rows "does not
+                # answer ssh" between rows that did, after a flash).
+                local_run(["ssh"] + LAN + ["-O", "exit", self.to], env=self.env or None)
             raise Unreachable(self.name, r.err)
         return Result(r.rc, r.out.replace("\r", ""), r.err.replace("\r", ""), r.raw)
