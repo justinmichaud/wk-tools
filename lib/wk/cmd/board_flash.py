@@ -507,16 +507,19 @@ def main(args, inv):
         die(unheld)
     info("%s held (%s) through the write" % (board.name, guards.HOLD))
     now = slot_of(c)
-    # The slot named, else from the rescue slot a and from an arm the other arm; never the running system's own.
+    # The slot named, else from the rescue slot a and from an arm the other arm; never the running system's own, unless
+    # it holds this image already, when nothing is written whichever slot runs (moose, 2026-12-17: an A/B typed again
+    # with the board left in slot a by its collection failed its flash of slot a, "cannot be written from itself", for
+    # an image the slot held; the chain behind it did not run).
     other = args.slot or ("b" if now == "a" else "a")
-    if other == now:
-        die("%s runs slot %s, which cannot be written from itself: `--slot %s`, or from the rescue" % (board.name, now, "b" if now == "a" else "a"))
     held = c.m.run(run.wk_ab("version", other))
     if held.ok and held.out.strip() == version:
         info("%s: slot %s holds %s already: nothing written" % (board.name, other, version))
         c.m.write(guards.HOLD, "") if now == other else None
         print("%s: slot %s holds %s already" % (board.name, other, version))
         return 0
+    if other == now:
+        die("%s runs slot %s, which cannot be written from itself: `--slot %s`, or from the rescue" % (board.name, now, "b" if now == "a" else "a"))
     info("%s runs slot %s, %s; slot %s holds %s; the image goes there" % (board.name, now, row.detail, other, held.out.strip() or "no image"))
     s3, n3, s5, n5 = partitions(inv, image)
     r = inv.here.run(["sh", "-c", SUMS, image, s3, n3, s5, n5])

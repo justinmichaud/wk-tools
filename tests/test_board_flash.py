@@ -236,6 +236,10 @@ class Flash(unittest.TestCase):
         r = self.flash("--slot", "a")
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: pi runs slot a, which cannot be written from itself: `--slot b`, or from the rescue"))
         self.setUp()
+        self.holds["a"] = NEW
+        r = self.flash("--slot", "a")
+        self.assertEqual((r.code, r.out, self.written), (0, "pi: slot a holds %s already\n" % NEW, []), "the running slot, holding the image: nothing to write")
+        self.setUp()
         self.slot, self.comes_up = "r", (NEW, "b")
         r = self.flash("--slot", "b")
         self.assertEqual((r.code, self.written, self.booted), (0, [(WIC, "b")], "b"), r.err)
