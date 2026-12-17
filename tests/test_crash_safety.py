@@ -42,6 +42,7 @@ EXEMPT = {
     "run": "it runs what the workspace built: wk writes nothing",
     "samply": "it removes the workspace's last profile, then samply writes the next: killed, there is none or a cut one, which the next run removes first",
     "serve": "it answers requests until killed; each request's change is one file made or removed",
+    "status": "its one effect is `pueue start --group` of each paused group (--start): killed between two, the next reading says which are still paused",
     "zed": "it starts Zed on the workstation: wk writes nothing",
 }
 

@@ -148,7 +148,7 @@ class TestStatus(unittest.TestCase):
         self.assertEqual((r.code, r.out, w.clock.now()), (1, "x:build:jsc-release            failed   0m00s ago, exit 2\n", 1096.0))
         # One client blocks through the 95 s, polling the daemon from inside itself: no `pueue status` a poll.
         self.assertEqual([c for c in r.calls if "wait" in c or "status" in c],
-                         ["[lin] %s status --json" % PUEUE, "[lin] %s wait --quiet 0" % PUEUE] + ["[lin] %s status --json" % PUEUE] * 2)
+                         ["[lin] %s status --json" % PUEUE, "[lin] %s wait --quiet 0" % PUEUE] + ["[lin] %s status --json" % PUEUE] * 3)
 
     def test_wait_exits_with_how_the_tasks_it_waited_on_ended_not_with_a_later_task_that_failed_before(self):
         # Measured: `wk status img --wait` exited 1 after its image build had ended well, as a flash of the workspace's,
@@ -161,6 +161,31 @@ class TestStatus(unittest.TestCase):
         self.assertEqual((r.code, r.out), (0, "x:build:jsc-release            done     0m00s ago\n"
                                               "x:flash:rpi5                   failed   1m36s ago, exit 1\n"))
         self.assertEqual(w.wk("status", "x").code, 1)
+
+    def test_wait_returns_at_the_first_task_it_waited_on_that_fails_with_the_rest_still_queued(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 10): a wait went on behind what was queued after the failed chain.
+        w = busy()
+        w.clock.after(95, lambda: w.pueue["lin"].finish(0, rc=2))
+        r = w.wk("status", "--wait")
+        self.assertEqual((r.code, r.out, r.err, w.clock.now()), (1, "x:build:jsc-release            failed   0m00s ago, exit 2\n"
+                                                                    "y:build:gtk-debug              running  0m00s\n",
+                                                                    "==> a task waited on did not end well; y:build:gtk-debug still queued or running\n", 1096.0))
+
+    def test_a_group_pueue_paused_is_said_and_start_starts_it(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 7): the build group paused after a task a full disk killed, the
+        # tasks behind it "queued" for an hour, and no wk command for it.
+        w = busy()
+        w.pueue["lin"].finish(0, rc=1)
+        state = w.pueue["lin"].state
+        state["groups"]["build"]["status"] = "Paused"
+        w.pueue["lin"].save(state)
+        r = w.wk("status")
+        self.assertEqual((r.code, r.err), (2, "warning: the group build is paused (by pueue: wk never pauses one), and nothing queued in it starts: "
+                                              "`wk status --start` starts it\n"))
+        r = w.wk("status", "--start")
+        self.assertEqual((r.code, r.err), (2, "==> started the group build, which pueue had paused\n"))
+        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue start --group build"])
+        self.assertIn("y:build:gtk-debug              running", r.out)
 
     def test_wait_reads_the_rows_every_300_s_and_stops_waiting_for_a_task_that_stalls(self):
         w = busy()

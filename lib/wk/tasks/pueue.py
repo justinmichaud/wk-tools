@@ -172,6 +172,12 @@ class Pueue(seams.Tasks):
         finally:
             self.m.run(self.argv("remove", str(id)))
 
+    def paused(self):
+        return sorted(name for name, group in self.state()["groups"].items() if group.get("status") == "Paused")
+
+    def start(self, group):
+        self._act("start", "--group", group)
+
     def quiet(self):
         r = self.m.run(["python3", "-I", "-c", MTIMES, self.dir + "/task_logs"])
         if not r.ok:

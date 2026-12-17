@@ -65,6 +65,8 @@ class FakePueue:
         for task in sorted(state["tasks"].values(), key=lambda t: (-t.get("priority", 0), t["id"])):     # pueue: the higher priority first among the ready
             running = sum(1 for t in state["tasks"].values() if t["group"] == task["group"] and "Running" in t["status"])
             group = state["groups"][task["group"]]
+            if group.get("status") == "Paused":
+                continue
             # pueue 4.0.5 with --after: a dependency not done keeps it queued; one that failed fails it.
             deps = [state["tasks"][str(i)]["status"] for i in task.get("dependencies", []) if str(i) in state["tasks"]]
             if "Queued" in task["status"] and any("Done" in d and d["Done"]["result"] != "Success" for d in deps):
@@ -102,6 +104,10 @@ class FakePueue:
             state["groups"][words[2]] = {"status": "Running", "parallel_tasks": int(words[4])}
         elif words[0] == "parallel":
             state["groups"][words[3]]["parallel_tasks"] = int(words[1])
+        elif words[:2] == ["start", "--group"]:
+            state["groups"][words[2]]["status"] = "Running"
+            self.save(state)
+            self._schedule(state)
         elif words[0] == "add":
             immediate = "--immediate" in words
             words = [w for w in words if w != "--immediate"]

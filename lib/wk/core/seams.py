@@ -122,6 +122,14 @@ class Tasks:
         """{id: the seconds since its output last grew}; every running task is in it."""
         raise NotImplementedError
 
+    def paused(self):
+        """The names of the groups in which nothing starts until they are started again."""
+        raise NotImplementedError
+
+    def start(self, group):
+        """Start a paused group again."""
+        raise NotImplementedError
+
     def read(self, argv, timeout):
         """Run `argv` as a task started at once, outside wk's group, and return its Result: the rc (TIMED_OUT when it did not
         end in `timeout` seconds, and it is killed) and its output. A read made as a task's process makes it, for what

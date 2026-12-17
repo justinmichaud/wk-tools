@@ -280,6 +280,12 @@ class FakeTasks(seams.Tasks):
     def follow(self, id):
         sys.stdout.write(self.logs.get(id, ""))
 
+    def paused(self):
+        return []
+
+    def start(self, group):
+        self.journal.gate(self.machine.name, "task group start %s" % group, lambda: None)
+
     def quiet(self):
         return {t.id: self.clock.now() - t.at for t in self.tasks if t.state == seams.RUNNING}
 
