@@ -20,9 +20,9 @@ class TestRows(unittest.TestCase):
         tasks = [Task(0, "x:build:a", "build", "failed", "", 2, 100.0), Task(1, "x:build:a", "build", "done", "", 0, 400.0),
                  Task(2, "x:test:a", "default", "running", "", None, 940.0), Task(3, "y:build:a", "build", "queued", "", None, 990.0)]
         self.assertEqual(status.rows(tasks, lambda: {2: 12.9}, 1000.0),
-                         [{"id": 1, "label": "x:build:a", "group": "build", "state": "done", "rc": 0, "age": 600, "silent": None, "after": []},
-                          {"id": 2, "label": "x:test:a", "group": "default", "state": "running", "rc": None, "age": 60, "silent": 12, "after": []},
-                          {"id": 3, "label": "y:build:a", "group": "build", "state": "queued", "rc": None, "age": 10, "silent": None, "after": []}])
+                         [{"id": 1, "label": "x:build:a", "group": "build", "state": "done", "rc": 0, "age": 600, "silent": None, "busy": None, "after": []},
+                          {"id": 2, "label": "x:test:a", "group": "default", "state": "running", "rc": None, "age": 60, "silent": 12, "busy": None, "after": []},
+                          {"id": 3, "label": "y:build:a", "group": "build", "state": "queued", "rc": None, "age": 10, "silent": None, "busy": None, "after": []}])
 
     def test_log_ages_are_not_asked_for_when_nothing_runs(self):
         self.assertEqual(len(status.rows([Task(0, "x", "build", "done", "", 0, 1.0)], None, 2.0)), 1)
@@ -128,7 +128,7 @@ class TestStatus(unittest.TestCase):
         w.clock.sleep(400)
         r = w.wk("status", "x")
         self.assertEqual((r.code, r.out, r.err), (2, "x:build:jsc-release            running  6m40s, silent for 400s\n",
-                                                  "warning: x:build:jsc-release has printed nothing for 400s: after 1800s it is called stalled\n"))
+                                                  "warning: x:build:jsc-release has printed nothing for 400s: after 1800s it is called stalled, unless the machine works meanwhile\n"))
         w.clock.sleep(1500)
         w.pueue["lin"].grew[0] = w.clock.now() - 20
         self.assertEqual(w.wk("status", "x").out, "x:build:jsc-release            running  31m40s\n")
@@ -136,10 +136,33 @@ class TestStatus(unittest.TestCase):
         r = w.wk("status", "x")
         self.assertEqual((r.code, r.out, r.err), (3, "x:build:jsc-release            stalled  1h01m, silent for 1800s\n", ""))
 
+    def test_a_silent_build_is_not_stalled_while_a_process_works_on_the_machine(self):
+        w = busy()
+        w.clock.sleep(1800)
+        w.pueue["lin"].cpu = {"ld.lld": 1, "ninja": 0}
+        r = w.wk("status", "x")
+        self.assertEqual((r.code, r.out, r.err), (2, "x:build:jsc-release            running  30m00s, silent for 1800s, ld.lld at 100%\n",
+                                                  "warning: x:build:jsc-release has printed nothing for 1800s: after 1800s it is called stalled, unless the "
+                                                  "machine works meanwhile\n"))
+        w.pueue["lin"].cpu = {"tailscaled": 0}
+        self.assertEqual((w.wk("status", "x").code, w.wk("status", "x").out[31:38]), (3, "stalled"))
+        w.pueue["lin"].cpu = {"ld.lld": 1}
+        self.assertEqual(w.wk("status", "x", "--json").out.count('"busy": ["ld.lld", 100]'), 1)
+
+    def test_what_gained_the_most_cpu_between_two_listings(self):
+        before = "  PID     TIME COMMAND\n    1 00:00:01 init\n  100 1-02:03:04 ld.lld\n  200 00:10:00 ninja\n"
+        after = "  PID     TIME COMMAND\n    1 00:00:01 init\n  100 1-02:03:05 ld.lld\n  200 00:10:00 ninja\n  300 00:00:00 ps\n"
+        self.assertEqual(status.gained(before, after, 1), ("ld.lld", 100))
+        self.assertEqual(status.gained(before, after, 2), ("ld.lld", 50))
+        self.assertEqual(status.gained(before, before, 1), None, "nothing gained")
+        self.assertEqual(status.gained(before, "garbage\nx y\n", 1), None, "not ps's")
+        self.assertEqual(status.gained("  PID     TIME COMMAND\n  5 00:00.50 kernel_task\n", "  PID     TIME COMMAND\n  5 00:01.25 kernel_task\n", 1),
+                         ("kernel_task", 75), "a Mac's TIME")
+
     def test_json_is_one_object_of_rows_with_their_server(self):
         r = busy().wk("status", "x", "--json")
         self.assertEqual((r.code, json.loads(r.out)), (2, {"tasks": [
-            {"server": "lin", "id": 0, "label": "x:build:jsc-release", "group": "build", "state": "running", "rc": None, "age": 0, "silent": 0, "after": []}]}))
+            {"server": "lin", "id": 0, "label": "x:build:jsc-release", "group": "build", "state": "running", "rc": None, "age": 0, "silent": 0, "busy": None, "after": []}]}))
 
     def test_wait_blocks_in_one_pueue_wait_while_busy_and_reports_what_it_became(self):
         w = busy()

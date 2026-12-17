@@ -4,7 +4,8 @@ It lists the server's tasks; `wk status <ws>` lists one workspace's. Typed on th
 workspace, it is typed on every server the controller says holds one, each in turn, and exits with the worst of their
 codes. Each line is the task's label `<ws>:<what>:<preset>`, its state
 (queued, running, stalled, done, failed, killed), and its age. A running task whose log has not grown for 300 s
-is called silent, and after 1800 s stalled.
+is called silent, and after 1800 s stalled, unless a process on the machine works meanwhile (half a core or more over
+the second the reading takes: a full LTO link prints nothing for an hour), which the row then names.
 
 --log prints the end of the workspace's latest log (of the latest task that ran: a task that failed because one it
 waited for did not succeed never ran, and has none), --follow streams it until the task ends, --wait blocks while
@@ -40,7 +41,7 @@ COMMAND = Command(on=WORKSTATION + CONTROLLER + SERVERS, takes=("ws?",),
 def read(inv, ws):
     """This server's rows."""
     tasks = inv.tasks(inv.here)
-    rows = status.rows([t for t in tasks.status() if ws in (None, t.ws)], tasks.quiet, inv.clock.now())
+    rows = status.rows([t for t in tasks.status() if ws in (None, t.ws)], tasks.quiet, inv.clock.now(), tasks.busy)
     return [dict(row, server=inv.fleet.hostname) for row in rows]
 
 
@@ -89,7 +90,7 @@ def main(args, inv):
         for row in rows:
             print(status.line(row))
             if row["state"] == "running" and row["silent"] >= status.WARN:
-                warn("%s has printed nothing for %ds: after %ds it is called stalled" % (row["label"], row["silent"], status.STALL))
+                warn("%s has printed nothing for %ds: after %ds it is called stalled, unless the machine works meanwhile" % (row["label"], row["silent"], status.STALL))
         if not rows:
             info("no tasks on %s" % inv.fleet.hostname)
     for group in tasks.paused():

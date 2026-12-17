@@ -21,7 +21,7 @@ from tests.world import World
 from wk import webkit
 from wk.core.machine import TIMED_OUT, Result
 from wk.tasks import pueue, sizing, tasks
-from wk.tasks.pueue import MTIMES, Pueue
+from wk.tasks.pueue import BUSY, MTIMES, Pueue
 
 LINUX = "cores 16\navailable_kb 67108864\n"
 MAC = "cores 10\ntotal_bytes 34359738368\n"
@@ -39,11 +39,14 @@ def bare(clock):
 class FakePueue:
     def __init__(self, machine, clock, up=True):
         self.m, self.clock, self.logs, self.grew, self.endings = machine, clock, {}, {}, []
+        self.cpu = {}           # {name: seconds a process gains over the busy reading's second}: an idle machine has none
         self.hang = False       # a task added --immediate runs on the machine at once, unless this is set
         self.client = Pueue(bare(clock), machine)
         self.path = self.client.dir + "/state.json"
         machine.on(self.client.argv(), self.answer)
         machine.on(["python3", "-I", "-c", MTIMES], lambda call: "".join("%d %r\n" % item for item in sorted(self.grew.items())))
+        machine.on(BUSY, lambda call: "  PID     TIME COMMAND\n    1 00:00:01 init\n" + "".join("%5d 00:00:00 %s\n" % (10 + i, name) for i, name in enumerate(self.cpu))
+                   + "---\n  PID     TIME COMMAND\n    1 00:00:01 init\n" + "".join("%5d 00:00:%02d %s\n" % (10 + i, s, name) for i, (name, s) in enumerate(self.cpu.items())))
         if up:
             self.start()
 

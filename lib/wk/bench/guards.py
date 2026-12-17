@@ -38,7 +38,7 @@ from wk.core.errors import Refused, Unreachable
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS, DoctorRow
 from wk.core.vars import VARS
 from wk.provision import rows
-from wk.tasks import GROUP
+from wk.tasks import GROUP, status
 
 BAD = MISSING
 MAC, LINUX, BOARD = ("mac",), ("linux",), ("board",)
@@ -551,26 +551,13 @@ def tasks(c):
     return DoctorRow("other tasks", OK, "none")
 
 
-def seconds(text):
-    """ps's TIME as seconds: `[dd-]hh:mm:ss`, a Mac's `mm:ss.ss`."""
-    days, rest = text.split("-") if "-" in text else ("0", text)
-    total = 0.0
-    for part in rest.split(":"):
-        total = total * 60 + float(part)
-    return int(days) * 86400 + total
+seconds = status.seconds
 
 
 def cpu_times(m):
     """{pid: (the program's name, its cpu seconds so far)} of every process on `m` (PS), or None where ps is not read."""
     r = m.run(PS)
-    found = {}
-    for line in r.out.splitlines()[1:]:
-        words = line.split(None, 2)
-        try:
-            found[int(words[0])] = (words[2].rsplit("/", 1)[-1], seconds(words[1]))
-        except (IndexError, ValueError):
-            return None
-    return found if r.ok else None
+    return status.cpu_times(r.out) if r.ok else None
 
 
 def busiest(c):

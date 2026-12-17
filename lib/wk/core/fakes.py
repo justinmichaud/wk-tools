@@ -220,6 +220,7 @@ class FakeTasks(seams.Tasks):
     def __init__(self, machine, clock, journal):
         self.machine, self.clock, self.journal, self.tasks, self.logs, self.reads = machine, clock, journal, [], {}, []
         self.after = {}     # {id: the ids it was added after}
+        self.working = None  # what busy() answers: None, an idle machine
 
     def _set(self, id, **changes):
         self.tasks[id] = dataclasses.replace(self.tasks[id], **changes)
@@ -288,6 +289,9 @@ class FakeTasks(seams.Tasks):
 
     def quiet(self):
         return {t.id: self.clock.now() - t.at for t in self.tasks if t.state == seams.RUNNING}
+
+    def busy(self):
+        return self.working    # None: an idle machine; a test sets (name, percent)
 
     def read(self, argv, timeout):
         """What the fake machine answers `argv`, kept in `reads`: a task added and removed, no effect."""

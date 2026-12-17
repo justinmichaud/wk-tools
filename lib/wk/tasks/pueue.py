@@ -23,6 +23,7 @@ from wk.core import seams
 from wk.core.act import die
 from wk.core.machine import TIMED_OUT, Result
 from wk.core.vars import VARS
+from wk.tasks import status
 
 VERSION = VARS["wk_pueue_version"]
 # pueue's own group, where `read` runs its one-shot tasks at once. Every other group is one of wk's, made by the first
@@ -35,6 +36,10 @@ DEFAULT = "default"
 # PUEUE_GROUP, which pueue gives a task: `wk bench` re-entered in its task reads it.
 KEPT = ("HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "XDG_RUNTIME_DIR", "PUEUE_GROUP")
 CLEAN = "env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin " + " ".join('${%s+"%s=$%s"}' % (k, k, k) for k in KEPT)
+# Two listings of every process's cpu time, one second apart, between which `wk status` reads what works while a task's
+# log is silent (a Mac's ps has no -A for every user's processes; its own then).
+GAIN = 1
+BUSY = ["sh", "-c", "p() { ps -A -o pid,time,comm 2>/dev/null || ps -o pid,time,comm; }; p; echo ---; sleep %d; p" % GAIN]
 MTIMES = """import os, sys
 for name in os.listdir(sys.argv[1]):
     if name.endswith(".log"):
@@ -171,6 +176,10 @@ class Pueue(seams.Tasks):
             return Result(1 if task.rc is None else task.rc, self.log(id))
         finally:
             self.m.run(self.argv("remove", str(id)))
+
+    def busy(self):
+        r = self.m.run(BUSY)
+        return status.gained(*r.out.split("---\n", 1), GAIN) if r.ok and "---\n" in r.out else None
 
     def paused(self):
         return sorted(name for name, group in self.state()["groups"].items() if group.get("status") == "Paused")

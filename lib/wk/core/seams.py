@@ -122,6 +122,11 @@ class Tasks:
         """{id: the seconds since its output last grew}; every running task is in it."""
         raise NotImplementedError
 
+    def busy(self):
+        """The process on the machine that gained the most cpu over one second, (name, percent of a core), or None where
+        nothing did or ps is not read: what works while a task's log is silent."""
+        raise NotImplementedError
+
     def paused(self):
         """The names of the groups in which nothing starts until they are started again."""
         raise NotImplementedError
