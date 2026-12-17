@@ -6411,3 +6411,32 @@ code first; the commits of 2026-12-17 name each by its number. What was measured
   cheating, the person), 21 (pooled analysis outside wk), 22, 23 (path padding on a Mac: ASLR, and the arms' names are
   of one length); 6d (`--rm` removes the results with the workspaces) and 19 as it was (two voids end a run; now a
   void per round, the person's "do it").
+
+## Track D, 2026-12-17 afternoon: patch 0003 measured on the Pi 5, `wk board run`, the windows row (live: moose, tolken)
+
+The person: "If there are remaining defects that need to be fixed (aren't wrong) keep going and set a timer to check
+that you didn't stop. Use subagents". PLAN.md Track D holds the decisions. What was measured:
+
+- **The Pi 5's A/A, typed again on moose** (`wk ab aa 96cc5027 96cc5027 --machines rpi5 --suites sp3`, 16:2x; tasks
+  130 to 140). The image build and the flash took a minute each (the flash: "slot a holds rpi5-64bits-mesa c73bb511
+  already: nothing written"); each arm's gen step relinked from ccache in two minutes, as its record named no
+  configuration, and wrote one with it (470e3166bbb8) and patch 0003. **Both collections pulled their profiles**: 8
+  .profraw files for each of speedometer3, jetstream3 and motionmark on each arm, merged (arm a cea7b7c3..., arm b
+  57109723...), "collected: profile merged.profdata", the governor and the clock restored, the gen slot removed from
+  the board. So the night's "0 .profraw files" was the driver's SIGKILL, and the driver that terminates first (patch
+  0003) is what a Linux PGO collection needs. Arm a's `use` ran next, arm b's behind it, then the bench: its result
+  goes below when it ends.
+- **`wk board run <board> -- <argv>`** (5a672c73, TOOLING-ISSUES.md 15): live from moose, `wk board run rpi5 -- sh -c
+  "which chronyc; df -h /var/wk/slots | tail -1; wk-ab slot"` answered `/usr/bin/chronyc`, the slots' partition (5.8G,
+  31% used) and `a`, exit 0. Typed, as it happens, during arm b's collection, which wk allowed: the command had no
+  `runs=True`, so the barrier a benchmark holds on its board (`a benchmark owns rpi5`, as `wk doctor --on rpi5` gets)
+  did not read it. Fixed in the commit after: refused while a bench task runs in the board's group, `--force`
+  crosses it; a collection owns nothing (a build's phase, not a measurement).
+- **The windows row** (df1d7b20, extra-tooling-issues.md 18): `wk doctor` on tolken after the deploy reads `ok windows
+  no other application's window on screen` beside the panels row, so PANELS' new lines run on the real Mac through
+  the task. Its fix (the applications hidden) has not run live: nothing was on tolken's screen.
+- **Deployed** (moose ok=73, tolken ok=93, ante ok=59, each `changed=1 failed=0`, 17:0x to 17:2x), with the A/A's
+  chain running on moose meanwhile: the pueue role restarts pueued only when its unit changes, and it did not.
+- **Decided, not done** (PLAN.md D3): JSC options per arm (TOOLING-ISSUES.md 1, a feature; a commit per variant is
+  the way), the port preset built first on a Mac (extra-tooling-issues.md 16, an order preference, and a failed task
+  now notifies), legs pooled across runs (21, statistics outside upstream's compare-results).
