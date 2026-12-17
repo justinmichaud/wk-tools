@@ -6368,7 +6368,7 @@ it in libunsandbox (map a page after a region that ends within 512 bytes of an i
 Building samply from source on tolken was refused by the session's permission check (a Rust toolchain installed in a
 scratch directory), so the fix was not tried in samply itself.
 
-## The defects of the two A/B sessions, fixed in code, 2026-12-17 (live: the push on ante; the rest not run)
+## The defects of the two A/B sessions, fixed in code, 2026-12-17 (live: the push and `wk doctor` on ante, `wk status` on moose; the rest not run)
 
 The person (2026-12-16): "pushing is completely broken everywhere for github. Fix that first, then make a plan to
 handle all of the reported defects (make sure they are real and reasonable, since the agents tend to state solutions
@@ -6390,6 +6390,9 @@ code first; the commits of 2026-12-17 name each by its number. What was measured
   process writes its profile on exit or on SIGTERM (AuxiliaryProcessMain.cpp) alone. Patch 0003 has the driver
   terminate first and kill after 15 s; it applies at c192da3a and at HEAD, and reaches the board with the synced
   Tools/Scripts. Not yet run: the next `wk ab` on the Pi 5 says.
+- **Deployed** (moose, tolken, ante, 2026-12-17 10:3x, each `failed=0`). Seen live after it: `wk doctor` on ante with
+  its logins row (both tokens answered); `wk status aa-rpi5-a --log --on moose` printing the collection's log, the
+  bench after it "not run: a task it waited for did not succeed".
 - **In code, unit-tested, not run live:** git-webkit's setup answered on a branch and quiet on stdout; `wk ab`'s
   --dry-run, local refs by their sha, --wait/--last/--rm on the A/B's own machines, the A/B behind a running
   benchmark, a doctor row read once more; `wk stop <ws>`; a board's chain after the image build and flash; `wk-built`'s
