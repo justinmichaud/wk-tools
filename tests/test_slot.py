@@ -103,22 +103,39 @@ class TheScripts(unittest.TestCase):
             check = subprocess.run([busybox, "sha256sum", "-c", slot.MANIFEST], cwd=self.slot, capture_output=True, text=True)
             self.assertEqual(check.returncode, 0, "BusyBox's sha256sum takes it too: " + check.stdout + check.stderr)
 
-    def test_the_api_tests_binaries_are_left_out(self):
+    def test_the_test_programs_are_left_out(self):
         os.makedirs(self.products + "/bin/TestWebKitAPI/WPE")
-        with open(self.products + "/bin/TestWebKitAPI/WPE/TestWebKitSettings", "wb") as f:
-            f.write(b"an api test")
+        os.makedirs(self.products + "/lib/WPEAPITests")
+        tests = ("bin/TestWebKitAPI/WPE/TestWebKitSettings", "bin/WebKitTestRunner", "bin/ImageDiff", "bin/testapi", "bin/testb3",
+                 "lib/libTestRunnerInjectedBundle.so", "lib/WPEAPITests/libTest.so")
+        for name in tests:
+            with open(os.path.join(self.products, name), "wb") as f:
+                f.write(b"a test program")
         r = self.deploy()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertFalse(os.path.exists(self.slot + "/bin/TestWebKitAPI"))
         with open(self.slot + "/" + slot.MANIFEST) as f:
-            self.assertNotIn("TestWebKitAPI", f.read())
+            manifest = f.read()
+        for name in tests:
+            self.assertFalse(os.path.exists(self.slot + "/" + name), name)
+            self.assertNotIn(name.split("/")[1], manifest)
+        for name in self.files:
+            self.assertTrue(os.path.exists(self.slot + "/" + name), name)
+            self.assertIn(name, manifest)
+
+    def test_the_stream_is_gzipped(self):
+        # TOOLING-ISSUES.md 23 (2026-12-16): 1.1 MB/s uncompressed over the Pi 5's Wi-Fi, 25 minutes for one instrumented slot.
+        copy = self.products + "/../stream"
+        r = self.deploy("tee", copy)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(copy, "rb") as f:
+            self.assertEqual(f.read(2), b"\x1f\x8b")
         self.assertTrue(os.path.exists(self.slot + "/bin/MiniBrowser"))
 
     def test_a_copy_that_does_not_match_its_manifest_is_never_the_slot(self):
         self.assertEqual(self.deploy().returncode, 0)
         with open(self.products + "/bin/jsc", "wb") as f:
             f.write(b"a newer jsc")
-        tamper = 'd=$(mktemp -d) && tar -xf - -C "$d" && echo changed >> "$d/bin/jsc" && tar -cf - -C "$d" .'
+        tamper = 'd=$(mktemp -d) && gzip -dc | tar -xf - -C "$d" && echo changed >> "$d/bin/jsc" && tar -cf - -C "$d" . | gzip -1'
         r = self.deploy("sh", "-c", tamper)
         self.assertEqual(r.returncode, 1)
         self.assertIn("bin/jsc: FAILED", r.stderr)
@@ -129,7 +146,7 @@ class TheScripts(unittest.TestCase):
         self.assertTrue(os.path.isdir(self.slot + ".part"))
 
     def test_a_copy_cut_short_is_never_the_slot(self):
-        r = self.deploy("head", "-c", "2048")
+        r = self.deploy("head", "-c", "64")
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse(os.path.exists(self.slot))
 
