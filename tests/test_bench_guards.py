@@ -112,6 +112,9 @@ class NSRunningApplication:
 
     def activationPolicy(self):
         return 0 if self.pid in REGULAR else 1
+
+    def hide(self):
+        return True
 """
 
 
@@ -124,7 +127,7 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
     """guards.PANELS run by this machine's python3 (as -I leaves it, with the user's site-packages of a HOME of the
     test's, where pyobjc is on a Mac) against a window server of the test's."""
 
-    def read(self, windows, images, regular=(), granted=True, trusted=False, said=None):
+    def read(self, windows, images, regular=(), granted=True, trusted=False, said=None, script=guards.PANELS):
         with tempfile.TemporaryDirectory() as home:
             site = sysconfig.get_path("purelib", "posix_user", vars={"userbase": home + "/.local"})
             os.makedirs(site)
@@ -133,7 +136,7 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
                                 % (windows, images, regular, granted, trusted, said or {}))):
                 with open("%s/%s.py" % (site, name), "w") as f:
                     f.write(text)
-            r = subprocess.run([sys.executable] + guards.PANELS[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=home,
+            r = subprocess.run([sys.executable] + script[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=home,
                                env=dict(os.environ, HOME=home))
         return r.stdout.decode()
 
@@ -142,11 +145,15 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
         windows = [window(1, "Window Server", 24, 169, "Menubar"), window(2, "Notification Center", 23, 437, "Notification Center"),
                    window(3, "Dock", 20, 29780, "Dock"), window(4, "universalAccessAuthWarn", 0, 22295, "Screen Recording"),
                    window(5, "MiniBrowser", 0, 500, "Speedometer"), window(6, "Finder", 0, 600), window(7, "Notification Center", -2147483601, 437, "Forecast"),
-                   window(8, "Helper", 3, 700, "a\tfloating\nthing"), window(9, "SecurityAgent", 0, 800), window(10, "IOUIAgent", 0, 900, alpha=0.0)]
-        images = {1: drawn, 2: drawn, 3: drawn, 4: drawn, 5: drawn, 6: drawn, 7: drawn, 8: drawn, 9: None, 10: drawn}
-        self.assertEqual(self.read(windows, images, regular=(500, 600, 700)),
+                   window(8, "Helper", 3, 700, "a\tfloating\nthing"), window(9, "SecurityAgent", 0, 800), window(10, "IOUIAgent", 0, 900, alpha=0.0),
+                   window(11, "Safari", 0, 1100, "Apple"), window(12, "Safari", 0, 1100, "Ghost", alpha=0.0)]
+        images = {1: drawn, 2: drawn, 3: drawn, 4: drawn, 5: drawn, 6: drawn, 7: drawn, 8: drawn, 9: None, 10: drawn, 11: drawn, 12: drawn}
+        # A regular application's ordinary window is no panel but the windows row's, printed first and without an image
+        # (tolken, 2026-12-11: Safari's over MiniBrowser's, extra-tooling-issues.md 18).
+        self.assertEqual(self.read(windows, images, regular=(500, 600, 700, 1100)),
+                         "window\tFinder\t\nwindow\tSafari\tApple\n"
                          "panel\tNotification Center\tNotification Center\t\npanel\tuniversalAccessAuthWarn\tScreen Recording\t\n"
-                         "panel\tHelper\ta floating thing\t\nunseen\tSecurityAgent\t\nread 10\n")
+                         "panel\tHelper\ta floating thing\t\nunseen\tSecurityAgent\t\nread 12\n")
         # With the Accessibility grant, what a panel says is read from its owner's windows (tolken, 2026-12-11: an agent could
         # not see what a panel said, and looking put up another).
         self.assertEqual(self.read(windows[3:4], images, trusted=True, said={22295: ["\"wk\" would like to record this computer's screen.", "Allow  Deny"]}),
@@ -156,6 +163,16 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
 
     def test_a_reader_that_may_not_record_the_screen_takes_no_image_which_would_raise_macos_consent_panel(self):
         self.assertEqual(self.read([window(2, "Notification Center", 23, 437)], {}, granted=False), "unseen\n")
+        # The window lines need no image, and come before the preflight.
+        self.assertEqual(self.read([window(2, "Notification Center", 23, 437), window(11, "Safari", 0, 1100, "Apple")], {}, regular=(1100,), granted=False),
+                         "window\tSafari\tApple\nunseen\n")
+
+    def test_the_windows_fix_hides_each_regular_application_with_an_ordinary_window_once_and_never_the_browser(self):
+        windows = [window(1, "Window Server", 24, 169, "Menubar"), window(2, "Notification Center", 23, 437, "Notification Center"),
+                   window(5, "MiniBrowser", 0, 500, "Speedometer"), window(6, "Finder", 0, 600), window(8, "Helper", 3, 700, "floating"),
+                   window(10, "IOUIAgent", 0, 900, alpha=0.0), window(11, "Safari", 0, 1100, "Apple"), window(12, "Safari", 0, 1100, "Start Page")]
+        self.assertEqual(self.read(windows, {}, regular=(500, 600, 700, 900, 1100), script=guards.HIDE), "hidden 2: Finder, Safari\n")
+        self.assertEqual(self.read(windows[:3], {}, regular=(500,), script=guards.HIDE), "hidden 0\n")
 
 
 class TestTheMacsGuards(Guards):
@@ -212,7 +229,7 @@ class TestTheMacsGuards(Guards):
 
     def test_screen_recording_is_read_by_a_tasks_preflight_and_missing_names_the_signed_pueued_where_system_settings_grants_it(self):
         self.assertEqual(self.row("screen capture")[:2], ("ok", "pueued may record the screen"))
-        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
+        self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS), tuple(guards.PANELS)])
         self.assertNotIn(tuple(guards.SCREEN), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
         self.m.on(tuple(guards.SCREEN), "0\n")
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], **{"screen capture": (
@@ -239,6 +256,36 @@ class TestTheMacsGuards(Guards):
         self.assertEqual(self.row("accessibility")[:2], ("unknown", "the task did not end in 60 s"))
         self.m.on(tuple(guards.ACCESSIBILITY), "Traceback\n")
         self.assertEqual(self.row("accessibility")[:2], ("unknown", "a task's read printed 'Traceback'"))
+
+    def test_another_applications_window_on_screen_is_missing_read_without_screen_recording_and_its_fix_hides_the_application(self):
+        self.assertEqual(self.row("windows")[:2], ("ok", "no other application's window on screen"))
+        self.assertIn(tuple(guards.PANELS), self.w.tasks("mac").reads)
+        # tolken, 2026-12-11: Safari's window, opened by `open` a second after an agent published an Artifact page, over
+        # MiniBrowser's, which the panel lines skip on purpose (extra-tooling-issues.md 18).
+        self.m.on(tuple(guards.PANELS), "window\tSafari\tApple\nwindow\tFinder\t\nread 9\n")
+        self.assertEqual(self.rows(), (1, dict(self.rows()[1], windows=(
+            "missing", "on screen: Safari's 'Apple', Finder",
+            "wk hides them at a benchmark's start (nothing is quit); otherwise the window is yours, at the screen of mac"))))
+        self.assertEqual(self.row("panels")[:2], ("ok", "no notification or panel on screen"))
+        self.m.on(tuple(guards.PANELS), "window\tSafari\tApple\npanel\tIOUIAgent\t\nread 7\n")
+        self.assertEqual((self.row("windows")[1], self.row("panels")[1]), ("on screen: Safari's 'Apple'", "on screen: IOUIAgent"))
+        # Without Screen Recording the window lines come before the preflight's `unseen`: this row is read, the panels are not.
+        self.m.on(tuple(guards.PANELS), "window\tSafari\tApple\nunseen\n")
+        self.assertEqual((self.row("windows")[:2], self.row("panels")[0]), (("missing", "on screen: Safari's 'Apple'"), "unknown"))
+        self.m.on(tuple(guards.PANELS), "unseen\n")
+        self.assertEqual(self.row("windows")[:2], ("ok", "no other application's window on screen"))
+        self.m.on(tuple(guards.PANELS), "Traceback\n")
+        self.assertEqual(self.row("windows")[:2], ("unknown", "a task's window list did not end"))
+        self.m.on(tuple(guards.PANELS), Result(124, "", "the task did not end in 60 s"))
+        self.assertEqual(self.row("windows")[:2], ("unknown", "the task did not end in 60 s"))
+        # Its fix, a task of HIDE after the panels' and before the display's; a failed one is said.
+        self.m.on(tuple(guards.HIDE), "hidden 1: Safari\n")
+        done = guards.fix(self.w.inv("mac"), self.w.confs["mac"])
+        self.assertEqual(done, [("panels", "dismissed 0"), ("windows", "hidden 1: Safari"), ("display", "kept")])
+        self.assertIn(tuple(guards.HIDE), self.w.tasks("mac").reads)
+        self.assertNotIn(tuple(guards.HIDE), [c.argv for c in self.m.calls if c.argv not in self.w.tasks("mac").reads])
+        self.m.on(tuple(guards.HIDE), Result(1, "", "Traceback\nModuleNotFoundError: No module named 'AppKit'\n"))
+        self.assertEqual(dict(guards.fix(self.w.inv("mac"), self.w.confs["mac"]))["windows"], "failed: Traceback ModuleNotFoundError: No module named 'AppKit'")
 
     def test_the_panels_fix_dismisses_notification_centers_notifications_by_a_task_and_fails_without_the_grant(self):
         self.assertTrue(os.path.isfile(guards.DISMISS[-1]), guards.DISMISS[-1])

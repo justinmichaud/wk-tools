@@ -1215,7 +1215,17 @@ All of it runs on the controller, typed by the person.
   what it closed, and nothing of another process: a consent panel or an
   alert stays a person's; the person, 2026-12-04: "Notifications must be
   dismissed automatically, and we must stop runs when we detect them",
-  the stop being the task's own rule, a leg read bad after it void), the charger, Low
+  the stop being the task's own rule, a leg read bad after it void), `windows` (no
+  other application's ordinary window on screen: the same task's list, printed
+  before the Screen Recording preflight as it needs no image, names each regular
+  application's window at the normal level but MiniBrowser's, which the panel
+  lines skip on purpose; tolken, 2026-12-11: Safari's window, opened by `open` a
+  second after an agent published an Artifact page, covered MiniBrowser's, macOS
+  reported it occluded, WebKit stopped requestAnimationFrame and a PGO
+  collection of Speedometer 3 hung twice until the harness's timeout,
+  extra-tooling-issues.md 18; its `fix` hides each such application through
+  NSRunningApplication, which the person undoes, and quits nothing; a leg read
+  bad after it is void as under a panel), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
   setup's brightness with automatic brightness off (`wk_display_brightness`,
   DisplayServices; a guard wk puts right itself, its `fix`: a benchmark's task

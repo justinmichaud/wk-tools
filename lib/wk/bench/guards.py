@@ -116,13 +116,22 @@ DISMISS = ["/usr/bin/python3", "-I", os.path.join(ROLES, "bench", "files", "dism
 # screen `unseen` alone; the last line is `read <windows on screen>`. A panel's line carries, fourth, what it says: the
 # static texts of its owner's windows through the Accessibility API, which the task holds (the accessibility row), so
 # a reading names the alert and not only its owner (tolken, 2026-12-11: an agent could not see what a panel said, and
-# looking put up another, extra-tooling-issues.md 12); nothing where the task may not use that API.
+# looking put up another, extra-tooling-issues.md 12); nothing where the task may not use that API. Before the
+# preflight, as it needs no image, the ordinary window of a regular application (layer 0, not transparent, not an
+# allowed owner's) prints `window <owner> <title>`: the windows row's, which the panel lines skip (tolken, 2026-12-11:
+# Safari's window over MiniBrowser's hung a collection, extra-tooling-issues.md 18). The list is taken once.
 PANEL_ALLOWED = ("Window Server", "Dock", "MiniBrowser")
 PANELS = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "import site, sys",
     "sys.path.append(site.getusersitepackages())",
     "import AppKit, Quartz as q",
     "from ApplicationServices import AXIsProcessTrusted, AXUIElementCopyAttributeValue, AXUIElementCreateApplication",
+    "ALLOWED = %r" % (PANEL_ALLOWED,),
+    "def regular(w):",
+    "    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(w.get('kCGWindowOwnerPID', 0))",
+    "    return app is not None and app.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular",
+    "def title(w):",
+    "    return ' '.join((w.get('kCGWindowName') or '').split())",
     "def said(pid):",
     "    found = []",
     "    def walk(e, depth):",
@@ -136,22 +145,43 @@ PANELS = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "        err, wins = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), 'AXWindows', None)",
     "        for w in (wins or []) if err == 0 else []: walk(w, 0)",
     "    return ' | '.join(found)[:300]",
-    "if not q.CGPreflightScreenCaptureAccess():",
-    "    sys.exit(print('unseen'))",
     "windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID) or []",
     "for w in windows:",
+    "    owner = w.get('kCGWindowOwnerName') or '?'",
+    "    if owner not in ALLOWED and w.get('kCGWindowLayer', 0) == 0 and w.get('kCGWindowAlpha', 1) and regular(w):",
+    "        print('window\\t%s\\t%s' % (owner, title(w)))",
+    "if not q.CGPreflightScreenCaptureAccess():",
+    "    sys.exit(print('unseen'))",
+    "for w in windows:",
     "    owner, layer = w.get('kCGWindowOwnerName') or '?', w.get('kCGWindowLayer', 0)",
-    "    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(w.get('kCGWindowOwnerPID', 0))",
-    "    regular = app is not None and app.activationPolicy() == AppKit.NSApplicationActivationPolicyRegular",
-    "    if layer < 0 or owner in %r or not w.get('kCGWindowAlpha', 1) or (regular and layer == 0):" % (PANEL_ALLOWED,),
+    "    if layer < 0 or owner in ALLOWED or not w.get('kCGWindowAlpha', 1) or (regular(w) and layer == 0):",
     "        continue",
     "    image = q.CGWindowListCreateImage(q.CGRectNull, q.kCGWindowListOptionIncludingWindow, w['kCGWindowNumber'], q.kCGWindowImageBoundsIgnoreFraming)",
-    "    title = ' '.join((w.get('kCGWindowName') or '').split())",
     "    if image is None:",
-    "        print('unseen\\t%s\\t%s' % (owner, title))",
+    "        print('unseen\\t%s\\t%s' % (owner, title(w)))",
     "    elif bytes(q.CGDataProviderCopyData(q.CGImageGetDataProvider(image))).strip(bytes(1)):",
-    "        print('panel\\t%s\\t%s\\t%s' % (owner, title, said(w.get('kCGWindowOwnerPID', 0))))",
+    "        print('panel\\t%s\\t%s\\t%s' % (owner, title(w), said(w.get('kCGWindowOwnerPID', 0))))",
     "print('read %d' % len(windows))"))]
+# The windows row's fix: every regular application that owns such a window hidden (NSRunningApplication's hide, which
+# the person undoes by clicking it; never terminate: nothing is quit), the allowed owners never; prints `hidden <n>:
+# <owner>, ...` last. The windows are listed as PANELS lists them, once.
+HIDE = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import site, sys",
+    "sys.path.append(site.getusersitepackages())",
+    "import AppKit, Quartz as q",
+    "ALLOWED = %r" % (PANEL_ALLOWED,),
+    "hidden, seen = [], set()",
+    "for w in q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID) or []:",
+    "    owner, pid = w.get('kCGWindowOwnerName') or '?', w.get('kCGWindowOwnerPID', 0)",
+    "    if owner in ALLOWED or pid in seen or w.get('kCGWindowLayer', 0) != 0 or not w.get('kCGWindowAlpha', 1):",
+    "        continue",
+    "    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)",
+    "    if app is None or app.activationPolicy() != AppKit.NSApplicationActivationPolicyRegular:",
+    "        continue",
+    "    seen.add(pid)",
+    "    if app.hide():",
+    "        hidden.append(owner)",
+    "print('hidden %d%s' % (len(hidden), ': ' + ', '.join(hidden) if hidden else ''))"))]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -304,6 +334,36 @@ def panels_fix(c):
     """Notification Center's notifications dismissed by a task (pueued's Accessibility grant) through dismiss.py, which
     prints `dismissed <n>: <what>` last, or `untrusted` and fails where the grant is missing."""
     return c.inv.tasks(c.m).read(DISMISS, SCREEN_TIMEOUT)
+
+
+def windows(c):
+    """No other application's ordinary window is on screen: the panels row's invariant, "nothing but the browser is drawn
+    over the desktop", which a regular application's window breaks as a panel does, and which PANELS' panel lines skip
+    on purpose (the panels row is notifications, alerts and consents, its fix dismissing Notification Center's). On
+    tolken, 2026-12-11, a PGO collection of Speedometer 3 in MiniBrowser hung twice: Safari, started by `open` one second
+    after an agent on that Mac published an Artifact page, put its window over MiniBrowser's; macOS reported MiniBrowser
+    occluded ("window occluded 1" in its log), WebKit stopped requestAnimationFrame, and SP3 waited in its first suite
+    until the harness's timeout (extra-tooling-issues.md 18). Read by the same task's script as the panels, whose
+    `window` lines come before the Screen Recording preflight: a reader that may not record the screen (`unseen` alone)
+    still gives this row. Its fix hides each such application (never quits it); a leg read bad after it is void, as
+    under a panel."""
+    r = c.inv.tasks(c.m).read(PANELS, SCREEN_TIMEOUT)
+    lines = [line.split("\t") for line in r.out.splitlines()]
+    last = lines[-1][0].strip() if lines else ""
+    if not r.ok or not (last == "unseen" or re.fullmatch(r"read \d+", last)):
+        return DoctorRow("windows", UNKNOWN, said(r, "a task's window list") if not r.ok else "a task's window list did not end")
+    found = [w for w in lines if w[0] == "window" and len(w) == 3]
+    if found:
+        return DoctorRow("windows", BAD, "on screen: " + ", ".join("%s's %r" % (w[1], w[2]) if w[2] else w[1] for w in found),
+                         "wk hides them at a benchmark's start (nothing is quit); otherwise the window is yours, at the screen of %s"
+                         % c.conf.name)
+    return DoctorRow("windows", OK, "no other application's window on screen")
+
+
+def windows_fix(c):
+    """Every regular application with an ordinary window on screen hidden by a task through HIDE (reversible: the person
+    unhides it; nothing is quit), which prints `hidden <n>: <owner>, ...` last."""
+    return c.inv.tasks(c.m).read(HIDE, SCREEN_TIMEOUT)
 
 
 def charger(c):
@@ -1075,6 +1135,7 @@ GUARDS = (
     Guard("screen capture", MAC, screen_capture),
     Guard("accessibility", MAC, accessibility),
     Guard("panels", MAC, panels, fix=panels_fix),
+    Guard("windows", MAC, windows, fix=windows_fix),
     Guard("charger", MAC, charger),
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),

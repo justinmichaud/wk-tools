@@ -189,6 +189,7 @@ def mac(m):
     m.on(tuple(guards.ACCESSIBILITY), "1\n")
     m.on(tuple(guards.PANELS), "read 6\n")
     m.on(tuple(guards.DISMISS), "dismissed 0\n")
+    m.on(tuple(guards.HIDE), "hidden 0\n")
     m.on(tuple(guards.THERMAL), THERMAL % "Nominal")
     m.on(("tmutil", "destinationinfo"), Result(0, "", "tmutil: No destinations configured.\n"))
     m.on(tuple(guards.DISPLAY), DISPLAY % (VARS["wk_display_brightness"], 0))

@@ -108,7 +108,7 @@ class TestTheGuardsBeforeQueuing(Bench):
             self.assertEqual(r.code, 1)
             self.assertIn("    screen capture: pueued may not record the screen, and the panels guard reads windows' images\n"
                           "        fix: at the screen of mac, answer the panel pueued raises during `wk machine setup mac`", r.err)
-            self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS)])
+            self.assertEqual(self.w.tasks("mac").reads, [tuple(guards.SCREEN), tuple(guards.ACCESSIBILITY), tuple(guards.PANELS), tuple(guards.PANELS)])
             self.w.tasks("mac").reads.clear()
 
     def test_a_panel_on_screen_is_dismissed_at_the_start_for_every_suite_and_the_accessibility_it_needs_refuses(self):
@@ -312,7 +312,7 @@ class TestTheTask(Task):
                    "%sdirectory: %s/1-micro\n" % (REPORT, RUN))
         self.assertEqual(self.summary(), summary)
         self.assertTrue(r.out.endswith(summary), r.out)
-        self.assertIn("results in %s/1-micro\nsets the panels: dismissed 0\nsets the display: kept\nlegs: micro\nleg micro\nRunning...\n" % RUN, r.out)
+        self.assertIn("results in %s/1-micro\nsets the panels: dismissed 0\nsets the windows: hidden 0\nsets the display: kept\nlegs: micro\nleg micro\nRunning...\n" % RUN, r.out)
         self.assertEqual(self.m.files[RUN + "/1-micro/log"], r.out)
         self.assertEqual(self.m.files[RUN + "/1-micro/micro/out"], "Running...\n")
         readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
@@ -347,7 +347,7 @@ class TestTheTask(Task):
         r = self.task("micro", "--rounds", "1")
         self.assertEqual(r.code, 0, r.out)
         void = "VOID: leg micro (%s/1-micro/micro), at its end: lid: closed: a benchmark run is void" % RUN
-        self.assertIn(void + "; it is run again\nsets the panels: dismissed 0\nsets the display: kept\nleg micro\n", r.out)
+        self.assertIn(void + "; it is run again\nsets the panels: dismissed 0\nsets the windows: hidden 0\nsets the display: kept\nleg micro\n", r.out)
         self.assertEqual(self.summary().splitlines()[1:3], [void, REPORT.splitlines()[0]])
         self.assertEqual(len(self.ran), 2)
         self.assertIn("[mac] mv %s/1-micro/micro %s/1-micro/void-micro" % (RUN, RUN), r.effects)
@@ -406,7 +406,7 @@ class TestTheTask(Task):
         self.assertTrue(os.path.isfile(guards.BRIGHTNESS), guards.BRIGHTNESS)
         self.assertEqual([c.argv for c in self.m.calls].count(fix), 1)
         readings = json.loads(self.m.files[RUN + "/1-micro/guards.json"])
-        self.assertEqual((readings["fixed"], readings["start"]["display"][0]), ({"panels": "dismissed 0", "display": "set"}, "ok"))
+        self.assertEqual((readings["fixed"], readings["start"]["display"][0]), ({"panels": "dismissed 0", "windows": "hidden 0", "display": "set"}, "ok"))
         # A fix that fails leaves the guard bad, and the run is not run.
         self.m.on(tuple(guards.DISPLAY), DISPLAY % (0.5, 0))
         self.m.on(fix, Result(1, "", "display 1 was set to %s, and reads 0.5000\n" % pin))
