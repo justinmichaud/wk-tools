@@ -122,7 +122,10 @@ def logins_at_rest(inv, conf, m):
     for line in text.splitlines():
         if line.startswith("export ") and "=" in line:
             var, value = line[len("export "):].split("=", 1)
-            held[var] = " ".join(shlex.split(value)) if value else ""
+            try:
+                held[var] = " ".join(shlex.split(value)) if value else ""
+            except ValueError:
+                continue     # a value over several lines (the ssh key): not a token, not read
     ctx, said, bad = rules.context(inv), [], False
     for host in rules.HOSTS:
         for rule, variables in ((host.token, host.token_env),):

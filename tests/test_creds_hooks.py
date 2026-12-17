@@ -95,7 +95,8 @@ class TestDoctor(unittest.TestCase):
         desk = self.w.machines["desk"]
         remedy = "wk machine setup desk --stage workstation, typed on vault"
         self.assertEqual(hooks.doctor(self.inv, self.w.confs["desk"], None), [DoctorRow("logins", MISSING, "no %s/secrets/env.sh" % HOME, remedy)])
-        desk.files[HOME + "/secrets/env.sh"] = "export GITHUB_COM_USERNAME=me\nexport GITHUB_COM_TOKEN='ghp_%s'\nexport GH_TOKEN='ghp_%s'\n" % ("a" * 36, "a" * 36)
+        desk.files[HOME + "/secrets/env.sh"] = ("export GITHUB_COM_USERNAME=me\nexport GITHUB_COM_TOKEN='ghp_%s'\nexport GH_TOKEN='ghp_%s'\n"
+                                                "export WK_SSH_KEY='-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----'\n") % ("a" * 36, "a" * 36)
         user, pulls = ("GET", "https://api.github.com/user"), ("POST", "https://api.github.com/repos/WebKit/WebKit/pulls")
         with Http({user: (200, {"login": "me"}), pulls: (422, {})}).patch():
             rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
