@@ -275,11 +275,14 @@ class TestTest(unittest.TestCase):
         self.assertEqual(webkit.test_argv(webkit.resolve("jsc-debug", "mac"), HOME, OUT, 10, ["JSTests/stress/a.js"]),
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/Debug", "Tools/Scripts/run-javascriptcore-tests", "--debug", "--no-build",
                           "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"])
+        # The whole suite's test programs built by CMake in the build's tree, as on Linux: the script takes no --cmake or
+        # --makeargs (tolken, 2026-12-10, extra-tooling-issues.md 2: "Unrecognized option", exit 2).
         for name, flag, built in (("jsc-debug", "--debug", "Debug"), ("jsc-release", "--release", "Release")):
             self.assertEqual(webkit.test_argv(webkit.resolve(name, "mac"), HOME, OUT, 10, ["--memory-limited"]),
-                             ["env", webkit.mac_path(HOME), "CCACHE_DIR=/w/x/build/ccache",
-                              "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/" + built, "Tools/Scripts/run-javascriptcore-tests", flag, "--cmake",
-                              "--makeargs=-j10", "--no-fail-fast", "--child-processes=10", "--memory-limited"])
+                             ["env", webkit.mac_path(HOME), "CCACHE_DIR=/w/x/build/ccache", "sh", "-c",
+                              'cmake --build "$0" --target jsc-all -j10 && exec "$@"', "/w/x/build/cmake-mac/" + built,
+                              "env", "WEBKIT_OUTPUTDIR=/w/x/build/cmake-mac/" + built, "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
+                              "--no-fail-fast", "--child-processes=10", "--memory-limited"])
 
     def test_the_words_that_name_tests_are_those_that_are_not_options(self):
         self.assertEqual(webkit.paths(["fast/dom", "--verbose", "a.html?q=1"]), ["fast/dom", "a.html?q=1"])
