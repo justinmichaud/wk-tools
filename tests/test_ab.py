@@ -269,6 +269,23 @@ class Ab(unittest.TestCase):
         self.said[("lin", "bench", "aa-lin-a")] = Result(0, "aa-lin-a:bench:js3\nResults ARE significant\ndirectory: /y\n")
         self.assertEqual(self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin").code, 0)
 
+    def test_wait_last_and_rm_without_machines_go_to_the_machines_whose_workspaces_the_controller_lists(self):
+        # moose, 2026-12-15: `wk ab aa --wait` after `wk ab --machines rpi5` waited on moose and tolken, which held no aa.
+        for ws in ("aa-rpi5-a", "aa-rpi5-b"):
+            self.w.reserve(ws, "lin")
+        self.said = {("lin", "bench", "aa-rpi5-a"): Result(0, "aa-rpi5-a:bench:js3\nResults ARE NOT significant\ndirectory: /x\n")}
+        self.heads = {"aa-rpi5-a": A, "aa-rpi5-b": B}
+        r = self.w.wk("ab", "aa", "--wait", "--suites", "js3")
+        self.assertEqual((r.code, sorted(self.typed)), (0, ["lin"]), r.err)
+        self.assertEqual(self.typed["lin"], ["status aa-rpi5-a --wait", "status aa-rpi5-b --wait", "bench aa-rpi5-a js3 --last --on rpi5"])
+        self.assertEqual(r.out.splitlines()[0], "== rpi5")
+        self.typed.clear()
+        self.said[("lin", "ls", "")] = Result(0, "aa-rpi5-a   lin   container   ready\naa-rpi5-b   lin   container   ready\n")
+        r = self.w.wk("ab", "aa", "--rm", "--yes")
+        self.assertEqual((r.code, self.typed), (0, {"lin": ["ls", "rm aa-rpi5-a --yes", "rm aa-rpi5-b --yes"]}), r.err)
+        r = self.w.wk("ab", "nope", "--last")
+        self.assertEqual((r.code, r.err), (1, "error: no machine holds a workspace of nope (none named nope-<machine>-a): `wk ab nope <ref-a> <ref-b>` queues it\n"))
+
     def test_where_either_arm_is_before_upstreams_cmake_pgo_both_arms_build_and_measure_the_plain_presets(self):
         # The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward".
         self.before = {B}

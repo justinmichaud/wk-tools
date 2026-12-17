@@ -49,7 +49,8 @@ incremental build, with nothing to compile at the same commit and patches; a PGO
 its profile collected anew and each of its builds incremental in its own products. A failed earlier chain's tasks stay in the queue's history as
 they ended.
 
-`wk ab <name> --wait` waits for each machine's chain (`wk status <ws> --wait` there), then prints the report: per
+`wk ab <name> --wait` waits for each machine's chain (`wk status <ws> --wait` there; with no --machines, the machines
+whose A workspace the controller lists, so a chain queued on one board is waited for there and nowhere else), then prints the report: per
 machine the commit each workspace is at (its HEAD, read there, never a ref), then per suite the latest benchmark's
 summary (`wk bench <ws> <suite> --last` there: compare-results' lines under wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
 would be, and the others' results stand. `wk ab <name> --last` prints the report again without waiting. The report is
@@ -63,6 +64,7 @@ import json
 import re
 
 from wk import webkit
+from wk.api import client
 from wk.bench import suites
 from wk.core import act
 from wk.core.act import confirm, die, info
@@ -86,6 +88,19 @@ def machines(inv, named):
     if named:
         return [fleet.get(n) for n in named.split(",")]
     return [c for c in fleet.servers() if c.holds_workspaces and not c.gateway]
+
+
+def queued_on(inv, name, named):
+    """The machines the A/B `name` was queued on, for its report and its removal: those named, or else every machine of the
+    fleet whose A workspace, `<name>-<machine>-a`, the controller lists (moose, 2026-12-15: `wk ab aa --wait` typed
+    without --machines asked every server for a chain queued on the Pi 5 alone, and reached a Mac the A/B was never on)."""
+    if named:
+        return machines(inv, named)
+    held = client.holders(inv)
+    found = [c for c in inv.fleet.machines() if (c.holds_workspaces or c.kind == "board") and "%s-%s-a" % (name, c.name) in held]
+    if not found:
+        die("no machine holds a workspace of %s (none named %s-<machine>-a): `wk ab %s <ref-a> <ref-b>` queues it" % (name, name, name))
+    return found
 
 
 def chosen(conf, named):
@@ -270,12 +285,12 @@ def remove(inv, args):
     """The A/B's workspaces removed on every machine (`wk rm <ws> --yes` on each, after wk ab's one question), with their
     builds and their results under build/bench; one that `wk rm` refuses (a task of its still queued or running) is
     said and the rest go on. 0 when every workspace is gone."""
-    found = []
-    for conf in machines(inv, args.machines):
+    found, wanted = [], queued_on(inv, args.name, args.machines)
+    for conf in wanted:
         existing = made(inv, conf)
         found += [(conf, ws) for _, ws in arms(args.name, conf) if ws in existing]
     if not found:
-        info("%s has no workspace on %s" % (args.name, ", ".join(c.name for c in machines(inv, args.machines))))
+        info("%s has no workspace on %s" % (args.name, ", ".join(c.name for c in wanted)))
         return 0
     confirm("remove %s: %s, with their builds and results?" % (args.name, ", ".join("%s on %s" % (ws, at(conf)[0]) for conf, ws in found)))
     bad = 0
@@ -368,7 +383,7 @@ def queue(inv, args):
 def report(inv, args, wait):
     """The report, after waiting for each machine's chain when `wait`; 1 where a machine failed or a suite did not measure."""
     bad = 0
-    for conf in machines(inv, args.machines):
+    for conf in queued_on(inv, args.name, args.machines):
         have, _ = chosen(conf, args.suites)
         if not have:
             continue
