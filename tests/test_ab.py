@@ -104,6 +104,19 @@ class Ab(unittest.TestCase):
         self.assertEqual(self.typed["lin"], ["ls", "new aa-lin-a"])
         self.assertNotIn("mac", self.typed)
 
+    def test_a_dry_run_types_each_change_with_dry_run_and_resolves_nothing_in_a_workspace_it_did_not_make(self):
+        # moose, 2026-12-15: `wk ab --dry-run` printed "wk new aa-rpi5-a" and cloned it (21 GB), then queued builds.
+        r = self.w.wk("ab", "--dry-run", "aa", "tier-base", B, "--suites", "js3", "--machines", "lin", on="lin", env={"WK_WORKSPACE": "optab"})
+        self.assertEqual(r.code, 0, r.err)
+        changes = [c for c in self.typed["lin"] if c.split()[0] != "ls"]
+        self.assertTrue(changes and all(c.split()[1] == "--dry-run" for c in changes), changes)
+        self.assertEqual(changes[:3], ["new --dry-run aa-lin-a", "enter --dry-run aa-lin-a -- git fetch --quiet /home/u/wk/ws/optab/src tier-base",
+                                       "enter --dry-run aa-lin-a -- git checkout --force --detach tier-base"])
+        self.assertIn("==> aa-lin-a: tier-base is resolved in aa-lin-a when this is typed for real\n", r.err)
+        self.assertIn("build --dry-run aa-lin-a jsc-release-pgo --detach", changes)
+        self.assertIn("bench --dry-run aa-lin-a js3 --against aa-lin-b --rounds %d --detach" % VARS["wk_bench_rounds"], changes)
+        self.assertNotIn("before upstream's CMake PGO", r.err)
+
     def test_what_a_first_enter_prints_before_git_does_not_hide_the_commit(self):
         # moose, 2026-12-15: a workspace's first `wk enter` ran git-webkit's setup, whose text came before git's answer.
         self.noise = "Setup is currently being run on tier-base. This may result in undefined behavior.\nSetup succeeded!\n"

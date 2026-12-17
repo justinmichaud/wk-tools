@@ -40,7 +40,8 @@ ssh from another. Once queued, the chain runs under pueue on each machine with n
 each arm's build/bench/ until `wk ab <name> --rm` removes the A/B's workspaces on every machine (`wk rm` of each, after
 one question), with their builds and results. The command returns once everything is queued.
 
-Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
+Under --dry-run each command is typed with --dry-run, so the wk there prints what it would do and makes nothing (a ref a
+workspace it did not make cannot resolve stands as typed). Typed again, it is the same A/B again, not a cleanup to do first: a workspace that `wk ls` on the machine lists as
 ready is not made again (`wk new` would refuse it), only checked out at its ref again; one half-made is given to `wk
 new`, which remakes it. The builds and benchmarks are queued as the first time. `wk build` builds again whatever its
 record says (`wk-built` is read by the products guard, not by `wk build`): for a plain preset that is upstream's
@@ -63,6 +64,7 @@ import re
 
 from wk import webkit
 from wk.bench import suites
+from wk.core import act
 from wk.core.act import confirm, die, info
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
 from wk.core.errors import BUSY
@@ -119,10 +121,16 @@ def made(inv, conf):
     return {words[0] for words in (line.split() for line in r.out.splitlines()) if len(words) >= 4 and words[3] == "ready"}
 
 
+def change(inv, conf, argv, **how):
+    """`wk <argv>`, a state change, typed where `conf`'s workspaces are: under --dry-run the flag travels with it, so the
+    wk there prints what it would do and makes nothing (moose, 2026-12-15: `wk ab --dry-run` cloned a workspace)."""
+    return run(inv, conf, argv[:1] + ["--dry-run"] * act.flags.dry_run + argv[1:], **how)
+
+
 def typed(inv, conf, argv):
     """`wk <argv>` typed where `conf`'s workspaces are, printed first; its exit code."""
     info("%s: wk %s" % (at(conf)[0], " ".join(argv)))
-    return run(inv, conf, argv, stream=True).rc
+    return change(inv, conf, argv, stream=True).rc
 
 
 def benches(inv, conf, ws):
@@ -198,8 +206,7 @@ def fetched(inv, conf, ws, ref, src):
         ssh = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o 'KnownHostsCommand=%s %%H'" % known
         argv = ["env", "GIT_SSH_COMMAND=" + ssh, "git", "fetch", "--quiet", "%s@%s:%s" % (here.get("user") or inv.env.get("USER", ""), here.name, path), ref]
     info("%s: fetches %s from %s on %s" % (ws, ref, src, here.name))
-    r = run(inv, conf, ["enter", ws, "--"] + argv)
-    return r.ok
+    return change(inv, conf, ["enter", ws, "--"] + argv).ok
 
 
 def present(inv, conf, ws, ref, src):
@@ -207,6 +214,10 @@ def present(inv, conf, ws, ref, src):
     sha = resolve(inv, conf, ws, ref)
     if sha is None and src and src != ws and fetched(inv, conf, ws, ref, src):
         sha = resolve(inv, conf, ws, ref)
+    if sha is None and act.flags.dry_run:
+        # A workspace a dry run did not make, or a fetch it did not do: the ref stands for its commit until it is typed.
+        info("%s: %s is resolved in %s when this is typed for real" % (ws, ref, ws))
+        return ref
     return sha
 
 
@@ -287,7 +298,7 @@ def queue(inv, args):
         # The person, 2026-12-06: "Do not apply pgo to 2.46, only to 2.52 onward": where either arm is before upstream's
         # CMake PGO, both arms build and measure the plain presets, so the two are built alike.
         before = [refs[arm] for arm, ws in arms(args.name, conf)
-                  if not run(inv, conf, ["enter", ws, "--"] + webkit.PGO_ARGV + [refs[arm]]).ok]
+                  if (ws in existing or not act.flags.dry_run) and not run(inv, conf, ["enter", ws, "--"] + webkit.PGO_ARGV + [refs[arm]]).ok]
         plain = bool(before) and any(webkit.resolve(p, kind).pgo for p in wanted)
         if plain:
             wanted = list(dict.fromkeys(webkit.plain(p, kind) for p in wanted))
