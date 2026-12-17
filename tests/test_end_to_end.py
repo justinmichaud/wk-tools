@@ -127,8 +127,10 @@ RUN = "\n".join([("[%s] env WKDEV_SDK={s} {s}/scripts/host-only/wkdev-create --n
                   "[%s] " + shlex.join(WKDEV_ENTER + ["--no-tty", "--max-retries", "30"] + FLAGS + ["true"])])
 MODE = ["--dangerously-skip-permissions"]
 JSPI, JSPI_HTTPS = "git@github.com:justinmichaud/jspi-tests.git", "https://github.com/justinmichaud/jspi-tests.git"
-RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))],
-          "mac": ["sh", "-c", webkit.RECORD, OUT + "/cmake-mac/Release/wk-built", "jsc-release", webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))]}
+RECORD = {"lin": ["sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release", webkit.configuration(webkit.resolve("jsc-release", "linux"), HOME, OUT),
+                  webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))],
+          "mac": ["sh", "-c", webkit.RECORD, OUT + "/cmake-mac/Release/wk-built", "jsc-release", webkit.configuration(webkit.resolve("jsc-release", "mac"), HOME, OUT),
+                  webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))]}
 BUILD = {name: RECORD[name] + argv for name, argv in (("lin", ["env", "CC=clang"]), ("mac", ["env", webkit.mac_path(HOME), "CCACHE_DIR=" + OUT + "/ccache"]))}
 
 
@@ -154,7 +156,7 @@ class EndToEnd(unittest.TestCase):
                                             "[%s] git -C %s symbolic-ref HEAD refs/heads/main" % (name, MIRROR),
                                             "[%s] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 "
                                             "-c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (name, MIRROR, SRC)])
-        self.assertEqual(made.effects[13:], ["[%s] mkdir -p %s" % (name, OUT)] + (RUN.replace("%s", name).split("\n") if w.confs[name].driver == "container" else [])
+        self.assertEqual(made.effects[14:], ["[%s] mkdir -p %s" % (name, OUT)] + (RUN.replace("%s", name).split("\n") if w.confs[name].driver == "container" else [])
                          + ["[%s] write %s/.ready" % (name, WS)])
         self.assertEqual(self.ok(w.wk("ls")).out.split(), ["x", name])
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", "https://github.com/WebKit/WebKit.git"])

@@ -88,7 +88,7 @@ class TestInventory(unittest.TestCase):
             "ansible_python_interpreter": "/usr/bin/python3",
             "wk_users": {"lin": "jm"}, "wk_gateways": {}, "wk_remotes": {}, "wk_helpers": [list(pair) for pair in human.helpers()],
             "wk_logins": [list(pair) for pair in human.env()],
-            "wk_git_webkit_setup": ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults --merge < /dev/null'],
+            "wk_git_webkit_setup": webkit.SETUP_ARGV,
             "wk_checkout": lifecycle.checkout("{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}")})
         self.assertEqual(self.inventory["all"]["vars"]["wk_checkout"][0][-2:], ["{{ wk_home }}/git/WebKit.git", "{{ wk_workstation_src }}"])
 
@@ -834,7 +834,7 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
             # (git 2.48 and newer also record each remote's HEAD at the setup's fetch.)
             self.assertEqual([ref for ref in said("for-each-ref", "--format=%(refname)", "refs/remotes").split() if not ref.endswith("/HEAD")],
                              ["refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/origin/main",
-                              "refs/remotes/wpe/wpe-work"])
+                              "refs/remotes/origin/" + PROJECT["branches"][1], "refs/remotes/wpe/wpe-work"])
             self.assertEqual((said("log", "-1", "--format=%s", "wpe/wpe-work"), os.path.exists(src + "/.git/objects/info/alternates"),
                               os.path.exists(self.tmp + "/wk/git/" + PROJECT["mirror"])), ("of wpe", False, False))
             # git-webkit's setup ran once, in the checkout, with the login this machine holds.
