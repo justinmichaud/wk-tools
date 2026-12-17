@@ -33,6 +33,7 @@ from wk.core.machine import Result
 from wk.creds import net
 
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "box": "kind=mac", "vault": "kind=controller"}
+DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 900000000 100 %d 1%% /\n"
 
 
 def clean(machine, src):
@@ -76,6 +77,7 @@ class World:
         for name, machine in self.machines.items():
             machine.on(("wk",), lambda call, name=name: self._far(name, call))
             machine.on(("ps", "-A", "-o", "pid=,args="), "")      # no agent session runs
+            machine.on(("df", "-Pk"), DF % (100 * 2 ** 20))        # 100 GB free wherever a build or the doctor asks
             machine.on(("tailscale", "ip", "-4"), lambda call: call.argv[-1] + "\n")     # a node's address is its name
             machine.on(("tailscale", "whois", "--json"), lambda call: json.dumps({"Node": {"Name": call.argv[-1] + ".tail.ts.net."}}))
 

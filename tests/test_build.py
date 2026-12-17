@@ -11,6 +11,7 @@ import wk
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.pueue import added, world
+from tests.world import DF
 from wk import webkit
 from wk.tasks import sizing
 
@@ -49,6 +50,19 @@ class TestBuild(unittest.TestCase):
         self.assertEqual((r.code, r.err.splitlines()[-1]),
                          (0, "==> task 0 is queued: `wk status x --wait` is its outcome, `wk status x --log` its output"))
         self.assertEqual([(t["label"], list(t["status"])) for t in w.pueue["lin"].tasks.values()], [("x:build:gtk-release", ["Running"])])
+
+    def test_too_little_disk_for_the_build_is_a_barrier_a_mac_ports_pgo_chain_needing_70_gb(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 6): the data volume filled under a PGO chain and every build died.
+        w = held("mac")
+        w.machines["mac"].on(("df", "-Pk"), DF % (50 * 2 ** 20))
+        r = w.wk("build", "x", "mac-release-pgo", "--detach")
+        self.assertEqual((r.code, r.err), (1, "error: 50 GB free under /home/u/wk/ws/x, and mac-release-pgo needs about 70\n"
+                                              "    `wk gc`, or `wk rm` a workspace that is done\n    --force crosses this\n"))
+        self.assertEqual(w.pueue["mac"].tasks, {})
+        self.assertEqual(w.wk("build", "x", "mac-release", "--detach").code, 0)
+        w.machines["mac"].on(("df", "-Pk"), DF % (19 * 2 ** 20))
+        self.assertEqual(w.wk("build", "x", "jsc-release", "--detach").err.splitlines()[0], "error: 19 GB free under /home/u/wk/ws/x, and jsc-release needs about 20")
+        self.assertEqual(w.wk("build", "x", "jsc-release", "--detach", "--force").code, 0)
 
     def test_on_a_mac_it_builds_with_xcode_sized_from_total_memory(self):
         w = held("mac")

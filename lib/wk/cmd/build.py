@@ -53,7 +53,11 @@ workspace's checkout (WPEWEBKIT_OVERRIDE_SRCDIR), the output under <ws>/build/bu
 ccache in the wk home's cache/buildroot/. sdcard.img is copied to <ws>/build/<preset>/ with `wk-built` (the commit, the
 fork's commit and the defconfig, the files); its two slots are K21b-14b's.
 
-A build of another preset than the workspace's running one is queued behind it.
+A build of another preset than the workspace's running one is queued behind it. Before anything is queued the free
+disk under the workspace is read against what the build needs: about 70 GB for a Mac port's PGO chain (tolken,
+2026-12-10: the instrumented tree 32 to 34 GB beside the measured products, the profiles and the jsc tree; the data
+volume filled and every build died, extra-tooling-issues.md 6), the doctor's floor of 20 for any other; too little is
+a barrier, which --force crosses.
 
 Exit code: 0 built, 1 failed or killed, 2 this workspace is already building this preset. With --detach it is 0
 once the build is queued, and `wk status <ws> --wait` is the outcome."""
@@ -100,6 +104,7 @@ def main(args, inv):
         die("%s is built for a 64-bit bench board, whose collection runs on the board: `wk build %s %s --on <board>` (the "
             "64-bit boards: %s)" % (preset.name, ws.name, preset.name,
                                     ", ".join(c.name for c in inv.fleet.machines() if c.kind == "board" and webkit.wide(c)) or "none"))
+    room(inv, ws, preset)
     label = "%s:build:%s" % (ws.name, preset.name)
     # The same build twice is refused; a build of another preset (`wk ab` queues jsc-release-pgo then mac-release-pgo
     # in each workspace) waits its turn behind the workspace's running one, as it would behind another workspace's.
@@ -129,6 +134,21 @@ def main(args, inv):
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
                         lambda jobs: webkit.recorded(preset, inv.wk_home, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)
+
+
+MAC_PGO_GB, FLOOR_GB = 70, 20
+
+
+def room(inv, ws, preset):
+    """The free disk under the workspace, against what a build of `preset` needs (the module's docstring): a barrier
+    where it is less. A df that fails is not read: the build says."""
+    need = MAC_PGO_GB if preset.pgo and not preset.jsc_only and preset.system == webkit.XCODE else FLOOR_GB
+    r = inv.here.run(["df", "-Pk", ws.path])
+    if not r.ok:
+        return
+    free = int(r.out.splitlines()[-1].split()[3]) // 2 ** 20
+    if free < need:
+        barrier("%d GB free under %s, and %s needs about %d\n    `wk gc`, or `wk rm` a workspace that is done" % (free, ws.path, preset.name, need))
 
 
 def already(inv, ws, preset, board):
