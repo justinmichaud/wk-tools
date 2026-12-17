@@ -84,6 +84,7 @@ def server(m, home=HOME):
     m.on(("getconf", "_NPROCESSORS_ONLN"), "4\n")
     m.on(("cat", "/proc/loadavg"), LOADAVG % 0.2)
     m.on(tuple(guards.TOP), top(1.9))
+    m.on(tuple(guards.PS), PS_LINUX)
 
 
 def spotlight(m, **said):
@@ -145,6 +146,11 @@ def top(cpu):
     return TOP_SCREEN % 99.0 + TOP_SCREEN % cpu
 
 
+# Every process's cpu time so far (guards.PS), idle: procps' and a Mac's ps.
+PS_LINUX = "    PID     TIME COMMAND\n      1 00:02:05 systemd\n3364792 00:00:48 node server\n"
+PS_MAC = "  PID      TIME COMM\n    1   1:02.03 /sbin/launchd\n  671   0:10.00 /usr/libexec/sysmond\n  169  12:00.00 /System/Library/WindowServer\n"
+
+
 SCREEN_LOCK = "2026-12-02 23:27:46.918 sysadminctl[46824:806703] screenLock %s\n"
 BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
 CHARGING = ("sudo", "-n", "plutil", "-extract", "policies", "raw", "-o", "-", "/Library/Preferences/com.apple.powerd.charging.plist")
@@ -191,6 +197,7 @@ def mac(m):
     m.on(("sysctl", "-n", "vm.loadavg"), "{ 1.27 1.32 1.30 }\n")
     m.on(("getconf", "_NPROCESSORS_ONLN"), "10\n")
     m.on(tuple(guards.MAC_TOP), mac_top(4.9))
+    m.on(tuple(guards.PS), PS_MAC)
     m.on(("sudo", "-n", "true"), "")
     m.on(("sw_vers", "-productVersion"), VARS["wk_macos_version"] + "\n")
     m.on(("xcode-select", "--print-path"), "/Applications/Xcode.app/Contents/Developer\n")

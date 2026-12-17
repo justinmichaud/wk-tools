@@ -660,9 +660,12 @@ converges. A half-made workspace is wiped, never repaired.
   start runs nothing; one bad after a leg, or another task that ran,
   voids that leg alone (the rest, load and uptime are then its own),
   whose outputs move aside (`void-<leg>/`), the waits are waited out
-  again, the fixes run, and the leg is run once more; a second void leg
-  ends the run NOT MEASURED, and a void leg's numbers are never the
-  result. `<ws>/build/bench/<n>-<suite>/` keeps `log`, `guards.json`
+  again, the fixes run, and the leg is run once more; more void legs
+  over the run than it has rounds end it NOT MEASURED (2026-12-17; two
+  had, and a long run on tolken never survived its daemons), and a void
+  leg's numbers are never the result. The cpu after a leg is each
+  process's share of the whole leg (its cpu time over the leg's length),
+  not a second's sample at the leg's end. `<ws>/build/bench/<n>-<suite>/` keeps `log`, `guards.json`
   (the start's reading and each leg's), each leg's upstream outputs
   (`1-A/`, `1-B/`, ...; micro's `micro/`), `result.out` and
   `summary.txt` (wk's lines, then upstream's result), printed last and

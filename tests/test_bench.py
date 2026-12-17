@@ -161,16 +161,18 @@ class TestTheGuardsBeforeQueuing(Bench):
                                               "error: mac is not as a benchmark needs it:\n    thermal: the pressure is Heavy\n        fix: let mac cool until the pressure is Nominal\n"
                                               "    products: x has no %s\n        fix: wk build x jsc-release-pgo\n    --force crosses this\n" % JSC["mac"]))
 
-    def test_typed_during_a_build_a_busy_process_is_waited_for_not_refused_and_one_of_no_tasks_refuses(self):
+    def test_a_busy_process_is_waited_for_not_refused_during_a_build_or_not(self):
+        # tolken, 2026-12-11 (extra-tooling-issues.md 15): launchd's spike of a second refused a collection on an idle Mac.
         self.m.on(tuple(guards.MAC_TOP), mac_top(88.0))
         r = self.w.wk("bench", "x", "js3", "--detach")
-        self.assertEqual((r.code, r.err.split("\n")[0]), (1, "error: mac is not as a benchmark needs it:"))
-        self.assertIn("    cpu: sysmond takes 88% of a core\n        fix: end it on mac, or wait for it\n", r.err)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core\n", r.err)
+        self.w.tasks("mac").finish(0)
         self.w.tasks("mac").add(["true"], "y:build:mac-release-pgo", group="build")
         r = self.w.wk("bench", "x", "js3", "--detach")
         self.assertEqual(r.code, 0)
         self.assertIn("==> the task waits for the cpu: sysmond takes 88% of a core, while y:build:mac-release-pgo runs\n", r.err)
-        self.assertEqual([t.label for t in self.w.tasks("mac").status()], ["y:build:mac-release-pgo", "x:bench:js3"])
+        self.assertEqual([t.label for t in self.w.tasks("mac").status()][-2:], ["y:build:mac-release-pgo", "x:bench:js3"])
 
     def test_typed_during_a_build_a_pressure_above_nominal_is_waited_for_and_the_bench_queues(self):
         self.m.on(tuple(guards.THERMAL), THERMAL % "Heavy")
@@ -355,8 +357,32 @@ class TestTheTask(Task):
         self.assertEqual(r.code, 1, r.out)
         lines = self.summary(2).splitlines()
         self.assertEqual([line.split(" (")[0] for line in lines[1:3]], ["VOID: leg micro", "VOID: leg micro"])
-        self.assertEqual(lines[3], "NOT MEASURED: two legs were void, and a run with a void leg is no result")
+        self.assertEqual(lines[3], "NOT MEASURED: 2 legs were void, more than the run's 1 rounds, and a void leg's numbers are never the result")
         self.assertNotIn("definitely", self.summary(2))
+        # As many void legs as rounds are run again (tolken, 2026-12-11: a 36-round run ended at its 17th leg on two).
+        self.upstream(closing({1, 2}))
+        r = self.task("micro", "--rounds", "2")
+        self.assertEqual((r.code, len(self.ran)), (0, 3), r.out)
+        lines = self.summary(3).splitlines()
+        self.assertEqual(([line.split(" (")[0] for line in lines[1:3]], lines[3]), (["VOID: leg micro", "VOID: leg micro"], REPORT.splitlines()[0]))
+
+    def test_a_process_busy_over_the_whole_leg_voids_it_and_a_spike_at_its_end_does_not(self):
+        # tolken, 2026-12-11 (extra-tooling-issues.md 13, 14): sandboxd at 91% as the browser exited voided a leg; an
+        # agent's polling at 11% throughout spoiled another and was what should void it.
+        def busy(cwd, argv):
+            self.w.clock.sleep(100)
+            if len(self.ran) == 1:
+                self.m.on(tuple(guards.PS), "  PID      TIME COMM\n    1   1:02.03 /sbin/launchd\n  671   0:40.00 /usr/libexec/sysmond\n")
+            else:
+                self.m.on(tuple(guards.PS), "  PID      TIME COMM\n    1   1:02.03 /sbin/launchd\n  671   0:11.00 /usr/libexec/sysmond\n")
+            self.m.on(tuple(guards.MAC_TOP), mac_top(91.0))     # the second after the leg: a spike, which is not read
+            return self.micro(cwd, argv)
+        self.upstream(busy)
+        r = self.task("micro", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertIn("VOID: leg micro (%s/1-micro/micro), at its end: cpu: sysmond took 30%% of a core over the leg; it is run again\n" % RUN, r.out)
+        self.assertEqual(len(self.ran), 2)
+        self.assertEqual(json.loads(self.m.files[RUN + "/1-micro/guards.json"])["micro"]["cpu"], ["ok", "no process above 10% of a core over the leg (100 s)"])
 
     def test_a_bad_guard_at_its_start_runs_nothing_and_forced_it_runs_and_says_so_at_the_top(self):
         self.m.on(LID, CLAMSHELL % "Yes")

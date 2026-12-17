@@ -19,8 +19,8 @@ after it (pueue's --after), and fails if the build does. An agent's session (WK_
 
 The benchmark is a task in the one group of builds and tests, which pueue runs one at a time, labelled
 <ws>:bench:<suite>. The task reads the guards again at its start, sleeping out the rest, and after every leg, never
-during one: a leg that ends under a bad one is void, says so, and is run once more; a second void leg ends the run NOT
-MEASURED. It keeps upstream's outputs, the readings and its log in <ws>/build/bench/<n>-<suite>/, and prints the summary
+during one: a leg that ends under a bad one (a process busy over the whole leg among them) is void, says so, and is run
+once more; more void legs than the run has rounds end it NOT MEASURED. It keeps upstream's outputs, the readings and its log in <ws>/build/bench/<n>-<suite>/, and prints the summary
 last, upstream's result under wk's lines; `wk bench <ws> --last` prints the latest, `wk bench <ws> <suite> --last` the
 latest of that suite. Without --detach wk follows the
 task. An agent types `wk bench <ws> <suite> --detach`, waits with `wk status <ws> --wait`, reads `wk bench <ws> --last`,

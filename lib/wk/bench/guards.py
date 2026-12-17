@@ -8,7 +8,8 @@ machine (a Mac with no lid, no battery) gives None, and there is no row.
 
 `waits`: only time ends it (the rest after a build, the load, the uptime after a restart, another task): its bad
 reading is WAITS, which `wk bench` does not refuse (its task waits for it) and `wk doctor` does not count as missing.
-The cpu reads WAITS itself, before queuing, while a task of wk's runs (busiest).
+The cpu waits (busiest): a busy process before queuing or at a task's start is read again until it ends, and after a
+leg every process's share of the whole leg is what counts.
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
 once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. The panels,
 and so the screen capture their images need, are read for every suite, a jsc preset's too: a banner's animation is
@@ -67,6 +68,8 @@ THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i
 # seconds). Not a Mac's ps, whose %cpu is the last second's or so: a burst of 0.06 s reads as 9% (STATUS.md).
 TOP = ["top", "-b", "-n", "2", "-d", "0.5", "-w", "512"]
 MAC_TOP = ["top", "-l", "2", "-s", "1", "-stats", "pid,cpu,command"]
+# Every process's cumulative cpu time (procps', a Mac's and BusyBox's ps all take these columns; BusyBox's takes no -A).
+PS = ["sh", "-c", "ps -A -o pid,time,comm 2>/dev/null || ps -o pid,time,comm"]
 BUILT = (["build"], ["test"])
 # The main display's brightness and whether the ambient light sensor moves it, through DisplayServices as the xcode
 # role's brightness.py sets them; a display whose brightness cannot be set prints "-".
@@ -147,6 +150,7 @@ class Context:
     against: object = None
     before: dict = None
     legged: bool = False     # a task's reading after a leg has run (the temperature's band applies between legs alone)
+    since: tuple = None      # after a leg: (when it started, the processes' cpu times then: cpu_times), for busiest
 
     @property
     def setup(self):
@@ -470,12 +474,39 @@ def tasks(c):
     return DoctorRow("other tasks", OK, "none")
 
 
+def seconds(text):
+    """ps's TIME as seconds: `[dd-]hh:mm:ss`, a Mac's `mm:ss.ss`."""
+    days, rest = text.split("-") if "-" in text else ("0", text)
+    total = 0.0
+    for part in rest.split(":"):
+        total = total * 60 + float(part)
+    return int(days) * 86400 + total
+
+
+def cpu_times(m):
+    """{pid: (the program's name, its cpu seconds so far)} of every process on `m` (PS), or None where ps is not read."""
+    r = m.run(PS)
+    found = {}
+    for line in r.out.splitlines()[1:]:
+        words = line.split(None, 2)
+        try:
+            found[int(words[0])] = (words[2].rsplit("/", 1)[-1], seconds(words[1]))
+        except (IndexError, ValueError):
+            return None
+    return found if r.ok else None
+
+
 def busiest(c):
-    """No process takes more than a share of a core over a second, but the system's own measured on tolken
-    (wk_bench_cpu_excepted) and this reading's top. Read before queuing while a task of wk's runs, a busy process waits:
-    a build or a test is its compilers and its tests, which end with it, and the benchmark's task, queued behind it,
-    reads this guard again at its start, where a process still busy runs nothing. Which process a task started is not
-    read (a process tree, per system): a busy one of no task's is then named at the task's start, not before queuing."""
+    """No process takes more than a share of a core, but the system's own measured on tolken (wk_bench_cpu_excepted)
+    and this reading's top. Before a task and at its start, over top's second: a busy process waits (a build or a test
+    is its compilers and its tests, which end with it; a daemon's spike of a second ends by itself: tolken, 2026-12-11,
+    launchd at 30% refused a collection on an idle Mac, extra-tooling-issues.md 15), the task reading it again every
+    wk_bench_poll, and one still busy when the wait runs out runs nothing. After a leg, over the whole leg (`c.since`):
+    a process's cpu time at the leg's end less that at its start, over the leg's length, so a daemon's second at the
+    leg's end (sandboxd at 91% as the browser exited, 2026-12-11, extra-tooling-issues.md 14) is nothing, and an agent's
+    process at 11% throughout is what it is. A process that began or ended during the leg is not counted."""
+    if c.since:
+        return over_the_leg(c)
     r = c.m.run(MAC_TOP if c.conf.kind == "mac" else TOP)
     if not r.ok:
         return DoctorRow("cpu", UNKNOWN, said(r, "top"))
@@ -492,6 +523,21 @@ def busiest(c):
     if over:
         return DoctorRow("cpu", BAD, named, "end it on %s, or wait for it" % c.conf.name)
     return DoctorRow("cpu", OK, "no process above %d%% of a core" % share)
+
+
+def over_the_leg(c):
+    start, before = c.since
+    now = cpu_times(c.m) if before is not None else None
+    if now is None:
+        return DoctorRow("cpu", UNKNOWN, "`ps` is not read, so no process's share of the leg is known")
+    elapsed = max(c.inv.clock.now() - start, 1.0)
+    share, excepted = VARS["wk_bench_cpu_share"], set(VARS["wk_bench_cpu_excepted"])
+    over = sorted(((100 * (used - before[pid][1]) / elapsed, name) for pid, (name, used) in now.items()
+                   if pid in before and before[pid][0] == name and name not in excepted and pid != os.getpid()), reverse=True)
+    over = [(cpu, name) for cpu, name in over if cpu > share]
+    if over:
+        return DoctorRow("cpu", BAD, ", ".join("%s took %.0f%% of a core over the leg" % (name, cpu) for cpu, name in over), "end it on %s" % c.conf.name)
+    return DoctorRow("cpu", OK, "no process above %d%% of a core over the leg (%d s)" % (share, elapsed))
 
 
 def processes(out):
@@ -1023,7 +1069,7 @@ GUARDS = (
     Guard("load", SERVERS, load, waits=True),
     Guard("rest", SERVERS, rest, waits=True, left=rest_left),
     Guard("other tasks", SERVERS, tasks, waits=True),
-    Guard("cpu", SERVERS, busiest),
+    Guard("cpu", SERVERS, busiest, waits=True),
     Guard("products", SERVERS, products, bench=True),
     Guard("image", BOARD, image),
     Guard("firmware", BOARD, firmware),
@@ -1060,16 +1106,16 @@ def fix(inv, conf, what="fix"):
     return done
 
 
-def context(inv, conf, ws=None, preset=None, task=False, against=None, before=None, legged=False):
-    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against, before, legged)
+def context(inv, conf, ws=None, preset=None, task=False, against=None, before=None, legged=False, since=None):
+    return Context(inv, conf, inv.machine(conf.name), ws, preset, task, against, before, legged, since)
 
 
-def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True, before=None, legged=False):
+def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda guard: True, before=None, legged=False, since=None):
     """[(guard, its reading)] on the machine `conf`, for a benchmark of `preset` in `ws` (against the workspace `against`
     in an A/B) when they are given, by its own task when `task`; of the guards `which` takes. A read that wk itself
     refuses (pueue not answering) is unknown; a server that does not answer is that, for the caller. `before`: the task's
-    previous reading, {guard name: its detail}."""
-    c, found = context(inv, conf, ws, preset, task, against, before, legged), []
+    previous reading, {guard name: its detail}; `since`: after a leg, (when it started, cpu_times then)."""
+    c, found = context(inv, conf, ws, preset, task, against, before, legged, since), []
     for guard in GUARDS:
         if conf.kind not in guard.kinds or (guard.bench and preset is None) or not which(guard):
             continue
@@ -1082,5 +1128,7 @@ def read(inv, conf, ws=None, preset=None, task=False, against=None, which=lambda
         except Refused as e:
             row = DoctorRow(guard.name, UNKNOWN, str(e).split("\n")[0])
         if row is not None:
-            found.append((guard, dataclasses.replace(row, status=WAITS) if guard.waits and row.status == BAD else row))
+            # A guard only time ends waits, but the cpu over a leg (busiest with `since`) is the leg's reading, and bad is bad.
+            waits = guard.waits and row.status == BAD and not (c.since and guard.read is busiest)
+            found.append((guard, dataclasses.replace(row, status=WAITS) if waits else row))
     return found

@@ -16,8 +16,8 @@ guard wk puts right itself (its `fix`: the display's brightness) is put right, w
 all are read. One still bad or unread ends the task unrun, unless it was forced. After every leg they are read again
 (never during one: watching would be noise): one bad or unread, or another task that ran, voids that leg alone (the
 rest, the load and the uptime are then its own doing, and kept, not judged): its outputs move aside, the waits are
-waited out again, the fixes run, and the leg is run once more; a second void leg in the run ends it NOT MEASURED, naming both, and a void leg's numbers
-are never the result. Forced, nothing is void, and the summary says what it was forced past. At its end, whatever its
+waited out again, the fixes run, and the leg is run once more; more void legs over the run than it has rounds end it
+NOT MEASURED, naming each, and a void leg's numbers are never the result. Forced, nothing is void, and the summary says what it was forced past. At its end, whatever its
 outcome, what the fixes changed is put back (each guard's `restore`, K22), which the log says.
 
 On a bench board (PLAN.md K21b-6) the task is the board's builder's, in the board's own group (`--on <board>`), and the
@@ -250,6 +250,7 @@ class Run:
         done = runs(self.m, ws)
         self.base = "%s/%d-%s" % (root(ws), (done[-1][0] if done else 0) + 1, suite.name)
         self.legs, self.text, self.readings, self.forced, self.before, self.fixes, self.legged = [], "", {}, [], {}, False, False
+        self.since = None      # while a leg's reading is taken: (when the leg started, the processes' cpu times then)
 
     def say(self, text):
         """A line of the task's output, kept in the run's log."""
@@ -261,9 +262,19 @@ class Run:
     def read(self, which=lambda guard: True):
         """The guards `which` takes, each compared where it compares with the task's previous reading of it."""
         found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which, before=self.before,
-                            legged=self.legged)
+                            legged=self.legged, since=self.since)
         self.before.update((row.name, row.detail) for _, row in found)
         return found
+
+    def ran(self, leg):
+        """The leg's steps run, with every process's cpu time taken before and the guards read after, the cpu's over the
+        whole leg (guards.busiest): (why it failed, or None; the reading)."""
+        self.since = (self.inv.clock.now(), guards.cpu_times(self.m))
+        failed = self.steps(leg.steps)
+        self.legged = True
+        found = self.read()
+        self.since = None
+        return failed, found
 
     def settled(self, between=False):
         settled(self.inv, self.conf, self.read, self.say, between)
@@ -348,9 +359,10 @@ class Run:
         return "%s:bench:%s, %s, of %s at %s on %s, %d rounds" % (self.ws.name, s.name, s.about, self.preset.name, at["A"], where, self.rounds)
 
     def judged(self, found):
-        """What a reading after a leg voids it for: a guard bad or unread, or another task that ran (the guards only
-        time ends are the leg's own doing)."""
-        return ["%s: %s" % (row.name, row.detail) for guard, row in found if row.status != OK and (not guard.waits or guard.read is guards.tasks)]
+        """What a reading after a leg voids it for: a guard bad or unread, another task that ran, or a process busy over
+        the leg (the other guards only time ends are the leg's own doing)."""
+        return ["%s: %s" % (row.name, row.detail) for guard, row in found
+                if row.status != OK and (not guard.waits or guard.read in (guards.tasks, guards.busiest))]
 
     def main(self):
         self.head = self.title() + (": " + " ".join(self.names) if self.names else "")
@@ -384,17 +396,14 @@ class Run:
                 if rebooted and not leg.warm:
                     # Every boot is a new machine state: one leg of the arm run and discarded first, as the run's start has.
                     self.say("leg %s (warm-up, after the boot)" % leg.name)
-                    failed = self.steps(leg.steps)
-                    self.legged = True
-                    self.kept(leg.name + " warm", self.read(), self.clocked(leg))
+                    failed, found = self.ran(leg)
+                    self.kept(leg.name + " warm", found, self.clocked(leg))
                     if failed:
                         return self.end(void + ["FAILED: " + failed], 1)
                     self.settled(between=True)
             while True:
                 self.say("leg " + leg.name + (" (warm-up)" if leg.warm else ""))
-                failed = self.steps(leg.steps)
-                self.legged = True
-                found = self.read()
+                failed, found = self.ran(leg)
                 if failed:
                     self.kept(leg.name, found)
                     return self.end(void + ["FAILED: " + failed], 1)
@@ -405,9 +414,12 @@ class Run:
                     break
                 self.kept(leg.name + " void", found)
                 void.append("VOID: leg %s (%s), at its end: %s" % (leg.name, leg.dir(self), "; ".join(voids)))
-                if len(void) > 1:
+                if len(void) > self.rounds:
+                    # A void leg is run again, as many times over the run as it has rounds (tolken, 2026-12-11: two void
+                    # legs ended a 36-round run at its 17th, extra-tooling-issues.md 19); a void leg's numbers are never the result.
                     self.say(void[-1])
-                    return self.end(void + ["NOT MEASURED: two legs were void, and a run with a void leg is no result"], 1)
+                    return self.end(void + ["NOT MEASURED: %d legs were void, more than the run's %d rounds, and a void leg's numbers are never the result"
+                                            % (len(void), self.rounds)], 1)
                 self.say(void[-1] + "; it is run again")
                 self.m.act(["mv", leg.dir(self), "%s/void-%s" % (self.base, leg.name)])
                 self.settled()

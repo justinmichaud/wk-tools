@@ -261,7 +261,8 @@ class TestTheMacsGuards(Guards):
 
     def test_a_process_above_a_share_of_a_core_over_tops_second_is_missing_but_the_systems_measured_ones_and_tops_own(self):
         self.m.on(tuple(guards.MAC_TOP), mac_top(45.0))
-        self.assertEqual(self.rows(), (1, dict(self.rows()[1], cpu=("missing", "sysmond takes 45% of a core", "end it on mac, or wait for it"))))
+        # A busy process waits (tolken, 2026-12-11: launchd's spike of a second refused a collection): the task reads it again.
+        self.assertEqual(self.rows(), (0, dict(self.rows()[1], cpu=("waits", "sysmond takes 45% of a core", "end it on mac, or wait for it"))))
         # The first screen is top's before it has measured: only the last counts.
         self.m.on(tuple(guards.MAC_TOP), MAC_SCREEN % 45.0 + MAC_SCREEN % 4.9)
         self.assertEqual(self.row("cpu")[:2], ("ok", "no process above 10% of a core"))
@@ -279,11 +280,38 @@ class TestTheMacsGuards(Guards):
         code, found = self.rows()
         self.assertEqual((code, found["cpu"]), (0, ("waits", "sysmond takes 88% of a core, while y:build:mac-release runs",
                                                     "wait for it: the task reads the cpu again at its start")))
-        # At the benchmark's start, the build it queued behind has ended: what is still busy is no task's, and runs nothing.
+        # At the benchmark's start, the build it queued behind has ended: what is still busy is no task's, and is waited for
+        # (the task reads it again every wk_bench_poll, and one still busy when the wait runs out runs nothing).
         readings = dict((row.name, row.status) for _, row in guards.read(self.w.inv("mac"), self.w.confs["mac"], task=True))
-        self.assertEqual(readings["cpu"], "missing")
+        self.assertEqual(readings["cpu"], "waits")
         tasks.finish(0)
-        self.assertEqual(self.row("cpu")[:2], ("missing", "sysmond takes 88% of a core"))
+        self.assertEqual(self.row("cpu")[:2], ("waits", "sysmond takes 88% of a core"))
+
+    def test_after_a_leg_the_cpu_is_each_processs_share_of_the_whole_leg(self):
+        # tolken, 2026-12-11 (extra-tooling-issues.md 14, 19): sandboxd at 91% for the second the browser exited voided a
+        # leg, launchd at 12% another; an agent's process at 11% throughout is what should.
+        inv, conf = self.w.inv("mac"), self.w.confs["mac"]
+        before = guards.cpu_times(self.m)
+        self.assertEqual(before, {1: ("launchd", 62.03), 671: ("sysmond", 10.0), 169: ("WindowServer", 720.0)})
+        start = self.w.clock.now()
+        self.w.clock.sleep(200)
+        # Over 200 s: sysmond 5 s (2%), an agent's node 30 s of the 200 (15%), sandboxd new since the start (not counted),
+        # WindowServer 100 s (excepted), and top's own second is not read at all.
+        self.m.on(tuple(guards.PS), "  PID      TIME COMM\n    1   1:02.03 /sbin/launchd\n  671   0:15.00 /usr/libexec/sysmond\n"
+                                    "  169  13:40.00 /System/Library/WindowServer\n  900   0:01.90 /usr/libexec/sandboxd\n")
+        self.m.on(tuple(guards.MAC_TOP), mac_top(91.0))
+        row = dict((r.name, r) for _, r in guards.read(inv, conf, task=True, since=(start, before)))["cpu"]
+        self.assertEqual((row.status, row.detail), ("ok", "no process above 10% of a core over the leg (200 s)"))
+        agent = dict(before)
+        agent[4242] = ("node", 100.0)
+        self.m.on(tuple(guards.PS), "  PID      TIME COMM\n    1   1:02.03 /sbin/launchd\n  671   0:15.00 /usr/libexec/sysmond\n"
+                                    "  169  13:40.00 /System/Library/WindowServer\n 4242   2:10.00 /opt/homebrew/bin/node\n")
+        row = dict((r.name, r) for _, r in guards.read(inv, conf, task=True, since=(start, agent)))["cpu"]
+        self.assertEqual((row.status, row.detail, row.remedy), ("missing", "node took 15% of a core over the leg", "end it on mac"))
+        self.m.on(tuple(guards.PS), Result(1, "", "ps: no\n"))
+        row = dict((r.name, r) for _, r in guards.read(inv, conf, task=True, since=(start, agent)))["cpu"]
+        self.assertEqual(row.status, "unknown")
+        self.assertEqual(guards.seconds("1-02:03:04"), 93784.0)
 
     def test_a_pressure_above_nominal_while_a_task_of_wks_runs_waits_and_a_benchmarks_own_task_reads_it_bad(self):
         # tolken, 2026-12-06 17:50: Heavy while a PGO build compiled refused `wk ab`'s first bench before it queued.
@@ -357,6 +385,6 @@ class TestTheLinuxGuards(Guards):
         self.assertEqual(code, 0)
         self.assertEqual([name for name in found if name in [g.name for g in guards.GUARDS if "linux" in g.kinds]], ["load", "rest", "other tasks", "cpu"])
         self.m.on(tuple(guards.TOP), top(30.0))
-        self.assertEqual(self.row("cpu"), ("missing", "node server takes 30% of a core", "end it on lin, or wait for it"))
+        self.assertEqual(self.row("cpu"), ("waits", "node server takes 30% of a core", "end it on lin, or wait for it"))
         self.m.on(("cat", "/proc/loadavg"), "1,70 0,14 0,15 2/1713 3368127\n")
         self.assertEqual(self.row("load")[:2], ("waits", "1.70, and at rest it is below 1.6"))
