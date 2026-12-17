@@ -1871,6 +1871,22 @@ exit codes are right. wk's own code keeps one path: a Mac's difference is a `Por
 - [x] **T8. `wk status` lists tasks, `wk ls` workspaces** (the person, 2026-12-04: "leave status alone, ls is fine").
       Nothing to do.
 
+## Track D: the defects of the two A/B sessions (2026-12-17; STATUS.md, the entry of that date)
+
+Each item of TOOLING-ISSUES.md and extra-tooling-issues.md read against the code, then fixed in a commit of its own that
+names it; the two files stay untracked until the person removes them. Done in code: every item STATUS.md lists under
+"in code". Live so far: the push on ante. Left:
+
+- [ ] **D1. The Pi 5's A/A again**, after the deploy to moose: patch 0003 (the driver terminates the browser before
+      killing it) is what the collection waits on; the chain runs from gen once more (its records name no
+      configuration). `wk ab aa <sha> <sha> --machines rpi5`, typed on ante or moose.
+- [ ] **D2. The Mac items live on tolken:** the panel's text (its script is faked in tests), DerivedData with `wk rm`,
+      the whole jsc suite through CMake, the cpu over a leg, a void leg per round.
+- [ ] **D3. Decide:** TOOLING-ISSUES.md 1 (JSC options per arm: `--env-a/--env-b`, or a commit per variant as now) and
+      15 (`wk board run <board> -- <argv>`, read-only); extra-tooling-issues.md 16 (build the port preset first on a Mac
+      so its errors come first), 18 (a doctor row for another application's visible windows), 21 (pooling legs across
+      runs of the same builds).
+
 ## Not planned
 
 Left out on purpose; do not start these without the person asking.

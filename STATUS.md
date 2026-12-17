@@ -6367,3 +6367,44 @@ the path up to its region's end (or skip an unreadable image instead of failing 
 it in libunsandbox (map a page after a region that ends within 512 bytes of an image path). The person chooses.
 Building samply from source on tolken was refused by the session's permission check (a Rust toolchain installed in a
 scratch directory), so the fix was not tried in samply itself.
+
+## The defects of the two A/B sessions, fixed in code, 2026-12-17 (live: the push on ante; the rest not run)
+
+The person (2026-12-16): "pushing is completely broken everywhere for github. Fix that first, then make a plan to
+handle all of the reported defects (make sure they are real and reasonable, since the agents tend to state solutions
+rather than problems)"; then (2026-12-17) "Looks good, do it. Make sure the benchmarking doesn't stray too far from
+upstream methodology (ballast, for example; maintaining the environment stable and perturbing it to measure all cases
+encountered in the real world is good, training the allocator beforehand is cheating)". Every item of TOOLING-ISSUES.md
+(the Pi 5 session, 2026-12-15 to 16) and extra-tooling-issues.md (the Mac session, 2026-12-10 to 11) was read against the
+code first; the commits of 2026-12-17 name each by its number. What was measured, and what was not:
+
+- **The push (live, ante).** The cause was the token replaced on the controller on 2026-12-15 and still at rest in ante's
+  `~/wk/secrets/env.sh` (HTTP 401), never the https scheme; `wk machine setup ante --stage workstation` refreshed it,
+  and a dry-run push of this repository authenticated, as one from `wk enter` on moose had. That setup then failed its
+  checkout's fetch (fork and forkwpe named by ssh addresses, Ansible's git with no agent): the key goes before the
+  checkout and the fetch uses it (0c680361; the second run `failed=0`).
+- **The A/A on moose did not survive the night** (read 2026-12-17 morning, nothing touched): both arms' instrumented
+  builds configured with ENABLE_LLVM_PROFILE_GENERATION=ON (the flags fix held), each collection ran Speedometer 3 on
+  the board to its end (score about 4 under perf, 154 s of cpu) and the pull found "0 .profraw files"; no .profraw
+  anywhere on the board. run-benchmark's Linux driver SIGKILLs the browser and its children, and an instrumented
+  process writes its profile on exit or on SIGTERM (AuxiliaryProcessMain.cpp) alone. Patch 0003 has the driver
+  terminate first and kill after 15 s; it applies at c192da3a and at HEAD, and reaches the board with the synced
+  Tools/Scripts. Not yet run: the next `wk ab` on the Pi 5 says.
+- **In code, unit-tested, not run live:** git-webkit's setup answered on a branch and quiet on stdout; `wk ab`'s
+  --dry-run, local refs by their sha, --wait/--last/--rm on the A/B's own machines, the A/B behind a running
+  benchmark, a doctor row read once more; `wk stop <ws>`; a board's chain after the image build and flash; `wk-built`'s
+  configuration word (every existing PGO record is of none, so one chain runs again from gen after this deploy);
+  the gzipped slot without the test programs; the instrumented tree removed after `use`; `wk status --log` of a
+  chain whose last task never ran, --wait returning at the first failure, the paused group said and `--start`;
+  `wk doctor --on <board>` from a container through the queue; a LAN ssh's master closed on failure; SIGTERM handed
+  on to a task's children; the cpu guard waiting before a task and reading each process's share of the whole leg
+  after it, a void leg per round; the panel's text; `wk test`'s collection names and existence check, the Mac whole
+  suite by CMake; the mirror's webkitglib/2.52; Zed's terminal editing in Zed; `wk doctor` on a workstation with its
+  logins row; DerivedData with `wk rm`; the free disk before a build. The Mac items (the panel's text, DerivedData,
+  the suite on a Mac) are faked in tests and were not run on tolken.
+- **Not done, by design or the person's call:** TOOLING-ISSUES.md 1 (per-arm JSC options) and 15 (a read-only board
+  command), extra-tooling-issues.md 16 (a Mac-only build error seen hours later), 18 (a window over the browser:
+  the harness starts the binary directly; an agent must never open a browser on a bench machine), 20 (GC ballast:
+  cheating, the person), 21 (pooled analysis outside wk), 22, 23 (path padding on a Mac: ASLR, and the arms' names are
+  of one length); 6d (`--rm` removes the results with the workspaces) and 19 as it was (two voids end a run; now a
+  void per round, the person's "do it").
