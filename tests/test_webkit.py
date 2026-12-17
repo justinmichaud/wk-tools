@@ -209,6 +209,19 @@ class TestRun(unittest.TestCase):
                          ["env", "WEBKIT_OUTPUTDIR=/w/x/build/GTK/Release", "Tools/Scripts/run-minibrowser", "--gtk", "--release", "https://example.org"])
 
 
+class TestSetup(unittest.TestCase):
+    def test_the_setup_is_answered_yes_on_a_branch_and_prints_on_stderr_alone(self):
+        # A fake git-webkit that asks as the real one does on a checkout that is not on main (setup.py, Terminal.choose):
+        # it reads its answer from stdin, which /dev/null refused (EOFError, moose 2026-12-15), and prints its progress.
+        with tempfile.TemporaryDirectory() as src:
+            os.makedirs(src + "/Tools/Scripts")
+            with open(src + "/Tools/Scripts/git-webkit", "w") as f:
+                f.write('#!/bin/sh\nprintf "%s\\n" "$@"\nread -r a || { echo EOF; exit 255; }\n[ "$a" = Yes ] || exit 3\necho "Setup succeeded!"\n')
+            os.chmod(src + "/Tools/Scripts/git-webkit", 0o755)
+            r = subprocess.run(webkit.SETUP_ARGV, cwd=src, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", "setup\n--defaults\n--merge\nSetup succeeded!\n"))
+
+
 class TestTest(unittest.TestCase):
     def test_jsc_tests_take_no_path_so_the_tests_named_become_one_filter_and_only_then_are_the_test_programs_skipped(self):
         head = ["env", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "Tools/Scripts/run-javascriptcore-tests", "--jsc-only", "--release", "--no-build",

@@ -35,7 +35,7 @@ class Ab(unittest.TestCase):
                 ref = call.argv[-1][:-len("^{commit}")]
                 # A full sha resolves to itself where the mirror holds it (A, B, and what a fetch brought), a ref by the test's table.
                 sha = self.refs.get(ref, ref if len(ref) == 40 and (ref in self.known or (name, call.argv[2], ref) in self.fetched) else None)
-                return Result(0, sha + "\n") if sha else Result(1, "")
+                return Result(0, getattr(self, "noise", "") + sha + "\n") if sha else Result(1, "")
             if call.argv[1] == "doctor":
                 # The machine's readiness, read before anything is queued: ok unless the test says otherwise.
                 self.read.append((name, " ".join(call.argv[1:])))
@@ -103,6 +103,15 @@ class Ab(unittest.TestCase):
                                                                "it is fetched from there: nothing is queued"))
         self.assertEqual(self.typed["lin"], ["ls", "new aa-lin-a"])
         self.assertNotIn("mac", self.typed)
+
+    def test_what_a_first_enter_prints_before_git_does_not_hide_the_commit(self):
+        # moose, 2026-12-15: a workspace's first `wk enter` ran git-webkit's setup, whose text came before git's answer.
+        self.noise = "Setup is currently being run on tier-base. This may result in undefined behavior.\nSetup succeeded!\n"
+        self.heads = {"aa-lin-a": A, "aa-lin-b": B}
+        r = self.w.wk("ab", "aa", A, B, "--suites", "js3", "--machines", "lin")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("==> a: %s = %s\n" % (A, A), r.err)
+        self.assertIn("a: aa-lin-a at %s\n" % A, self.w.wk("ab", "aa", "--last", "--suites", "js3", "--machines", "lin").out)
 
     def test_a_commit_the_mirror_lacks_is_fetched_from_the_workspace_wk_ab_is_typed_in_on_every_machine(self):
         """tolken, 2026-12-08: an A/B of a branch's own commit, in no remote; typed in the workspace that holds it."""

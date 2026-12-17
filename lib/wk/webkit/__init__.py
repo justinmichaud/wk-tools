@@ -600,8 +600,12 @@ def missing_argv(src, tests):
 # turns rebasing off (the person, 2026-12-04): it sets pull.rebase false, which `git pull` and `git-webkit pr` (with
 # no webkitscmpy.auto-rebase-branch, which --merge leaves unset) both read, in place of WebKit's project default of true.
 # It runs under the system's python3, as a task does: a login's newer one (Homebrew's 3.15 on tolken) finds no
-# MarkupSafe archive for its jinja2 and the hooks are not installed (measured, 2026-11-29).
-SETUP_ARGV = ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH" exec Tools/Scripts/git-webkit setup --defaults --merge < /dev/null']
+# MarkupSafe archive for its jinja2 and the hooks are not installed (measured, 2026-11-29). On a checkout that is not
+# on main (a workspace's branch, an A/B arm's detached commit) the setup asks "Would you like to continue setup?", which
+# --defaults does not answer: read from /dev/null it died of EOFError on every `wk enter` of such a workspace, never
+# marking the checkout set up, so it ran again each time (moose, 2026-12-15, TOOLING-ISSUES.md 4 and 8). Its stdin is
+# the one answer; its stdout goes to stderr, so `wk enter <ws> -- <command>` prints the command's output and nothing else.
+SETUP_ARGV = ["sh", "-c", 'PATH=/usr/bin:/bin:/usr/sbin:/sbin:"$PATH"; printf "Yes\\n" | Tools/Scripts/git-webkit setup --defaults --merge 1>&2']
 SET_UP = re.compile(r"^\[webkitscmpy\][^\[]*^\s*setup\s*=\s*true\s*$", re.M)
 
 

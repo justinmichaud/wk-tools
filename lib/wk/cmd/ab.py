@@ -135,17 +135,23 @@ def benches(inv, conf, ws):
     return {row["label"] for row in rows if row["state"] in ("queued", "running", "stalled")}
 
 
+def last(r):
+    """The last line `wk enter <ws> -- git rev-parse` printed: git's answer, whatever a first enter's setup of the workspace
+    printed before it (moose, 2026-12-15: git-webkit's text made every ref name no commit)."""
+    return r.out.strip().split("\n")[-1].strip()
+
+
 def resolve(inv, conf, ws, ref):
     """The commit `ref` names in the workspace `ws` on `conf`, or None where it names none."""
     r = run(inv, conf, ["enter", ws, "--", "git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
-    sha = r.out.strip()
+    sha = last(r)
     return sha if r.ok and re.fullmatch(r"[0-9a-f]{40,64}", sha) else None
 
 
 def head(inv, conf, ws):
     """The commit the workspace `ws` on `conf` is at, read from its HEAD, or why it could not be read."""
     r = run(inv, conf, ["enter", ws, "--", "git", "rev-parse", "HEAD"])
-    return r.out.strip() if r.ok and r.out.strip() else "unknown (%s)" % (r.err.strip() or "`git rev-parse HEAD` exited %d" % r.rc)
+    return last(r) if r.ok and last(r) else "unknown (%s)" % (r.err.strip() or "`git rev-parse HEAD` exited %d" % r.rc)
 
 
 def image(inv, conf, ws):
