@@ -175,6 +175,17 @@ class TestStatus(unittest.TestCase):
         self.assertEqual((r.code, len(lines), lines[0], lines[-3:]),
                          (1, 101, "line 52", ["[2/9] b", "FAILED: b.o", "x:build:jsc-release            failed   0m00s ago, exit 1"]))
 
+    def test_a_task_that_never_ran_for_a_failed_one_before_it_is_said_so_and_log_reads_the_one_that_ran(self):
+        # moose, 2026-12-16 (TOOLING-ISSUES.md 13): `wk status aa-rpi5-a --log` failed on the bench's log, which pueue never
+        # made, and the collection's had to be found by hand.
+        w = busy()
+        w.pueue["lin"].client.add(["true"], "x:bench:js3", "build", after=[0])
+        w.pueue["lin"].finish(0, rc=1, log="collect: NOT BUILT\n")
+        r = w.wk("status", "x", "--log")
+        self.assertEqual((r.code, r.out), (1, "collect: NOT BUILT\n"
+                                              "x:build:jsc-release            failed   0m00s ago, exit 1\n"
+                                              "x:bench:js3                    failed   after x:build:jsc-release, 0m00s ago, not run: a task it waited for did not succeed\n"))
+
     def test_follow_streams_the_latest_task_until_it_ends_then_reports(self):
         w = busy()
         w.pueue["lin"].ending(0, "[9/9] jsc\n")

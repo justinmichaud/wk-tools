@@ -43,11 +43,14 @@ def span(seconds):
 def line(row):
     """`<label> <state> [after <label>, ...,] <age>[, exit <rc>][, silent for <s>]`: what a task waits for (the person,
     2026-12-06: "How can I see in wk status what depends on what?"), so a PGO build's chain reads gen, collect after gen,
-    use after collect, and a bench after the builds."""
+    use after collect, and a bench after the builds. A failed task with no exit code never ran: one it waited for did
+    not succeed (moose, 2026-12-16: a bench "failed" with no summary and no log, TOOLING-ISSUES.md 13)."""
     words = ["after " + ", ".join(row["after"])] if row.get("after") else []
     words.append(span(row["age"]) + ("" if row["state"] in LIVE else " ago"))
     if row["rc"]:
         words.append("exit %d" % row["rc"])
+    elif row["state"] == seams.FAILED:
+        words.append("not run: a task it waited for did not succeed")
     if row["silent"] is not None and row["silent"] >= WARN:
         words.append("silent for %ds" % row["silent"])
     return ("%-30s %-8s %s" % (row["label"], row["state"], ", ".join(words))).rstrip()

@@ -5,6 +5,7 @@ Coded against pueue VERSION; tests/data/pueue-status.json is its pueue_lib/tests
     status --json            {"tasks": {"<id>": {id, created_at, command, group, label, status}}, "groups": {name: {parallel_tasks}}}
     status                   {"Queued" | "Stashed" | "Locked": {...}} | {"Running" | "Paused": {start}} | {"Done": {end, result}}
     result                   "Success" | {"Failed": rc} | "Killed" | {"FailedToSpawn": text} | "Errored" | "DependencyFailed"
+                             (DependencyFailed: never run, a task it was added --after did not succeed; failed with rc None)
     log <id> --json --full   {"<id>": {"output": text}}
     groups                   {name: {"status": "Running" | "Paused", "parallel_tasks": n}}
     add --print-task-id      prints the id; the command is one string, run by `sh -c`
@@ -58,6 +59,8 @@ def job(row):
             state, rc = seams.DONE, 0
         elif result == "Killed":
             state = seams.KILLED
+        elif result == "DependencyFailed":
+            state = seams.FAILED           # rc None: it never ran, and has no log
         else:
             state, rc = seams.FAILED, result.get("Failed", 1) if isinstance(result, dict) else 1
     return seams.Task(row["id"], row["label"] or "", row["group"], state, row["command"], rc, stamp(at), tuple(row.get("dependencies") or ()))

@@ -55,7 +55,8 @@ QUEUED, RUNNING, DONE, FAILED, KILLED = "queued", "running", "done", "failed", "
 @dataclasses.dataclass(frozen=True)
 class Task:
     """One task. `label` is `<ws>:<what>:<preset>`, and a workspace's tasks are those whose label's first `:`-field is
-    its name. `rc` is None until it ends; `at` is when it was queued, started or ended, whichever its state says."""
+    its name. `rc` is None until it ends, and for a failed task that never ran (one it was added after did not succeed:
+    pueue's DependencyFailed); `at` is when it was queued, started or ended, whichever its state says."""
     id: int
     label: str
     group: str
@@ -68,6 +69,11 @@ class Task:
     @property
     def ws(self):
         return self.label.split(":")[0]
+
+    @property
+    def ran(self):
+        """Whether the task has started, so has a log: not queued, and not failed for a task before it."""
+        return self.state != QUEUED and not (self.state == FAILED and self.rc is None)
 
     @property
     def ended(self):

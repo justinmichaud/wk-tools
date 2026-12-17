@@ -53,7 +53,8 @@ they ended.
 whose A workspace the controller lists, so a chain queued on one board is waited for there and nowhere else), then prints the report: per
 machine the commit each workspace is at (its HEAD, read there, never a ref), then per suite the latest benchmark's
 summary (`wk bench <ws> <suite> --last` there: compare-results' lines under wk's, a void leg or a forced guard named at its top); a machine whose wait fails shows its failure where its results
-would be, and the others' results stand. `wk ab <name> --last` prints the report again without waiting. The report is
+would be, and the others' results stand. A workspace whose chain did not end measured shows the end of its latest task's log (`wk status <ws> --log`
+there) under its failure. `wk ab <name> --last` prints the report again without waiting. The report is
 composed from the machines' run directories each time (a board's are on its builder): no file of wk's own. The workspaces stay (the results are in
 them): `wk rm` them when read.
 
@@ -67,7 +68,7 @@ from wk import webkit
 from wk.api import client
 from wk.bench import suites
 from wk.core import act
-from wk.core.act import confirm, die, info
+from wk.core.act import TAIL, confirm, die, info
 from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
 from wk.core.errors import BUSY
 from wk.core.vars import VARS
@@ -393,6 +394,12 @@ def report(inv, args, wait):
             failed = [ws for ws in (a, b) if typed(inv, conf, ["status", ws, "--wait"])]
             if failed:
                 print("%s: the chain of %s did not end measured (`wk status %s --on %s` says how)" % (conf.name, ", ".join(failed), failed[0], at(conf)[0]))
+                for ws in failed:
+                    # The end of the last task that ran there (TOOLING-ISSUES.md 13: the report said only "did not end
+                    # measured", and the failing task's log had to be found by hand).
+                    r = run(inv, conf, ["status", ws, "--log"])         # its exit code is the task's: the text is what matters
+                    lines = (r.out or r.err).rstrip("\n").split("\n")[-TAIL:]
+                    print("%s: the end of its latest task's log (`wk status %s --log --on %s`):\n%s" % (ws, ws, at(conf)[0], "\n".join("    | " + line for line in lines)))
                 bad = 1
         for arm, ws in arms(args.name, conf):
             print("%s: %s at %s%s" % (arm, ws, head(inv, conf, ws), (", image " + image(inv, conf, ws)) if conf.kind == "board" else ""))

@@ -40,8 +40,11 @@ class TestParse(unittest.TestCase):
 
     def test_a_task_that_ended_any_other_way_failed_with_exit_1(self):
         done = {"enqueued_at": "2024-07-18T14:55:02Z", "start": "2024-07-18T14:55:03Z", "end": "2024-07-18T14:55:09Z"}
-        for result in ({"FailedToSpawn": "no such file"}, "Errored", "DependencyFailed"):
+        for result in ({"FailedToSpawn": "no such file"}, "Errored"):
             self.assertEqual((job(row({"Done": dict(done, result=result)})).state, job(row({"Done": dict(done, result=result)})).rc), ("failed", 1))
+        # One pueue failed because a task it was added --after did not succeed never ran: failed, with no exit code.
+        never = job(row({"Done": dict(done, result="DependencyFailed")}))
+        self.assertEqual((never.state, never.rc, never.ran), ("failed", None, False))
 
     def test_a_paused_task_is_running_and_a_locked_one_queued(self):
         times = {"enqueued_at": "2024-07-18T14:55:02Z", "start": "2024-07-18T14:55:03Z"}
