@@ -334,11 +334,14 @@ class TestATaskKilled(unittest.TestCase):
                       "signal.signal(signal.SIGTERM, machine.terminate)\n"
                       "machine.local_run(['sh', '-c', 'echo $$ > %s/pid; exec sleep 60'])\n" % (os.path.join(ROOT, "lib"), d))
             p = subprocess.Popen([sys.executable, "-I", "-c", script])
+            child = None
             for _ in range(100):
-                if os.path.exists(d + "/pid") and open(d + "/pid").read().strip():
-                    break
+                if os.path.exists(d + "/pid"):
+                    with open(d + "/pid") as f:
+                        child = int(f.read().strip() or 0)
+                    if child:
+                        break
                 time.sleep(0.05)
-            child = int(open(d + "/pid").read())
             p.send_signal(signal.SIGTERM)
             self.assertEqual(p.wait(5), -signal.SIGTERM)
             for _ in range(100):
