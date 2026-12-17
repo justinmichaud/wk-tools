@@ -225,7 +225,7 @@ class Build:
 
     def build(self, preset, jobs):
         """One build of `preset`, recorded as `wk build` records it, in the checkout."""
-        argv = webkit.recorded(preset, self.out, webkit.build_argv(preset, self.home, self.out, jobs))
+        argv = webkit.recorded(preset, self.home, self.out, webkit.build_argv(preset, self.home, self.out, jobs))
         return suites.Step(argv, "%s/%s.out" % (self.base, preset.name), self.src)
 
     def sdk(self, argv):
@@ -342,11 +342,17 @@ class Build:
         head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
         if not head.ok:
             return "git rev-parse HEAD in %s exited %d: %s" % (self.src, head.rc, (head.err or head.out).strip())
-        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip(), preset):
+        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip(), preset,
+                          webkit.configuration(preset, self.home, self.out)):
             return None
         self.m.remove(where)
         self.say("removed %s: no complete record" % where)
         return None
+
+    def done(self):
+        """The measured build's preset: the plain one with the merged profile and full LTO (measured), as the use phase
+        builds and records it."""
+        return measured(self.preset, self.kind, self.base, self.profiles()[0][1], self.board)
 
     def generate(self):
         self.say("phase 1, the instrumented build: " + self.gen.name)
@@ -411,14 +417,16 @@ class Build:
 
     def resume(self):
         """The phase a chain typed again starts at (PLAN.md K21c, the second half): `use` where the instrumented products
-        are of this commit with wk's patches as they are and the collection's profile is recorded of those products
-        (`collected`, written at its end); `collect` where the instrumented products alone are; else `gen`. A phase that
-        failed leaves no such record, so nothing of its own is reused."""
+        are of this commit with wk's patches as they are and the instrumented build's configuration as it is (a record
+        from before configurations were written, or of other flags, is not: moose 2026-12-16, TOOLING-ISSUES.md 22) and
+        the collection's profile is recorded of those products (`collected`, written at its end); `collect` where the
+        instrumented products alone are; else `gen`. A phase that failed leaves no such record, so nothing of its own is
+        reused."""
         gen = self.m.read(webkit.built(self.gen, self.out))
         if webkit.record(gen) is None:
             return "gen"
         head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
-        if not head.ok or not webkit.current(webkit.record(gen), head.out.strip(), self.preset):
+        if not head.ok or not webkit.current(webkit.record(gen), head.out.strip(), self.preset, webkit.configuration(self.gen, self.home, self.out)):
             return "gen"
         if self.recorded() and self.m.read(self.base + "/collected") == gen:
             return "use"
@@ -436,8 +444,7 @@ class Build:
         if profile is None:
             return self.end(["NOT BUILT: %s/profile.sha256 names no profile: the collection (%s) did not end well"
                              % (self.base, label(self.ws.name, self.preset, "collect"))], 1)
-        merged = self.profiles()[0][1]
-        done = measured(self.preset, self.kind, self.base, merged, self.board)
+        done = self.done()
         failed = self.fresh(done) or self.step(self.build(done, self.jobs()))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)

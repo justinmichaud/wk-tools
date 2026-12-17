@@ -176,7 +176,7 @@ class TestTheScript(unittest.TestCase):
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi5-64\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\nwebkit-dev-ci-tools.tar.xz\n"
                                 "webkit-dev-ci-tools.wic.bmap\nwebkit-dev-ci-tools.wic.xz\nwk-eeprom.txt\nwk-pieeprom.sig\nwk-pieeprom.upd\nwk-recovery.bin\n" % self.sha)
-        self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64", ""))
+        self.assertEqual(webkit.record(built), (self.sha, "image-rpi5-64", "", ""))
 
     def test_wks_patches_are_applied_before_the_helper_runs_and_named_in_wk_built(self):
         r = self.run_it(patches=target_patch)

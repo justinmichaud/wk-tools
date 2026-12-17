@@ -55,7 +55,8 @@ class TheTasks(unittest.TestCase):
         lin, pi = w.machines["lin"], w.machines["rpi5"]
         lin.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
         preset = webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), w.confs["rpi5"])
-        built = "%s wpe-release-pgo %s\nrpi5-64bits-mesa 0123\nprofile merged.profdata:abc\n" % (HEAD, webkit.patches())
+        done = pgo.Build(w.inv("lin", {}, None, None), w.workspace("x", on="lin"), preset, w.confs["rpi5"]).done()
+        built = "%s wpe-release-pgo %s %s\nrpi5-64bits-mesa 0123\nprofile merged.profdata:abc\n" % (HEAD, webkit.configuration(done, "/home/u/wk", "/home/u/wk/ws/x/build"), webkit.patches())
         lin.files[webkit.built(preset, "/home/u/wk/ws/x/build")] = built
         pi.files[slot.path("x", "wpe-release-pgo") + "/wk-built"] = built
         r = w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach")
@@ -90,7 +91,7 @@ class TheTasks(unittest.TestCase):
             lin.on(("git", "-C", "/home/u/wk/ws/x/src", "rev-parse", "HEAD"), HEAD + "\n")
             gen = pgo.instrumented(webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), w.confs["rpi5"]), "linux", w.confs["rpi5"])
             if resumed:
-                lin.files[webkit.built(gen, "/home/u/wk/ws/x/build")] = "%s wpe-release-gen %s\nrpi5-64bits-mesa 0123\n" % (HEAD, webkit.patches(gen))
+                lin.files[webkit.built(gen, "/home/u/wk/ws/x/build")] = "%s wpe-release-gen %s %s\nrpi5-64bits-mesa 0123\n" % (HEAD, webkit.configuration(gen, "/home/u/wk", "/home/u/wk/ws/x/build"), webkit.patches(gen))
             image = w.pueue["lin"].client.add(["wk"], "x:build:image-rpi5-64", group="build")
             flash = w.pueue["lin"].client.add(["wk"], "x:flash:rpi5", group="rpi5", after=[image])
             r = w.wk("build", "x", "wpe-release-pgo", "--on", "rpi5", "--detach")
@@ -134,7 +135,7 @@ class InTheTasks(OnABoard):
     def upstream(self, cmd):
         if cmd[:3] in (["sh", "-c", webkit.CROSS],):
             # A cross build: its record, as CROSS writes it.
-            self.m.files[cmd[3]] = "%s %s %s\n%s 0123\n" % (HEAD, cmd[4], cmd[8], T)
+            self.m.files[cmd[3]] = "%s %s %s %s\n%s 0123\n" % (HEAD, cmd[4], cmd[5], cmd[9], T)
             return "built\n"
         if cmd[:3] == ["sh", "-c", slot.PUSH]:
             # The deploy: the slot's wk-built is the products' own.
@@ -165,7 +166,7 @@ class InTheTasks(OnABoard):
         r = self.phase("gen")
         self.assertEqual(r.code, 0, r.out)
         build, = self.ran
-        self.assertEqual(build[:9], ["sh", "-c", webkit.CROSS, GEN + "/wk-built", "wpe-release-pgo-gen", T, webkit.YOCTO_EXTRAS, webkit.PATCHES, webkit.patches()])
+        self.assertEqual(build[:10], ["sh", "-c", webkit.CROSS, GEN + "/wk-built", "wpe-release-pgo-gen", webkit.configuration(pgo.instrumented(webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), self.w.confs["rpi5"]), "linux", self.w.confs["rpi5"]), "/home/u/wk", OUT), T, webkit.YOCTO_EXTRAS, webkit.PATCHES, webkit.patches()])
         self.assertIn("WEBKIT_OUTPUTDIR=" + GEN, build)
         self.assertIn("--cross-target=" + T, build)
         self.assertTrue(build[-1].endswith(" -DENABLE_LLVM_PROFILE_GENERATION=ON"), build[-1])
@@ -261,7 +262,7 @@ class InTheTasks(OnABoard):
         self.assertTrue(build[-1].endswith(" -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/merged.profdata -DLTO_MODE=full %s" % (BASE, pgo.LINK.replace('"', "'"))), build[-1])
         self.assertIn("-DCMAKE_SHARED_LINKER_FLAGS='-fuse-ld=lld -Wl,-z,now'", build[-1])
         self.assertNotIn("PROFILE_GENERATION", build[-1])
-        self.assertEqual(self.m.files[USE + "/wk-built"], "%s wpe-release-pgo %s\n%s 0123\nprofile merged.profdata:%s\n" % (HEAD, webkit.patches(), T, SHA))
+        self.assertEqual(self.m.files[USE + "/wk-built"], "%s wpe-release-pgo %s %s\n%s 0123\nprofile merged.profdata:%s\n" % (HEAD, webkit.configuration(pgo.Build(self.w.inv("lin", {}, None, None), self.w.workspace("x", on="lin"), webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), self.w.confs["rpi5"]), self.w.confs["rpi5"]).done(), "/home/u/wk", OUT), webkit.patches(), T, SHA))
         self.assertEqual(deploy[:4], ["sh", "-c", slot.PUSH, USE])
         self.assertEqual(remote(deploy)[1], ["sh", "-c", slot.LAND, slot.path("x", "wpe-release-pgo")])
         self.assertEqual(self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"], self.m.files[USE + "/wk-built"])

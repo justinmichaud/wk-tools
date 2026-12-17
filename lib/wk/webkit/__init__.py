@@ -229,8 +229,8 @@ APPLY = ('pr=; for w in $l; do git apply --numstat "$d/${w%%:*}" | cut -f3 | whi
          'pr="$pr${pr:+ }$w"; done; ')
 # The commit is read as the build starts, and written once it has built, with the patches it was built with: a
 # checkout changed under a running build is not what it built.
-RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 d=$2 l=$3; shift 3; ' + APPLY
-          + '"$@" || exit; printf "%s %s%s\\n" "$c" "$p" "${pr:+ $pr}" >"$f"')
+RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 h=$2 d=$3 l=$4; shift 4; ' + APPLY
+          + '"$@" || exit; printf "%s %s %s%s\\n" "$c" "$p" "$h" "${pr:+ $pr}" >"$f"')
 
 
 YOCTO_TREE = "Tools/yocto/"
@@ -264,11 +264,11 @@ def same_patches(recorded, preset=None):
     return len(now) == len(then) and all(a == b or b == a.split(":")[0] + ":skipped" for a, b in zip(now, then))
 
 
-def current(record, head, preset=None):
-    """Whether a build's record (`record`'s) is of the commit `head` with wk's patches as they are for `preset`: the
-    products guard's judgement (wk.bench.guards.built), which a PGO phase reads of its own products before building
-    (wk.bench.pgo)."""
-    return record is not None and record[0] == head and same_patches(record[2], preset)
+def current(record, head, preset=None, config=None):
+    """Whether a build's record (`record`'s) is of the commit `head` with wk's patches as they are for `preset`, and, where
+    `config` is given, of that configuration: the products guard's judgement (wk.bench.guards.built), which a PGO phase
+    reads of its own products before building (wk.bench.pgo)."""
+    return record is not None and record[0] == head and same_patches(record[2], preset) and (config is None or record[3] == config)
 
 
 def built(preset, out):
@@ -276,20 +276,34 @@ def built(preset, out):
     return "%s/%s" % (output(preset, out), BUILT)
 
 
-def recorded(preset, out, argv):
+def configuration(preset, home, out):
+    """What a build of `preset` is configured with, as one word: a hash of its argv (build_argv: the script, its flags, the
+    CMake arguments, the environment) with the job count out of it. Recorded in `built` and read by a PGO chain before
+    it resumes at a later phase (wk.bench.pgo): products built with other flags are not these (moose, 2026-12-16,
+    TOOLING-ISSUES.md 22: a chain typed again after the cross build's flags were fixed would have collected on the
+    uninstrumented build its record called current)."""
+    return hashlib.sha256(" ".join(build_argv(preset, home, out, 0)).encode()).hexdigest()[:12]
+
+
+def recorded(preset, home, out, argv):
     """`argv`, a build run in the checkout after wk's patches are applied to it, and once it has succeeded the commit it
-    built, the preset and the patches in `built`: `<sha> <preset> [<patch>:<sha256> ...]`, and for a cross build the
-    SDK's version line after it (CROSS). A failed build leaves the last one's record, which is of the products still
-    there."""
+    built, the preset, its configuration and the patches in `built`: `<sha> <preset> <configuration> [<patch>:<sha256> ...]`,
+    and for a cross build the SDK's version line after it (CROSS). A failed build leaves the last one's record, which is
+    of the products still there."""
     if target(preset):
-        return ["sh", "-c", CROSS, built(preset, out), preset.name, target(preset), YOCTO_EXTRAS, PATCHES, patches(preset)] + list(argv)
-    return ["sh", "-c", RECORD, built(preset, out), preset.name, PATCHES, patches(preset)] + list(argv)
+        return ["sh", "-c", CROSS, built(preset, out), preset.name, configuration(preset, home, out), target(preset), YOCTO_EXTRAS, PATCHES, patches(preset)] + list(argv)
+    return ["sh", "-c", RECORD, built(preset, out), preset.name, configuration(preset, home, out), PATCHES, patches(preset)] + list(argv)
 
 
 def record(text):
-    """(the commit, the preset, the patches as `patches` says them) a `built` file names on its first line, or None."""
+    """(the commit, the preset, the patches as `patches` says them, the configuration) a `built` file names on its first
+    line, or None. A record from before configurations were written, and an image's, name none ("")."""
     words = (text or "").split("\n", 1)[0].split()
-    return (words[0], words[1], " ".join(words[2:])) if len(words) >= 2 else None
+    if len(words) < 2:
+        return None
+    rest = words[2:]
+    config = rest.pop(0) if rest and ":" not in rest[0] else ""
+    return (words[0], words[1], " ".join(rest), config)
 
 
 # An image's build (PLAN.md K21b-2), in the checkout. wk's patches are applied first, as for every build (APPLY): one
@@ -345,11 +359,11 @@ printf '%s %s%s\n%s\n%s\n' "$c" "$p" "${pr:+ $pr}" "$(cat "$wd/.target-info-vers
 # image's. build-webkit builds the SDK itself when it is missing (webkitdirs.pm, determineArchitecture: the helper's
 # --build-toolchain before anything else), with the extras the environment names.
 CROSS = r"""c=$(git rev-parse HEAD) || exit
-built=$0 p=$1 t=$2 from=$3 d=$4 l=$5
-shift 5
+built=$0 p=$1 h=$2 t=$3 from=$4 d=$5 l=$6
+shift 6
 """ + APPLY + PLACE + r""""$@" || exit
 v=$(cat "WebKitBuild/CrossToolChains/$t/.target-info-version") || exit
-printf '%s %s%s\n%s\n' "$c" "$p" "${pr:+ $pr}" "$v" > "$built"
+printf '%s %s %s%s\n%s\n' "$c" "$p" "$h" "${pr:+ $pr}" "$v" > "$built"
 """
 # A Buildroot image's build (PLAN.md K21b-9), in the checkout, wk's patches applied first. The build host is a container
 # of its own (lib/wk/bench/buildroot/Containerfile: Ubuntu 22.04 and the fork at its pin), made by the host's podman,

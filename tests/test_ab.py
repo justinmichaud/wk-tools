@@ -361,9 +361,9 @@ class ABoardsChainThroughTheCommands(unittest.TestCase):
         self.assertEqual([(t["label"], t["group"], t["dependencies"]) for t in sorted(w.pueue["lin"].tasks.values(), key=lambda t: t["id"])], [
             ("aa-rpi5-a:build:image-rpi5-64", "build", []), ("aa-rpi5-a:flash:rpi5", "rpi5", [0]),
             ("aa-rpi5-b:build:image-rpi5-64", "build", []), ("aa-rpi5-b:flash:rpi5", "rpi5", [2]),
-            ("aa-rpi5-a:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-a:build:wpe-release-pgo:collect", "rpi5", [4]),
+            ("aa-rpi5-a:build:wpe-release-pgo:gen", "build", [0, 1]), ("aa-rpi5-a:build:wpe-release-pgo:collect", "rpi5", [4]),
             ("aa-rpi5-a:build:wpe-release-pgo:use", "build", [5]),
-            ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", []), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [7]),
+            ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", [2, 3]), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [7]),
             ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [8]),
             ("aa-rpi5-a:bench:js3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9]), ("aa-rpi5-a:bench:sp3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9])])
         self.assertEqual(added(w, "lin")[10:], [["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,

@@ -136,7 +136,7 @@ class TestTheScript(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.out)), ["sdcard.img", "wk-built"])
         built = self.read(self.out + "/wk-built")
         self.assertEqual(built, "%s image-rpi3-32-buildroot\n%s raspberrypi3_wpe_2_46_cog_defconfig\nsdcard.img\n" % (self.sha, FORK))
-        self.assertEqual(webkit.record(built), (self.sha, "image-rpi3-32-buildroot", ""))
+        self.assertEqual(webkit.record(built), (self.sha, "image-rpi3-32-buildroot", "", ""))
         self.assertEqual(sorted(os.listdir(self.cache)), ["ccache", "downloads"])
 
     def test_a_container_that_exists_is_not_built_again(self):

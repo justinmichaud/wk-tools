@@ -48,7 +48,8 @@ class TestTheBuild(unittest.TestCase):
         self.assertEqual(w.pueue["lin"].tasks[0]["label"], "x:build:wpe-release")
         self.assertEqual([c for c in r.calls if c.startswith("[pi]")], [], "nothing on the board")
         self.assertEqual([parts(line)[0] for line in added(w, "lin")], [[
-            "fake-exec", "x", SRC, "sh", "-c", webkit.CROSS, PRODUCTS + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
+            "fake-exec", "x", SRC, "sh", "-c", webkit.CROSS, PRODUCTS + "/wk-built", "wpe-release",
+            webkit.configuration(webkit.cross(webkit.resolve("wpe-release", "linux"), w.confs["pi"]), HOME, OUT), "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
             webkit.PATCHES, webkit.patches(), "env", "CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=" + PRODUCTS] + webkit.linux_ccache(OUT) + [
             "NUMBER_OF_PROCESSORS=13", "WEBKIT_NINJA_LINK_MAX=1", "WEBKIT_CROSS_IMAGE_EXTRAS=bench+ab",
             "DL_DIR=%s/cache/yocto/downloads" % HOME, "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
@@ -86,7 +87,7 @@ class TestTheBuild(unittest.TestCase):
         r = w.wk("build", "x", "wpe-release", "--on", "old", "--detach")
         self.assertEqual(r.err.splitlines()[0], "==> x:build:wpe-release: 13 jobs at 4608 MB each", "sized as a port's compile")
         line = parts(added(w, "lin")[0])[0]
-        self.assertEqual(line[6:10], [OUT + "/WPE/Release_rpi3-32bits-mesa/wk-built", "wpe-release", "rpi3-32bits-mesa", webkit.YOCTO_EXTRAS])
+        self.assertEqual(line[6:8] + line[9:11], [OUT + "/WPE/Release_rpi3-32bits-mesa/wk-built", "wpe-release", "rpi3-32bits-mesa", webkit.YOCTO_EXTRAS])
         self.assertIn("--cross-target=rpi3-32bits-mesa", line)
 
     def test_with_no_preset_it_repeats_the_last_one_for_the_board(self):
@@ -148,7 +149,7 @@ class TestTheScript(unittest.TestCase):
         self.out = self.tmp + "/build/WPE/Release_rpi5-64bits-mesa"
         d, l = patches(src, env) if patches else (self.tmp + "/no-patches", "")
         argv = ["env", "WEBKIT_OUTPUTDIR=" + self.out, "Tools/Scripts/build-webkit", "--wpe", "--release", "--cross-target=rpi5-64bits-mesa"]
-        r = subprocess.run(["sh", "-c", webkit.CROSS, self.out + "/wk-built", "wpe-release", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
+        r = subprocess.run(["sh", "-c", webkit.CROSS, self.out + "/wk-built", "wpe-release", "c0ffee000000", "rpi5-64bits-mesa", webkit.YOCTO_EXTRAS,
                             d, l] + argv,
                            cwd=src, env=env, capture_output=True, text=True)
         return r, src
@@ -173,8 +174,8 @@ class TestTheScript(unittest.TestCase):
             self.assertEqual(f.read(), "--wpe --release --cross-target=rpi5-64bits-mesa\n")
         with open(self.out + "/wk-built") as f:
             built = f.read()
-        self.assertEqual(built, "%s wpe-release\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\n" % self.sha)
-        self.assertEqual(webkit.record(built), (self.sha, "wpe-release", ""))
+        self.assertEqual(built, "%s wpe-release c0ffee000000\nrpi5-64bits-mesa 0123456789abcdef0123456789abcdef\n" % self.sha)
+        self.assertEqual(webkit.record(built), (self.sha, "wpe-release", "", "c0ffee000000"))
 
     def test_a_failed_build_writes_no_record(self):
         r, _ = self.cross(exit=1)

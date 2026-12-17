@@ -128,13 +128,13 @@ def main(args, inv):
         return 0
     after = slot.deploy(webkit.products(preset, out), args.board, slot.path(ws.name, preset.name)) if args.board else None
     return launch.start(inv, ws, preset, "build", args.detach,
-                        lambda jobs: webkit.recorded(preset, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)
+                        lambda jobs: webkit.recorded(preset, inv.wk_home, out, webkit.build_argv(preset, inv.wk_home, out, jobs)), after)
 
 
 def already(inv, ws, preset, board):
     """A profile-guided build that is done and recorded (PLAN.md K21c): its measured products' `wk-built` is complete (the
     use phase ends it with the profile's line) and of the workspace's HEAD with wk's patches as they are (the products
-    guard's judgement), and for a board the slot holds that record to the byte (its deploy copied it beside the manifest
+    guard's judgement) and the measured build's configuration as it is, and for a board the slot holds that record to the byte (its deploy copied it beside the manifest
     it checked). Then nothing is queued, and a re-typed `wk ab` keeps the build it has. A phase that failed leaves no
     complete record, so the chain runs again from its first phase. The line that says so, or None."""
     out = ws.path + "/build"
@@ -143,7 +143,8 @@ def already(inv, ws, preset, board):
     if record is None or not any(line.startswith("profile ") for line in text.splitlines()):
         return None
     head = inv.here.run(["git", "-C", ws.path + "/src", "rev-parse", "HEAD"])
-    if not head.ok or not webkit.current(record, head.out.strip(), preset):
+    done = pgo.Build(inv, ws, preset, board).done()
+    if not head.ok or not webkit.current(record, head.out.strip(), preset, webkit.configuration(done, inv.wk_home, out)):
         return None
     where = webkit.output(preset, out)
     if board:

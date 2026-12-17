@@ -68,7 +68,7 @@ class Pgo(unittest.TestCase):
             where = built.rsplit("/", 1)[0]
             for path in (where + "/jsc", where + "/bin/jsc", where + "/Release/MiniBrowser.app"):
                 self.m.files[path] = ""
-            self.m.files[built] = "%s %s %s\n" % (HEAD, preset, cmd[6])
+            self.m.files[built] = "%s %s %s %s\n" % (HEAD, preset, cmd[5], cmd[7])
         if cmd[:3] == ["sh", "-c", pgo.SHOW]:
             return summary(self.functions)
         if "run-benchmark" in cmd[0]:
@@ -115,9 +115,15 @@ class TestAJscBuild(Pgo):
     def test_built_already_of_this_commit_with_its_profile_it_queues_nothing_and_a_phase_that_failed_queues_the_chain(self):
         self.m.on(("fake-exec",), PROBE)
         self.m.on(("git", "-C", OUT[:-len("/build")] + "/src", "rev-parse", "HEAD"), HEAD + "\n")
-        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
+        done = pgo.Build(self.w.inv("mac", {}, None, None), self.w.workspace("x", on="mac"), webkit.resolve("jsc-release-pgo", "mac")).done()
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s %s\nprofile default.profdata:abc\n" % (HEAD, webkit.configuration(done, "/home/u/wk", OUT), webkit.patches(webkit.resolve("jsc-release", "linux")))
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
         self.assertEqual((r.code, r.plan), (0, []))
+        # A record from before configurations were written, or of other flags (TOOLING-ISSUES.md 22): the chain.
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s %s\nprofile default.profdata:abc\n" % (HEAD, "0" * 12, webkit.patches(webkit.resolve("jsc-release", "linux")))
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
         self.assertIn("==> x: jsc-release-pgo is built already, of %s with its profile (%s/cmake-mac/Release-pgo): nothing queued\n" % (HEAD[:12], OUT), r.err)
         # No profile line: the use phase did not end, so the chain runs again from gen.
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
@@ -129,7 +135,13 @@ class TestAJscBuild(Pgo):
     def test_typed_again_the_chain_resumes_where_the_record_stands_at_the_collection_or_the_measured_build(self):
         self.m.on(("fake-exec",), PROBE)
         gen, base = OUT + "/cmake-mac/Release-gen", OUT + "/cmake-mac/Release.pgo"
-        record = "%s jsc-release-pgo-gen %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
+        config = webkit.configuration(pgo.instrumented(webkit.resolve("jsc-release-pgo", "mac"), "mac"), "/home/u/wk", OUT)
+        # Instrumented products recorded with other flags, or before configurations were written: the whole chain
+        # (moose, 2026-12-16, TOOLING-ISSUES.md 22: the cross build's flags fixed, the uninstrumented gen products still "current").
+        for stale in ("%s jsc-release-pgo-gen %s\n", "%s jsc-release-pgo-gen 000000000000 %s\n"):
+            self.m.files[gen + "/wk-built"] = stale % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux")))
+            self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        record = "%s jsc-release-pgo-gen %s %s\n" % (HEAD, config, webkit.patches(webkit.resolve("jsc-release", "linux")))
         self.m.files[gen + "/wk-built"] = record
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
         self.assertEqual([line.split(": ")[0].split()[-1] for line in r.plan], ["x:build:jsc-release-pgo:collect", "x:build:jsc-release-pgo:use"])
@@ -274,7 +286,8 @@ class TestAMacBuild(Pgo):
 
     def test_products_whose_record_is_of_this_build_are_kept_for_the_incremental_build(self):
         gen = OUT + "/Release-gen"
-        self.stale(gen, "%s mac-release-pgo-gen %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release", "linux"))))
+        self.stale(gen, "%s mac-release-pgo-gen %s %s\n" % (HEAD, webkit.configuration(pgo.instrumented(webkit.resolve("mac-release-pgo", "mac"), "mac"), "/home/u/wk", OUT),
+                                                        webkit.patches(webkit.resolve("jsc-release", "linux"))))
         r = self.build("mac-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)
         self.assertNotIn("removed", r.out)
