@@ -1879,13 +1879,25 @@ names it; the two files stay untracked until the person removes them. Done in co
 
 - [ ] **D1. The Pi 5's A/A again**, after the deploy to moose: patch 0003 (the driver terminates the browser before
       killing it) is what the collection waits on; the chain runs from gen once more (its records name no
-      configuration). `wk ab aa <sha> <sha> --machines rpi5`, typed on ante or moose.
-- [ ] **D2. The Mac items live on tolken:** the panel's text (its script is faked in tests), DerivedData with `wk rm`,
-      the whole jsc suite through CMake, the cpu over a leg, a void leg per round.
-- [ ] **D3. Decide:** TOOLING-ISSUES.md 1 (JSC options per arm: `--env-a/--env-b`, or a commit per variant as now) and
-      15 (`wk board run <board> -- <argv>`, read-only); extra-tooling-issues.md 16 (build the port preset first on a Mac
-      so its errors come first), 18 (a doctor row for another application's visible windows), 21 (pooling legs across
-      runs of the same builds).
+      configuration). Typed on moose 2026-12-17 16:2x: `wk ab aa 96cc5027 96cc5027 --machines rpi5 --suites sp3`
+      (tasks 130 to 140). Its result goes in STATUS.md.
+- [ ] **D2. The Mac items live on tolken:** the panel's text (its script is faked in tests), the windows row (D3,
+      below), DerivedData with `wk rm`, the whole jsc suite through CMake, the cpu over a leg, a void leg per round.
+- [x] **D3. Decided (2026-12-17):**
+      - TOOLING-ISSUES.md 15, done: `wk board run <board> -- <argv>`, `wk --on` for a board, typed on its builder, printed
+        under --dry-run (a state change: anything can be typed).
+      - extra-tooling-issues.md 18, done in part: a `windows` guard row on a Mac, bad when another application's
+        ordinary window is on screen (a Safari window covered MiniBrowser, macOS reported it occluded, SP3 waited
+        forever), its fix hiding those applications before a benchmark as panels' dismisses notifications. Not done:
+        failing fast on "window occluded 1" in MiniBrowser's log (the row keeps the case from starting; a window
+        opened during a leg voids it at the leg's end, as a panel does).
+      - TOOLING-ISSUES.md 1 (JSC options per arm), not done: a feature, not a defect; a commit per variant is the way
+        and it keeps the arms' builds what the report names. Open to the person.
+      - extra-tooling-issues.md 16 (the port preset built before jsc on a Mac), not done: an order preference; the
+        errors it hides surface when the gen step compiles them whichever comes first, and a failed task now notifies
+        (extra-tooling-issues.md 10). A non-PGO compile before the chain doubles a Mac's build time.
+      - extra-tooling-issues.md 21 (legs pooled across runs), not done: a statistics feature outside upstream's
+        compare-results, and the void rule now keeps a run with a void leg per round. Open to the person.
 
 ## Not planned
 
