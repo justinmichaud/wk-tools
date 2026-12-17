@@ -248,6 +248,16 @@ class TestStop(unittest.TestCase):
         self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()],
                          [("x:build:jsc-release-pgo:gen", "Killed")])
 
+    def test_a_workspace_named_its_tasks_alone_are_killed(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 8): `wk stop --tasks` would have killed every A/B's tasks on the server.
+        w = busy()
+        r = w.wk("stop", "y", stdin="y\n", tty=True)
+        self.assertEqual((r.code, r.err), (0, "kill 1 task(s) of y on lin (y:build:gtk-debug)? [y/N] "))
+        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1"])
+        self.assertEqual([t["label"] for t in w.pueue["lin"].tasks.values()], ["x:build:jsc-release"])
+        r = w.wk("stop", "y")
+        self.assertEqual((r.code, r.err), (0, "==> no task of y is queued or running on lin\n"))
+
     def test_declined_or_without_a_terminal_nothing_is_killed(self):
         w = busy()
         self.assertEqual([(r.code, r.effects) for r in (w.wk("stop", "--tasks", stdin="n\n", tty=True), w.wk("stop", "--tasks"))], [(1, []), (4, [])])
@@ -258,7 +268,7 @@ class TestStop(unittest.TestCase):
 
     def test_bare_it_is_refused_with_the_usage(self):
         r = world().wk("stop")
-        self.assertEqual((r.code, r.err), (1, "error: say what to stop: --tasks\nusage: wk stop [--tasks]\n"))
+        self.assertEqual((r.code, r.err), (1, "error: say what to stop: a workspace, `wk stop <ws>`, or --tasks for every task\nusage: wk stop [<ws>] [--tasks]\n"))
 
     def test_it_converges_killed_at_any_point_and_its_dry_run_is_its_plan(self):
         converges(self, busy, "stop", "--tasks", "--yes")

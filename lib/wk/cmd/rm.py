@@ -1,6 +1,6 @@
 """Remove a workspace: its container, its checkout and its build; then its name is released with the controller.
 
-Refused while a task of the workspace is queued or running, and while a `wk new` is making it. Its one question
+Refused while a task of the workspace is queued or running (`wk stop <ws>` ends them), and while a `wk new` is making it. Its one question
 names what the removal would lose: the files of the tree that are not committed, and the commits on no remote with
 their branches. A name this server holds with no workspace here, which a removal killed before its release leaves,
 is released. Its ended tasks and their logs go, but a build or test the rest guard still counts (guards.resting), which
@@ -32,8 +32,8 @@ def main(args, inv):
         barrier("a `wk new %s` is making it on %s: wait for it to end" % (ws.name, ws.server), BUSY)
     tasks = [t for t in inv.tasks(inv.here).status() if not t.ended and t.ws == ws.name]
     if tasks:
-        barrier("workspace %s has a %s task (%s): wait for it, or end it with `wk stop --tasks`"
-                % (ws.name, tasks[0].state, tasks[0].label), BUSY)
+        barrier("workspace %s has a %s task (%s): wait for it, or end it with `wk stop %s`"
+                % (ws.name, tasks[0].state, tasks[0].label, ws.name), BUSY)
     lost = lifecycle.unsaved(inv.here, ws)
     confirm("remove workspace %s on %s, with its checkout and its build%s?" % (ws.name, ws.server, lost and ", and with them " + lost))
     lifecycle.wipe(inv, inv.here, ws)

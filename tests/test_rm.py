@@ -83,7 +83,7 @@ class TestRm(unittest.TestCase):
             w.tasks("lin").tasks.append(seams.Task(0, label, "build", state, "make"))
             r = w.wk("rm", "x", "--yes")
             self.assertEqual((r.code, r.effects), (2, []))
-            self.assertIn("error: workspace x has a %s task (%s): wait for it, or end it with `wk stop --tasks`\n" % (state, label), r.err)
+            self.assertIn("error: workspace x has a %s task (%s): wait for it, or end it with `wk stop x`\n" % (state, label), r.err)
 
     def test_an_ended_task_and_another_workspaces_task_do_not(self):
         self.w.tasks("lin").tasks += [seams.Task(0, "x:build", "build", seams.DONE, "make", 0),
