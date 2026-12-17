@@ -48,6 +48,18 @@ class Run(unittest.TestCase):
         r = self.w.wk("board", "run", "lin", "--", "true")
         self.assertEqual((r.code, r.err, r.calls), (1, "error: lin is a Linux server, not a bench board: the boards are four, pi\n", []))
 
+    def test_a_benchmark_on_the_board_locks_it_out_and_force_crosses_that(self):
+        id = self.w.tasks("lin").add(["wk"], "x:bench:sp3", group="pi")
+        r = self.w.wk("board", "run", "pi", "--", "df")
+        self.assertEqual((r.code, r.err), (1, "error: a benchmark owns pi: x:bench:sp3 runs (task %d), and `wk board run` would run beside it, in "
+                                              "its numbers; `wk status --wait` is its end\n    --force crosses this\n" % id))
+        self.assertEqual(self.w.machines["pi"].calls, [])
+        self.w.machines["pi"].on(("df",), "ok\n")
+        self.assertEqual(self.w.wk("board", "run", "pi", "--force", "--", "df").code, 0)
+        self.w.tasks("lin").add(["wk"], "x:build:wpe-release-pgo:collect", group="four")
+        self.w.machines["four"].on(("df",), "ok\n")
+        self.assertEqual(self.w.wk("board", "run", "four", "--", "df").code, 0, "a collection owns nothing")
+
     def test_a_board_that_does_not_answer_is_the_machine_layers_refusal(self):
         self.w.machines["pi"].down = True
         r = self.w.wk("board", "run", "pi", "--", "true")

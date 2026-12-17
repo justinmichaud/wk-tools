@@ -8,7 +8,9 @@ on the board on this terminal when there is one, its output is this command's, a
 
 Anything can be typed, so it is a state change: under --dry-run it is printed and not typed. A board that does not
 answer is refused as any machine that does not answer is: nothing probes it first (`wk board boot <board>` waits for
-one). What it is for (TOOLING-ISSUES.md 15, the Pi 5 session of 2026-12-16): a look at a board with wk and no password
+one). While a benchmark owns the board (its task runs in the board's group) it is refused, as `wk doctor --on <board>`
+is: whatever is typed runs beside the leg, in its numbers; `--force` crosses that. A collection owns nothing: it is a
+build's phase, not a measurement. What it is for (TOOLING-ISSUES.md 15, the Pi 5 session of 2026-12-16): a look at a board with wk and no password
 typed by hand: whether its image holds `chronyc` (`wk board run rpi5 -- which chronyc`), a slot's `df`, `wk-ab slot`.
 
 Exit code: the command's."""
@@ -16,7 +18,7 @@ Exit code: the command's."""
 from wk.core.decl import Command
 from wk.core.errors import Usage
 
-COMMAND = Command(on=("linux",), takes=("board",), board=True, tail=True)
+COMMAND = Command(on=("linux",), takes=("board",), board=True, tail=True, runs=True)
 
 
 def main(args, inv):
