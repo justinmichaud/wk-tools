@@ -1,7 +1,7 @@
 {
   "mirror": "WebKit.git",
   "upstream": "https://github.com/WebKit/WebKit.git",
-  "branches": ["main"],
+  "branches": ["main", "webkitglib/2.52"],
   "fork": "https://github.com/justinmichaud/WebKit.git",
   "wpe": "https://github.com/WebPlatformForEmbedded/WPEWebKit.git",
   "forkwpe": "https://github.com/justinmichaud/WPEWebKit.git",

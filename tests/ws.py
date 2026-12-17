@@ -12,6 +12,7 @@ from wk.workspace import mirror
 HOME = "/home/u/wk"
 MIRROR = HOME + "/git/WebKit.git"
 UPSTREAM = "https://github.com/WebKit/WebKit.git"
+B = "webkitglib/2.52"       # the release branch the mirror holds beside main (the person, 2026-12-16: "fetch other branches")
 SRC = HOME + "/ws/x/src"
 CLONE = "[lin] git clone --no-tags -c fetch.writeCommitGraph=false -c gc.writeCommitGraph=false -c checkout.workers=0 -c 'remote.origin.fetch=+refs/remotes/*:refs/remotes/*' %s %s" % (MIRROR, SRC)
 FETCH = ["[lin] git -C %s fetch --multiple --prune --jobs=4 origin wpe fork forkwpe" % MIRROR,
@@ -20,6 +21,7 @@ LOCK = "[lin] lock %s/ws/x/.making" % HOME
 MAKE = [CLONE,
         "[lin] git -C %s remote set-url origin %s" % (SRC, UPSTREAM),
         "[lin] git -C %s config --replace-all remote.origin.fetch +refs/heads/main:refs/remotes/origin/main" % SRC,
+        "[lin] git -C %s config --add remote.origin.fetch +refs/heads/%s:refs/remotes/origin/%s" % (SRC, B, B),
         ] + ["[lin] git -C %s %s" % (SRC, words) for name, url in mirror.REMOTES
              for words in ("remote add %s %s" % (name, url), "config remote.%s.tagOpt --no-tags" % name)] + [
         "[lin] mkdir -p %s/ws/x/build" % HOME,

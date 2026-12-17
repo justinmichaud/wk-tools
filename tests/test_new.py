@@ -45,7 +45,7 @@ class TestNew(unittest.TestCase):
     def test_a_mirror_that_was_never_fetched_is_refused_naming_setup(self):
         self.w.machines["lin"].on(("git", "-C", MIRROR, "rev-parse"), Result(128))
         r = self.w.wk("new", "x")
-        self.assertEqual((r.code, r.err, r.effects), (1, "==> fetching the mirror from GitHub\nerror: the mirror on lin lacks a branch of main: "
+        self.assertEqual((r.code, r.err, r.effects), (1, "==> fetching the mirror from GitHub\nerror: the mirror on lin lacks a branch of main, webkitglib/2.52: "
                                                          "`wk machine setup lin` makes it\n", [RESERVE, LOCK] + FETCH))
 
     def test_a_mirror_that_cannot_be_fetched_is_a_barrier_and_forced_the_clone_is_of_the_mirror_as_it_is(self):

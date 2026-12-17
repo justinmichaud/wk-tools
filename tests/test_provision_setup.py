@@ -785,8 +785,11 @@ class TestWhatAWorkstationIsGiven(unittest.TestCase):
                 os.chmod(path + "/Tools/Scripts/git-webkit", 0o755)
                 run("add", "Tools", cwd=path)
             run("commit", "--quiet", "--allow-empty", "-m", "of " + name, cwd=path)
+        for branch in PROJECT["branches"][1:]:
+            run("-C", ups["origin"], "branch", branch)
         run("init", "--quiet", "--bare", store)
-        run("-C", store, "fetch", "--quiet", ups["origin"], "+refs/heads/main:refs/heads/main")
+        for branch in PROJECT["branches"]:
+            run("-C", store, "fetch", "--quiet", ups["origin"], "+refs/heads/%s:refs/heads/%s" % (branch, branch))
         run("-C", store, "symbolic-ref", "HEAD", "refs/heads/main")
         for name, _ in mirror.REMOTES:
             run("-C", store, "fetch", "--quiet", ups[name], "+refs/heads/*:refs/remotes/%s/*" % name)

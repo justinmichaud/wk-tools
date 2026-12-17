@@ -18,6 +18,9 @@ INIT = "[lin] git init --bare --quiet %s" % MIRROR
 CONFIG = "[lin] write %s/config" % MIRROR
 
 
+B = "webkitglib/2.52"
+
+
 class TestMirror(unittest.TestCase):
     def setUp(self):
         self.w = World(here="lin")
@@ -27,13 +30,13 @@ class TestMirror(unittest.TestCase):
     def test_it_is_a_bare_repository_that_never_repacks_fetches_no_tags_and_only_the_named_branches(self):
         self.assertEqual(mirror.CONFIG, '[core]\n\trepositoryformatversion = 0\n\tbare = true\n[gc]\n\tauto = 0\n\twriteCommitGraph = false\n'
                          '[fetch]\n\twriteCommitGraph = false\n[remote "origin"]\n\turl = https://github.com/WebKit/WebKit.git\n'
-                         '\ttagOpt = --no-tags\n\tfetch = +refs/heads/main:refs/heads/main\n'
+                         '\ttagOpt = --no-tags\n\tfetch = +refs/heads/main:refs/heads/main\n\tfetch = +refs/heads/%s:refs/heads/%s\n'
                          '[remote "wpe"]\n\turl = https://github.com/WebPlatformForEmbedded/WPEWebKit.git\n\ttagOpt = --no-tags\n'
                          '\tfetch = +refs/heads/*:refs/remotes/wpe/*\n\tfollowRemoteHEAD = never\n'
                          '[remote "fork"]\n\turl = https://github.com/justinmichaud/WebKit.git\n\ttagOpt = --no-tags\n'
                          '\tfetch = +refs/heads/*:refs/remotes/fork/*\n\tfollowRemoteHEAD = never\n'
                          '[remote "forkwpe"]\n\turl = https://github.com/justinmichaud/WPEWebKit.git\n\ttagOpt = --no-tags\n'
-                         '\tfetch = +refs/heads/*:refs/remotes/forkwpe/*\n\tfollowRemoteHEAD = never\n')
+                         '\tfetch = +refs/heads/*:refs/remotes/forkwpe/*\n\tfollowRemoteHEAD = never\n' % (B, B))
         self.assertEqual(mirror.where("/srv/wk"), "/srv/wk/git/WebKit.git")
 
     def test_configure_makes_it_and_writes_the_whole_config_once(self):
@@ -62,7 +65,7 @@ class TestRealGit(unittest.TestCase):
         self.up, self.store = self.home + "/upstream", mirror.where(self.home)
         who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.org"}
         for argv in (["init", "--quiet", "--initial-branch", "main", self.up], ["-C", self.up, "commit", "--quiet", "--allow-empty", "-m", "one"],
-                     ["-C", self.up, "tag", "v1"], ["-C", self.up, "branch", "side"]):
+                     ["-C", self.up, "tag", "v1"], ["-C", self.up, "branch", "side"], ["-C", self.up, "branch", B]):
             self.assertEqual(self.m.run(["git"] + argv, env=who).err, "")
         # The other remotes, each a repository of its own with a branch of its name and a tag.
         self.others = {name: self.home + "/" + name for name, _ in mirror.REMOTES}
@@ -89,7 +92,7 @@ class TestRealGit(unittest.TestCase):
         self.assertFalse(mirror.fetched(self.m, self.home))
         mirror.fetch(self.m, self.home)
         self.assertTrue(mirror.fetched(self.m, self.home))
-        refs = ["refs/heads/main", "refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/wpe/wpe-work"]
+        refs = ["refs/heads/main", "refs/heads/" + B, "refs/remotes/fork/fork-work", "refs/remotes/forkwpe/forkwpe-work", "refs/remotes/wpe/wpe-work"]
         self.assertEqual(self.git("-C", self.store, "for-each-ref", "--format=%(refname)").split(), refs)
         self.assertEqual(self.git("-C", self.store, "symbolic-ref", "HEAD"), "refs/heads/main")
         # A branch made upstream after that fetch: `wk new` fetches the mirror first, so the checkout has it.
@@ -103,7 +106,7 @@ class TestRealGit(unittest.TestCase):
         # Every remote is wired to GitHub and fetched as the clone ends: its branches are there, and no tag.
         self.assertEqual(self.git("-C", src, "for-each-ref", "--format=%(refname)").split(),
                          ["refs/heads/main", "refs/remotes/fork/fork-work", "refs/remotes/fork/late", "refs/remotes/forkwpe/forkwpe-work",
-                          "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/wpe/wpe-work"])
+                          "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/" + B, "refs/remotes/wpe/wpe-work"])
         self.assertEqual(self.git("-C", src, "log", "--format=%s", "-1", "wpe/wpe-work"), "of wpe")
         self.assertEqual([self.git("-C", src, "remote", "get-url", name) for name, _ in mirror.REMOTES], [url for _, url in mirror.REMOTES])
         # Its origin, read from the config git wrote, is what says the workspace is WebKit's.
@@ -116,7 +119,8 @@ class TestRealGit(unittest.TestCase):
         self.assertTrue(self.linked(self.store + "/objects", src + "/.git/objects"))
         self.assertEqual(self.git("-C", src, "config", "--get", "remote.origin.url"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "origin"), "https://github.com/WebKit/WebKit.git")
-        self.assertEqual(self.git("-C", src, "config", "--get-all", "remote.origin.fetch"), "+refs/heads/main:refs/remotes/origin/main")
+        self.assertEqual(self.git("-C", src, "config", "--get-all", "remote.origin.fetch"),
+                         "+refs/heads/main:refs/remotes/origin/main\n+refs/heads/%s:refs/remotes/origin/%s" % (B, B))
         self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "origin"), "https://github.com/WebKit/WebKit.git")
         self.assertEqual(self.git("-C", src, "remote", "get-url", "--push", "fork"), "https://github.com/justinmichaud/WebKit.git")
         self.assertEqual([self.git("-C", src, "config", "--get", key) for key in
