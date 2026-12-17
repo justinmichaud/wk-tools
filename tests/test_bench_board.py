@@ -229,7 +229,7 @@ class TheVoids(OnABoard):
         self.assertEqual((r.code, len(count)), (1, 3))
         summary = self.m.files[self.run_dir() + "/summary.txt"]
         self.assertEqual([line.split(" (")[0] for line in summary.splitlines()[1:3]], ["VOID: leg 1-A", "VOID: leg 1-A"])
-        self.assertIn("NOT MEASURED: two legs were void", summary)
+        self.assertIn("NOT MEASURED: 2 legs were void, more than the run's 1 rounds", summary)
         self.assertEqual(self.pi.chronyd, "active", "restored all the same")
 
     def test_a_voiding_kernel_line_during_a_leg_voids_it_and_is_kept(self):
@@ -394,6 +394,19 @@ class TheGroupAndTheLockout(OnABoard):
 
 
 class TheDoctor(OnABoard):
+    def test_typed_in_a_workspaces_container_it_is_read_on_the_server_as_a_task(self):
+        # moose, 2026-12-15 (TOOLING-ISSUES.md 6): the container resolves no rpi5.local, so every row read "does not answer ssh".
+        from tests.pueue import world
+        from wk.workspace.drivers import INSIDE
+        w = world(here="lin", confs=BOARDS)
+        w.workspace("x", on="lin")
+        w.machines["lin"].files[INSIDE] = ""
+        w.machines["lin"].on(("/home/u/wk/bin/wk", "doctor", "--on", "rpi5"), "rpi5\n  ok       image          rpi5-64bits-mesa 0123\n")
+        r = w.wk("doctor", "--on", "rpi5")
+        self.assertEqual((r.code, r.out), (0, "rpi5\n  ok       image          rpi5-64bits-mesa 0123\n"), r.err)
+        self.assertEqual([c for c in r.calls if c.startswith("[rpi5]")], [], "nothing over ssh from the container")
+        self.assertEqual([t["label"] for t in w.pueue["lin"].tasks.values()], [], "the read task is removed once read")
+
     def rows(self):
         r = self.w.wk("doctor", "--on", "rpi5")
         return r.code, {line.split()[1]: line.split(None, 2)[0::2] for line in r.out.splitlines()[1:] if not line.strip().startswith("fix:")}

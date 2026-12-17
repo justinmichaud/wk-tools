@@ -68,6 +68,11 @@ def said(r):
     return ((r.err or r.out).strip().splitlines() or ["nothing"])[-1]
 
 
+def inside(m):
+    """Whether this wk runs in a workspace's container on `m`."""
+    return m.exists(INSIDE)
+
+
 def direct(ws, argv, cwd):
     return ["sh", "-c", 'cd "$0" && exec "$@"', cwd or ws.path + "/src"] + list(argv)
 
@@ -93,7 +98,7 @@ class Container(Driver):
         self.server = server or machine.name
 
     def inside(self):
-        return self.m.exists(INSIDE)
+        return inside(self.m)
 
     def upstream(self, script, *words):
         """`script` of the SDK checkout's host-only ones, with the checkout as its WKDEV_SDK."""
