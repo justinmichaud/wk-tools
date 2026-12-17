@@ -1,9 +1,11 @@
 """Credentials in `wk doctor`: what delivery leaves on a server, and the store and the injector on the controller."""
 
+import shlex
+
 from wk.core import hooks
 from wk.core.hooks import MISSING, OK, UNKNOWN, DoctorRow
 from wk.api import client
-from wk.creds import agent, injector, net, rules
+from wk.creds import agent, human, injector, net, rules
 
 
 def delivered(inv, conf, m, wk):
@@ -107,10 +109,41 @@ def proven(inv, m):
     return rules.BAD, "a request through the injector was answered HTTP %d%s" % (status, said and ": " + said[0][:300] or "")
 
 
+def logins_at_rest(inv, conf, m):
+    """A workstation's logins at rest, <wk home>/secrets/env.sh (the workstation role's logins.yml): each host's token as
+    the host answers it now. A token replaced on the controller (`wk key set`) leaves the old one here until the next
+    setup, and every push is refused meanwhile (ante, 2026-12-16: HTTP 401, taken for an https-versus-ssh problem)."""
+    path = inv.wk_home_on(m) + "/secrets/env.sh"
+    remedy = "wk machine setup %s --stage workstation, typed on %s" % (conf.name, inv.fleet.controller.name)
+    text = m.read(path)
+    if text is None:
+        return DoctorRow("logins", MISSING, "no %s" % path, remedy)
+    held = {}
+    for line in text.splitlines():
+        if line.startswith("export ") and "=" in line:
+            var, value = line[len("export "):].split("=", 1)
+            held[var] = " ".join(shlex.split(value)) if value else ""
+    ctx, said, bad = rules.context(inv), [], False
+    for host in rules.HOSTS:
+        for rule, variables in ((host.token, host.token_env),):
+            if not rule:
+                continue
+            value = held.get(variables[0])
+            if not value:
+                said.append("%s: absent" % rule.name)      # never stored: nothing to be stale
+                continue
+            verdict, detail = rule.probe(value, ctx)
+            said.append("%s: %s, %s" % (rule.name, verdict, detail))
+            bad = bad or verdict == rules.BAD
+    return DoctorRow("logins", MISSING if bad else OK, "; ".join(said), remedy)
+
+
 def doctor(inv, conf, ws):
     if ws is not None:
         return []
     m = inv.machine(conf.name)
+    if conf.kind == "workstation":
+        return [logins_at_rest(inv, conf, m)]
     if conf.holds_workspaces and conf.gateway:
         good, detail, answered = through_tunnel(inv)
         setup = "wk machine setup %s --stage controller" % inv.fleet.controller.name

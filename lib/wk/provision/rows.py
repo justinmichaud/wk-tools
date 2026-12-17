@@ -267,6 +267,12 @@ def server(inv, conf):
             + [disk(m, home), clock(inv, m, name)])
 
 
+def workstation(inv, conf):
+    """A workstation: git, and the disk under its wk home (the person's checkout and Zed's state are there)."""
+    m = inv.here
+    return [tool(m, "git", ["git", "--version"], "sudo apt install git"), disk(m, inv.wk_home)]
+
+
 def controller(inv, conf):
     m, apt = inv.here, "sudo apt install %s"
     pinned, claude = ansible.websocat(inv.wk_home), session.claude_bin(inv.wk_home)

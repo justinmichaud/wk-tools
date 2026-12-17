@@ -90,6 +90,21 @@ class TestDoctor(unittest.TestCase):
         self.w.machines["vault"].on(("tailscale", "ip", "-4", "vault"), Result(1, "", "not running\n"))
         self.assertEqual(self.rows("vault", {})[1], DoctorRow("injector", UNKNOWN, "`tailscale ip -4 vault` said not running", FIX))
 
+    def test_a_workstations_logins_at_rest_are_each_asked_of_their_host(self):
+        # ante, 2026-12-16: the token replaced on the controller stayed in env.sh, and every push was 401.
+        desk = self.w.machines["desk"]
+        remedy = "wk machine setup desk --stage workstation, typed on vault"
+        self.assertEqual(hooks.doctor(self.inv, self.w.confs["desk"], None), [DoctorRow("logins", MISSING, "no %s/secrets/env.sh" % HOME, remedy)])
+        desk.files[HOME + "/secrets/env.sh"] = "export GITHUB_COM_USERNAME=me\nexport GITHUB_COM_TOKEN='ghp_%s'\nexport GH_TOKEN='ghp_%s'\n" % ("a" * 36, "a" * 36)
+        user, pulls = ("GET", "https://api.github.com/user"), ("POST", "https://api.github.com/repos/WebKit/WebKit/pulls")
+        with Http({user: (200, {"login": "me"}), pulls: (422, {})}).patch():
+            rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
+        self.assertEqual(rows, [DoctorRow("logins", OK, "github-token: ok, as me, and it can open a pull request on WebKit/WebKit; igalia-gitlab-token: absent", remedy)])
+        with Http({user: (401, {"message": "Bad credentials"})}).patch():
+            rows = hooks.doctor(self.inv, self.w.confs["desk"], None)
+        self.assertEqual(rows, [DoctorRow("logins", MISSING, "github-token: bad, GitHub does not accept this token (HTTP 401): revoked, expired or mistyped; "
+                                          "igalia-gitlab-token: absent", remedy)])
+
     def test_a_workspace_has_no_row_of_its_own(self):
         self.assertEqual(hooks.doctor(self.inv, self.w.confs["lin"], self.w.workspace("x")), [])
 

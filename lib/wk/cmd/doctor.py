@@ -1,6 +1,8 @@
 """Report what this machine needs as ok, MISSING or unknown, with the command that fixes it.
 
-On the controller: the controller. On a server: that server; `wk doctor <ws>` reports one workspace there and
+On the controller: the controller. On a workstation: the workstation, its logins at rest among them (each token as its
+host answers it now: ante, 2026-12-16, a token replaced on the controller left every push 401 until the next setup, and
+nothing said so). On a server: that server; `wk doctor <ws>` reports one workspace there and
 `--all` adds every workspace. `wk doctor --on <board>` reports a bench board, from its builder: its guards (the image it
 runs), read over ssh; typed in a workspace's container, which resolves no `<board>.local` (moose, 2026-12-15:
 "does not answer ssh" on every row, fine from the server's own shell), it is run on the server as a task, through the
@@ -12,13 +14,13 @@ import os
 
 from wk.bench import guards
 from wk.core import hooks
-from wk.core.decl import CONTROLLER, SERVERS, Command, Opt
+from wk.core.decl import CONTROLLER, SERVERS, WORKSTATION, Command, Opt
 from wk.core.errors import FAILED, NEEDS_PERSON, Usage
 from wk.core.hooks import MISSING, OK, UNKNOWN, WAITS
 from wk.core.vars import VARS
 from wk.workspace import drivers, lifecycle
 
-COMMAND = Command(on=CONTROLLER + SERVERS, takes=("ws?",), opts=(Opt("--all", "every workspace too"),), readonly=True, runs=True,
+COMMAND = Command(on=CONTROLLER + WORKSTATION + SERVERS, takes=("ws?",), opts=(Opt("--all", "every workspace too"),), readonly=True, runs=True,
                   board=True)
 LABEL = {OK: "ok", MISSING: "MISSING", UNKNOWN: "unknown", WAITS: "waits"}
 

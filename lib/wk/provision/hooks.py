@@ -11,6 +11,8 @@ from wk import webkit
 def doctor(inv, conf, ws):
     if ws is not None:
         return []
+    if conf.kind == "workstation":
+        return rows.workstation(inv, conf)
     return rows.server(inv, conf) if conf.holds_workspaces else rows.controller(inv, conf)
 
 

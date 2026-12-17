@@ -66,9 +66,11 @@ class TestDoctor(Toy):
         self.w.machines["vault"].files["/rows/injector"] = "ok|login held|"
         self.assertEqual(self.doctor(on="vault").out, "vault\n  ok       injector       login held\n")
 
-    def test_it_is_not_typed_on_a_workstation(self):
-        self.assertIn("error: wk doctor runs on the controller or a Linux server or a Mac server (lin, mac, vault), and this is desk",
-                      self.doctor(on="desk").err)
+    def test_on_a_workstation_it_reports_the_workstation(self):
+        # ante, 2026-12-16: a stale token in env.sh was invisible, as `wk doctor` refused to run there.
+        self.w.machines["desk"].files["/rows/logins"] = "ok|github-token: ok|"
+        r = self.doctor(on="desk")
+        self.assertEqual((r.code, r.out), (0, "desk\n  ok       logins         github-token: ok\n"), r.err)
 
 
 class TestDoctorWorkspace(Toy):
