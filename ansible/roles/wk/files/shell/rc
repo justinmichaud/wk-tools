@@ -272,7 +272,9 @@ if [ -n "${BASH_VERSION-}" ]; then
 fi
 
 if [ -z "${EDITOR:-}" ]; then   # a machine that already exports one keeps it: on a shared machine this rc is in somebody's existing login environment
-  if command -v hx >/dev/null 2>&1; then
+  if [ -n "${ZED_TERM-}" ] && command -v zed >/dev/null 2>&1; then
+    EDITOR="zed --wait"   # Zed's terminal: a file git or a script hands the editor opens in Zed itself, which waits for it (the person, 2026-12-16: "vi doesn't work in zed terminal, should open zed")
+  elif command -v hx >/dev/null 2>&1; then
     EDITOR=hx
   elif command -v vim >/dev/null 2>&1; then
     EDITOR=vim

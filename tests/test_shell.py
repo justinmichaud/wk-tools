@@ -259,6 +259,21 @@ class TestTheShellsStartupFiles(unittest.TestCase):
                                        env=self.env(ZED_TERM="true"), timeout=60)
                     self.assertEqual((r.returncode, os.path.exists(self.home + "/wk.log")), (7, False), r.stderr)
 
+    def test_zeds_terminal_edits_in_zed_where_its_command_is_on_the_path_and_another_terminal_as_before(self):
+        # The person, 2026-12-16: "vi doesn't work in zed terminal, should open zed". Outside a checkout, so the shell stays.
+        zed = self.home + "/zed"
+        with open(zed, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(zed, 0o755)
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                status, out, err = self.run_([shell, "-i", "-c", 'printf "%s\\n" "$EDITOR"'], PATH=SYSTEM + ":" + self.home, ZED_TERM="true", EDITOR="")
+                self.assertEqual((status, out), (0, "zed --wait\n"), err)
+                status, out, err = self.run_([shell, "-i", "-c", 'printf "%s\\n" "$EDITOR"'], PATH=SYSTEM + ":" + self.home, EDITOR="")
+                self.assertNotEqual(out, "zed --wait\n", err)
+                status, out, err = self.run_([shell, "-i", "-c", 'printf "%s\\n" "$EDITOR"'], ZED_TERM="true", EDITOR="")
+                self.assertNotEqual(out, "zed --wait\n", "no zed on the path: " + err)
+
     def test_zsh_sources_both_files_whole_under_set_eu(self):
         if not ZSH:
             self.skipTest("this machine has no zsh")
