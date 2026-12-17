@@ -75,10 +75,13 @@ class TestTest(unittest.TestCase):
             self.assertEqual((r.code, added(w, "mac")[1][3:]),
                              (0, ["env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built), "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build",
                                   "--no-fail-fast", "--child-processes=10", "--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js)(\..*)?$"]))
-            w.wk("test", "x", "--detach")
-            self.assertEqual(added(w, "mac")[2][3:], ["env", webkit.mac_path(HOME), "CCACHE_DIR=%s/ccache" % OUT, "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built),
-                                                      "Tools/Scripts/run-javascriptcore-tests", flag, "--cmake", "--makeargs=-j10", "--no-fail-fast",
-                                                      "--child-processes=10"])
+            # The test programs built by CMake first: the script takes no --cmake or --makeargs (tolken, 2026-12-10).
+            w.wk("test", "x", "--detach", "--", "--filter=stress/a")
+            self.assertEqual(added(w, "mac")[2][3:], ["env", webkit.mac_path(HOME), "CCACHE_DIR=%s/ccache" % OUT, "sh", "-c",
+                                                      'cmake --build "$0" --target jsc-all -j10 && exec "$@"', "%s/cmake-mac/%s" % (OUT, built),
+                                                      "env", "WEBKIT_OUTPUTDIR=%s/cmake-mac/%s" % (OUT, built),
+                                                      "Tools/Scripts/run-javascriptcore-tests", flag, "--no-build", "--no-fail-fast",
+                                                      "--child-processes=10", "--filter=stress/a"])
 
     def test_the_full_suite_runs_unless_a_person_asks_for_the_memory_limited_one_after_the_dash_dash(self):
         w = built()
@@ -99,21 +102,30 @@ class TestTest(unittest.TestCase):
         w = built()
         r = w.wk("test", "x", "--preset", "gtk-release", "--detach", "--", "fast/dom/a.html?x=1", "--verbose")
         check = [c for c in r.calls if c.startswith(EXEC + "sh -c 'for t in")]
-        self.assertEqual((r.code, len(check), check[0].endswith(" %s 'fast/dom/a.html?x=1'" % SRC)), (0, 1, True))
+        self.assertEqual((r.code, len(check), check[0].endswith(" %s LayoutTests 'fast/dom/a.html?x=1'" % SRC)), (0, 1, True))
         self.assertEqual(added(w, "lin")[1][-7:], ["--gtk", "--release", "--no-build", "--no-retry-failures", "--child-processes=13", "fast/dom/a.html?x=1", "--verbose"])
 
     def test_a_layout_test_that_does_not_exist_is_refused_because_the_runner_would_pass(self):
         w = built("gtk-release")
         w.missing["lin"] = "fast/gone.html\nnope\n"
         r = w.wk("test", "x", "--", "fast/gone.html", "nope", "fast/a.html")
-        self.assertEqual((r.code, r.err, r.effects), (1, "error: no such layout test in x: fast/gone.html, nope\n"
+        self.assertEqual((r.code, r.err, r.effects), (1, "error: no such test in x: fast/gone.html, nope\n"
                                                          "    a test is named relative to LayoutTests/ or to the checkout\n", []))
+
+    def test_a_jsc_test_that_does_not_exist_is_refused_too_under_jstests(self):
+        # tolken, 2026-12-10 (extra-tooling-issues.md 3): a file that is no test ended the run with ruby's LoadError.
+        w = built()
+        w.missing["lin"] = "JSTests/wasm/debugger/resources/x\n"
+        r = w.wk("test", "x", "--", "stress/a.js", "JSTests/wasm/debugger/resources/x")
+        self.assertEqual((r.code, r.err, r.effects), (1, "error: no such test in x: JSTests/wasm/debugger/resources/x\n"
+                                                         "    a test is named relative to JSTests/ or to the checkout\n", []))
+        self.assertEqual([c for c in r.calls if "for t in" in c][0].split(" -- ")[0][-40:].count("JSTests"), 1)
 
     def test_an_existence_check_that_fails_is_not_read_as_all_present(self):
         w = built("gtk-release")
         w.missing["lin"] = Result(125, "", "no such container")
         r = w.wk("test", "x", "--", "fast/a.html")
-        self.assertEqual((r.code, r.err.splitlines()[0]), (1, "error: cannot check that the layout tests named exist in x: no such container"))
+        self.assertEqual((r.code, r.err.splitlines()[0]), (1, "error: cannot check that the tests named exist in x: no such container"))
         self.assertEqual((w.wk("test", "x", "--detach", "--force", "--", "fast/a.html").code, len(added(w, "lin"))), (0, 2))
 
     def test_layout_tests_with_no_test_named_check_nothing(self):

@@ -573,6 +573,25 @@ def paths(args):
     return [a for a in args if not a.startswith("-")]
 
 
+def jsc_test_names(path):
+    """The names run-jsc-stress-tests gives a test at `path` (under JSTests/, with or without that prefix), which its
+    --filter is matched against: `<collection>/<test>`, the collection being the directory's name for JSTests/stress
+    and a yaml's file name for the others, whose tests keep their path under JSTests/ (wasm.yaml/wasm/x.js,
+    microbenchmarks.yaml/microbenchmarks/x.js; simplifyCollectionName and baseOutputName in the script), and
+    JSTests/mozilla's mozilla-tests.yaml. The path as typed is among them, for a name typed in that form already
+    (tolken, 2026-12-10, extra-tooling-issues.md 3: 1,200 names typed as paths, and the 86 under stress ran)."""
+    rel = path[len("JSTests/"):] if path.startswith("JSTests/") else path
+    first, _, rest = rel.partition("/")
+    names = [rel]
+    if first == "stress":
+        pass
+    elif first == "mozilla" and rest:
+        names.append("mozilla-tests.yaml/" + rest)
+    elif rest and not first.endswith(".yaml"):
+        names.append("%s.yaml/%s" % (first, rel))
+    return names
+
+
 def test_argv(preset, home, out, jobs, args):
     env = ["env", "WEBKIT_OUTPUTDIR=" + products(preset, out)]
     options = [a for a in args if a.startswith("-")]
@@ -581,32 +600,29 @@ def test_argv(preset, home, out, jobs, args):
         # reaches the stress and Mozilla collections alone: the test programs (testmasm, testair, testb3, testdfg, testapi
         # and those after them) would still run first, so with tests named the two collections are asked for by name,
         # which is how the script is told to run nothing else.
-        named = [re.escape(p[len("JSTests/"):] if p.startswith("JSTests/") else p) for p in paths(args)]
+        named = [re.escape(name) for p in paths(args) for name in jsc_test_names(p)]
         script = ["Tools/Scripts/run-javascriptcore-tests"] + list(preset.flags)
         running = ["--no-fail-fast", "--child-processes=%d" % jobs]
-        if preset.kinds == MAC and not named:
-            # The whole suite starts with the test programs, which a Mac's `wk build` does not build: without --no-build
-            # the script builds what is missing itself (build-jsc: jsc-all, in the same CMake tree), told the build
-            # system and the job count, with the build's PATH and ccache.
-            return (["env", mac_path(home), "CCACHE_DIR=%s/ccache" % out] + env[1:] + script + ["--cmake", "--makeargs=-j%d" % jobs]
-                    + running + options)
         if not named:
-            # On Linux too the whole suite needs the test programs: jsc-all is upstream's target for jsc and them
-            # (build-jsc's), built here by CMake in the tree `wk build` configured, with the build's ccache. Not by the
-            # script: its build-jsc has other arguments than build-webkit's, so it would configure the tree again
-            # without wk's.
-            return (["env"] + linux_ccache(out) + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j%d && exec "$@"' % jobs,
-                                                   products(preset, out)] + env + script + ["--no-build"] + running + options)
+            # The whole suite needs the test programs, which `wk build` does not build: jsc-all is upstream's target for
+            # jsc and them (build-jsc's), built here by CMake in the tree `wk build` configured, with the build's ccache
+            # (and on a Mac its PATH). Not by the script: its build-jsc has other arguments than build-webkit's, so it
+            # would configure the tree again without wk's; and it takes no --cmake or --makeargs (tolken, 2026-12-10,
+            # extra-tooling-issues.md 2: "Unrecognized option", exit 2, for both).
+            build = ["env", mac_path(home), "CCACHE_DIR=%s/ccache" % out] if preset.kinds == MAC else ["env"] + linux_ccache(out)
+            return (build + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j%d && exec "$@"' % jobs, products(preset, out)]
+                    + env + script + ["--no-build"] + running + options)
         return (env + script + ["--no-build"] + running
                 + ["--jsc-stress", "--mozilla-tests", "--filter", "^(%s)(\\..*)?$" % "|".join(named)] + options)
     return (env + (SOFTWARE_GL if preset.system == CMAKE else []) + ["Tools/Scripts/run-webkit-tests"] + list(preset.flags)
             + ["--no-build", "--no-retry-failures", "--child-processes=%d" % jobs] + list(args))
 
 
-def missing_argv(src, tests):
-    """Prints each of `tests` (its ?query aside) that is under neither LayoutTests/ nor the checkout."""
-    return ["sh", "-c", 'for t in "$@"; do p=${t%%\\?*}; [ -e "$0/LayoutTests/$p" ] || [ -e "$0/$p" ] || printf "%s\\n" "$t"; done',
-            src] + list(tests)
+def missing_argv(src, tests, under="LayoutTests"):
+    """Prints each of `tests` (its ?query aside) that is under neither `under`/ (LayoutTests, or JSTests for a jsc
+    preset's) nor the checkout."""
+    return ["sh", "-c", 'for t in "$@"; do p=${t%%\\?*}; [ -e "$0/$1/$p" ] || [ -e "$0/$p" ] || printf "%s\\n" "$t"; done',
+            src, under] + list(tests)
 
 
 # git-webkit's own setup of a checkout: WebKit's git configuration and hooks, and the person's fork verified with

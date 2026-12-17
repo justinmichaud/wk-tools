@@ -229,6 +229,11 @@ class TestTest(unittest.TestCase):
         preset = webkit.resolve("jsc-release", "linux")
         self.assertEqual(webkit.test_argv(preset, HOME, OUT, 4, ["JSTests/stress/a.js", "--quick", "wasm.yaml/x"]),
                          head + ["--jsc-stress", "--mozilla-tests", "--filter", r"^(stress/a\.js|wasm\.yaml/x)(\..*)?$", "--quick"])
+        # A test outside stress is named by its path and by its collection's name (tolken, 2026-12-10: 1,200 names, the
+        # 86 under stress ran): wasm.yaml/wasm/x.js, microbenchmarks.yaml/microbenchmarks/x.js, mozilla-tests.yaml/ecma/x.js.
+        self.assertEqual(webkit.test_argv(preset, HOME, OUT, 4, ["JSTests/wasm/stress/x.js", "microbenchmarks/m.js", "JSTests/mozilla/ecma/e.js"])[-2:],
+                         ["--filter", r"^(wasm/stress/x\.js|wasm\.yaml/wasm/stress/x\.js|microbenchmarks/m\.js|microbenchmarks\.yaml/microbenchmarks/m\.js"
+                                      r"|mozilla/ecma/e\.js|mozilla\-tests\.yaml/ecma/e\.js)(\..*)?$"])
         # The whole suite starts with the test programs, which `wk build` does not build: CMake builds upstream's
         # target for them first, in the build's tree and with its ccache, and the script is still told not to build.
         whole = ["env"] + CCACHE[3:] + ["sh", "-c", 'cmake --build "$0" --target jsc-all -j4 && exec "$@"', "/w/x/build/JSCOnly/Release"] + head
@@ -285,4 +290,8 @@ class TestTest(unittest.TestCase):
             for path in ("/LayoutTests/fast/a.html", "/b.html"):
                 open(src + path, "w").close()
             r = subprocess.run(webkit.missing_argv(src, ["fast/a.html?x=1", "b.html", "fast/gone.html", "nope"]), stdout=subprocess.PIPE, universal_newlines=True)
-        self.assertEqual(r.stdout, "fast/gone.html\nnope\n")
+            self.assertEqual(r.stdout, "fast/gone.html\nnope\n")
+            os.makedirs(src + "/JSTests/stress")
+            open(src + "/JSTests/stress/s.js", "w").close()
+            r = subprocess.run(webkit.missing_argv(src, ["stress/s.js", "JSTests/stress/s.js", "stress/gone.js"], "JSTests"), stdout=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(r.stdout, "stress/gone.js\n")
