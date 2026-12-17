@@ -183,7 +183,11 @@ class TestAJscBuild(Pgo):
         self.assertIn("%s/cmake-mac/Release-pgo/wk-built jsc-release-pgo" % OUT, ran[5][1])
         self.assertIn("profile JavaScriptCore: 1500 functions counted, the top count 90\n", r.out)
         self.assertEqual(self.outputs().splitlines()[1:], ["built: %s/cmake-mac/Release-pgo, profile JavaScriptCore.profdata:%s" % (OUT, PROFILE_SHA),
+                                                           "removed: %s/cmake-mac/Release-gen, the instrumented tree, which the measured build no longer needs" % OUT,
                                                            "directory: %s/cmake-mac/Release.pgo" % OUT])
+        # The instrumented tree is gone with the measured build made (tolken, 2026-12-10: 32 to 34 GB per arm, kept forever).
+        self.assertIn("[mac] remove %s/cmake-mac/Release-gen" % OUT, r.effects)
+        self.assertFalse([p for p in self.m.files if p.startswith(OUT + "/cmake-mac/Release-gen/")])
         # The measured build's record ends with its profile's sha256, which the collection kept.
         self.assertEqual(self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"].splitlines()[-1], "profile JavaScriptCore.profdata:" + PROFILE_SHA)
 
@@ -278,7 +282,7 @@ class TestAMacBuild(Pgo):
         self.assertIn("removed %s: no complete record\n" % gen, r.out)
         self.assertIn("removed %s: no complete record\n" % use, r.out)
         removes = [e for e in r.effects if " remove " in e and "/Release.pgo" not in e]
-        self.assertEqual(removes, ["[mac] remove " + gen, "[mac] remove " + use], r.effects)
+        self.assertEqual(removes, ["[mac] remove " + gen, "[mac] remove " + use, "[mac] remove " + gen], r.effects)
         log = self.m.files[OUT + "/Release.pgo/log"]
         self.assertLess(log.index("removed %s" % gen), log.index("phase 2"))
         self.assertLess(log.index("phase 3"), log.index("removed %s" % use))
@@ -290,9 +294,10 @@ class TestAMacBuild(Pgo):
                                                         webkit.patches(webkit.resolve("jsc-release", "linux"))))
         r = self.build("mac-release-pgo")
         self.assertEqual(r.code, 0, r.out + r.err)
-        self.assertNotIn("removed", r.out)
-        self.assertEqual([e for e in r.effects if e.endswith(" remove " + gen)], [])
-        self.assertIn(gen + "/JavaScriptCore.build/Release/testLibJSCToolsHelper.build/Objects-normal/arm64/testLibJSCToolsHelper_lto.o", self.m.files)
+        self.assertNotIn("no complete record", r.out)
+        self.assertEqual([e for e in r.effects if e.endswith(" remove " + gen)], ["[mac] remove " + gen], "once, at the measured build's end")
+        log = self.m.files[OUT + "/Release.pgo/log"]
+        self.assertLess(log.index("phase 3"), log.index("removed: " + gen), "kept through the instrumented build, for its incremental build")
 
 
 class TestAJscBuildOnLinux(Pgo):

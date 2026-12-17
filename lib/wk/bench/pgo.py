@@ -416,7 +416,8 @@ class Build:
             return "cannot remove %s from %s, which does not answer ssh: the next deploy of it replaces it" % (gen, self.board.name)
 
     def resume(self):
-        """The phase a chain typed again starts at (PLAN.md K21c, the second half): `use` where the instrumented products
+        """The phase a chain typed again starts at (PLAN.md K21c, the second half; a chain whose measured build is made
+        and recorded is not typed again at all, wk.cmd.build.already, and its instrumented tree is gone): `use` where the instrumented products
         are of this commit with wk's patches as they are and the instrumented build's configuration as it is (a record
         from before configurations were written, or of other flags, is not: moose 2026-12-16, TOOLING-ISSUES.md 22) and
         the collection's profile is recorded of those products (`collected`, written at its end); `collect` where the
@@ -456,8 +457,14 @@ class Build:
                                            self.base + "/deploy.out", name="the deploy of %s to %s" % (done.name, self.board.name)))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)
+        # The instrumented tree is the collection's alone, and the measured build is made of what it collected: it goes (on
+        # tolken, 2026-12-10, each arm's Release-gen held 32 to 34 GB until the workspace was removed, and the data volume
+        # filled; extra-tooling-issues.md 6). A chain typed again at this commit is built already (wk.cmd.build.already).
+        gen = webkit.output(self.gen, self.out)
+        self.m.remove(gen)
         return self.end(["built: %s, %s" % (webkit.products(self.preset, self.out), profile)]
-                        + (["deployed: %s on %s" % (slot.path(self.ws.name, done.name), self.board.name)] if self.board else []), 0)
+                        + (["deployed: %s on %s" % (slot.path(self.ws.name, done.name), self.board.name)] if self.board else [])
+                        + ["removed: %s, the instrumented tree, which the measured build no longer needs" % gen], 0)
 
     def smoke(self, done):
         """The measured jsc run once (`-e 1`): a build that crashes is NOT BUILT here, not a leg's failure (moose,

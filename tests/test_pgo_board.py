@@ -266,8 +266,10 @@ class InTheTasks(OnABoard):
         self.assertEqual(deploy[:4], ["sh", "-c", slot.PUSH, USE])
         self.assertEqual(remote(deploy)[1], ["sh", "-c", slot.LAND, slot.path("x", "wpe-release-pgo")])
         self.assertEqual(self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"], self.m.files[USE + "/wk-built"])
-        self.assertEqual(self.m.files[BASE + "/summary.txt"].splitlines()[1:3], [
-            "built: %s, profile merged.profdata:%s" % (USE, SHA), "deployed: %s on rpi5" % slot.path("x", "wpe-release-pgo")])
+        self.assertEqual(self.m.files[BASE + "/summary.txt"].splitlines()[1:4], [
+            "built: %s, profile merged.profdata:%s" % (USE, SHA), "deployed: %s on rpi5" % slot.path("x", "wpe-release-pgo"),
+            "removed: %s, the instrumented tree, which the measured build no longer needs" % GEN])
+        self.assertFalse([p for p in self.m.files if p.startswith(GEN + "/")])
 
 
 if __name__ == "__main__":
