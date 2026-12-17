@@ -259,7 +259,8 @@ class InTheTasks(OnABoard):
         self.assertEqual(build[3:5], [USE + "/wk-built", "wpe-release-pgo"])
         self.assertIn("WEBKIT_OUTPUTDIR=" + USE, build)
         # A cross build's --cmakeargs in single quotes (webkit.build_argv: the helper's double quotes would cut it).
-        self.assertTrue(build[-1].endswith(" -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/merged.profdata -DLTO_MODE=full %s" % (BASE, pgo.LINK.replace('"', "'"))), build[-1])
+        self.assertTrue(build[-1].endswith(" -DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=%s/merged.profdata -DLTO_MODE=full %s %s"
+                                           % (BASE, pgo.LINK.replace('"', "'"), pgo.NO_TESTS)), build[-1])   # no test program: each is an LTO link of WebKit
         self.assertIn("-DCMAKE_SHARED_LINKER_FLAGS='-fuse-ld=lld -Wl,-z,now'", build[-1])
         self.assertNotIn("PROFILE_GENERATION", build[-1])
         self.assertEqual(self.m.files[USE + "/wk-built"], "%s wpe-release-pgo %s %s\n%s 0123\nprofile merged.profdata:%s\n" % (HEAD, webkit.configuration(pgo.Build(self.w.inv("lin", {}, None, None), self.w.workspace("x", on="lin"), webkit.cross(webkit.resolve("wpe-release-pgo", "linux"), self.w.confs["rpi5"]), self.w.confs["rpi5"]).done(), "/home/u/wk", OUT), webkit.patches(), T, SHA))

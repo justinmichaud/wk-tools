@@ -139,6 +139,12 @@ LINUX_LTO = "-DLTO_MODE=full"
 # WebKit.xcodeproj, which full LTO's one module cannot hold twice). Upstream's for the person to report (PLAN.md N26);
 # full again when a full-LTO Release links at the tree measured.
 MAC_LTO = "--lto-mode=thin"
+# The Linux measured build builds no test program: under full LTO each of TestWebKitAPI's binaries and WebKitTestRunner
+# is a link of most of WebKit again (moose, 2026-12-17, the Pi 5's A/A: libWPEWebKit-2.0.so took 80 minutes at one
+# core and 54 GB, then TestWebCore another hour, with TestWebKit, TestJSC, TestJavaScriptCore, TestIPC,
+# WebKitTestRunner and the two injected bundles still to link), and nothing runs them: the slot leaves them out
+# (slot.LEFT_OUT). DEVELOPER_MODE stays on, so the library is built as it is in every other preset.
+NO_TESTS = "-DENABLE_API_TESTS=OFF -DENABLE_LAYOUT_TESTS=OFF"
 
 
 def root(preset, out):
@@ -178,14 +184,14 @@ def instrumented(preset, kind, board=None):
 
 def measured(preset, kind, pgo, profile, board=None):
     """The plain preset with the profile under `pgo` (a CMake build's one merged `profile`) and full LTO, into the PGO
-    preset's products."""
+    preset's products; on Linux without the test programs (NO_TESTS)."""
     p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
         return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
             MAC_LTO, "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
     return dataclasses.replace(p, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=" + profile,
-                                                            LINUX_LTO + " " + LINK if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
+                                                            LINUX_LTO + " " + LINK + " " + NO_TESTS if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 
 
 STEP = run.STEP     # one upstream command's shell line, the run's (K14)

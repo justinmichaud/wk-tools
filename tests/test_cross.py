@@ -69,7 +69,7 @@ class TestTheBuild(unittest.TestCase):
 
         pi, pgo_preset = conf.parse("pi", BOARDS["pi"]), webkit.resolve("wpe-release-pgo", "linux")
         last = {"wpe-release": "-DENABLE_WPE_PLATFORM=ON", "wpe-release-pgo-gen": "-DENABLE_LLVM_PROFILE_GENERATION=ON",
-                "wpe-release-pgo": "-DCMAKE_MODULE_LINKER_FLAGS=-fuse-ld=lld -Wl,-z,now"}
+                "wpe-release-pgo": "-DENABLE_LAYOUT_TESTS=OFF"}
         for preset in (webkit.cross(webkit.resolve("wpe-release", "linux"), pi), pgo.instrumented(pgo_preset, "linux", pi),
                        pgo.measured(pgo_preset, "linux", "/p", "/p/merged.profdata", pi)):
             argv = webkit.build_argv(preset, HOME, OUT, 4)
