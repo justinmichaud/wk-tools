@@ -113,12 +113,29 @@ DISMISS = ["/usr/bin/python3", "-I", os.path.join(ROLES, "bench", "files", "dism
 # Recording raises macOS's consent panel (tolken, 2026-12-03, over ssh: then tailscaled's), so it is taken only after the
 # preflight says it may, and the guard is read by a task, as `screen capture` is. A window prints `panel <owner>
 # <title>` (tab-separated), one whose image is not given `unseen <owner> <title>`, a reader that may not record the
-# screen `unseen` alone; the last line is `read <windows on screen>`.
+# screen `unseen` alone; the last line is `read <windows on screen>`. A panel's line carries, fourth, what it says: the
+# static texts of its owner's windows through the Accessibility API, which the task holds (the accessibility row), so
+# a reading names the alert and not only its owner (tolken, 2026-12-11: an agent could not see what a panel said, and
+# looking put up another, extra-tooling-issues.md 12); nothing where the task may not use that API.
 PANEL_ALLOWED = ("Window Server", "Dock", "MiniBrowser")
 PANELS = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "import site, sys",
     "sys.path.append(site.getusersitepackages())",
     "import AppKit, Quartz as q",
+    "from ApplicationServices import AXIsProcessTrusted, AXUIElementCopyAttributeValue, AXUIElementCreateApplication",
+    "def said(pid):",
+    "    found = []",
+    "    def walk(e, depth):",
+    "        err, role = AXUIElementCopyAttributeValue(e, 'AXRole', None)",
+    "        if err == 0 and role == 'AXStaticText':",
+    "            err, v = AXUIElementCopyAttributeValue(e, 'AXValue', None)",
+    "            if err == 0 and v: found.append(' '.join(str(v).split()))",
+    "        err, kids = AXUIElementCopyAttributeValue(e, 'AXChildren', None)",
+    "        for k in (kids or []) if err == 0 and depth < 12 else []: walk(k, depth + 1)",
+    "    if AXIsProcessTrusted():",
+    "        err, wins = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), 'AXWindows', None)",
+    "        for w in (wins or []) if err == 0 else []: walk(w, 0)",
+    "    return ' | '.join(found)[:300]",
     "if not q.CGPreflightScreenCaptureAccess():",
     "    sys.exit(print('unseen'))",
     "windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, q.kCGNullWindowID) or []",
@@ -133,7 +150,7 @@ PANELS = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "    if image is None:",
     "        print('unseen\\t%s\\t%s' % (owner, title))",
     "    elif bytes(q.CGDataProviderCopyData(q.CGImageGetDataProvider(image))).strip(bytes(1)):",
-    "        print('panel\\t%s\\t%s' % (owner, title))",
+    "        print('panel\\t%s\\t%s\\t%s' % (owner, title, said(w.get('kCGWindowOwnerPID', 0))))",
     "print('read %d' % len(windows))"))]
 
 
@@ -272,8 +289,8 @@ def panels(c):
         return DoctorRow("panels", UNKNOWN, "the task may not record the screen, which reading a window's image needs (the screen capture row)")
     if not r.ok or not lines or not re.fullmatch(r"read \d+", lines[-1][0].strip()):
         return DoctorRow("panels", UNKNOWN, said(r, "a task's window list") if not r.ok else "a task's window list did not end")
-    named = lambda found: ", ".join("%s's %r" % (owner, title) if title else owner for _, owner, title in found)
-    unseen, shown = [w for w in lines if w[0] == "unseen" and len(w) == 3], [w for w in lines if w[0] == "panel" and len(w) == 3]
+    named = lambda found: ", ".join(("%s's %r" % (w[1], w[2]) if w[2] else w[1]) + (" saying %r" % w[3] if len(w) > 3 and w[3] else "") for w in found)
+    unseen, shown = [w for w in lines if w[0] == "unseen" and len(w) == 3], [w for w in lines if w[0] == "panel" and len(w) in (3, 4)]
     if shown:
         return DoctorRow("panels", BAD, "on screen: " + named(shown),
                          "wk dismisses Notification Center's at a benchmark's start (the accessibility row); any other is yours, at the "

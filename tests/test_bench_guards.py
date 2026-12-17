@@ -66,6 +66,37 @@ def CGImageGetDataProvider(image):
 def CGDataProviderCopyData(data):
     return data
 """
+# ApplicationServices as the script reads a panel's text: trusted only where the test says, the static texts SAID holds
+# for an owner's pid, each under a window with a group between.
+FAKE_AX = """
+from windows import SAID, TRUSTED
+
+
+def AXIsProcessTrusted():
+    return TRUSTED
+
+
+def AXUIElementCreateApplication(pid):
+    return ("app", pid)
+
+
+def AXUIElementCopyAttributeValue(element, attribute, _):
+    kind, pid = element[0], element[1]
+    if kind == "app" and attribute == "AXWindows":
+        return 0, [("window", pid)]
+    if kind == "window" and attribute == "AXChildren":
+        return 0, [("group", pid)]
+    if kind == "group" and attribute == "AXChildren":
+        return 0, [("text", pid, t) for t in SAID.get(pid, [])]
+    if kind == "text" and attribute == "AXRole":
+        return 0, "AXStaticText"
+    if kind == "text" and attribute == "AXValue":
+        return 0, element[2]
+    if attribute == "AXRole":
+        return 0, "AX" + kind.capitalize()
+    return -25204, None
+"""
+
 FAKE_APPKIT = """
 from windows import REGULAR
 NSApplicationActivationPolicyRegular = 0
@@ -93,12 +124,13 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
     """guards.PANELS run by this machine's python3 (as -I leaves it, with the user's site-packages of a HOME of the
     test's, where pyobjc is on a Mac) against a window server of the test's."""
 
-    def read(self, windows, images, regular=(), granted=True):
+    def read(self, windows, images, regular=(), granted=True, trusted=False, said=None):
         with tempfile.TemporaryDirectory() as home:
             site = sysconfig.get_path("purelib", "posix_user", vars={"userbase": home + "/.local"})
             os.makedirs(site)
-            for name, text in (("Quartz", FAKE_QUARTZ), ("AppKit", FAKE_APPKIT),
-                               ("windows", "WINDOWS, IMAGES, REGULAR, GRANTED = %r, %r, %r, %r\n" % (windows, images, regular, granted))):
+            for name, text in (("Quartz", FAKE_QUARTZ), ("AppKit", FAKE_APPKIT), ("ApplicationServices", FAKE_AX),
+                               ("windows", "WINDOWS, IMAGES, REGULAR, GRANTED, TRUSTED, SAID = %r, %r, %r, %r, %r, %r\n"
+                                % (windows, images, regular, granted, trusted, said or {}))):
                 with open("%s/%s.py" % (site, name), "w") as f:
                     f.write(text)
             r = subprocess.run([sys.executable] + guards.PANELS[1:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=home,
@@ -113,8 +145,12 @@ class TestWhichWindowsAreAPanel(unittest.TestCase):
                    window(8, "Helper", 3, 700, "a\tfloating\nthing"), window(9, "SecurityAgent", 0, 800), window(10, "IOUIAgent", 0, 900, alpha=0.0)]
         images = {1: drawn, 2: drawn, 3: drawn, 4: drawn, 5: drawn, 6: drawn, 7: drawn, 8: drawn, 9: None, 10: drawn}
         self.assertEqual(self.read(windows, images, regular=(500, 600, 700)),
-                         "panel\tNotification Center\tNotification Center\npanel\tuniversalAccessAuthWarn\tScreen Recording\n"
-                         "panel\tHelper\ta floating thing\nunseen\tSecurityAgent\t\nread 10\n")
+                         "panel\tNotification Center\tNotification Center\t\npanel\tuniversalAccessAuthWarn\tScreen Recording\t\n"
+                         "panel\tHelper\ta floating thing\t\nunseen\tSecurityAgent\t\nread 10\n")
+        # With the Accessibility grant, what a panel says is read from its owner's windows (tolken, 2026-12-11: an agent could
+        # not see what a panel said, and looking put up another).
+        self.assertEqual(self.read(windows[3:4], images, trusted=True, said={22295: ["\"wk\" would like to record this computer's screen.", "Allow  Deny"]}),
+                         "panel\tuniversalAccessAuthWarn\tScreen Recording\t\"wk\" would like to record this computer's screen. | Allow Deny\nread 1\n")
         # Notification Center's window over the whole screen, showing nothing.
         self.assertEqual(self.read(windows[:3], {**images, 2: clear}), "read 3\n")
 
@@ -161,6 +197,8 @@ class TestTheMacsGuards(Guards):
         self.assertEqual(self.rows(), (1, dict(self.rows()[1], panels=(
             "missing", "on screen: Notification Center's 'Notification Center', universalAccessAuthWarn's 'Screen Recording'",
             "wk dismisses Notification Center's at a benchmark's start (the accessibility row); any other is yours, at the screen of mac"))))
+        self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\tAllow accessory to connect? | Allow Don't Allow\nread 7\n")
+        self.assertEqual(self.row("panels")[:2], ("missing", "on screen: IOUIAgent saying \"Allow accessory to connect? | Allow Don't Allow\""))
         self.m.on(tuple(guards.PANELS), "panel\tIOUIAgent\t\nread 7\n")
         self.assertEqual(self.row("panels")[1], "on screen: IOUIAgent")
         self.m.on(tuple(guards.PANELS), "unseen\tSecurityAgent\t\nread 7\n")
