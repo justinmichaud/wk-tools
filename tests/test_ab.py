@@ -20,6 +20,15 @@ class Ab(unittest.TestCase):
         self.typed, self.read, self.refs, self.heads, self.live, self.before, self.known, self.fetched = {}, [], {}, {}, [], set(), {A, B}, set()
         for name in ("lin", "mac", "box"):
             self.w.machines[name].on(("wk",), self.answer(name))
+        # git in the workspace wk ab is typed in (desk's or lin's): a ref the test's `held` table names, or a full sha of it, resolves.
+        self.held = {}
+        for name in ("desk", "lin"):
+            self.w.machines[name].on(("git", "-C"), self.source)
+
+    def source(self, call):
+        ref = call.argv[-1][:-len("^{commit}")]
+        sha = self.held.get(ref, ref if ref in self.held.values() else None)
+        return Result(0, sha + "\n") if sha else Result(1, "")
 
     def answer(self, name):
         def answer(call):
@@ -106,11 +115,13 @@ class Ab(unittest.TestCase):
 
     def test_a_dry_run_types_each_change_with_dry_run_and_resolves_nothing_in_a_workspace_it_did_not_make(self):
         # moose, 2026-12-15: `wk ab --dry-run` printed "wk new aa-rpi5-a" and cloned it (21 GB), then queued builds.
+        local = "96cc5027cd3e" + "0" * 28
+        self.held = {"tier-base": local}
         r = self.w.wk("ab", "--dry-run", "aa", "tier-base", B, "--suites", "js3", "--machines", "lin", on="lin", env={"WK_WORKSPACE": "optab"})
         self.assertEqual(r.code, 0, r.err)
         changes = [c for c in self.typed["lin"] if c.split()[0] != "ls"]
         self.assertTrue(changes and all(c.split()[1] == "--dry-run" for c in changes), changes)
-        self.assertEqual(changes[:3], ["new --dry-run aa-lin-a", "enter --dry-run aa-lin-a -- git fetch --quiet /home/u/wk/ws/optab/src tier-base",
+        self.assertEqual(changes[:3], ["new --dry-run aa-lin-a", "enter --dry-run aa-lin-a -- git fetch --quiet /home/u/wk/ws/optab/src " + local,
                                        "enter --dry-run aa-lin-a -- git checkout --force --detach tier-base"])
         self.assertIn("==> aa-lin-a: tier-base is resolved in aa-lin-a when this is typed for real\n", r.err)
         self.assertIn("build --dry-run aa-lin-a jsc-release-pgo --detach", changes)
@@ -129,12 +140,12 @@ class Ab(unittest.TestCase):
     def test_a_commit_the_mirror_lacks_is_fetched_from_the_workspace_wk_ab_is_typed_in_on_every_machine(self):
         """tolken, 2026-12-08: an A/B of a branch's own commit, in no remote; typed in the workspace that holds it."""
         local = "2a0abfbb34d757a983208006d3b9aa1370398b22"
-        self.fetchable = {local: local}
-        r = self.w.wk("ab", "aa", local, B, "--suites", "js3", "--machines", "lin,mac", env={"WK_WORKSPACE": "jspi"})
+        self.fetchable, self.held = {local: local}, {"eng/fast": local, local[:12]: local}
+        # Named by its branch (tolken, 2026-12-09, `eng/fast-stack-visitor`): resolved in jspi on desk, fetched by its sha.
+        r = self.w.wk("ab", "aa", "eng/fast", B, "--suites", "js3", "--machines", "lin,mac", env={"WK_WORKSPACE": "jspi"})
         self.assertEqual(r.code, 0, r.err)
-        home = self.w.machines["desk"].home if hasattr(self.w.machines["desk"], "home") else "/home/u"
         self.assertIn("==> aa-lin-a: fetches %s from jspi on desk\n" % local, r.err)
-        self.assertIn("==> a: %s = %s\n" % (local, local), r.err)
+        self.assertIn("==> a: eng/fast = %s\n" % local, r.err)
         fetches = [(m, c) for m, calls in self.typed.items() for c in calls if "fetch" in c]
         # Every arm workspace that lacks the commit fetches it (the A arms: B's commit is the mirror's): from desk over wk's
         # ssh (desk's own path), the sha by name.
@@ -144,15 +155,17 @@ class Ab(unittest.TestCase):
 
     def test_a_fetch_on_the_same_machine_is_by_path_and_a_commit_nowhere_ends_it_naming_the_source(self):
         local = "2a0abfbb34d757a983208006d3b9aa1370398b22"
-        self.fetchable = {local: local}
-        r = self.w.wk("ab", "aa", local, B, "--suites", "js3", "--machines", "lin", on="lin", env={"WK_WORKSPACE": "jspi"})
+        self.fetchable, self.held = {local: local}, {local[:12]: local}
+        # A short sha (tolken, 2026-12-09, `1e53dea67270`), which no fetch can name: resolved in jspi first.
+        r = self.w.wk("ab", "aa", local[:12], B, "--suites", "js3", "--machines", "lin", on="lin", env={"WK_WORKSPACE": "jspi"})
         self.assertEqual(r.code, 0, r.err)
         fetches = [c for c in self.typed["lin"] if "fetch" in c]
         self.assertEqual(fetches, ["enter aa-lin-a -- git fetch --quiet /home/u/wk/ws/jspi/src " + local])
+        self.assertIn("==> a: %s = %s\n" % (local[:12], local), r.err)
         self.setUp()
         r = self.w.wk("ab", "aa", "no-such", B, "--suites", "js3", "--machines", "lin", env={"WK_WORKSPACE": "jspi"})
         self.assertEqual((r.code, r.err.splitlines()[-1]), (1, "error: a: no-such names no commit in aa-lin-a on lin (`git rev-parse --verify no-such^{commit}`)"
-                                                              " nor in jspi, where this is typed: nothing is queued"))
+                                                              ", nor in jspi, where this is typed: nothing is queued"))
 
     def test_a_machine_that_is_not_ready_ends_it_with_the_doctors_report_and_nothing_queued_anywhere(self):
         """The person, 2026-12-08: validate, then walk away confident it will work."""

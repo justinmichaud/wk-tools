@@ -34,9 +34,9 @@ group, its other phases in the builder's build group; each build deploys its slo
 Before anything is queued anywhere, every machine is read (`wk doctor`, of a board from its builder: its guards): one
 with a row MISSING or unknown, a board that is off among them (`wk board boot <board>`), ends `wk ab` with the
 doctor's report and nothing queued (the person, 2026-12-08: "wait for it to validate (~30s) then walk away and be
-confident it will work"). A ref the mirror lacks, a branch's own commit, is fetched into each arm's workspace from
-the workspace `wk ab` is typed in (a `wk enter` shell's, or the directory's): by path on the same machine, over wk's
-ssh from another. Once queued, the chain runs under pueue on each machine with no one connected; the results stay in
+confident it will work"). A ref the mirror lacks (a branch of the person's own, its short sha) is resolved by git in
+the workspace `wk ab` is typed in (a `wk enter` shell's, or the directory's) and fetched by its full sha into each arm's
+workspace from there: by path on the same machine, over wk's ssh from another. Once queued, the chain runs under pueue on each machine with no one connected; the results stay in
 each arm's build/bench/ until `wk ab <name> --rm` removes the A/B's workspaces on every machine (`wk rm` of each, after
 one question), with their builds and results. The command returns once everything is queued.
 
@@ -192,10 +192,21 @@ def source(inv):
     return name or None
 
 
+def local(inv, src, ref):
+    """The commit `ref` names in the workspace `src` on this machine, where `wk ab` is typed: a branch of the person's own,
+    a short sha, a tag, resolved by git there to the full sha the arms are fetched by (a fetch by a branch's name leaves
+    FETCH_HEAD and no branch to resolve, and a short sha cannot be fetched at all: moose 2026-12-15, tolken 2026-12-09).
+    None where it names none."""
+    r = inv.here.run(["git", "-C", "%s/ws/%s/src" % (inv.wk_home, src), "rev-parse", "--verify", "--quiet", ref + "^{commit}"])
+    sha = r.out.strip()
+    return sha if r.ok and re.fullmatch(r"[0-9a-f]{40,64}", sha) else None
+
+
 def fetched(inv, conf, ws, ref, src):
     """`ref` fetched into the workspace `ws` on `conf` from the workspace `src` on this machine (the person's own commits,
     which the mirror lacks: tolken, 2026-12-08, an A/B of a branch's commit): by path on the same machine, over wk's ssh
-    from another (git's ssh is wk's, so this machine's host key is the tailnet's)."""
+    from another (git's ssh is wk's, so this machine's host key is the tailnet's). `ref` is a full sha (local): git
+    serves a commit a branch of the source reaches by its sha."""
     here = inv.fleet.here
     path = "%s/ws/%s/src" % (inv.wk_home, src)
     if at(conf)[0] == here.name:
@@ -210,15 +221,26 @@ def fetched(inv, conf, ws, ref, src):
 
 
 def present(inv, conf, ws, ref, src):
-    """The commit `ref` names in `ws` on `conf`, fetched from `src` first where the workspace lacks it; None where none."""
+    """The commit `ref` names in `ws` on `conf`, or else what it names in the workspace `wk ab` is typed in (`src`), fetched
+    into `ws` by its sha first; (the sha, or None, and why none)."""
     sha = resolve(inv, conf, ws, ref)
-    if sha is None and src and src != ws and fetched(inv, conf, ws, ref, src):
-        sha = resolve(inv, conf, ws, ref)
+    why = "names no commit in %s on %s (`git rev-parse --verify %s^{commit}`)" % (ws, at(conf)[0], ref)
+    if sha is None and src and src != ws:
+        wanted = local(inv, src, ref)
+        if wanted is None:
+            why += ", nor in %s, where this is typed" % src
+        elif fetched(inv, conf, ws, wanted, src):
+            sha = resolve(inv, conf, ws, wanted)
+            why += ", and %s, which it names in %s, is not there after its fetch" % (wanted[:12], src)
+        else:
+            why += ", and its fetch of %s from %s failed" % (wanted[:12], src)
+    elif sha is None and not src:
+        why += "; typed in a workspace that holds it, it is fetched from there"
     if sha is None and act.flags.dry_run:
         # A workspace a dry run did not make, or a fetch it did not do: the ref stands for its commit until it is typed.
         info("%s: %s is resolved in %s when this is typed for real" % (ws, ref, ws))
-        return ref
-    return sha
+        return ref, ""
+    return sha, why
 
 
 def pinned(inv, conf, ws, named, src):
@@ -226,10 +248,9 @@ def pinned(inv, conf, ws, named, src):
     workspace `wk ab` is typed in, ends `wk ab`."""
     refs = {}
     for arm, ref in named.items():
-        refs[arm] = present(inv, conf, ws, ref, src)
+        refs[arm], why = present(inv, conf, ws, ref, src)
         if refs[arm] is None:
-            die("%s: %s names no commit in %s on %s (`git rev-parse --verify %s^{commit}`)%s: nothing is queued"
-                % (arm, ref, ws, at(conf)[0], ref, (" nor in %s, where this is typed" % src) if src else "; typed in a workspace that holds it, it is fetched from there"))
+            die("%s: %s %s: nothing is queued" % (arm, ref, why))
         info("%s: %s = %s" % (arm, ref, refs[arm]))
     return refs
 
@@ -289,8 +310,10 @@ def queue(inv, args):
                 step(inv, conf, ["new", ws])
             if refs is None:
                 refs = pinned(inv, conf, ws, named, src)
-            elif present(inv, conf, ws, refs[arm], src) is None:
-                die("%s: %s is not in %s on %s%s: what was queued before it stays queued" % (arm, refs[arm], ws, at(conf)[0], (" nor fetched from %s" % src) if src else ""))
+            else:
+                sha, why = present(inv, conf, ws, refs[arm], src)
+                if sha is None:
+                    die("%s: %s %s: what was queued before it stays queued" % (arm, refs[arm], why))
             step(inv, conf, ["enter", ws, "--", "git", "checkout", "--force", "--detach", refs[arm]])
         on = at(conf)[1]
         kind = "linux" if conf.kind == "board" else conf.kind
