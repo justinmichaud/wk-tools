@@ -19,7 +19,7 @@ from wk.core.conf import THE, load
 from wk.core.errors import Refused, Usage
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
-from wk.core.machine import Local, Ssh
+from wk.core.machine import Local, Ssh, terminate
 from wk.tasks import GROUP
 
 BENCH = ("mac", "linux")     # the kinds a benchmark runs on (lib/wk/bench/guards.py SERVERS), which its task owns
@@ -225,6 +225,8 @@ def hostname(name, env):
 
 def entry(root):
     import wk.cmd
+    import signal
+    signal.signal(signal.SIGTERM, terminate)     # a task killed ends what it started (wk.core.machine.terminate)
     env = os.environ
     fleet = Fleet(lambda: load(env.get("WK_MACHINES_DIR") or os.path.join(root, "machines")),
                   hostname(socket.gethostname(), env), lambda name: Ssh.of(fleet.get(name)), Local())

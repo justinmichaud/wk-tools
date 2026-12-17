@@ -25,6 +25,10 @@ from wk.core import act as gate
 from wk.core.errors import Refused, Unreachable
 
 TIMED_OUT = 124
+# The process groups of the children this process started in sessions of their own (local_run), which a signal to this
+# process's group does not reach: `terminate` ends them. pueue kills a task's own process, and the task's steps (a shell,
+# tee, run-benchmark's server, a browser) lived on holding ports and the screen (tolken, 2026-12-11, extra-tooling-issues.md 17).
+CHILDREN = set()
 # The kernel's id of the running boot (random, new at every boot): a reboot is seen by it, not by the machine going
 # silent, which a forced reboot of under 30 s slips between two polls (the Pi 5, 2026-12-09).
 BOOT_ID = "/proc/sys/kernel/random/boot_id"
@@ -49,6 +53,8 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
                              stdout=pipe, stderr=pipe, cwd=cwd, env=dict(os.environ, **(env or {})), start_new_session=not tty)
     except OSError as e:
         return Result(127, "", str(e))
+    if not tty:
+        CHILDREN.add(p.pid)
     with p:
         try:
             out, err = p.communicate(input, timeout)
@@ -60,8 +66,20 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
             if isinstance(e, subprocess.TimeoutExpired):
                 return Result(TIMED_OUT, "", "timed out after %ss" % timeout)
             raise
+        finally:
+            CHILDREN.discard(p.pid)
     return Result(p.returncode, (out or b"").decode(errors="replace"), (err or b"").decode(errors="replace"), out or b"")
 
+
+def terminate(signum, frame):
+    """On SIGTERM (pueue's kill, a timeout's): every child's session ended with it, then the default: the process ends."""
+    for pgid in list(CHILDREN):
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
 
 
 class Machine:

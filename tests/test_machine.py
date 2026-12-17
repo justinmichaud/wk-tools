@@ -317,3 +317,36 @@ class TestWkOnAServer(unittest.TestCase):
             r = subprocess.run([ROOT + "/wk", "--on", "srv", "--", "sh", "-lc", script, "a b"], stdin=subprocess.DEVNULL,
                                capture_output=True, env=env, timeout=30)
             self.assertEqual((r.returncode, r.stdout, r.stderr), (rc, b"a b" + (b"\n" if rc == 0 else b""), b""), script)
+
+
+class TestATaskKilled(unittest.TestCase):
+    def test_sigterm_ends_the_children_started_in_sessions_of_their_own(self):
+        # tolken, 2026-12-11 (extra-tooling-issues.md 17): pueue's kill left a task's shells, tee and HTTP server alive.
+        import signal
+        import subprocess
+        import sys
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory() as d:
+            script = ("import os, signal, sys\n"
+                      "sys.path.insert(0, %r)\n"
+                      "from wk.core import machine\n"
+                      "signal.signal(signal.SIGTERM, machine.terminate)\n"
+                      "machine.local_run(['sh', '-c', 'echo $$ > %s/pid; exec sleep 60'])\n" % (os.path.join(ROOT, "lib"), d))
+            p = subprocess.Popen([sys.executable, "-I", "-c", script])
+            for _ in range(100):
+                if os.path.exists(d + "/pid") and open(d + "/pid").read().strip():
+                    break
+                time.sleep(0.05)
+            child = int(open(d + "/pid").read())
+            p.send_signal(signal.SIGTERM)
+            self.assertEqual(p.wait(5), -signal.SIGTERM)
+            for _ in range(100):
+                try:
+                    os.kill(child, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
+            else:
+                os.kill(child, signal.SIGKILL)
+                self.fail("the sleep survived its parent's SIGTERM")
