@@ -644,7 +644,7 @@ def built(c, ws):
     rebuild = "wk build %s %s" % (ws.name, c.preset.name)
     found = ahead(c.inv, c.m, ws, c.preset) if not c.task else []
     if found:
-        return DoctorRow("products", WAITS, "%s:build:%s is %s, and the task is queued after it" % (ws.name, c.preset.name, found[0].state),
+        return DoctorRow("products", WAITS, "%s is %s, and the task is queued after it" % (found[0].label, found[0].state),
                          "wait for it: `wk status %s --wait`" % ws.name)
     if not c.m.exists(path):
         return DoctorRow("products", BAD, "%s has no %s" % (ws.name, path), rebuild)
