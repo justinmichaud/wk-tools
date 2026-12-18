@@ -6437,6 +6437,91 @@ that you didn't stop. Use subagents". PLAN.md Track D holds the decisions. What 
   the task. Its fix (the applications hidden) has not run live: nothing was on tolken's screen.
 - **Deployed** (moose ok=73, tolken ok=93, ante ok=59, each `changed=1 failed=0`, 17:0x to 17:2x), with the A/A's
   chain running on moose meanwhile: the pueue role restarts pueued only when its unit changes, and it did not.
+- **The measured build's test programs** (f05e72e0; found live at 19:5x). After the library's 80-minute link, arm a's
+  `use` was ld.lld again on TestWebCore (44 GB, an hour in), with TestWebKit, TestJSC, TestJavaScriptCore, TestIPC,
+  WebKitTestRunner and the two injected bundles still to link under full LTO: most of a day per arm for programs the
+  slot leaves out and no benchmark runs. The Linux measured build now passes ENABLE_API_TESTS=OFF and
+  ENABLE_LAYOUT_TESTS=OFF (DEVELOPER_MODE stays on: the library is built as in every other preset). Deployed to moose;
+  both arms' `use` tasks stopped (`wk stop <ws> --yes`) and `wk ab aa` typed again: each arm "resumes at use" (its
+  instrumented products and profile stand), the measured tree built afresh (pgo's fresh rule).
+- **A flash refused for the running slot that held the image** (the commit after; found live at 20:0x). That retyped
+  A/B's flash of arm a failed: the board had stayed in slot a since arm a's collection, and `wk board flash` refused
+  "rpi5 runs slot a, which cannot be written from itself" before reading that slot a held this image already (arm b's
+  flash of slot b passed as "holds ... already" seconds later). Arm a's `use` then did not run and the bench was refused
+  on arm a's half-built products ("records no commit"). The "already" reading now comes first, whichever slot runs.
+- **A full-LTO link read as stalled** (23ac7dc2; found live at 19:3x). `wk status aa-rpi5-a` called arm a's `use`
+  stalled (exit 3) while ld.lld linked the library at one core and 54 GB, printing nothing for an hour, and `--wait`
+  would have returned on it. A task silent for 1800 s is now stalled only where the machine is idle: pueue's `busy`
+  reads `ps -A -o pid,time,comm` twice a second apart, and a process that gained 50 % of a core is work the log does
+  not show. Live on both arms' measured links: `use running ... silent for 2196s, aarch64-poky-li at 100%` (Linux's
+  `ps` cuts a name at 15 characters), `wk status` exit 2, not 3.
+- **The slot's split-DWARF debug objects** (561dd6be; found live at 00:5x on 2026-12-18). Arm a's measured build
+  ended (2h15m: the library's link 80 minutes, then the executables in a minute each) and its deploy failed: "tar:
+  lib/libWPEWebKit-2.0.so.1.12.0_dwo/0.dwo: Cannot write: No space left on device", the Pi 5's /var/wk (5.8 GB)
+  full. The `_dwo` directories (DEBUG_FISSION, which a Release build writes too) were 1.7 GB of arm b's 2.2 GB slot,
+  which is 478 MB without them, and nothing on the board reads them. LEFT_OUT gains `*_dwo` (the find prunes the
+  directories, tar excludes them). Arm b's slot keeps its 1.7 GB (its chain is "built already" and is not deployed
+  again), which the A/A does not read.
+- **The use phase typed again** (6ec4cc3d, 31d88ddb). The A/A typed again resumed arm a at `use`, whose products
+  stood recorded: it appended the profile's line to `wk-built` a second time (the slot's copy is compared to the byte),
+  and ran upstream's incremental build, whose cmake rewrote BuildRevision.h (configure_file in
+  Source/WebKit/PlatformWPE.cmake) and so two objects and the full-LTO link, 80 minutes, for nothing. The line is
+  written once, and products whose record is complete and current (the fresh rule's judgement) are deployed as they
+  stand with no build step. Not seen live: the relink ran before the fix (its deploy with 561dd6be is the live test of
+  the slot's size), and the next retyped chain is this fix's.
+- **The temperature band between legs** (9dd95098; found live at 02:3x on 2026-12-18). Arm a's use, retyped, ended
+  "deployed: /var/wk/slots/aa-rpi5-a-wpe-release-pgo_______________ on rpi5" after its relink (561dd6be's deploy fit:
+  the .part of 1.9 GB removed first). The bench then ran its warm-up leg 0-B (4 iterations of 53 s, score 8.3) and
+  waited: "waits for the temperature: 49.9 °C, and a leg starts within 2 of 55", then 48.3, 45.5, 46.1... every
+  minute. The Pi 5 with its cooler idles at 46 °C and ended the leg at 49.9: the band's floor (53) is out of its reach,
+  idle it only cools, and the wait could end by wk_bench_wait alone, two hours before each of 13 legs. A board under
+  the band is no longer waited for ("49.9 °C, under 55: as warm as the leg before left it"); one above it is, as cooling
+  gets there. The bench was stopped and the A/A typed again.
+- **`wk stop` did not end the task** (485c65e8; found live at 03:1x on 2026-12-18). The retyped bench failed at its
+  warm-up leg: "run-benchmark on rpi5 exited 255", the board rebooted under it. The stopped bench, which pueue
+  reported killed at 02:59, was alive on moose as `timeout --kill-after=60 21600 wk bench ...` with ppid 1's user
+  manager: pueue's kill is SIGKILL to the process group of the task's shell (measured on ante with pueue 4.0.5), and
+  coreutils' timeout makes a process group of its own, out of its reach. The orphan waited out its temperature band
+  (the wait ended at 52.7 °C, 35 minutes on), booted slot a for its leg 0-A at 03:04:24 (the board's journal: "The
+  system will reboot now!", with the previous boot's journal cut off, /var/log/journal being on the full /data), ran
+  the leg and waited again. It was ended with SIGTERM to its wk process, by hand, as no task of pueue's named it
+  any more; wk's handler ended its ssh sessions. Now `timeout --foreground` (the task stays in pueue's group) and
+  `pueue kill --signal sigterm` (wk's terminate handler ends its children's sessions, which pueue's SIGKILL never let
+  run: extra-tooling-issues.md 17's fix had been for a signal pueue does not send; pueue reports the task killed either
+  way, and a task ignoring TERM is killed by timeout a minute later).
+- **The products row named the wrong task** (0b43f1e5): "the task waits for the products: aa-rpi5-b:build:wpe-release-pgo
+  is queued" when the task ahead was `aa-rpi5-b:flash:rpi5`; it names the task now (live at 03:3x: "aa-rpi5-b:flash:rpi5
+  is queued, and the task is queued after it").
+- **The fixes set again after each boot** (a2fc85e8; found live at 05:0x on 2026-12-18). The A/A typed again ran
+  its legs with no temperature wait (the guard fix live), booting the arm's slot at each change of arm, and the first
+  measured leg after each boot was void at its end, "clock: chronyd runs, and NTP slews the clock a leg measures with",
+  and run again (1-A and 1-B): the image starts chronyd at boot, and the fixes were set at the task's start alone. They
+  are set again after every boot, before the warm-up leg that follows it.
+- **A leg lost to the Wi-Fi** (a94ea640; found live at 05:0x to 06:3x on 2026-12-18). That run then FAILED at leg
+  2-B, "run-benchmark on rpi5 exited 255", as the run before it had at its warm-up leg (once the stopped bench's
+  orphan was ruled out: its reboot came 14 s after the leg's ssh had exited). The leg's output stopped at 04:35:24 and
+  its ssh exited at 04:37:09, 45 s of silence (ServerAliveInterval 15, CountMax 3) later; slot b's own journal (each
+  system's journal is under its machine-id in /var/log/journal on /data: `journalctl -D <dir>`) shows the board up
+  through it, soliciting its router again at 04:36:37 to 04:36:49 and 04:37:07 to 04:37:19 (dhcpcd's hooks on the
+  advertisements), and sshd closing the connection at 04:37:21. A 96 s session through the shared connection ran
+  whole afterwards. So the Pi 5's Wi-Fi link dropped for about a minute, twice in two hours of legs, the board up.
+  The failed task released the board, and the image's watchdog rebooted it ten minutes later into the rescue (the
+  one-shot boot of slot b had expired), and every ten minutes since: that is the idle board's design. Now a board's
+  step that exits 255 (ssh's own code) makes the leg void, "the connection to rpi5 was lost during it", run again as
+  any void leg, within the run's rounds; a leg that fails otherwise still ends the run. Not seen live yet: the A/A
+  typed again at 06:3x (task 172) is its first run.
+- **The A/A's result** (task 172 on moose, 05:46 to 07:17 UTC on 2026-12-18, the first run on a94ea640). Speedometer 3
+  in MiniBrowser through run-benchmark, wpe-release-pgo of 96cc5027cd3e on both arms (arm b's image rpi5-64bits-mesa
+  c73bb5111d5a, 6 rounds): a mean 8.30530, b mean 8.30903, pValue 0.83, "Results ARE NOT significant", 1.000 times
+  better, the A/A's expected reading. 22 legs in 91 minutes: 12 measured, 10 warm-ups, one after each of the 10 boots
+  at the changes of arm; "sets the clock: synchronised, chronyd stopped" 11 times, once at the start and once after
+  each boot (a2fc85e8 live); no VOID line, no FAILED line, no "waits for" (9dd95098 live: the Pi 5 between legs at 46
+  to 50 °C under the band of 55 was not waited for); the Wi-Fi held through this run, so a94ea640's void leg is not
+  seen live yet. The slots on the board after it, read with `wk board run rpi5 -- sh -c "du -sh /var/wk/slots/*;
+  df -h /var/wk"`: arm a's 478 MB (deployed after 561dd6be), arm b's 2.2 GB (deployed before it, 1.7 GB of split
+  DWARF), /var/wk at 83 % of 5.8 GB. The report, from `wk ab aa --wait` on moose, ends "directory:
+  /home/jmichaud/wk/ws/aa-rpi5-a/build/bench/4-sp3"; the four suites not run read "no result: ... has no benchmark
+  run of js3" and so on, as designed.
 - **Decided, not done** (PLAN.md D3): JSC options per arm (TOOLING-ISSUES.md 1, a feature; a commit per variant is
   the way), the port preset built first on a Mac (extra-tooling-issues.md 16, an order preference, and a failed task
   now notifies), legs pooled across runs (21, statistics outside upstream's compare-results).
