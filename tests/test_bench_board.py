@@ -322,6 +322,7 @@ class TwoImages(OnABoard):
             self.slot, self.b.down = slot, False
             self.b.files[guards.VERSION] = self.holds[slot] + "\n"
             del self.b.files[guards.HOLD]       # a boot empties /run
+            self.pi.chronyd = "active"          # the image starts chronyd
         self.w.clock.after(30, up)
         return "booting slot %s once\n" % slot
 
@@ -341,6 +342,10 @@ class TwoImages(OnABoard):
         self.assertEqual([k for k in readings if k.endswith(" warm")], [n + " warm" for n in warmed])
         self.assertIn("boots slot b of rpi5 once (%s; it runs %s in slot a)\n" % (self.Y, self.X), r.out)
         self.assertIn("releases rpi5 (%s)\n" % guards.HOLD, r.out, "held again after each boot, released at the end")
+        # The fixes are set again after each boot (moose, 2026-12-18: the first measured leg after each boot was void, chronyd ran).
+        self.assertNotIn("VOID", r.out)
+        self.assertEqual([k for k in readings if k == "fixed" or k.endswith(" fixed")], ["fixed"] + [n + " fixed" for n in ["0-B", "0-A"] + warmed])
+        self.assertEqual(r.out.count("sets the clock: synchronised, chronyd stopped\n"), 1 + len(self.boots))
         self.assertEqual(self.ran[-1][:3], ["python3", WS + "/x/src/Tools/Scripts/compare-results", "-a"])
 
     def test_one_image_in_both_arms_still_boots_at_every_change_of_arm(self):

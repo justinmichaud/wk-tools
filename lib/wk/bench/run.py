@@ -393,6 +393,10 @@ class Run:
                 rebooted, failed = on_image(self.inv, self.board, want, self.say, slot=leg.letter.lower())
                 if failed:
                     return self.end(void + ["NOT RUN: " + failed], 1)
+                if rebooted:
+                    # A boot undoes the fixes: the image starts chronyd again (moose, 2026-12-18 04:1x: legs 1-A and 1-B, the
+                    # first measured after each arm's boot, were void at their end, "chronyd runs", and run again).
+                    self.kept(leg.name + " fixed", self.fixed())
                 if rebooted and not leg.warm:
                     # Every boot is a new machine state: one leg of the arm run and discarded first, as the run's start has.
                     self.say("leg %s (warm-up, after the boot)" % leg.name)
