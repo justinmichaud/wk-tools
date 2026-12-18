@@ -37,8 +37,13 @@ def preset(inv, ws, name, command):
 
 def bounded(argv, seconds):
     """`argv` under coreutils' timeout (K21b-19): a task that touches a board over Wi-Fi ends at `seconds`, killed a minute
-    later if it ignores TERM, so a board that vanishes cannot hold its group; pueue then fails what was queued after it."""
-    return ["timeout", "--kill-after=60", str(seconds)] + list(argv)
+    later if it ignores TERM, so a board that vanishes cannot hold its group; pueue then fails what was queued after it.
+    `--foreground`: timeout otherwise makes a process group of its own, which pueue's kill (a signal to the group of the
+    task's shell) does not reach, and the task lived on (moose, 2026-12-18 02:59: a stopped bench, "killed", went on
+    for 25 minutes, waited out its guards, rebooted the board into its arm's slot under the next bench's warm-up leg,
+    and ran a leg; measured again with pueue 4.0.5 on ante). In the foreground timeout signals the command alone, and
+    wk ends its children's sessions itself (wk.core.machine.terminate)."""
+    return ["timeout", "--foreground", "--kill-after=60", str(seconds)] + list(argv)
 
 
 def failed(tasks, task, label, more=""):

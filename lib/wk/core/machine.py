@@ -28,6 +28,7 @@ TIMED_OUT = 124
 # The process groups of the children this process started in sessions of their own (local_run), which a signal to this
 # process's group does not reach: `terminate` ends them. pueue kills a task's own process, and the task's steps (a shell,
 # tee, run-benchmark's server, a browser) lived on holding ports and the screen (tolken, 2026-12-11, extra-tooling-issues.md 17).
+# pueue's own kill is SIGKILL to the group, on which no handler runs: `wk stop` sends SIGTERM (wk.tasks.pueue.Pueue.kill).
 CHILDREN = set()
 # The kernel's id of the running boot (random, new at every boot): a reboot is seen by it, not by the machine going
 # silent, which a forced reboot of under 30 s slips between two polls (the Pi 5, 2026-12-09).
@@ -72,7 +73,7 @@ def local_run(argv, input=None, timeout=None, cwd=None, env=None, stream=False, 
 
 
 def terminate(signum, frame):
-    """On SIGTERM (pueue's kill, a timeout's): every child's session ended with it, then the default: the process ends."""
+    """On SIGTERM (`wk stop`, a timeout's): every child's session ended with it, then the default: the process ends."""
     for pgid in list(CHILDREN):
         try:
             os.killpg(pgid, signal.SIGTERM)

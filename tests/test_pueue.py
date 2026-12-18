@@ -137,7 +137,7 @@ class TestClient(unittest.TestCase):
         self.t.kill(b)
         self.t.kill(a)
         self.t.kill(a)
-        self.assertEqual(self.effects()[2:], ["[srv] pueue remove 1", "[srv] pueue kill 0"])
+        self.assertEqual(self.effects()[2:], ["[srv] pueue remove 1", "[srv] pueue kill --signal sigterm 0"])
         self.assertEqual([(j.id, j.state) for j in self.t.status()], [(0, "killed")])
 
     def test_wait_polls_on_the_clock_until_the_task_ends_or_the_timeout_passes(self):

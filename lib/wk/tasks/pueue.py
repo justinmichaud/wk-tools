@@ -138,9 +138,13 @@ class Pueue(seams.Tasks):
         queued = [str(i) for i in ids if tasks[i].state == seams.QUEUED]
         if queued:
             self._act("remove", *queued)
+        # SIGTERM, not pueue's own kill, which is SIGKILL to the task's process group (measured, pueue 4.0.5): wk's
+        # terminate handler never ran on it, and the task's children in their sessions (a leg's ssh and run-benchmark on
+        # the board, a build in its container) lived on, extra-tooling-issues.md 17 again. pueue reports the task killed
+        # either way; a task under timeout that ignores TERM is killed a minute later (wk.tasks.launch.bounded).
         for i in ids:
             if tasks[i].state != seams.QUEUED and not tasks[i].ended:
-                self._act("kill", str(i))
+                self._act("kill", "--signal", "sigterm", str(i))
 
     def forget(self, ids):
         if ids:

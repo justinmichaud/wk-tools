@@ -118,7 +118,7 @@ class Flash(unittest.TestCase):
         self.assertEqual(r.code, 0, r.err)
         self.assertEqual(r.err.splitlines()[0], "==> x:flash:pi: webkit-dev-ci-tools.wic.xz (%s) onto pi's slot (the other arm's)" % NEW)
         task = self.w.pueue["lin"].tasks[0]
-        self.assertEqual((task["label"], task["group"], added(self.w, "lin")[0]), ("x:flash:pi", "pi", ["timeout", "--kill-after=60", str(VARS["wk_flash_wait"]), "/home/u/wk/bin/wk", "board", "flash", "pi", "x"]))
+        self.assertEqual((task["label"], task["group"], added(self.w, "lin")[0]), ("x:flash:pi", "pi", ["timeout", "--foreground", "--kill-after=60", str(VARS["wk_flash_wait"]), "/home/u/wk/bin/wk", "board", "flash", "pi", "x"]))
         self.assertEqual(self.written, [], "the task does the writing")
 
     def test_detached_it_is_queued_and_the_task_named(self):
@@ -248,7 +248,7 @@ class Flash(unittest.TestCase):
 
     def test_the_task_carries_the_slot(self):
         self.flash("--slot", "b", "--detach", env={})
-        self.assertEqual(added(self.w, "lin")[0][3:], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--slot", "b"])
+        self.assertEqual(added(self.w, "lin")[0][4:], ["/home/u/wk/bin/wk", "board", "flash", "pi", "x", "--slot", "b"])
 
     def test_from_slot_b_or_the_rescue_the_image_goes_to_slot_a(self):
         for now in ("b", "r"):

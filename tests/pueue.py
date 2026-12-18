@@ -146,7 +146,7 @@ class FakePueue:
             self._schedule(state)
             return "%d\n" % id
         elif words[0] == "kill":
-            self.finish(int(words[1]), result="Killed")
+            self.finish(int(words[-1]), result="Killed")
             return None
         elif words[0] == "remove":
             # As pueue 4.0.5 does (is_task_removable): a task another depends on that has not ended and is not removed

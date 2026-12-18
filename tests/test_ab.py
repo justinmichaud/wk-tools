@@ -396,5 +396,5 @@ class ABoardsChainThroughTheCommands(unittest.TestCase):
             ("aa-rpi5-b:build:wpe-release-pgo:gen", "build", [2, 3]), ("aa-rpi5-b:build:wpe-release-pgo:collect", "rpi5", [7]),
             ("aa-rpi5-b:build:wpe-release-pgo:use", "build", [8]),
             ("aa-rpi5-a:bench:js3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9]), ("aa-rpi5-a:bench:sp3", "rpi5", [1, 4, 5, 6, 3, 7, 8, 9])])
-        self.assertEqual(added(w, "lin")[10:], [["timeout", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,
+        self.assertEqual(added(w, "lin")[10:], [["timeout", "--foreground", "--kill-after=60", str(VARS["wk_board_task_wait"]), "/home/u/wk/bin/wk", "bench", "aa-rpi5-a", suite,
                                                 "--preset", "wpe-release-pgo", "--rounds", "3", "--against", "aa-rpi5-b", "--on", "rpi5"] for suite in ("js3", "sp3")])

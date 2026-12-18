@@ -279,7 +279,7 @@ class TestStop(unittest.TestCase):
         w = busy()
         r = w.wk("stop", "--tasks", stdin="y\n", tty=True)
         self.assertEqual((r.code, r.err), (0, "kill 2 task(s) on lin (x:build:jsc-release, y:build:gtk-debug)? [y/N] "))
-        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1", "[lin] pueue kill 0"])
+        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1", "[lin] pueue kill --signal sigterm 0"])
         self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()], [("x:build:jsc-release", "Killed")])
 
     def test_queued_tasks_another_depends_on_are_removed_with_their_dependants_in_one_call(self):
@@ -292,7 +292,7 @@ class TestStop(unittest.TestCase):
         self.assertEqual(w.machines["lin"].act(client.argv("remove", "1")).rc, 1, "the fake refuses as pueue 4.0.5 does")
         r = w.wk("stop", "--tasks", "--yes")
         self.assertEqual(r.code, 0, r.err)
-        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1 2", "[lin] pueue kill 0"])
+        self.assertEqual([e.replace(PUEUE, "pueue") for e in r.effects], ["[lin] pueue remove 1 2", "[lin] pueue kill --signal sigterm 0"])
         self.assertEqual([(t["label"], t["status"]["Done"]["result"]) for t in w.pueue["lin"].tasks.values()],
                          [("x:build:jsc-release-pgo:gen", "Killed")])
 
