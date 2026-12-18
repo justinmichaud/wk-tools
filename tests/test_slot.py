@@ -103,11 +103,16 @@ class TheScripts(unittest.TestCase):
             check = subprocess.run([busybox, "sha256sum", "-c", slot.MANIFEST], cwd=self.slot, capture_output=True, text=True)
             self.assertEqual(check.returncode, 0, "BusyBox's sha256sum takes it too: " + check.stdout + check.stderr)
 
-    def test_the_test_programs_are_left_out(self):
+    def test_the_test_programs_and_the_split_dwarf_debug_objects_are_left_out(self):
+        # moose, 2026-12-18: the _dwo directories were 1.7 GB of a 2.2 GB measured slot, and the Pi 5's /var/wk filled.
         os.makedirs(self.products + "/bin/TestWebKitAPI/WPE")
         os.makedirs(self.products + "/lib/WPEAPITests")
+        os.makedirs(self.products + "/bin/MiniBrowser_dwo")
+        os.makedirs(self.products + "/lib/" + LIB + "_dwo")
+        os.makedirs(self.products + "/lib/system/libmbmalloc.so_dwo")
         tests = ("bin/TestWebKitAPI/WPE/TestWebKitSettings", "bin/WebKitTestRunner", "bin/ImageDiff", "bin/testapi", "bin/testb3",
-                 "lib/libTestRunnerInjectedBundle.so", "lib/WPEAPITests/libTest.so")
+                 "lib/libTestRunnerInjectedBundle.so", "lib/WPEAPITests/libTest.so",
+                 "bin/MiniBrowser_dwo/0.dwo", "lib/" + LIB + "_dwo/0.dwo", "lib/system/libmbmalloc.so_dwo/0.dwo")
         for name in tests:
             with open(os.path.join(self.products, name), "wb") as f:
                 f.write(b"a test program")
@@ -118,6 +123,7 @@ class TheScripts(unittest.TestCase):
         for name in tests:
             self.assertFalse(os.path.exists(self.slot + "/" + name), name)
             self.assertNotIn(name.split("/")[1], manifest)
+        self.assertFalse(os.path.exists(self.slot + "/lib/" + LIB + "_dwo"), "the directory itself is not sent")
         for name in self.files:
             self.assertTrue(os.path.exists(self.slot + "/" + name), name)
             self.assertIn(name, manifest)

@@ -17,7 +17,10 @@ archives (`*.a`: lib/ holds WebCore's and the other static libraries the link co
 them, and they would be most of the bytes sent to the board. So are the test programs (LEFT_OUT: bin/TestWebKitAPI,
 the API tests' binaries, 2.5 GB of the Pi 5's 4.6 GB instrumented slot, whose /data (5.8 GB) two such slots overfilled
 on 2026-12-15; WebKitTestRunner and its injected bundle, ImageDiff, jsc's test programs), which no benchmark or
-collection runs.
+collection runs. So are the split-DWARF debug objects (`*_dwo` directories beside each program and library, DEBUG_FISSION
+in Source/cmake/WebKitCompilerFlags.cmake, which a Release build writes too): nothing on the board reads them, and they
+were 1.7 GB of a 2.2 GB measured slot, a slot of 478 MB without (moose, 2026-12-18 00:50: the Pi 5's /var/wk filled on
+an A/A's second measured deploy, "tar: lib/libWPEWebKit-2.0.so.1.12.0_dwo/0.dwo: Cannot write: No space left on device").
 
 `manifest` is `sha256sum` lines alone (`<sha256>  bin/WPEWebProcess`), sorted by path. The build's commit, preset and the
 SDK's version line are `wk-built`, the build's own record (webkit.CROSS), copied beside it; K21b-7 adds the profile's sha
@@ -40,7 +43,8 @@ ROOT = "/var/wk/slots"
 WIDTH = 40
 MANIFEST = "manifest"
 # What no benchmark or collection runs, left out of the slot: each a path under the products directory, a shell pattern.
-LEFT_OUT = ("bin/TestWebKitAPI", "bin/WebKitTestRunner", "bin/ImageDiff", "bin/test*", "lib/libTestRunnerInjectedBundle.so", "lib/WPEAPITests")
+LEFT_OUT = ("bin/TestWebKitAPI", "bin/WebKitTestRunner", "bin/ImageDiff", "bin/test*", "lib/libTestRunnerInjectedBundle.so", "lib/WPEAPITests",
+            "*_dwo")
 # On the builder, in the products directory ($0): the manifest, then the tar, gzipped, to "$@", the board's ssh. The
 # manifest is written whole before the pipe starts, so a failed find stops it; the pipe's status is ssh's, and a tar
 # cut short shows on the board as files that fail the check.
