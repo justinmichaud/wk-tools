@@ -266,8 +266,8 @@ class InTheTasks(OnABoard):
         self.ran.clear()
         r = self.phase("use")
         self.assertEqual(r.code, 0, r.out)
-        build, deploy = self.ran
-        self.assertEqual(build[3:5], [USE + "/wk-built", "wpe-release-pgo"], "upstream's incremental build, of a tree whose record is current")
+        deploy, = self.ran      # no build step: upstream's incremental build relinked WebKit under full LTO, 80 minutes, for nothing
+        self.assertIn("the measured products stand, recorded of this commit: nothing is built anew\n", r.out)
         record = self.m.files[USE + "/wk-built"]
         self.assertEqual(record.count("profile merged.profdata:"), 1, record)
         self.assertEqual(self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"], record)

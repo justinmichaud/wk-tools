@@ -348,12 +348,21 @@ class Build:
         head = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
         if not head.ok:
             return "git rev-parse HEAD in %s exited %d: %s" % (self.src, head.rc, (head.err or head.out).strip())
-        if webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head.out.strip(), preset,
-                          webkit.configuration(preset, self.home, self.out)):
+        if self.current(preset, head.out.strip()):
             return None
         self.m.remove(where)
         self.say("removed %s: no complete record" % where)
         return None
+
+    def current(self, preset, head=None):
+        """The products of `preset` carry a complete record of this build (the products guard's judgement, webkit.current:
+        this commit, wk's patches as they are, the configuration as it is): they are built."""
+        if head is None:
+            r = self.m.run(["git", "-C", self.src, "rev-parse", "HEAD"])
+            if not r.ok:
+                return False
+            head = r.out.strip()
+        return webkit.current(webkit.record(self.m.read(webkit.built(preset, self.out))), head, preset, webkit.configuration(preset, self.home, self.out))
 
     def done(self):
         """The measured build's preset: the plain one with the merged profile and full LTO (measured), as the use phase
@@ -452,7 +461,14 @@ class Build:
             return self.end(["NOT BUILT: %s/profile.sha256 names no profile: the collection (%s) did not end well"
                              % (self.base, label(self.ws.name, self.preset, "collect"))], 1)
         done = self.done()
-        failed = self.fresh(done) or self.step(self.build(done, self.jobs()))
+        failed = self.fresh(done)
+        if not failed and self.current(done):
+            # Products built and recorded are deployed as they stand: a use typed again after its deploy failed (moose,
+            # 2026-12-18 00:59, the board's disk full) ran upstream's incremental build, whose cmake rewrote BuildRevision.h
+            # (configure_file, Source/WebKit/PlatformWPE.cmake), and two objects and the full-LTO link, 80 minutes, ran again.
+            self.say("the measured products stand, recorded of this commit: nothing is built anew")
+        else:
+            failed = failed or self.step(self.build(done, self.jobs()))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)
         # The profile's line once: a use typed again after its deploy failed (moose, 2026-12-18: the board's disk full)
