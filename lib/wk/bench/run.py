@@ -269,7 +269,7 @@ class Run:
     def ran(self, leg):
         """The leg's steps run, with every process's cpu time taken before and the guards read after, the cpu's over the
         whole leg (guards.busiest): (why it failed, or None; the reading)."""
-        self.since = (self.inv.clock.now(), guards.cpu_times(self.m))
+        self.since, self.lost = (self.inv.clock.now(), guards.cpu_times(self.m)), False
         failed = self.steps(leg.steps)
         self.legged = True
         found = self.read()
@@ -334,6 +334,10 @@ class Run:
         out = self.m.read(step.out) or r.err
         self.text += out if out.endswith("\n") or not out else out + "\n"
         if r.rc:
+            # 255 is ssh's own exit, the connection's: on a board's step, a Wi-Fi that dropped for the keep-alives' 45 s (rpi5,
+            # 2026-12-18 03:03 and 04:37: the leg's output stopped, ssh exited 255 after 45 s of silence, the board's journal
+            # shows it up and soliciting its router again; two legs in two hours). The leg is void, not the run (Run.legs).
+            self.lost = bool(self.board) and r.rc == 255
             return logged("%s exited %d; " % (step.name or (step.argv[0] if step.cwd else " ".join(step.argv[:2])), r.rc), out, step.out)
         if step.json:
             found = [line for line in out.splitlines() if line.startswith("{")]
@@ -408,16 +412,16 @@ class Run:
             while True:
                 self.say("leg " + leg.name + (" (warm-up)" if leg.warm else ""))
                 failed, found = self.ran(leg)
-                if failed:
+                if failed and not self.lost:
                     self.kept(leg.name, found)
                     return self.end(void + ["FAILED: " + failed], 1)
-                voids = [] if leg.warm else self.judged(found)
-                if not voids or act.flags.force:
+                voids = ["the connection to %s was lost during it (ssh exited 255)" % self.board.name] if failed else [] if leg.warm else self.judged(found)
+                if not voids or (act.flags.force and not failed):
                     self.kept(leg.name, found, self.clocked(leg))
                     self.forced += voids
                     break
                 self.kept(leg.name + " void", found)
-                void.append("VOID: leg %s (%s), at its end: %s" % (leg.name, leg.dir(self), "; ".join(voids)))
+                void.append("VOID: leg %s (%s)%s: %s" % (leg.name, leg.dir(self), "" if failed else ", at its end", "; ".join(voids)))
                 if len(void) > self.rounds:
                     # A void leg is run again, as many times over the run as it has rounds (tolken, 2026-12-11: two void
                     # legs ended a 36-round run at its 17th, extra-tooling-issues.md 19); a void leg's numbers are never the result.

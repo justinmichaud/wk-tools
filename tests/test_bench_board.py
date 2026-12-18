@@ -278,6 +278,34 @@ class TheVoids(OnABoard):
         self.assertEqual(readings["1-A"]["activity"][0], "ok")
 
 
+    def test_a_leg_whose_connection_is_lost_is_void_and_run_again_and_a_leg_that_fails_ends_the_run(self):
+        # rpi5, 2026-12-18 03:03 and 04:37: the Pi 5's Wi-Fi dropped for the keep-alives' 45 s, run-benchmark's ssh exited
+        # 255 with the board up, and the run FAILED at one leg of 13.
+        for rc, ends in ((255, False), (1, True)):
+            self.setUp()
+            runs = []
+            upstream = self.answer
+
+            def answer(cmd):
+                if cmd[0] == "ssh" and "--plan" in remote(cmd)[1]:
+                    runs.append(1)
+                    if len(runs) == 2:      # the first measured leg, after the warm-up
+                        return (rc, "the output so far\n")
+                return upstream(cmd)
+            self.answer = answer
+            r = self.task("sp3", "--rounds", "1")
+            self.assertEqual(r.code, 1 if ends else 0, r.out)
+            if ends:
+                self.assertIn("FAILED: run-benchmark on rpi5 exited 1; ", r.out)
+                self.assertEqual(len(runs), 2)
+                continue
+            self.assertIn("VOID: leg 1-A (%s/1-A): the connection to rpi5 was lost during it (ssh exited 255); it is run again\n" % self.run_dir(), r.out)
+            self.assertIn("sets the processes: killed 0\n", r.out.split("it is run again\n")[1], "the fixes set again before the leg's second run")
+            self.assertEqual(len(runs), 3)
+            readings = json.loads(self.m.files[self.run_dir() + "/guards.json"])
+            self.assertEqual([k for k in readings if k.startswith("1-A")], ["1-A void", "1-A fixed", "1-A"])
+            self.assertIn("[lin] mv %s/1-A %s/void-1-A" % (self.run_dir(), self.run_dir()), r.effects, "the lost leg's files moved aside")
+
     def test_a_board_under_the_band_is_not_waited_for_between_legs(self):
         # moose, 2026-12-18 02:3x: the Pi 5 idled at 46 °C and ended a Speedometer leg at 49.9, under 55's band, and
         # the task waited, the board cooling meanwhile, for wk_bench_wait (two hours) before every leg.
