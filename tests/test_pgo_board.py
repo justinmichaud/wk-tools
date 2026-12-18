@@ -125,6 +125,7 @@ class InTheTasks(OnABoard):
     def setUp(self):
         super().setUp()
         self.functions = 1500
+        self.disk_full = False
 
     def step(self, call):
         argv = list(call.argv)
@@ -138,6 +139,8 @@ class InTheTasks(OnABoard):
             self.m.files[cmd[3]] = "%s %s %s %s\n%s 0123\n" % (HEAD, cmd[4], cmd[5], cmd[9], T)
             return "built\n"
         if cmd[:3] == ["sh", "-c", slot.PUSH]:
+            if self.disk_full:
+                return (2, "tar: lib/libWPEWebKit-2.0.so.1.12.0_dwo/0.dwo: Cannot write: No space left on device\n")
             # The deploy: the slot's wk-built is the products' own.
             self.b.files[remote(cmd)[1][-1] + "/wk-built"] = self.m.files[cmd[3] + "/wk-built"]
             return ""
@@ -249,6 +252,26 @@ class InTheTasks(OnABoard):
         r = self.phase("use")
         self.assertEqual(r.code, 1, "no profile, no measured build")
         self.assertIn("names no profile", self.m.files[BASE + "/summary.txt"])
+
+    def test_a_use_typed_again_after_its_deploy_failed_deploys_the_products_it_has_and_records_the_profile_once(self):
+        # moose, 2026-12-18 00:50: the second arm's deploy filled the Pi 5's /var/wk; the measured build (2h15m) stood,
+        # recorded, and the chain typed again resumed at use.
+        self.collected()
+        self.disk_full = True
+        r = self.phase("use")
+        self.assertEqual(r.code, 1)
+        self.assertEqual(self.m.files[BASE + "/summary.txt"].splitlines()[1], "NOT BUILT: the deploy of wpe-release-pgo to rpi5 exited 2; the last 1 lines of its log, %s/deploy.out:" % BASE)
+        self.assertTrue([p for p in self.m.files if p.startswith(GEN + "/")], "the instrumented tree stays: the chain is not done")
+        self.disk_full = False
+        self.ran.clear()
+        r = self.phase("use")
+        self.assertEqual(r.code, 0, r.out)
+        build, deploy = self.ran
+        self.assertEqual(build[3:5], [USE + "/wk-built", "wpe-release-pgo"], "upstream's incremental build, of a tree whose record is current")
+        record = self.m.files[USE + "/wk-built"]
+        self.assertEqual(record.count("profile merged.profdata:"), 1, record)
+        self.assertEqual(self.b.files[slot.path("x", "wpe-release-pgo") + "/wk-built"], record)
+        self.assertFalse([p for p in self.m.files if p.startswith(GEN + "/")])
 
     def test_use_is_the_measured_cross_build_with_the_profile_full_lto_lld_and_z_now_deployed_with_the_profiles_sha(self):
         self.collected()

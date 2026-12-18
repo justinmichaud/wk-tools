@@ -455,8 +455,12 @@ class Build:
         failed = self.fresh(done) or self.step(self.build(done, self.jobs()))
         if failed:
             return self.end(["NOT BUILT: " + failed], 1)
+        # The profile's line once: a use typed again after its deploy failed (moose, 2026-12-18: the board's disk full)
+        # builds nothing anew and records the same profile, and the record is read to the byte against the slot's.
         built = webkit.built(done, self.out)
-        self.m.write(built, (self.m.read(built) or "") + profile + "\n")
+        text = self.m.read(built) or ""
+        if profile not in text.splitlines():
+            self.m.write(built, text + profile + "\n")
         failed = self.smoke(done)
         if not failed and self.board:
             failed = self.step(suites.Step(slot.deploy(webkit.products(done, self.out), self.board, slot.path(self.ws.name, done.name)),
