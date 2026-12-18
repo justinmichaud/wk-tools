@@ -885,10 +885,13 @@ def throttled(c):
 
 
 def temperature(c):
-    """Below 80 °C, where every model throttles; and between a task's legs, within BAND of wk_leg_temp, waited for as the
-    rest is (Krun's rule; K21b-16): the firmware lowers SDRAM refresh when the SoC is cool, so memory bandwidth depends on
-    temperature with no throttle bit set, and a leg that starts in the same state as the last measures the same board.
-    At the task's start the ceiling alone (`legged` is false): the warm-up leg brings a cold board into the band."""
+    """Below 80 °C, where every model throttles; and between a task's legs, not above BAND over wk_leg_temp, waited for as
+    the rest is (Krun's rule; K21b-16): the firmware lowers SDRAM refresh when the SoC is cool, so memory bandwidth depends
+    on temperature with no throttle bit set, and a leg that starts in the same state as the last measures the same board.
+    At the task's start the ceiling alone (`legged` is false): the warm-up leg brings a cold board toward the band. A
+    board under it is not waited for: idle, it only cools, so the wait could not end but by wk_bench_wait (moose,
+    2026-12-18 02:3x: the Pi 5 with its cooler idled at 46 °C and ended a Speedometer leg at 49.9, and every leg would
+    have waited its two hours); the leg before warmed it as much as a leg does, which is the state the next starts in."""
     r = c.m.run(TEMPERATURE)
     found = re.fullmatch(r"temp=(\d+(?:\.\d+)?)'C", r.out.strip())
     if not r.ok or not found:
@@ -897,9 +900,10 @@ def temperature(c):
     if degrees >= HOT:
         return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts below %.0f" % (degrees, HOT), "let %s cool" % c.conf.name)
     target = VARS["wk_leg_temp"]
-    if c.legged and abs(degrees - target) > BAND:
-        return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts within %.0f of %.0f" % (degrees, BAND, target),
-                         "the task waits for it" if degrees > target else "the leg before warms it")
+    if c.legged and degrees - target > BAND:
+        return DoctorRow("temperature", BAD, "%.1f °C, and a leg starts within %.0f of %.0f" % (degrees, BAND, target), "the task waits for it")
+    if c.legged and target - degrees > BAND:
+        return DoctorRow("temperature", OK, "%.1f °C, under %.0f: as warm as the leg before left it" % (degrees, target))
     return DoctorRow("temperature", OK, "%.1f °C" % degrees)
 
 

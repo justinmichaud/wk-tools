@@ -278,6 +278,25 @@ class TheVoids(OnABoard):
         self.assertEqual(readings["1-A"]["activity"][0], "ok")
 
 
+    def test_a_board_under_the_band_is_not_waited_for_between_legs(self):
+        # moose, 2026-12-18 02:3x: the Pi 5 idled at 46 °C and ended a Speedometer leg at 49.9, under 55's band, and
+        # the task waited, the board cooling meanwhile, for wk_bench_wait (two hours) before every leg.
+        self.throttling(set())
+        self.pi.temp = 46.0
+        throttling = self.answer
+
+        def answer(cmd):
+            if cmd[0] == "ssh" and "--plan" in remote(cmd)[1]:
+                self.pi.temp = 49.9
+            return throttling(cmd)
+        self.answer = answer
+        r = self.task("sp3", "--rounds", "1")
+        self.assertEqual(r.code, 0, r.out)
+        self.assertNotIn("waits for the temperature", r.out)
+        readings = json.loads(self.m.files[self.run_dir() + "/guards.json"])
+        self.assertEqual(readings["1-A"]["temperature"], ["ok", "49.9 °C, under 55: as warm as the leg before left it"])
+
+
 class TwoImages(OnABoard):
     """x and y each built the board's image (K21b-23): x's is in slot a and runs, y's in slot b. A leg of y boots slot b
     once, a warm-up leg follows the boot, and the legs alternate with a boot each; the collection boots its image too."""
