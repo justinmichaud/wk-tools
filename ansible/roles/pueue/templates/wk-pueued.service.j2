@@ -5,6 +5,10 @@ ConditionHost={{ wk_unit_host }}
 [Service]
 # Its tasks run in each workspace's container, under the user manager's user.slice with wk's share; the daemon is in it too.
 Slice=user.slice
+# pueued's pid file is in the wk home and outlives a reboot, and pueued refuses to start while any process has that pid:
+# on moose, 2026-12-21, tailscaled had it after the boot, and the daemon failed every 5 s, 637 times. When systemd starts
+# this unit its own daemon is gone, so a pid file naming no pueued is stale and goes; a pueued started by hand keeps it.
+ExecStartPre=/bin/sh -c 'f={{ wk_pueue_dir }}/pueue.pid; p=$$(cat "$$f" 2>/dev/null) || exit 0; [ "$$(cat /proc/$$p/comm 2>/dev/null)" = pueued ] || rm -f "$$f"'
 ExecStart={{ wk_pueued | join(' ') }}
 Restart=always
 RestartSec=5

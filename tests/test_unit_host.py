@@ -8,6 +8,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -18,7 +19,7 @@ from tests import REAL_PATH, ROOT
 
 ROLES = os.path.join(ROOT, "ansible", "roles")
 # What each template reads besides the condition, as a setup would give it.
-VARIABLES = {"wk_pueued": ["/h/wk/cache/pueue/pueued", "--config", "/h/wk/pueue/pueue.yml"], "wk_root": "/h/wk/tools",
+VARIABLES = {"wk_pueued": ["/h/wk/cache/pueue/pueued", "--config", "/h/wk/pueue/pueue.yml"], "wk_pueue_dir": "/h/wk/pueue", "wk_root": "/h/wk/tools",
              "wk_injector_dir": "/h/wk/injector", "wk_injector_port": 3128, "wk_gateway_run": "/h/wk/run",
              "wk_controller_home": "/h/wk", "wk_controller_address": "100.64.0.1"}
 # wk's share is a drop-in of the user manager's own user.slice, and is left without the condition: a slice whose
@@ -118,6 +119,30 @@ class TestLive(unittest.TestCase):
                 here = subprocess.run([analyze, "condition", condition], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 other = subprocess.run([analyze, "condition", condition + "-other"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 self.assertEqual((here.returncode, other.returncode), (0, 1))
+
+    def test_live_pueueds_pid_file_goes_before_its_start_when_it_names_no_pueued(self):
+        """moose, 2026-12-21: after a reboot the pid file named tailscaled, and pueued refused to start, every 5 s."""
+        if not os.path.isdir("/proc/self"):
+            self.skipTest("live: this machine has no /proc")
+        path = next(p for p in self.rendered if p.endswith("wk-pueued.service.j2"))
+        parser = next(parser for p, parser in self.conditions() if p == path)
+        with tempfile.TemporaryDirectory() as tmp:
+            argv = [word.replace("/h/wk/pueue", tmp) for word in shlex.split(parser.get("Service", "ExecStartPre").replace("$$", "$"))]
+            pid = tmp + "/pueue.pid"
+
+            def start(named):
+                with open(pid, "w") as f:
+                    f.write(str(named))
+                self.assertEqual(subprocess.run(argv).returncode, 0)
+                return os.path.exists(pid)
+
+            shutil.copy(shutil.which("sleep", path=REAL_PATH), tmp + "/pueued")
+            daemon = subprocess.Popen([tmp + "/pueued", "60"])
+            self.addCleanup(daemon.wait)
+            self.addCleanup(daemon.kill)
+            self.assertEqual((start(os.getpid()), start(""), start(daemon.pid)), (False, False, True))
+            os.remove(pid)
+            self.assertEqual(subprocess.run(argv).returncode, 0, "no pid file is no change")
 
 
 if __name__ == "__main__":
