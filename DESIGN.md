@@ -508,6 +508,18 @@ converges. A half-made workspace is wiped, never repaired.
   status --porcelain`) and how many commits are on no remote, with their
   branches (`git log HEAD --branches --not --remotes`). A checkout git
   cannot read is said so in the question and removed all the same.
+- `wk rm a b 'ab-*'` removes several: a word with `*`, `?` or `[` is every
+  workspace name it matches (quoted, so the shell leaves it to wk). A server
+  judges all of its own first, refusing them all if one is busy or unknown,
+  then asks one question with a line for each. Typed off a server, the
+  controller says which server holds each name and the command is typed on
+  each server for its own, one after the other.
+- The shell completes a wk command line (`wk __complete`, which no list of
+  the commands names): commands, options, machines, presets and the
+  workspaces, a server's own or every name the controller holds. A pattern
+  completed is replaced by the workspaces it matches: `wk rm ab-*<Tab>` is
+  `wk rm ab-1 ab-2`, read before Enter. In zsh, Tab on a wk line completes
+  rather than expanding the pattern as files.
 - `wk machine install <server>` releases every name the server held: its
   disk is gone.
 

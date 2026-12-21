@@ -16,7 +16,8 @@ name has no underscore). One verb of a group may say `default=True`: it runs whe
 
 on       the kinds of machine it runs on; typed on another kind it is refused, naming where it runs. None: anywhere,
          a machine with no conf too.
-takes    positionals in order; a trailing `?` makes one optional. The one named `ws` is the workspace.
+takes    positionals in order; a trailing `?` makes one optional, and a trailing `...` makes the last one take every
+         word left, at least one, as a list. The one named `ws` is the workspace, or the workspaces (`ws...`).
 opts     Opt(flag, help) is a boolean, Opt(flag, help, "name") takes a value; args.<flag without dashes>.
 tail     the words after `--` belong to another program: args.tail.
 readonly      it changes nothing; an `act` inside it is a Bug.
@@ -26,9 +27,10 @@ board    `--on <board>` is typed on the board's builder, and args.board is the b
          positional named `board` names the board there instead of by `--on`."""
 
 import dataclasses
+import fnmatch
 import types
 
-from wk.core.errors import Usage
+from wk.core.errors import Refused, Usage
 
 
 @dataclasses.dataclass(frozen=True)
@@ -64,7 +66,7 @@ class Command:
 def usage(words, cmd):
     parts = ["usage: wk"] + list(words)
     parts += ["[%s%s]" % (o.flag, o.value and " <%s>" % o.value) for o in cmd.opts]
-    parts += ["[<%s>]" % t[:-1] if t.endswith("?") else "<%s>" % t for t in cmd.takes]
+    parts += ["[<%s>]" % t[:-1] if t.endswith("?") else "<%s>..." % t[:-3] if t.endswith("...") else "<%s>" % t for t in cmd.takes]
     return " ".join(parts + (["[-- <args>]"] if cmd.tail else []))
 
 
@@ -85,14 +87,44 @@ def parse(cmd, words, tail):
             raise Usage("%s needs a value: %s <%s>" % (word, word, opts[word].value))
         else:
             setattr(args, opts[word].dest, words.pop(0))
-    if len(given) > len(cmd.takes):
+    many = bool(cmd.takes) and cmd.takes[-1].endswith("...")
+    if len(given) > len(cmd.takes) and not many:
         raise Usage("unexpected argument: %s" % given[len(cmd.takes)])
     for i, take in enumerate(cmd.takes):
         if i >= len(given) and not take.endswith("?"):
-            raise Usage("missing <%s>" % take)
-        setattr(args, take.rstrip("?"), given[i] if i < len(given) else None)
+            raise Usage("missing <%s>" % take.rstrip("?."))
+        if take.endswith("..."):
+            setattr(args, take[:-3], given[i:])
+        else:
+            setattr(args, take.rstrip("?"), given[i] if i < len(given) else None)
     if tail is not None and not cmd.tail:
         raise Usage("nothing follows `--` here")
     if cmd.tail:
         args.tail = tail or []
     return args
+
+
+def words(cmd, args):
+    """The command's own words that `parse` reads back as `args`: its options, then its positionals."""
+    out = []
+    for o in cmd.opts:
+        value = getattr(args, o.dest)
+        out += [o.flag, value] if o.value and value is not None else [o.flag] if value is True else []
+    for take in cmd.takes:
+        value = getattr(args, take.rstrip("?."))
+        out += value if isinstance(value, list) else [] if value is None else [value]
+    return out
+
+
+def matching(words, names):
+    """The names the words give, in order and each once: a word with `*`, `?` or `[` every one of `names` it matches as
+    a shell's pattern does (`'ab-*'`, quoted so the shell leaves it to wk), and any other word itself."""
+    out = []
+    for word in words:
+        found = [word]
+        if any(c in word for c in "*?["):
+            found = sorted(name for name in names if fnmatch.fnmatchcase(name, word))
+            if not found:
+                raise Refused("no workspace matches %s: `wk ls` lists them" % word)
+        out += [name for name in found if name not in out]
+    return out

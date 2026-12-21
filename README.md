@@ -26,6 +26,7 @@ wk zed fix                   # the checkout, in Zed's remote project
 wk status                    # the tasks of every server that holds a workspace
 wk status --on buildbox4     # that machine's tasks
 wk rm fix
+wk rm 'ab-*' old             # several at once, one question; Tab completes the names, and ab-*<Tab> is every one it matches
 wk new jspi git@github.com:justinmichaud/jspi-tests.git --on tolken    # a workspace of another public repository
 ```
 

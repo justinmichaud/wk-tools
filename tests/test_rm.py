@@ -168,6 +168,58 @@ class TestRm(unittest.TestCase):
         dry_run_is_the_plan(self, make, "rm", "x", "--yes")
 
 
+class TestSeveral(unittest.TestCase):
+    """`wk rm a b 'ab-*'`: one question for all of them, on their server; typed off a server, each server for its own."""
+
+    def setUp(self):
+        self.w = World(here="lin")
+        for name in ("ab-1", "ab-2", "fix"):
+            self.w.workspace(name)
+        self.w.workspace("old", on="mac")
+
+    def left(self, on="lin"):
+        return self.w.machines[on].listdir("/home/u/wk/ws")
+
+    def test_one_question_names_each_and_a_yes_removes_them_all_in_order(self):
+        self.w.reserve("gone", "lin")
+        r = self.w.wk("rm", "fix", "ab-*", "gone", stdin="y\n", tty=True)
+        self.assertEqual(r.code, 0, r.err)
+        self.assertIn("on lin, this removes:\n  workspace fix, with its checkout and its build\n  workspace ab-1, with its checkout and its build\n"
+                      "  workspace ab-2, with its checkout and its build\n  the name gone, which lin holds with no workspace\n"
+                      "remove these 4? [y/N] ", r.err)
+        self.assertEqual(r.err.count("[y/N]"), 1)
+        self.assertEqual([e for e in r.effects if e.startswith("[vault]")], ["[vault] DELETE /ws/%s" % n for n in ("fix", "ab-1", "ab-2", "gone")])
+        self.assertEqual(self.left(), [])
+
+    def test_a_no_changes_nothing(self):
+        r = self.w.wk("rm", "ab-*", stdin="n\n", tty=True)
+        self.assertEqual((r.code, r.effects, self.left()), (1, [], ["ab-1", "ab-2", "fix"]))
+
+    def test_a_pattern_matches_this_servers_workspaces_alone_and_one_matching_none_is_refused(self):
+        r = self.w.wk("rm", "*", "--yes")
+        self.assertEqual((r.code, self.left(), self.left("mac")), (0, [], ["old"]))
+        r = self.w.wk("rm", "zz-*", "--yes")
+        self.assertEqual((r.code, r.err, r.effects), (1, "error: no workspace matches zz-*: `wk ls` lists them\n", []))
+
+    def test_one_busy_or_unknown_refuses_them_all_before_anything_is_removed(self):
+        self.w.tasks("lin").tasks.append(seams.Task(0, "ab-2:build", "build", seams.RUNNING, "make"))
+        r = self.w.wk("rm", "ab-*", "fix", "--yes")
+        self.assertEqual((r.code, r.effects), (2, []))
+        self.assertIn("error: workspace ab-2 has a running task (ab-2:build)", r.err)
+        r = self.w.wk("rm", "fix", "nope", "--yes")
+        self.assertEqual((r.code, r.err, r.effects), (1, "error: no workspace named nope on lin: `wk ls` lists them\n", []))
+
+    def test_typed_off_a_server_each_server_is_typed_its_own_and_a_pattern_matches_every_name_the_controller_holds(self):
+        r = self.w.wk("rm", "old", "ab-*", "--yes", on="desk")
+        self.assertEqual(r.code, 0, r.err)
+        self.assertEqual([c for c in r.calls if " wk " in c], ["[mac] wk --yes rm old", "[lin] wk --yes rm ab-1 ab-2"])
+        self.assertEqual((self.left(), self.left("mac")), (["fix"], []))
+
+    def test_typed_off_a_server_a_name_no_server_holds_is_refused_before_any_is_typed(self):
+        r = self.w.wk("rm", "fix", "nope", "--yes", on="desk")
+        self.assertEqual((r.code, r.err, r.effects), (1, "error: no server holds a workspace named nope: `wk ls` lists them\n", []))
+
+
 class TestNothingStaysBehind(unittest.TestCase):
     """A removed workspace leaves no task, no log and nothing of Claude Code's: nothing accumulates."""
 

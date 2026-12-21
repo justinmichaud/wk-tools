@@ -1,22 +1,26 @@
-"""Remove a workspace: its container, its checkout and its build, and on a Mac Xcode's DerivedData of its checkout;
-then its name is released with the controller.
+"""Remove workspaces: each one's container, checkout and build, and on a Mac Xcode's DerivedData of its checkout; then
+its name is released with the controller.
 
-Refused while a task of the workspace is queued or running (`wk stop <ws>` ends them), and while a `wk new` is making it. Its one question
-names what the removal would lose: the files of the tree that are not committed, and the commits on no remote with
-their branches. A name this server holds with no workspace here, which a removal killed before its release leaves,
-is released. Its ended tasks and their logs go, but a build or test the rest guard still counts (guards.resting), which
-`wk gc` takes later."""
+`wk rm a b 'ab-*'` removes several: a word with `*`, `?` or `[` is every workspace name it matches, quoted so the shell
+leaves it to wk. Typed off a server, each server holding some of them is asked for its own.
+
+Refused while a task of the workspace is queued or running (`wk stop <ws>` ends them), and while a `wk new` is making
+it. Its one question, for every workspace together, names what each removal would lose: the files of the tree that are
+not committed, and the commits on no remote with their branches. A name this server holds with no workspace here, which
+a removal killed before its release leaves, is released. Its ended tasks and their logs go, but a build or test the rest
+guard still counts (guards.resting), which `wk gc` takes later."""
 
 from wk.agent import session
 from wk.api import client
 from wk.bench import guards
 from wk.core.act import barrier, confirm, die, info
-from wk.core.decl import SERVERS, Command
+from wk.core.decl import SERVERS, Command, matching
 from wk.core.errors import BUSY
 from wk.core.seams import ABSENT, CREATING
 from wk.workspace import lifecycle
+from wk.workspace.place import place
 
-COMMAND = Command(on=SERVERS, takes=("ws",), destructive=True)
+COMMAND = Command(on=SERVERS, takes=("ws...",), destructive=True)
 
 
 DERIVED = "/Library/Developer/Xcode/DerivedData"
@@ -35,24 +39,55 @@ def derived_data(m, ws):
     return found
 
 
+def judged(inv, names):
+    """[(Workspace, what its removal would lose)] for the names, in order; what is lost is None for a name this server
+    holds with no workspace, which is released alone. A name held nowhere here ends the command, and a workspace a
+    `wk new` makes or a queued or running task uses is a barrier, before anything is asked."""
+    holders, live, out = None, [t for t in inv.tasks(inv.here).status() if not t.ended], []
+    for name in names:
+        lifecycle.check(name)
+        ws = lifecycle.find(inv, inv.here, name)
+        if ws.state == ABSENT:
+            holders = holders if holders is not None else client.holders(inv)
+            if holders.get(ws.name) != ws.server:
+                die("no workspace named %s on %s: `wk ls` lists them" % (ws.name, ws.server))
+            out.append((ws, None))
+            continue
+        if ws.state == CREATING:
+            barrier("a `wk new %s` is making it on %s: wait for it to end" % (ws.name, ws.server), BUSY)
+        tasks = [t for t in live if t.ws == ws.name]
+        if tasks:
+            barrier("workspace %s has a %s task (%s): wait for it, or end it with `wk stop %s`"
+                    % (ws.name, tasks[0].state, tasks[0].label, ws.name), BUSY)
+        out.append((ws, lifecycle.unsaved(inv.here, ws)))
+    return out
+
+
+def question(plan):
+    """The one question: in a sentence for one workspace, a line each for several."""
+    def said(ws, lost, where=""):
+        if lost is None:
+            return "the name %s, which %s holds with no workspace" % (ws.name, ws.server)
+        return "workspace %s%s, with its checkout and its build%s" % (ws.name, where, lost and ", and with them " + lost)
+    server = plan[0][0].server
+    if len(plan) == 1:
+        return "%s %s?" % ("release" if plan[0][1] is None else "remove", said(*plan[0], where=" on " + server))
+    return "on %s, this removes:\n%s\nremove these %d?" % (server, "\n".join("  " + said(*p) for p in plan), len(plan))
+
+
 def main(args, inv):
-    lifecycle.check(args.ws)
-    ws = lifecycle.find(inv, inv.here, args.ws)
-    if ws.state == ABSENT:
-        if client.holders(inv).get(ws.name) != ws.server:
-            die("no workspace named %s on %s: `wk ls` lists them" % (ws.name, ws.server))
-        confirm("release the name %s, which %s holds with no workspace?" % (ws.name, ws.server))
-        client.release(inv, ws.name)
-        info("released the name %s" % ws.name)
-        return
-    if ws.state == CREATING:
-        barrier("a `wk new %s` is making it on %s: wait for it to end" % (ws.name, ws.server), BUSY)
-    tasks = [t for t in inv.tasks(inv.here).status() if not t.ended and t.ws == ws.name]
-    if tasks:
-        barrier("workspace %s has a %s task (%s): wait for it, or end it with `wk stop %s`"
-                % (ws.name, tasks[0].state, tasks[0].label, ws.name), BUSY)
-    lost = lifecycle.unsaved(inv.here, ws)
-    confirm("remove workspace %s on %s, with its checkout and its build%s?" % (ws.name, ws.server, lost and ", and with them " + lost))
+    root = place(inv, inv.here)[1] + "/ws"
+    plan = judged(inv, matching(args.ws, inv.here.listdir(root) if inv.here.exists(root) else []))
+    confirm(question(plan))
+    for ws, lost in plan:
+        if lost is None:
+            client.release(inv, ws.name)
+            info("released the name %s" % ws.name)
+        else:
+            remove(inv, ws, lost)
+
+
+def remove(inv, ws, lost):
     lifecycle.wipe(inv, inv.here, ws)
     for path in derived_data(inv.here, ws):
         inv.here.remove(path)

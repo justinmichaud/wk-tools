@@ -11,9 +11,10 @@ import os
 import pkgutil
 import socket
 import sys
+import types
 
 from wk.api import client
-from wk.core import act, decl, seams
+from wk.core import act, complete, decl, seams
 from wk.core.clock import Clock
 from wk.core.conf import THE, load
 from wk.core.errors import Refused, Usage
@@ -34,6 +35,7 @@ GLOBAL_HELP = """global flags:
   --quiet         print warnings and errors only
   -h, --help      this text"""
 HELP = ("-h", "--help")
+COMPLETE = "__complete"     # the shell's completion (wk.core.complete), which no list of the commands names
 
 
 def discover(package):
@@ -94,13 +96,37 @@ def builder(inv, key, board):
     return here if key == ("build",) and here in board.builders else board.builder
 
 
+def held_elsewhere(inv, cmd):
+    """A workspace's command typed where no workspace is held: it is typed on the server holding the workspace."""
+    return cmd.on is not None and not inv.fleet.here.holds_workspaces and set(decl.SERVERS) <= set(cmd.on)
+
+
+def spread(inv, key, cmd, args, flags, tail):
+    """A command of several workspaces (`wk rm a 'ab-*'`) typed where none is held: a pattern is matched against every
+    name the controller holds, and the command is typed on each server holding some of them, for those alone, one server
+    after the other; each asks its own question. The first exit code that is not 0, or 0; an interrupt ends them."""
+    holders = client.holders(inv)
+    names = decl.matching(args.ws, list(holders))
+    unheld = [name for name in names if name not in holders]
+    if unheld:
+        raise Refused("no server holds a workspace named %s: `wk ls` lists them" % ", ".join(unheld))
+    rc = 0
+    for server in dict.fromkeys(holders[name] for name in names):
+        mine = types.SimpleNamespace(**dict(vars(args), ws=[name for name in names if holders[name] == server]))
+        code = forward(inv, server, flags + list(key) + decl.words(cmd, mine) + tail)
+        if code == 130:
+            return code
+        rc = rc or code
+    return rc
+
+
 def there(inv, cmd, args, on):
     """The machine a command typed here is typed on instead, through ssh, or None for this one: the machine --on names;
     else, for a workspace's command typed where no workspace is held, the server the controller says holds the workspace."""
     fleet = inv.fleet
     if on is None:
         ws = getattr(args, "ws", None)
-        if cmd.on is None or fleet.here.holds_workspaces or not ws or not set(decl.SERVERS) <= set(cmd.on):
+        if not ws or not held_elsewhere(inv, cmd):
             return None
         on = client.holders(inv).get(ws)
         if on is None:
@@ -152,6 +178,10 @@ def main(argv, inv):
     flags = act.Flags(stdin=inv.stdin)
     act.begin(flags)
     usage = "usage: wk <command> [<args>]    (`wk help` lists the commands)"
+    if argv[:1] == [COMPLETE] and len(argv) > 1 and argv[1].isdigit():
+        for word in complete.words(inv, argv[2:], int(argv[1]), GLOBALS, HELP, ON):
+            print(word)
+        return 0
     try:
         cut = argv.index("--") if "--" in argv else len(argv)
         head, on = elsewhere(argv[:cut])
@@ -173,6 +203,8 @@ def main(argv, inv):
         for_board = board(inv, cmd, args, on)
         if cmd.board:
             args.board = for_board
+        if isinstance(getattr(args, "ws", None), list) and on is None and held_elsewhere(inv, cmd):
+            return spread(inv, key, cmd, args, [w for w in head if w in GLOBALS], argv[cut:])
         target = there(inv, cmd, args, builder(inv, key, for_board) if for_board else on)
         if target:
             named = for_board and "board" not in cmd.takes

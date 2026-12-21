@@ -271,6 +271,50 @@ if [ -n "${BASH_VERSION-}" ]; then
   PS1='\[\033[36m\]'"$_wk_ps_name"'\[\033[0m\]:'"$_wk_ps_role"' \w$(_wk_ps_bash_git) \$ '
 fi
 
+# wk's completion: `wk __complete` names what the word can be (lib/wk/core/complete.py): a command, an option, a machine,
+# a preset, the workspaces; `:files` asks for the shell's own. A word with a pattern is replaced by every workspace it
+# matches, so `wk rm ab-*<Tab>` is `wk rm ab-1 ab-2`, typed before Enter, and the pattern never meets the files here.
+if [ -n "${ZSH_VERSION-}" ]; then
+  (( ${+functions[compdef]} )) || { autoload -Uz compinit && compinit -i; }   # Ubuntu's /etc/zsh/zshrc runs it already; macOS's does not
+
+  _wk() {
+    local -a found
+    found=("${(@f)$(wk __complete $((CURRENT - 2)) "${(@Q)words[2,-1]}" 2>/dev/null)}")
+    found=(${found:#})
+    if [[ ${found[1]-} == :files ]]; then
+      _files
+    elif [[ ${(Q)words[CURRENT]} == *[\*\?\[]* ]]; then
+      (( $#found )) && compadd -U -Q -- "${(j: :)found}"
+    else
+      compadd -a found
+    fi
+  }
+  compdef _wk wk
+
+  _wk_tab() {   # Tab on a wk line completes, where Tab elsewhere first expands a pattern as the files it matches
+    if [[ ${${(z)BUFFER}[1]-} == wk ]]; then zle complete-word; else zle expand-or-complete; fi
+  }
+  zle -N _wk_tab
+  bindkey '^I' _wk_tab
+fi
+
+if [ -n "${BASH_VERSION-}" ]; then
+  _wk_complete() {
+    local IFS=$'\n' found
+    found=($(wk __complete $((COMP_CWORD - 1)) "${COMP_WORDS[@]:1}" 2>/dev/null))
+    COMPREPLY=()
+    if [ "${found[0]-}" = ":files" ]; then
+      compopt -o default 2>/dev/null
+    elif [ ${#found[@]} -gt 0 ]; then
+      case ${COMP_WORDS[COMP_CWORD]} in
+        *[\*\?\[]*) IFS=' '; COMPREPLY=("${found[*]}") ;;
+        *) COMPREPLY=("${found[@]}") ;;
+      esac
+    fi
+  }
+  complete -F _wk_complete wk
+fi
+
 if [ -z "${EDITOR:-}" ]; then   # a machine that already exports one keeps it: on a shared machine this rc is in somebody's existing login environment
   if [ -n "${ZED_TERM-}" ] && command -v zed >/dev/null 2>&1; then
     EDITOR="zed --wait"   # Zed's terminal: a file git or a script hands the editor opens in Zed itself, which waits for it (the person, 2026-12-16: "vi doesn't work in zed terminal, should open zed")

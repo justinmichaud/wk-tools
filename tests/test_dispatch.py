@@ -74,6 +74,23 @@ class TestParsing(Typed):
             self.assertRegex(listed, r"\n  mac-debug +builds on mac\n")
             self.assertRegex(listed, r"\n  mac-release-pgo +builds on mac\n")
 
+    def test_a_last_positional_of_many_takes_every_word_left_at_least_one_and_reads_back_as_the_same_words(self):
+        from wk.core import decl
+        cmd = decl.Command(takes=("preset", "ws..."), opts=(decl.Opt("--loud", "say it loudly"), decl.Opt("--to", "where", "path")))
+        self.assertEqual(decl.usage(("x",), cmd), "usage: wk x [--loud] [--to <path>] <preset> <ws>...")
+        args = decl.parse(cmd, ["p", "a", "--to", "/t", "b", "c"], None)
+        self.assertEqual((args.preset, args.ws, args.loud, args.to), ("p", ["a", "b", "c"], False, "/t"))
+        self.assertEqual(decl.words(cmd, args), ["--to", "/t", "p", "a", "b", "c"])
+        with self.assertRaisesRegex(Exception, "missing <ws>"):
+            decl.parse(cmd, ["p"], None)
+
+    def test_a_word_with_a_shells_pattern_is_every_name_it_matches_and_each_name_comes_once(self):
+        from wk.core import decl
+        names = ["ab-2", "ab-1", "abc", "fix"]
+        self.assertEqual(decl.matching(["fix", "ab-*", "ab-1", "ab?", "new"], names), ["fix", "ab-1", "ab-2", "abc", "new"])
+        with self.assertRaisesRegex(Exception, r"no workspace matches zz\*: `wk ls` lists them"):
+            decl.matching(["zz*"], names)
+
     def test_a_bare_wk_lists_the_commands(self):
         self.assertIn("wk machine ls", self.w.wk().out)
 
