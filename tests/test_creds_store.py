@@ -70,7 +70,7 @@ class TestFiles(unittest.TestCase):
         w = World(here="vault")
         store = Files(w.machines["vault"], "/s")
         store.put("github-token", "s3cret")
-        self.assertEqual(([c.argv for c in w.machines["vault"].calls], w.machines["vault"].files),
+        self.assertEqual(([c.argv for c in w.machines["vault"].calls], {p: t for p, t in w.machines["vault"].files.items() if "/.ssh/" not in p}),
                          ([("mkdir", "-p", "-m", "700", "/s")], {"/s/github-token": "s3cret\n"}))
         self.assertEqual(w.machines["vault"].modes, {"/s/github-token": "600"})
 

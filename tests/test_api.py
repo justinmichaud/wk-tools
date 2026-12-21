@@ -99,14 +99,14 @@ class TestAnswers(unittest.TestCase):
     def test_a_name_that_cannot_be_a_workspace_and_any_other_request_is_404(self):
         for method, path in (("PUT", "/ws/../x"), ("PUT", "/ws/X"), ("PUT", "/ws/"), ("GET", "/ws/x"), ("POST", "/ws"), ("PUT", "/other")):
             self.assertEqual(self.ask(method, path), (404, {"message": "no such request: %s %s" % (method, path)}), path)
-        self.assertEqual(self.vault.files, {})
+        self.assertEqual([path for path in self.vault.files if "/.ssh/" not in path], [])
 
     def test_the_logins_are_the_store_holds_given_to_a_server_alone_and_no_push_key(self):
         self.w.secrets.values.update({"github-user": "me", "github-token": "ghp_t", "bugzilla-user": "me@example.org"})
         want = (200, {"env": {"GITHUB_COM_USERNAME": "me", "GITHUB_COM_TOKEN": "ghp_t", "GH_TOKEN": "ghp_t",
                               human.BUGZILLA + "_USERNAME": "me@example.org"}})
         for who in ("lin", "mac"):
-            self.assertEqual(self.ask("POST", "/logins", who), want, who)
+            self.assertEqual(server.answer(self.w.inv("vault"), "POST", "/logins", who, body=self.w.proof(who)), want, who)
         self.assertEqual(self.ask("POST", "/logins", "desk"), (403, {"message": "desk holds no workspace: it is a workstation"}))
         self.assertEqual(self.ask("POST", "/logins", "vault"), (403, {"message": "vault holds no workspace: it is the controller"}))
 
@@ -118,13 +118,13 @@ class TestAnswers(unittest.TestCase):
 class TestHttp(unittest.TestCase):
     def test_a_request_is_answered_as_json_with_the_askers_address(self):
         asked, log = [], io.StringIO()
-        with contextlib.redirect_stderr(log), server.Server(("127.0.0.1", 0), lambda method, path, at: asked.append((method, path, at)) or (409, {"holder": "mac"})) as s:
+        with contextlib.redirect_stderr(log), server.Server(("127.0.0.1", 0), lambda method, path, at, body: asked.append((method, path, at, body)) or (409, {"holder": "mac"})) as s:
             threading.Thread(target=s.serve_forever, daemon=True).start()
             self.addCleanup(s.shutdown)
             for method in ("GET", "PUT", "DELETE", "POST"):
-                status, body = net.request(method, "http://127.0.0.1:%d/ws/x" % s.server_address[1])
+                status, body = net.request(method, "http://127.0.0.1:%d/ws/x" % s.server_address[1], body=b"{}" if method == "POST" else None)
                 self.assertEqual((status, json.loads(body)), (409, {"holder": "mac"}))
-        self.assertEqual(asked, [(method, "/ws/x", "127.0.0.1") for method in ("GET", "PUT", "DELETE", "POST")])
+        self.assertEqual(asked, [(method, "/ws/x", "127.0.0.1", b"{}" if method == "POST" else b"") for method in ("GET", "PUT", "DELETE", "POST")])
         self.assertIn('"PUT /ws/x HTTP/1.1" 409', log.getvalue())
 
 
@@ -189,7 +189,8 @@ class TestServe(unittest.TestCase):
                 for s in made:
                     s.shutdown()
                     s.server_close()
-        self.assertEqual((status, json.loads(body), vault.files), (200, {"name": "x", "server": "lin"}, {home + "/ws/x": "lin"}))
+        self.assertEqual((status, json.loads(body), {p: t for p, t in vault.files.items() if "/.ssh/" not in p}),
+                         (200, {"name": "x", "server": "lin"}, {home + "/ws/x": "lin"}))
         self.assertEqual([c.argv for c in vault.calls], [("tailscale", "ip", "-4")])
         self.assertIn("==> serving lin alone on %s\n" % path, log.getvalue())
 
@@ -236,3 +237,40 @@ class TestDoctor(unittest.TestCase):
     def test_a_workspace_has_no_row_of_its_own(self):
         w = World(here="lin")
         self.assertEqual(hooks.doctor(w.inv("lin"), w.confs["lin"], w.workspace("x")), [])
+
+
+class TestTheLoginsNeedAPersonsSignature(unittest.TestCase):
+    """POST /logins answers a signature by the git hosts' key over a challenge of the asker's own, once, while fresh."""
+
+    def setUp(self):
+        self.w = World(here="vault")
+        self.w.secrets.values.update({"github-token": "ghp_t"})
+        self.inv = self.w.inv("vault")
+
+    def logins(self, body, who="lin"):
+        return server.answer(self.inv, "POST", "/logins", who, body=body)
+
+    def test_a_fresh_signed_challenge_is_answered_once(self):
+        body = self.w.proof("lin")
+        self.assertEqual(self.logins(body)[0], 200)
+        self.assertEqual(self.logins(body), (403, {"message": "the challenge is none lin was given in the last 60 s, or it was answered already"}))
+
+    def test_none_another_server_was_given_and_none_gone_stale_is_answered(self):
+        self.assertEqual(self.logins(self.w.proof("mac"))[0], 403)
+        body = self.w.proof("lin")
+        self.w.clock.sleep(server.CHALLENGE_TTL + 1)
+        self.assertEqual(self.logins(body)[0], 403)
+
+    def test_no_signature_or_another_keys_is_refused(self):
+        self.assertEqual(self.logins(b""), (403, {"message": "a request for the logins carries a challenge and its signature: `wk enter` makes them"}))
+        made = server.answer(self.inv, "GET", "/challenge", "lin")[1]["challenge"]
+        forged = json.dumps({"challenge": made, "signature": "signed %s by ssh-ed25519 AAAAother\n" % made}).encode()
+        self.assertEqual(self.logins(forged), (403, {"message": "the signature is not the git hosts' key's: a person's logins are given to "
+                                                                "the session their own ssh agent reaches"}))
+
+    def test_a_challenge_is_a_servers_alone_and_without_the_keys_public_half_none_is_made(self):
+        self.assertEqual(server.answer(self.inv, "GET", "/challenge", "desk")[0], 404)
+        del self.w.machines["vault"].files["/home/u/.ssh/wk_git_ed25519.pub"]
+        status, doc = server.answer(self.inv, "GET", "/challenge", "lin")
+        self.assertEqual(status, 503)
+        self.assertIn("`wk key set ssh-key --new`", doc["message"])

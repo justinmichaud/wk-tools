@@ -177,7 +177,7 @@ class TestHTTPOverAUnixSocket(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "run", "api-b.sock")
-            srv = UnixServer(path, lambda method, p, at: (200, {"path": p, "method": method}))
+            srv = UnixServer(path, lambda method, p, at, body: (200, {"path": p, "method": method}))
             threading.Thread(target=srv.serve_forever, daemon=True).start()
             try:
                 self.assertEqual(oct(os.stat(path).st_mode & 0o777), "0o600")

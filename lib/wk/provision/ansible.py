@@ -61,7 +61,8 @@ def inventory(inv):
     workstation's ssh config. Nor is a board, which its image alone sets up. `wk_claude_start` is what a workstation's `claude` launcher starts Claude Code under,
     the line `wk ai claude` starts it under on a server, its paths under the host's own `wk_home`, which Ansible fills
     in; `wk_claude_direct` is what it starts it under when the injector at `wk_injector_url` does not answer, the same
-    line with the injector's variables unset, whatever the shell it is typed in exports. `wk_logins` is each variable of a person's logins and the credential it holds, which a workstation's env.sh
+    line with the injector's variables unset, whatever the shell it is typed in exports; `wk_claude_person` is what
+    `claude-direct` starts it under: the person's own environment, logins and ssh agent kept, with no injector. `wk_logins` is each variable of a person's logins and the credential it holds, which a workstation's env.sh
     exports. `wk_checkout` is the git command lines `wk new` makes a checkout with, from a mirror under the host's
     `wk_home` into `wk_workstation_src`: a workstation's setup makes the person's own checkout with them, and then runs
     `wk_git_webkit_setup` there, what a person's first `wk enter` runs in a workspace."""
@@ -74,6 +75,7 @@ def inventory(inv):
                   wk_claude_placeholder=json.loads(injector.placeholder()), wk_claude_shell_env=agent.SHELL_ENV_TEXT,
                   wk_claude_start=session.env_line(session.claude_env(inv, "{{ wk_home }}")),
                   wk_claude_direct=["env"] + [w for var in sorted(agent.agent_env(inv)) for w in ("-u", var)] + session.env_line({"DISABLE_AUTOUPDATER": "1"})[1:],
+                  wk_claude_person=["env"] + [w for var in sorted(agent.agent_env(inv)) for w in ("-u", var)] + ["DISABLE_AUTOUPDATER=1"],
                   wk_injector_url="http://%s:%d/" % (controller.name, agent.port(inv)), ansible_ssh_common_args=shlex.join(ALIVE),
                   ansible_python_interpreter=PYTHON,
                   wk_users={c.name: c.get("user") for c in hosts if c.kind != "workstation" and c.get("user")},

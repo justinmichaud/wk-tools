@@ -30,9 +30,12 @@ from wk.core.vars import VARS
 from wk.core.fleet import Fleet
 from wk.core.inv import Inv
 from wk.core.machine import Result
-from wk.creds import net
+from wk.creds import human, net, rules
 
 CONFS = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "box": "kind=mac", "vault": "kind=controller"}
+# The person's ssh agent where they type, which holds the git hosts' key; and the one wk's line forwards to a server.
+PERSON_AGENT, FORWARDED_AGENT = "/tmp/ssh-person/agent.1", "/tmp/ssh-forwarded/agent.2"
+GIT_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIwkgit wk git"
 DF = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 900000000 100 %d 1%% /\n"
 
 
@@ -80,6 +83,12 @@ class World:
             machine.on(("df", "-Pk"), DF % (100 * 2 ** 20))        # 100 GB free wherever a build or the doctor asks
             machine.on(("tailscale", "ip", "-4"), lambda call: call.argv[-1] + "\n")     # a node's address is its name
             machine.on(("tailscale", "whois", "--json"), lambda call: json.dumps({"Node": {"Name": call.argv[-1] + ".tail.ts.net."}}))
+            # An ssh agent signs with the git hosts' key alone; the controller verifies what it signed.
+            machine.on(("sh", "-c", human.SIGN), lambda call: Result(0, "signed %s by %s\n" % (call.argv[5], call.argv[6]))
+                       if call.argv[4] in (PERSON_AGENT, FORWARDED_AGENT) and call.argv[6] == GIT_KEY else Result(255, "", "no private key found"))
+            machine.on(("sh", "-c", human.VERIFY), lambda call: Result(0 if call.argv[5].strip() == "signed %s by %s" % (call.input, call.argv[4]) else 255))
+        for name in [c.name for c in self.confs.values() if c.kind == "controller"]:
+            self.machines[name].files["%s/.ssh/%s.pub" % (self.machines[name].home, rules.SSH_KEY_FILE)] = GIT_KEY + "\n"
 
     def reserve(self, name, on):
         """The controller's record says `on` holds the name."""
@@ -155,20 +164,29 @@ class World:
             act.begin(act.Flags())
             try:
                 with contextlib.redirect_stderr(io.StringIO()):
-                    status, doc = server.answer(self.inv(controller), method, path, caller, who)
+                    status, doc = server.answer(self.inv(controller), method, path, caller, who, body or b"")
             finally:
                 act.begin(flags)
                 self.journal.muted -= 1
             return status, json.dumps(doc).encode()
         return request
 
+    def proof(self, who):
+        """The body of a POST /logins that `who` (a machine's name) sends from a person's session: a challenge the
+        controller made for it, signed by the person's ssh agent."""
+        controller = next(c.name for c in self.confs.values() if c.kind == "controller")
+        made = server.answer(self.inv(controller), "GET", "/challenge", who)[1]["challenge"]
+        return json.dumps({"challenge": made, "signature": "signed %s by %s\n" % (made, GIT_KEY)}).encode()
+
     def _far(self, name, call):
-        return Result(*self._type(call.argv[1:], name, call.env or {}, Stdin(call.input or "", call.tty)))
+        env = dict(call.env or {}, **({"SSH_AUTH_SOCK": FORWARDED_AGENT} if call.agent else {}))
+        return Result(*self._type(call.argv[1:], name, env, Stdin(call.input or "", call.tty)))
 
     def wk(self, *words, on=None, stdin="", tty=False, env=None, piped=False):
         """`tty`: typed on a terminal. `piped`: its output goes to a pipe or a file all the same."""
         mark = len(self.journal.entries)
-        code, out, err = self._type(words, on or self.here, env or {}, Stdin(stdin, tty), Stdin("", tty and not piped))
+        # A person types with their ssh agent; a test that names the environment names all of it.
+        code, out, err = self._type(words, on or self.here, {"SSH_AUTH_SOCK": PERSON_AGENT} if env is None else env, Stdin(stdin, tty), Stdin("", tty and not piped))
         entries = self.journal.entries[mark:]
         return Run(code, out, err, [line for line, _ in entries], [line for line, changed in entries if changed],
                    [line[len("would: "):] for line in err.splitlines() if line.startswith("would: ")])

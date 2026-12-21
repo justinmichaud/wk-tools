@@ -1,7 +1,8 @@
 """Open a shell in a workspace, or run one command there.
 
 `wk enter <ws>` is a login shell in the checkout, the person's: it asks the controller for their GitHub and Bugzilla
-logins and the store's ssh key and holds them in its memory alone, nothing written (the logins its environment, the
+logins and the store's ssh key, proving the person with the ssh agent wk's line forwards from where they typed it
+(a signed one-time challenge: a session with no agent of theirs is given none), and holds them in its memory alone, nothing written (the logins its environment, the
 key an ssh agent of its own, gone with the shell), so `git push` (to an HTTPS remote with the token; to an ssh one
 with the key), `git-webkit` and `gh` work in it. An agent session running on this server could read that environment, which is said.
 A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout of WebKit runs
@@ -19,7 +20,7 @@ from wk.core.seams import READY
 from wk.creds import human
 from wk.workspace import lifecycle, repo
 
-COMMAND = Command(on=SERVERS, takes=("ws",), tail=True, runs=True)
+COMMAND = Command(on=SERVERS, takes=("ws",), tail=True, runs=True, logins=True)
 
 
 def set_up(inv, ws, driver, logins=None):

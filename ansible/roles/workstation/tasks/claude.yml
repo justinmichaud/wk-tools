@@ -36,6 +36,13 @@
     dest: "{{ wk_home }}/bin/claude"
     mode: "0755"
 
+# The same Claude Code as the person's own: their logins and ssh agent kept, no injector (claude-direct.j2).
+- name: Write the person's launcher
+  ansible.builtin.template:
+    src: claude-direct.j2
+    dest: "{{ wk_home }}/bin/claude-direct"
+    mode: "0755"
+
 # The pinned binary typed by hand, or a launcher whose injector did not answer before its updater was off, installs a
 # second Claude Code by its own updater: a link in ~/.local/bin, which is on PATH behind bin, to a copy under
 # ~/.local/share/claude, with its staging and locks. The workstation's Claude Code is the pinned one alone, so the copy

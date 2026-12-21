@@ -160,7 +160,7 @@ class TestNewOfAnotherRepository(unittest.TestCase):
 
     def test_a_repository_on_another_host_is_refused_before_the_name_is_reserved(self):
         r = self.w.wk("new", "x", "git@codeberg.org:owner/name.git")
-        self.assertEqual((r.code, r.calls, self.w.machines["vault"].files), (1, [], {}))
+        self.assertEqual((r.code, r.calls, [p for p in self.w.machines["vault"].files if "/.ssh/" not in p]), (1, [], []))
         self.assertEqual(r.err, "error: git@codeberg.org:owner/name.git is on codeberg.org, and wk holds a login for GitHub and Igalia GitLab alone: "
                                 "a repository on another host cannot be a workspace\n")
 

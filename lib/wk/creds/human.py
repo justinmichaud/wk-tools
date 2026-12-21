@@ -4,6 +4,8 @@ it is derived from the hosts' table (wk.creds.rules.HOSTS), and Bugzilla's login
 it is given: HTTPS with the session's login through the helper, ssh with the key the session's own ssh agent holds.
 
     logins(inv)             on the controller: {variable: value}, the API's answer to POST /logins
+    sign(m, sock, data, key)        a person's session: the ssh agent at `sock` signs the controller's challenge
+    verified(m, key, data, sig)     the controller: whether that signature is the git hosts' key's
     env()                   each variable and the credential it holds: what a workstation's env.sh exports
     names()                 those variables: what `wk ai` unsets in an agent's session
     helpers()               git's configuration, as (key, value) pairs: what every env.sh sets
@@ -114,6 +116,30 @@ def logins(inv):
     store = inv.secrets()
     held = {var: store.get(name) for var, name in env()}
     return {var: value for var, value in held.items() if value}
+
+
+# Who asks for the logins is proven by the person's ssh agent (the person, 2026-12-21: an agent and its subprocesses are
+# never one ordinary command from a login): the git hosts' key is in the agent of a person's shell on the workstation
+# and the controller, and nowhere else; wk's line forwards that agent to a server for a command that asks (decl's
+# `logins`), and an agent's session is started without one (wk.agent.session.unset). The agent signs the controller's
+# one-time challenge with that key (OpenSSH's own `-Y sign`, the public half naming which key: the private one is the
+# agent's alone), and the controller verifies it against the same public half. `$1` is the agent's socket, `$2` the
+# challenge, `$3` the public key's line.
+SIGN = ('SSH_AUTH_SOCK=$1 && export SSH_AUTH_SOCK && f=$(mktemp) && printf "%s\\n" "$3" > "$f" '
+        '&& printf %s "$2" | ssh-keygen -Y sign -f "$f" -n wk-logins 2>/dev/null; r=$?; rm -f "$f"; exit $r')
+# `$1` the public key's line, `$2` the signature; the challenge on stdin.
+VERIFY = ('d=$(mktemp -d) && printf "wk %s\\n" "$1" > "$d/signers" && printf "%s\\n" "$2" > "$d/sig" '
+          '&& ssh-keygen -Y verify -f "$d/signers" -I wk -n wk-logins -s "$d/sig" >/dev/null 2>&1; r=$?; rm -rf "$d"; exit $r')
+
+
+def sign(m, sock, data, key):
+    """The Result of the ssh agent at `sock` signing `data` with `key` (a public key's line): its out the signature."""
+    return m.run(["sh", "-c", SIGN, "sh", sock, data, key])
+
+
+def verified(m, key, data, signature):
+    """Whether `signature` is `key`'s over `data`."""
+    return m.run(["sh", "-c", VERIFY, "sh", key, signature], input=data).ok
 
 
 def agents(m):

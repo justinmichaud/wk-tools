@@ -103,7 +103,14 @@ two is a bug.
   credential at rest. A person's session on a server asks the controller for
   the git hosts' and Bugzilla's logins (`wk enter`) and holds them in its
   memory alone, as its process's environment: nothing is written, and they
-  leave with the session. One rule for git (the person, 2026-12-08: "avoid
+  leave with the session. The line (the person, 2026-12-21): an agent, and
+  every process an agent starts, is never one ordinary command from a login;
+  raiding another live session's environment, memory or sockets is out of
+  scope. So the controller gives the logins only to a session the person's
+  own ssh agent reaches: it signs a one-time challenge with the git hosts'
+  key, which rests only on the workstation and the controller, in the agent
+  of a person's shell there (Credentials). An agent's session has no ssh
+  agent, so `env -u WK_AGENT wk enter` gets nothing. One rule for git (the person, 2026-12-08: "avoid
   an explosion in cases"): a repository's address is used as the person gave
   it, for the clone, every fetch and every push alike. An HTTPS address goes
   with the session's login for its host through a credential helper; an ssh
@@ -360,6 +367,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `injector-ca.pem` | server, workstation | the injector's CA, which an agent session and the person's `claude` trust |
 | `claude-env.sh` | server, workstation | what Claude Code sources before each shell command of a session: it unsets the proxy |
 | `bin/claude` | workstation | the launcher of the person's `claude`: the pinned Claude Code under the injector's environment |
+| `bin/claude-direct` | workstation | the same Claude Code as the person's own: the shell's logins and ssh agent kept, no injector |
 
 Every mutating command is crash-only: killed at any point and re-run, it
 converges. A half-made workspace is wiped, never repaired.
@@ -918,6 +926,23 @@ nothing done that changes the machine for them.
   A Mac server also holds its own account's password, in root's
   `/etc/kcpassword`, which logs it in by itself: the person decided so, and
   it holds nothing sensitive.
+- **Who is a person** is proven by their ssh agent. wk's line from the
+  workstation or the controller forwards the person's ssh agent to a server
+  for a command that asks for the logins (`wk enter`, `wk new`, `wk sync`:
+  decl's `logins`), on a connection of its own (a shared connection forwards
+  the agent of whoever opened it, which could be the person's, to a later
+  command of an agent's), and only from a process that has one; every other
+  connection of wk's says `ForwardAgent=no`. The workstation's ssh config
+  forwards it to the servers for Zed's own connections, so Zed's terminal
+  proves the person too. On the server, `wk enter` asks the API for a
+  challenge (`GET /challenge`: random, for that server alone, one use, 60 s),
+  has the forwarded agent sign it with the git hosts' key (`ssh-keygen -Y
+  sign`, namespace `wk-logins`), and sends the signature with `POST
+  /logins`; the controller verifies it against the key's public half in its
+  `~/.ssh` (`ssh-keygen -Y verify`). A session with no ssh agent, or one
+  whose agent lacks the key, is given nothing and says why. An agent's
+  session is started without `SSH_AUTH_SOCK` (`wk ai`, and the
+  workstation's `claude`), and a task's processes never had one.
 - **A person's credentials.** Every `wk enter` asks the API's `POST /logins`
   and gives the shell the logins (`github-token` and the Bugzilla login, as
   `git-webkit` and `gh` read them) as its environment, which `wkdev-enter`
@@ -995,7 +1020,13 @@ nothing done that changes the machine for them.
   CA and the placeholder login, and `claude` on its `PATH` is a launcher that
   starts the pinned binary with the environment `wk ai claude` gives an agent,
   for that process alone (the login shell exports no proxy). No claude.ai
-  login rests there and nobody signs in in a browser.
+  login rests there and nobody signs in in a browser. `claude-direct` beside
+  it is the person's own (the person, 2026-12-21: no special case for the
+  workstation, but a command to run Claude Code unstripped): the pinned
+  Claude Code with the shell's environment as it is, the logins and the ssh
+  agent kept, and no injector, for when the controller is down or the person
+  wants it so; its `/login` rests in `~/.claude/.credentials.json` until the
+  workstation's next setup.
 - **Logging in to Claude again** is a routine, every few weeks, and one
   command typed on the controller: `wk key login`. Claude Code's own `auth
   login --claudeai` runs there, the agents role's pinned one (the controller

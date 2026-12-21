@@ -353,3 +353,12 @@ class TestATaskKilled(unittest.TestCase):
             else:
                 os.kill(child, signal.SIGKILL)
                 self.fail("the sleep survived its parent's SIGTERM")
+
+
+class TestTheAgentIsForwardedOnAConnectionOfItsOwn(unittest.TestCase):
+    def test_a_shared_connection_never_forwards_and_a_forwarding_one_is_never_shared(self):
+        from wk.core.machine import FORWARD, OWN, Ssh
+        ssh = Ssh("lin")
+        shared, forwarding = ssh.argv(["true"]), ssh.argv(["true"], agent=True)
+        self.assertNotIn("ForwardAgent=yes", shared)
+        self.assertEqual(forwarding[:5], ["ssh"] + OWN + FORWARD)

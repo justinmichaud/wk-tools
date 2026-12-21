@@ -1,0 +1,6 @@
+#!/bin/sh
+# Written by wk's workstation role: the pinned Claude Code as the person's own, for when the controller is down or the
+# person wants it so (DESIGN.md, Credentials): the shell's environment kept, its logins and ssh agent too, and no
+# injector, so /login signs it in and the login rests in ~/.claude/.credentials.json until the workstation's next
+# setup removes it. `claude` is the agent's: no login, through the injector. The updater stays off.
+exec {{ wk_claude_person | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"

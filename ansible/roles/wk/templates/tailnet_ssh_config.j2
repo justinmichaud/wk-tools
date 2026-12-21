@@ -4,6 +4,13 @@
 # shared machine off the tailnet and its gateway are known by known_hosts alone.
 Host {{ (['*'] + (wk_off_tailnet | map('regex_replace', '^', '!') | list)) | join(' ') }}
   KnownHostsCommand {{ wk_known_hosts }} %H
+{% if 'workstation' in group_names %}
+# Zed's connections to a server carry the person's ssh agent: what proves the person to the controller for the logins
+# of Zed's terminal there (DESIGN.md, Credentials). wk's own line forwards it for the commands that ask alone.
+
+Host {{ ((groups['linux'] | default([])) + (groups['mac'] | default([]))) | sort | join(' ') }}
+  ForwardAgent yes
+{% endif %}
 {% if groups['mac'] | default([]) %}
 # A Mac is reached by its OpenSSH on the tailnet port, with this machine's key: Tailscale SSH on a Mac runs every
 # command through /usr/bin/login, which exits 0 whatever the command did (DESIGN.md, Fleet). The tailnet's keys for

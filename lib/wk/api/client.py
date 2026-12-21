@@ -4,17 +4,20 @@
     release(inv, "x")      wk rm: the name is free again
     holders(inv)           {name: server}: wk ls and wk zed off a server, and wk rm of a name with no workspace
     logins(inv)            wk enter: a person's GitHub and Bugzilla logins, for one session's environment
-                           alone; nothing is written (DESIGN.md, Credentials)
+                           alone; nothing is written (DESIGN.md, Credentials). Given to the session the person's
+                           own ssh agent reaches, which signs the controller's challenge
 
 A request that changes the record is printed, not sent, under --dry-run. A shared machine off the tailnet asks over
 the Unix socket <wk home>/run/api.sock, which the controller's tunnel forwards to the API (DESIGN.md, Shared machines)."""
+
+import json
 
 from wk.core import act
 from wk.core import machine
 from wk.core.act import barrier, die, info, warn
 from wk.core.errors import NEEDS_PERSON
 from wk.core.vars import VARS
-from wk.creds import net, rules
+from wk.creds import human, net, rules
 
 LOGINS_TIMEOUT = 30
 ADDRESS_TIMEOUT = 10
@@ -35,7 +38,7 @@ def controller_address(inv, m=None):
     return r.out.split()[0], None
 
 
-def ask(inv, method, path, timeout=None):
+def ask(inv, method, path, timeout=None, body=None):
     """(status, the answer), or (None, {"message": why}) when the controller gave none. A change goes through `act`.
     The controller is reached at the address the tailnet gives its name: on the controller the name is loopback's."""
     controller = inv.fleet.controller
@@ -46,7 +49,8 @@ def ask(inv, method, path, timeout=None):
         if not address:
             return None, {"message": why}
         url = "http://%s:%d%s" % (address, port(controller), path)
-    send = lambda: rules.ask(method, url, **({"timeout": timeout} if timeout else {}))     # noqa: E731
+    data = {"body": json.dumps(body).encode(), "headers": {"Content-Type": "application/json"}} if body is not None else {}
+    send = lambda: rules.ask(method, url, **dict(data, **({"timeout": timeout} if timeout else {})))     # noqa: E731
     return send() if method == "GET" else act.act(controller.name, "%s %s" % (method, path), send, (200, {}))
 
 
@@ -92,7 +96,21 @@ def holders(inv):
 def logins(inv, what="this shell"):
     """The person's logins, {variable: value}, for one session's environment alone: nothing is written. None, said,
     when they cannot be had."""
-    status, doc = ask(inv, "POST", "/logins", LOGINS_TIMEOUT)
+    sock = inv.env.get("SSH_AUTH_SOCK")
+    if not sock:
+        warn("%s has no ssh agent of the person's, so it holds no login of theirs: the logins are given to the session the "
+             "person's own ssh agent reaches, `wk enter` typed on the workstation or the controller, or Zed's terminal there" % what)
+        return None
+    status, doc = ask(inv, "GET", "/challenge")
+    if status != 200 or not isinstance(doc.get("challenge"), str) or not isinstance(doc.get("key"), str):
+        warn("%s\n    so %s holds no login of the person's" % (said(inv, status, doc), what))
+        return None
+    signed = human.sign(inv.here, sock, doc["challenge"], doc["key"])
+    if not signed.ok:
+        warn("the ssh agent this session reaches does not hold the git hosts' key (`%s`), so %s holds no login of the "
+             "person's: `ssh-add ~/.ssh/%s` where wk was typed" % (doc["key"][:60] + "...", what, rules.SSH_KEY_FILE))
+        return None
+    status, doc = ask(inv, "POST", "/logins", LOGINS_TIMEOUT, {"challenge": doc["challenge"], "signature": signed.out})
     if act.flags.dry_run:
         return {}
     env = doc.get("env") if status == 200 else None

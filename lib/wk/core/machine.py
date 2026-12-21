@@ -159,7 +159,7 @@ class Shell(Machine):
 class Local(Shell):
     name = "here"
 
-    def _run(self, argv, **how):
+    def _run(self, argv, agent=False, **how):
         return local_run(argv, **how)
 
     def _lock(self, path, make=True):
@@ -207,12 +207,15 @@ def shown(argv):
     argv = list(argv)
     return argv[3:] if argv[:3] == ["sh", "-c", TAILSCALE_SH] else argv
 ALIVE = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-o", "KnownHostsCommand=%s %%H" % KNOWN_HOSTS]
-SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60"]
+# No agent is forwarded but where a command asks (FORWARD, below), whatever the ssh config says: the workstation's
+# forwards it to the servers for Zed's connections.
+SSH = ["-o", "BatchMode=yes"] + ALIVE + ["-o", "ControlMaster=auto", "-o", "ControlPath=~/.ssh/wk-%C", "-o", "ControlPersist=60", "-o", "ForwardAgent=no"]
 # A command on a terminal has a connection of its own (ssh takes the first value given for an option): when the
 # terminal goes away its ssh ends, the connection with it, and the far side hangs the command up. Through the shared
 # connection the master outlived the terminal and only stopped the command's input: Tailscale's ssh server left the
 # command running, a `samply load` listening on moose and on tolken among them (measured: STATUS.md).
 OWN = ["-o", "ControlPath=none"]
+FORWARD = ["-o", "ForwardAgent=yes"]
 # A bench board, or the rescue it runs before its first install, on the same Wi-Fi as its builder and on no tailnet (the
 # person, 2026-12-07: no tailnet for the boards, password auth, host keys never saved): reached as root at <name>.local
 # (its image's avahi), by password through OpenSSH's own askpass (askpass.sh, SSH_ASKPASS_REQUIRE=force: no terminal
@@ -251,18 +254,21 @@ class Ssh(Shell):
         lan = conf.kind == "board" or conf.get("lan") == "yes"
         return cls(conf.name, conf.get("user"), lan, conf.get("password", ""), conf.get("host"), conf.get("sudo") == "yes")
 
-    def argv(self, argv, cwd=None, env=None, tty=False):
+    def argv(self, argv, cwd=None, env=None, tty=False, agent=False):
         remote = shlex.join((["sudo", "-S", "-k", "-p", "", "--"] if self.sudo else [])
                             + (["env"] + ["%s=%s" % kv for kv in sorted(env.items())] if env else []) + list(argv))
         if cwd:
             remote = "cd %s && %s" % (shlex.quote(cwd), remote)
-        # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew.
-        return (["ssh"] + OWN + self.command[1:] + ["-t"] if tty else self.command) + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
+        # sshd runs a command under a non-login shell, whose PATH lacks ~/.local/bin and Homebrew. The person's ssh agent
+        # is forwarded on a connection of its own alone (ssh takes the first value given): a shared one forwards the agent
+        # of whoever opened it, which could be the person's to a later command of an agent's.
+        start = ["ssh"] + OWN + FORWARD * agent + self.command[1:] + ["-t"] * tty if tty or agent else self.command
+        return start + [self.to, '"$SHELL" -lc ' + shlex.quote(remote)]
 
-    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False):
+    def _run(self, argv, input=None, timeout=None, cwd=None, env=None, stream=False, tty=False, agent=False):
         if self.sudo and not stream:
             input = self.stdin.encode() + (input.encode() if isinstance(input, str) else input or b"")
-        r = local_run(self.argv(argv, cwd, env, tty), input, timeout, env=self.env or None, stream=stream, tty=tty)
+        r = local_run(self.argv(argv, cwd, env, tty, agent), input, timeout, env=self.env or None, stream=stream, tty=tty)
         # 255 is ssh's own failure, never a remote command's answer; on a terminal it is also how ssh reports a far
         # program a signal ended (OpenSSH's exit-signal: a person's ctrl-C), and whatever ssh said is on the terminal.
         if r.rc == 255 and not tty:

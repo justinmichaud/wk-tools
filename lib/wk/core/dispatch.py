@@ -146,11 +146,13 @@ def carried(inv):
     return {"WK_AGENT": inv.env["WK_AGENT"]} if inv.env.get("WK_AGENT") else None
 
 
-def forward(inv, name, argv):
+def forward(inv, name, argv, agent=False):
     """`wk <argv>` typed on the machine `name`, with this terminal when there is one; its exit code. A read here: the
-    wk there gates its own changes, and --dry-run travels in argv."""
+    wk there gates its own changes, and --dry-run travels in argv. `agent`: with this process's ssh agent forwarded, for
+    a command that asks for a person's logins, where this process has one (an agent's session never does)."""
     tty = inv.terminal()
-    return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty, env=carried(inv)).rc
+    agent = agent and bool(inv.env.get("SSH_AUTH_SOCK"))
+    return inv.machine(name).run(["wk"] + argv, stream=True, tty=tty, env=carried(inv), agent=agent).rc
 
 
 def typed(inv, on, argv):
@@ -208,7 +210,7 @@ def main(argv, inv):
         target = there(inv, cmd, args, builder(inv, key, for_board) if for_board else on)
         if target:
             named = for_board and "board" not in cmd.takes
-            return forward(inv, target, head + ([ON, for_board.name] if named else []) + argv[cut:])
+            return forward(inv, target, head + ([ON, for_board.name] if named else []) + argv[cut:], agent=cmd.logins)
         if cmd.on is not None and inv.fleet.here.kind not in cmd.on:
             raise Refused("wk %s runs on %s, and this is %s, %s: `--on <machine>` types it there"
                           % (" ".join(key), where(inv.fleet, cmd.on), inv.fleet.hostname, THE[inv.fleet.here.kind]))

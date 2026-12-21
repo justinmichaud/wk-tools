@@ -10,6 +10,7 @@
 # When the injector does not answer (the controller is down, and Claude is what recovers it), the same Claude Code is
 # started without it (wk_claude_direct): its /login rests in ~/.claude/.credentials.json, which the workstation's next
 # setup removes. Its updater stays off, so it leaves no second Claude Code in ~/.local.
+# `claude-direct` beside it (claude-direct.j2) is the same Claude Code with the person's logins and no injector.
 if curl -s -o /dev/null --max-time 3 {{ wk_injector_url | quote }}; then
   exec {{ wk_claude_start | map('quote') | join(' ') }} {{ (wk_claude_dir ~ '/' ~ wk_claude_under) | quote }} --settings {{ (wk_home ~ '/claude-settings.json') | quote }} "$@"
 fi

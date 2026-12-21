@@ -2,7 +2,7 @@ import unittest
 
 from tests import toy
 from tests.killpoints import converges, dry_run_is_the_plan
-from tests.world import World
+from tests.world import GIT_KEY, World
 from wk.core import seams
 
 
@@ -36,5 +36,5 @@ class TestWorld(unittest.TestCase):
     def test_state_is_everything_the_fakes_hold(self):
         w = World(here="lin")
         w.machines["lin"].write("/f", "1")
-        self.assertEqual(w.state(), {"files": {"desk": {}, "lin": {"/f": "1"}, "mac": {}, "box": {}, "vault": {}},
+        self.assertEqual(w.state(), {"files": {"desk": {}, "lin": {"/f": "1"}, "mac": {}, "box": {}, "vault": {"/home/u/.ssh/wk_git_ed25519.pub": GIT_KEY + "\n"}},
                                      "tasks": {"desk": [], "lin": [], "mac": [], "box": [], "vault": []}, "secrets": {}, "made": set()})

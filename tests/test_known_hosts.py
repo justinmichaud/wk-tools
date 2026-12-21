@@ -184,6 +184,14 @@ class TestLive(unittest.TestCase):
             self.assertEqual((self.ssh_g(config, host, "port"), self.ssh_g(config, host)),
                              ([port], ["/home/u/wk/tools/lib/wk/core/known_hosts.py %H"]), host)
 
+    def test_live_a_workstation_forwards_the_persons_agent_to_a_server_alone_and_a_server_to_none(self):
+        """Zed's connections carry the agent that proves the person for the logins (DESIGN.md, Credentials)."""
+        config = self.setup(["workstation"], macs=("tolken",), wk_home="/home/u/wk", wk_gateways={}, wk_mac_ssh_port=2222)
+        for host, forwarded in (("tolken", ["yes"]), ("github.com", ["no"]), ("elsewhere.example", ["no"])):
+            self.assertEqual(self.ssh_g(config, host, "forwardagent"), forwarded, host)
+        config = self.setup(["linux"], macs=("tolken",), wk_home="/home/u/wk", wk_gateways={}, wk_mac_ssh_port=2222)
+        self.assertEqual(self.ssh_g(config, "tolken", "forwardagent"), ["no"])
+
     def test_live_the_controller_asks_the_checkout_that_provisions(self):
         config = self.setup(["controller"], wk_home="/home/u/wk", wk_root="/home/u/wk/tools", wk_gateways={})
         self.assertEqual(self.ssh_g(config, "moose"), ["/home/u/wk/tools/lib/wk/core/known_hosts.py %H"])

@@ -174,3 +174,38 @@ class TestGitWebkitSetup(unittest.TestCase):
         r = self.w.wk("enter", "x", "--", "true")
         self.assertEqual((r.code, r.effects[-1]), (0, "[lin] fake-enter x true"))
         self.assertIn("warning: git-webkit setup exited 1", r.err)
+
+
+class TestOnlyAPersonsAgentGetsTheLogins(unittest.TestCase):
+    """The person, 2026-12-21: an agent and its subprocesses are never one ordinary command from a login. The logins
+    go to the session the person's own ssh agent reaches, which signs the controller's one-time challenge."""
+
+    def setUp(self):
+        self.w = World(here="lin")
+        self.w.workspace("x")
+        self.w.secrets.values.update({"github-token": "ghp_t"})
+
+    def test_a_session_with_no_ssh_agent_asks_nothing_and_is_given_none_whatever_its_marks(self):
+        """`env -u WK_AGENT wk enter x` in an agent's session: no WK_AGENT, and no agent of the person's either."""
+        for env in ({}, {"WK_WORKSPACE": "x"}):
+            r = self.w.wk("enter", "x", "--", "git", "push", env=env)
+            self.assertEqual((r.code, r.effects, [c for c in r.calls if "/challenge" in c]), (0, ["[lin] fake-enter x git push"], []))
+            self.assertIn("warning: this shell has no ssh agent of the person's, so it holds no login of theirs", r.err)
+
+    def test_an_ssh_agent_without_the_git_hosts_key_signs_nothing_and_is_given_none(self):
+        r = self.w.wk("enter", "x", "--", "true", env={"SSH_AUTH_SOCK": "/tmp/ssh-other/agent.9"})
+        self.assertEqual((r.code, r.effects), (0, ["[lin] fake-enter x true"]))
+        self.assertIn("does not hold the git hosts' key", r.err)
+
+    def test_typed_on_the_workstation_its_agent_is_forwarded_for_enter_alone_on_a_connection_of_its_own(self):
+        r = self.w.wk("enter", "x", "--", "true", on="desk")
+        self.assertEqual((r.code, r.effects), (0, [ASK, "[lin] fake-enter --env=GH_TOKEN --env=GITHUB_COM_TOKEN x true"]))
+        far = [c for c in self.w.machines["lin"].calls if c.argv[:1] == ("wk",)]
+        self.assertEqual([c.agent for c in far], [True])
+        self.w.wk("status", "x", on="desk")
+        self.assertEqual([c.agent for c in self.w.machines["lin"].calls if c.argv[:1] == ("wk",)], [True, False])
+
+    def test_an_agents_session_on_the_workstation_has_no_agent_to_forward_and_is_given_none(self):
+        r = self.w.wk("enter", "x", "--", "true", on="desk", env={})
+        self.assertEqual((r.code, r.effects), (0, ["[lin] fake-enter x true"]))
+        self.assertEqual([c.agent for c in self.w.machines["lin"].calls if c.argv[:1] == ("wk",)], [False])
