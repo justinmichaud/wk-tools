@@ -12,7 +12,8 @@ The cpu waits (busiest): a busy process before queuing or at a task's start is r
 leg every process's share of the whole leg is what counts.
 `left`: for one whose end can be computed (the rest, the uptime), the seconds until it, which a benchmark's task sleeps
 once; the others it reads again. `bench`: read for a benchmark alone, which names the build it measures. The panels,
-and so the screen capture their images need, are read for every suite, a jsc preset's too: a banner's animation is
+and so the screen capture their images need, are read for every guarded suite, a jsc preset's too (micro on a server reads
+the products alone, suites.guarded): a banner's animation is
 WindowServer's and the cpu's, whatever runs. `fix`: wk puts it right itself, with no person (the person, 2026-12-03: "We should lower the brightness before each bench run too"): a benchmark's
 task runs it at its start and then reads the guard, and `wk bench` does not refuse it bad before queuing; `wk doctor`
 reports it as it is. It returns the Result of the command it ran. `restore`: what the task's end puts back of what its
@@ -63,6 +64,15 @@ echo read
 DELETED = " (deleted)"
 LID = ["ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"]
 ROOT = ["ioreg", "-n", "Root", "-d1", "-a"]
+# How many active displays are not the built-in one: CoreGraphics' active list, which leaves out a closed lid's panel
+# (read over ssh on tolken, 2026-12-22, lid closed: one display, not built-in, the main one).
+ATTACHED = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import ctypes",
+    "cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')",
+    "cg.CGDisplayIsBuiltin.restype, cg.CGDisplayIsBuiltin.argtypes = ctypes.c_bool, [ctypes.c_uint32]",
+    "ids, n = (ctypes.c_uint32 * 16)(), ctypes.c_uint32()",
+    "if cg.CGGetActiveDisplayList(16, ids, ctypes.byref(n)) != 0: raise SystemExit('CGGetActiveDisplayList failed')",
+    "print(sum(not cg.CGDisplayIsBuiltin(ids[i]) for i in range(n.value)))"))]
 THERMAL = ["sudo", "-n", "powermetrics", "--samplers", "thermal", "-n", "1", "-i", "1"]
 # top's second screen: each process's share of a core over the interval between the two (a Mac's top takes whole
 # seconds). Not a Mac's ps, whose %cpu is the last second's or so: a burst of 0.06 s reads as 9% (STATUS.md).
@@ -83,6 +93,16 @@ DISPLAY = ["/usr/bin/python3", "-I", "-c", "\n".join((
     "read = ds.DisplayServicesGetBrightness(d, ctypes.byref(level)) == 0 and (not ds.DisplayServicesHasAmbientLightCompensation(d)"
     " or ds.DisplayServicesAmbientLightCompensationEnabled(d, ctypes.byref(auto)) == 0)",
     "print('-' if not ds.DisplayServicesCanChangeBrightness(d) else '%.4f %d' % (level.value, auto.value) if read else '?')"))]
+# The main display's refresh rate, as CoreGraphics reads its mode (read over ssh on tolken, 2026-12-22: 50.00, the
+# attached display); a built-in panel's mode names no rate and reads 0.
+REFRESH = ["/usr/bin/python3", "-I", "-c", "\n".join((
+    "import ctypes",
+    "cg = ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')",
+    "cg.CGMainDisplayID.restype = ctypes.c_uint32",
+    "cg.CGDisplayCopyDisplayMode.restype, cg.CGDisplayCopyDisplayMode.argtypes = ctypes.c_void_p, [ctypes.c_uint32]",
+    "cg.CGDisplayModeGetRefreshRate.restype, cg.CGDisplayModeGetRefreshRate.argtypes = ctypes.c_double, [ctypes.c_void_p]",
+    "mode = cg.CGDisplayCopyDisplayMode(cg.CGMainDisplayID())",
+    "print('%.2f' % (cg.CGDisplayModeGetRefreshRate(mode) if mode else -1))"))]
 # Whether this process may capture the screen, as macOS's TCC answers for the process responsible for it; a preflight
 # asks no consent and raises no panel.
 SCREEN = ["/usr/bin/python3", "-I", "-c", "\n".join((
@@ -222,18 +242,27 @@ def said(r, what):
 
 
 def lid(c):
-    """A Mac laptop's lid is open: closed, the Mac runs in clamshell mode, which changes how a fanless case cools and
-    what its display does (2026-12-02's legs, all void). Opening it is a person's. A Mac with no lid (IOPMrootDomain
-    holds no AppleClamshellState) has no row."""
+    """A Mac laptop's lid is open, or closed with a display attached that the benchmark's browser draws on: closed with
+    none, the Mac runs in clamshell mode with no screen (2026-12-02's legs, all void). The person, 2026-12-22: "tolken
+    bench runs should use the attached screen instead of requiring the lid to be up so the screen doesn't get
+    destroyed": its built-in panel, held lit day and night with the display never sleeping, wears. Closed, the attached
+    display is the main one, whose brightness DisplayServices cannot set (the display row is then absent). A Mac with no
+    lid (IOPMrootDomain holds no AppleClamshellState) has no row."""
     r = c.m.run(LID)
     if not r.ok:
         return DoctorRow("lid", UNKNOWN, said(r, "ioreg"))
     state = re.findall(r'"AppleClamshellState" = (\w+)', r.out)
     if not state:
         return None
-    if state != ["No"]:
-        return DoctorRow("lid", BAD, "closed: a benchmark run is void", "open the lid of %s, at it" % c.conf.name)
-    return DoctorRow("lid", OK, "open")
+    if state == ["No"]:
+        return DoctorRow("lid", OK, "open")
+    shown = c.m.run(ATTACHED)
+    if not shown.ok or not shown.out.strip().isdigit():
+        return DoctorRow("lid", UNKNOWN, "closed, and " + (said(shown, "CoreGraphics") if not shown.ok else "CoreGraphics did not list the displays"))
+    if int(shown.out) == 0:
+        return DoctorRow("lid", BAD, "closed, with no display attached: a benchmark run is void",
+                         "attach a display to %s, or open its lid, at it" % c.conf.name)
+    return DoctorRow("lid", OK, "closed, drawing on the attached display")
 
 
 def session(c):
@@ -427,6 +456,26 @@ def display(c):
     if wrong:
         return DoctorRow("display", BAD, ", ".join(wrong), c.setup)
     return DoctorRow("display", OK, "brightness %s, automatic brightness off" % pin)
+
+
+def refresh(c):
+    """The main display refreshes at wk_display_refresh, 60 Hz: a page's requestAnimationFrame runs at the display's rate,
+    and MotionMark's plan is 60 fps (the person, 2026-12-22, of tolken's attached display at 1280x720 50 Hz: "Do 60hz").
+    Setting it is a person's, in System Settings: on tolken, CoreGraphics' CGDisplaySetDisplayMode and
+    CGConfigureDisplayWithDisplayMode returned success from ssh's session, the logged-in one and pueued's, and the display
+    stayed at 50 Hz (a resolution change too), so wk has no fix. A display whose mode names no rate (a built-in panel,
+    which reads 0) has no row."""
+    r = c.m.run(REFRESH)
+    last = (r.out.splitlines() or [""])[-1].strip()
+    if not r.ok or not re.fullmatch(r"-?\d+\.\d+", last) or float(last) < 0:
+        return DoctorRow("refresh", UNKNOWN, said(r, "CoreGraphics") if not r.ok else "CoreGraphics did not read the main display's mode")
+    rate, pin = float(last), VARS["wk_display_refresh"]
+    if rate == 0:
+        return None
+    if abs(rate - pin) >= 0.5:
+        return DoctorRow("refresh", BAD, "the main display refreshes at %g Hz, not %d" % (rate, pin),
+                         "at the screen of %s: System Settings, Displays, Refresh rate %d Hertz" % (c.conf.name, pin))
+    return DoctorRow("refresh", OK, "%g Hz" % rate)
 
 
 def display_fix(c):
@@ -1131,6 +1180,7 @@ GUARDS = (
     Guard("low power", MAC, low_power),
     Guard("thermal", MAC, thermal),
     Guard("display", MAC, display, fix=display_fix),
+    Guard("refresh", MAC, refresh),
     Guard("time machine", MAC, time_machine),
     Guard("spotlight", MAC, spotlight),
     Guard("updates", MAC, updates),

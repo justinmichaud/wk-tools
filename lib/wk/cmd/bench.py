@@ -5,11 +5,17 @@ measuring and the statistics, and wk the guards around it.
 is legs, one upstream run of one arm each: `--rounds` (wk_bench_rounds by default) rounds of a leg per arm, a leg being
 JetStream's runner once for js2 and js3, and run-benchmark at its plan's own count (its iterations) for sp2, sp3 and
 motionmark (MiniBrowser, on a Mac); for `micro` it is run-jsc-benchmarks' --outer, one leg. `micro` takes the names of
-JSTests/microbenchmarks after `--`; with none it runs them all. `--against <ws>` makes an A/B: A the workspace typed, B
+JSTests/microbenchmarks after `--`, js3 and js2 the names of JetStream's subtests (`wk bench <ws> js3 -- Box2D
+richards`: cli.js's `--test=`, JetStream 2's `testList`); with none each runs its defaults. `--against <ws>` makes an A/B: A the workspace typed, B
 the one named, each built with the same preset; micro gives both jsc to run-jsc-benchmarks, which interleaves them
 itself and says "definitely" faster or slower where its 95% intervals do not overlap; the others alternate the arms
 between legs, the order flipped each round (A B, B A, ...), and compare-results over every leg's JSON gives each mean,
 the p-value of Welch's t and "Results ARE (NOT) significant".
+
+`micro` on a server is the quick one (suites.guarded): of jsc-release by default, it reads the products guard alone,
+before queuing and in its task, and waits for nothing, fixes nothing and reads no screen: run-jsc-benchmarks interleaves
+its arms in a random order itself, as upstream runs it on a developer's machine. Every other suite, and micro on a bench
+board, is guarded as follows.
 
 Before anything is queued it reads the benchmark guards, the rows `wk doctor` begins with on this server: one that is
 bad, or that could not be read, refuses, naming each with its remedy; `--force` crosses that, and the run says what it
@@ -53,9 +59,10 @@ from wk.tasks import GROUP, launch
 
 # Agents' method for an A/B of microbenchmarks (PLAN.md, Track K), the help's last part.
 METHOD = """an A/B of microbenchmarks, for an agent:
-  1. build both arms with the same preset: `wk build <a> jsc-release`, `wk build <b> jsc-release`
+  1. build both arms with micro's preset: `wk build <a> jsc-release`, `wk build <b> jsc-release`
   2. `wk bench <a> micro --against <b> --rounds <n> --detach -- <name>...`, then `wk status <a> --wait`
-     and `wk bench <a> --last`: run-jsc-benchmarks' report, B against A for each benchmark
+     and `wk bench <a> --last`: run-jsc-benchmarks' report, B against A for each benchmark; on a server it reads
+     the products alone, so a built pair runs at once, behind whatever the machine's queue already holds
   3. rely on upstream's words: a difference is one its report calls "definitely" faster or slower
   4. enough rounds (its --outer) that the interval is narrower than the effect sought; none "definitely" is an answer;
      for the other suites an even --rounds (wk_bench_rounds, 6): each pair of rounds is drawn AB BA or BA AB, so that
@@ -118,7 +125,8 @@ def main(args, inv):
     # deploy hold the board, fix and restore its guards and replace its slot first, and the board may be off until then
     # (`wk board boot`). The products alone are read; the task reads every guard at its start (a board that does not
     # answer then ends it NOT RUN).
-    readings = guards.read(inv, here, ws, preset, against=against, which=(lambda g: g.bench) if args.board and after else (lambda g: True))
+    products = (args.board and after) or not suites.guarded(suite, args.board)
+    readings = guards.read(inv, here, ws, preset, against=against, which=(lambda g: g.bench) if products else (lambda g: True))
     for guard, row in readings:
         if row.status == WAITS:
             info("the task waits for the %s: %s" % (row.name, row.detail))

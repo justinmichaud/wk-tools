@@ -56,6 +56,7 @@
   "wk_screen_lock_off": "screenLock is off",
   "wk_wallpaper": "/System/Library/Desktop Pictures/Solid Colors/Black.png",
   "wk_display_brightness": 0.0,
+  "wk_display_refresh": 60,
   "wk_mac_python": "/usr/bin/python3",
   "wk_pmset": {"sleep": 0, "displaysleep": 0, "disksleep": 0, "powernap": 0, "lowpowermode": 0},
   "wk_updates_off": {

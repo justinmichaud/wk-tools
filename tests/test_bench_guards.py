@@ -180,19 +180,41 @@ class TestTheMacsGuards(Guards):
         self.m.on(LID, CLAMSHELL % "Yes")
         r = self.w.wk("doctor")
         self.assertEqual(r.code, 1)
-        self.assertIn("  MISSING  lid            closed: a benchmark run is void\n           fix: open the lid of mac, at it\n", r.out)
+        self.assertIn("  MISSING  lid            closed, with no display attached: a benchmark run is void\n           fix: attach a display to mac, or open its lid, at it\n", r.out)
         self.assertEqual(r.effects, [])
         self.m.on(LID, Result(127, "", "sh: ioreg: command not found\n"))
         self.assertEqual(self.row("lid")[:2], ("unknown", "sh: ioreg: command not found"))
         self.m.on(LID, "")
         self.assertIsNone(self.row("lid"))
 
+    def test_a_closed_lid_with_a_display_attached_is_ok_the_benchmark_draws_there(self):
+        self.m.on(LID, CLAMSHELL % "Yes")
+        self.m.on(tuple(guards.ATTACHED), "1\n")
+        self.assertEqual(self.row("lid")[:2], ("ok", "closed, drawing on the attached display"))
+        self.m.on(tuple(guards.ATTACHED), Result(1, "", "CGGetActiveDisplayList failed\n"))
+        self.assertEqual(self.row("lid")[:2], ("unknown", "closed, and CGGetActiveDisplayList failed"))
+        # Open, the displays are not read.
+        self.m.on(LID, CLAMSHELL % "No")
+        self.m.calls.clear()
+        self.assertEqual(self.row("lid")[:2], ("ok", "open"))
+        self.assertNotIn(tuple(guards.ATTACHED), [tuple(c.argv) for c in self.m.calls])
+
+    def test_a_main_display_off_60_hz_is_missing_and_setting_it_is_a_persons_and_a_panel_with_no_rate_has_no_row(self):
+        self.assertEqual(self.row("refresh")[:2], ("ok", "60 Hz"))
+        self.m.on(tuple(guards.REFRESH), "50.00\n")
+        self.assertEqual(self.row("refresh"), ("missing", "the main display refreshes at 50 Hz, not 60",
+                                               "at the screen of mac: System Settings, Displays, Refresh rate 60 Hertz"))
+        self.m.on(tuple(guards.REFRESH), "0.00\n")
+        self.assertIsNone(self.row("refresh"))
+        self.m.on(tuple(guards.REFRESH), Result(1, "", "Traceback\n"))
+        self.assertEqual(self.row("refresh")[:2], ("unknown", "Traceback"))
+
     def test_a_remedy_names_the_machine_by_its_conf_not_as_the_machine_wk_runs_on_calls_itself(self):
         self.m.on(LID, CLAMSHELL % "Yes")
         self.m.name = "here"        # as wk.core.machine.Local names it
         self.w.seams["tasks"] = lambda inv, machine: self.w.tasks("mac")
         found = dict((row.name, row) for _, row in guards.read(self.w.inv("mac"), self.w.confs["mac"]))
-        self.assertEqual(found["lid"].remedy, "open the lid of mac, at it")
+        self.assertEqual(found["lid"].remedy, "attach a display to mac, or open its lid, at it")
 
     def test_a_locked_screen_or_nobody_at_it_is_missing_and_unlocking_it_is_a_persons(self):
         self.m.on(tuple(guards.ROOT), console(locked=True))

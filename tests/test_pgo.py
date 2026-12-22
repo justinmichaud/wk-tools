@@ -209,7 +209,7 @@ class TestAJscBuild(Pgo):
         r = self.build("jsc-release-pgo")
         self.assertEqual(r.code, 1)
         self.assertEqual(len(self.ran), 1)
-        self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: the collection needs the machine as a benchmark does, and lid: closed: a benchmark run is void")
+        self.assertEqual(self.outputs().splitlines()[1], "NOT BUILT: the collection needs the machine as a benchmark does, and lid: closed, with no display attached: a benchmark run is void")
         self.assertIn("sets the display: kept\n", r.out)
 
     def test_the_collection_starts_as_a_bench_does_the_rest_after_its_build_waited_out_then_every_guard_read(self):

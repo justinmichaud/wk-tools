@@ -32,7 +32,7 @@ import re
 import sys
 
 from wk import webkit
-from wk.bench import guards
+from wk.bench import guards, suites
 from wk.core import act, seams
 from wk.core.act import logged
 from wk.core.errors import Unreachable
@@ -251,6 +251,7 @@ class Run:
         self.base = "%s/%d-%s" % (root(ws), (done[-1][0] if done else 0) + 1, suite.name)
         self.legs, self.text, self.readings, self.forced, self.before, self.fixes, self.legged = [], "", {}, [], {}, False, False
         self.since = None      # while a leg's reading is taken: (when the leg started, the processes' cpu times then)
+        self.guarded = suites.guarded(suite, board)
 
     def say(self, text):
         """A line of the task's output, kept in the run's log."""
@@ -261,7 +262,8 @@ class Run:
 
     def read(self, which=lambda guard: True):
         """The guards `which` takes, each compared where it compares with the task's previous reading of it."""
-        found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against, which=which, before=self.before,
+        found = guards.read(self.inv, self.conf, self.ws, self.preset, task=True, against=self.against,
+                            which=lambda g: which(g) and (self.guarded or g.bench), before=self.before,
                             legged=self.legged, since=self.since)
         self.before.update((row.name, row.detail) for _, row in found)
         return found
@@ -277,10 +279,14 @@ class Run:
         return failed, found
 
     def settled(self, between=False):
-        settled(self.inv, self.conf, self.read, self.say, between)
+        if self.guarded:
+            settled(self.inv, self.conf, self.read, self.say, between)
 
     def fixed(self):
-        """Each guard wk puts right itself, put right: {its name: what its fix said}, each said in the log."""
+        """Each guard wk puts right itself, put right: {its name: what its fix said}, each said in the log; none for a suite
+        that is not guarded (suites.guarded)."""
+        if not self.guarded:
+            return {}
         self.fixes = True
         return fixed(self.inv, self.conf, self.say)
 
@@ -375,8 +381,10 @@ class Run:
         unready = self.held()
         if unready:
             return self.end([unready], 1)
-        self.fixes = True
-        fixes, found = start(self.inv, self.conf, self.read, self.say)
+        if not self.guarded:
+            self.say("reads the products alone: %s interleaves its arms itself (suites.guarded)" % self.suite.name)
+        self.settled()
+        fixes, found = self.fixed(), self.read()
         self.kept("fixed", fixes)
         self.kept("start", found)
         bad = ["%s: %s" % (row.name, row.detail) for _, row in found if row.status != OK]

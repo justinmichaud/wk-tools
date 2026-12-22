@@ -626,7 +626,7 @@ converges. A half-made workspace is wiped, never repaired.
   counted, the top count above zero, or NOT BUILT); and the measured
   build with the profile and full LTO, otherwise upstream's defaults
   (the person, Q10), into the preset's products, recorded as any build.
-  `wk bench` measures the PGO preset by default.
+  `wk bench` measures the PGO preset by default (micro: `jsc-release`).
 - `wk bench <ws> <suite>` (PLAN.md Track K) measures a suite of the table
   `lib/wk/bench/suites.py` on the suite's preset (`--preset` names another
   of its kind) by **upstream's own runner**; wk adds the guards around it
@@ -641,7 +641,13 @@ converges. A half-made workspace is wiped, never repaired.
   --outer <rounds> --microbenchmarks` given one jsc, or A's and B's (each
   named by its letter, a Linux one with its products' `lib/` for itself),
   which interleaves them itself and writes its report, its 95% intervals
-  and "definitely" faster or slower: that report is the result.
+  and "definitely" faster or slower: that report is the result. On a
+  server micro measures `jsc-release` by default and reads the products
+  guard alone, before it queues and in its task: no wait, no fix, no
+  screen (the person, 2026-12-22: "microbenchmark runs on tolken should
+  work without any special checks ... super fast and easy"); its own
+  random interleaving is what keeps the machine's doings off one arm. On
+  a bench board it is guarded as every suite.
   run-jsc-benchmarks runs no JetStream, and run-benchmark runs them in a
   browser alone, so a `js2` or `js3` leg is JetStream's own `cli.js` in
   jsc once (JetStream 2 from A's checkout, JetStream 3 from its own
@@ -665,7 +671,8 @@ converges. A half-made workspace is wiped, never repaired.
   every leg of both arms sees one revision with no clone over the
   network: alone `run-benchmark --read-results-json` of each leg's JSON
   is the result, in an A/B compare-results over A's legs and B's. Before
-  it queues it reads the benchmark guards: a bad or unread one refuses,
+  it queues it reads the benchmark guards (micro's on a server: the
+  products alone): a bad or unread one refuses,
   naming each and its remedy, through `barrier`, so `--force` crosses it
   and says so; one only time ends is waited for. An agent's session
   (WK_AGENT) may not force it. Past the guards it queues itself: a pueue

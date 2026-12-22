@@ -9,11 +9,13 @@ it; multiple run-benchmark runs should be stitched together"): `--rounds` rounds
 each round (A B, B A, A B, ...) so drift cancels instead of landing on one arm; alone, `--rounds` legs of the one arm.
 - micro: one leg, `Tools/Scripts/run-jsc-benchmarks --outer <rounds> --microbenchmarks`, given one jsc, or A's and B's
   in an A/B, which it runs interleaved in random order itself. Its report (`<base>_report.txt`: each benchmark's mean
-  and 95% interval per VM, and "definitely" faster or slower where they do not overlap) is the result.
+  and 95% interval per VM, and "definitely" faster or slower where they do not overlap) is the result. Of jsc-release
+  by default, and on a server it reads the products guard alone (`guarded`).
 - js2, js3: run-jsc-benchmarks runs neither JetStream (its suites are SunSpider, V8, Kraken, Octane, JSBench, the
   microbenchmarks and a few more), and run-benchmark runs them only in a browser. So a leg is JetStream's own shell
   runner, `cli.js` in jsc, from A's checkout for JetStream 2 and from its own repository at the bench role's pin for
-  JetStream 3 (which no checkout holds). Alone, each leg's score line is the result. In an A/B each leg dumps its
+  JetStream 3 (which no checkout holds), of the subtests named after `--` where some are (`tests`). Alone, each leg's
+  score line is the result. In an A/B each leg dumps its
   results in run-benchmark's JSON (JetStream's own flag) and `Tools/Scripts/compare-results -a <A's> -b <B's>` over
   every leg's file (it pools the files' iterations itself, benchmark_json_merge, and runs Welch's t over them: each
   mean, the p-value, "Results ARE (NOT) significant") is the result. compare-results runs on the server itself, with
@@ -58,6 +60,7 @@ pinned payload into /var/wk/payloads/<name>-<commit>/ (rsync's quick check makes
   the arm's slot, and writes the ~/.bencher its remote mode reads (`tempPath`)."""
 
 import dataclasses
+import json
 import os
 import random
 import re
@@ -288,7 +291,7 @@ def jetstream(source, dump):
     def one(run, name, letter, ws):
         ab, out = len(run.arms) > 1, "%s/%s" % (run.base, name)
         json = out + "/result.json" if ab else None
-        args = (dump if ab else ["cli.js"]) + kept(run)
+        args = tests(run, dump if ab else ["cli.js"])
         if run.board:
             return Leg(name, letter, [Step(typed(run, counted(run, name, webkit.linux_jsc(slot.path(ws.name, run.preset.name), args)), source(run)[1],
                                                  env=pad(run, name) or None), out + "/out", json=json, name="jsc on " + run.board.name), counts(run, name)], json)
@@ -315,12 +318,21 @@ def listed(source):
     return steps
 
 
-def kept(run):
-    """`--test=` naming every test `listed` wrote but SIMD's, where the run is `narrowed`; nothing elsewhere."""
-    if not narrowed(run):
-        return []
-    names = [line.strip() for line in (run.m.read("%s/%s" % (run.base, TESTS)) or "").splitlines() if re.fullmatch(r"[\w.-]+", line.strip())]
-    return ["--test=" + ",".join(n for n in names if n not in SIMD)]
+def tests(run, args):
+    """cli.js's arguments `args` given the tests a leg runs: those typed after `--` (`wk bench <ws> js3 -- <test>...`), JetStream
+    3's by `--test=` (its cli.js: "a specific test or comma-separated list of tests"), JetStream 2's by the `testList` global
+    its cli.js reads, set by `-e` before it; with none typed, where the run is `narrowed`, every test `listed` wrote but
+    SIMD's; else every default test, as JetStream runs them. On a narrowed run the typed tests are kept but SIMD's, unless
+    every one is SIMD's (then jsc says what it does with them)."""
+    names = list(run.names or [])
+    if run.suite.name == "js2":
+        at = args.index("cli.js")
+        return args[:at] + ["-e", "testList = %s" % json.dumps(names)] + args[at:] if names else args
+    if narrowed(run):
+        listed_ = [line.strip() for line in (run.m.read("%s/%s" % (run.base, TESTS)) or "").splitlines() if re.fullmatch(r"[\w.-]+", line.strip())]
+        names = [n for n in (names or listed_) if n not in SIMD] or names
+    # After jsc's `--`, cli.js's own: before it, jsc takes `--test=` for one of its options and refuses it.
+    return args + ([] if "--" in args else ["--"]) + ["--test=" + ",".join(names)] if names else args
 
 
 def compared(run, kept):
@@ -424,18 +436,30 @@ class Suite:
     result: Callable = None     # result(run): the text of the result
     names: bool = False
     ready: Callable = ready()   # ready(run): the steps before the first leg, on a board
+    guarded: bool = True        # False: on a server, the products guard alone is read (micro; `guarded`)
+
+
+def guarded(suite, board):
+    """Whether a run of `suite` reads the machine's guards, or the products guard alone: micro on a server reads only
+    its products (the person, 2026-12-22: "microbenchmark runs on tolken should work without any special checks ... this
+    should be super fast and easy"). run-jsc-benchmarks interleaves its VMs in a random order itself, so what the machine
+    does meanwhile lands on both arms, and upstream runs it on a developer's own machine as it is. No wait (a rest after
+    a build, the load, the uptime), no fix, no reading of the screen. On a bench board every suite is guarded: its
+    governor and clock are set by the guards' fixes, and its slots are what is measured."""
+    return suite.guarded or board is not None
 
 
 JS3, JS2 = (lambda run: staged(run, "jetstream3")), (lambda run: checkout(run, "PerformanceTests/JetStream2"))
 SUITES = (
     Suite("js3", "JetStream 3 in jsc, the shell", ("linux", "mac", "board"), JSC, "jsc-release-pgo",
           jetstream(JS3, ["cli.js", "--", "--dump-json-results"]), compared, scores(r"^Overall Score\s.*$"),
-          ready=ready(lambda run: synced(run, JS3(run)), listed(JS3))),
+          names=True, ready=ready(lambda run: synced(run, JS3(run)), listed(JS3))),
     Suite("js2", "JetStream 2 in jsc, the shell", ("linux", "mac", "board"), JSC, "jsc-release-pgo",
           jetstream(JS2, ["-e", "dumpJSONResults = true", "cli.js"]), compared, scores(r"^Total Score:.*$"),
-          ready=ready(lambda run: synced(run, JS2(run)))),
-    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac", "board"), JSC, "jsc-release-pgo", micro, nothing, report,
-          names=True, ready=ready(benched)),
+          names=True, ready=ready(lambda run: synced(run, JS2(run)))),
+    # Plain jsc-release by default, built in minutes, not a PGO build's three phases: what upstream's developers run it on.
+    Suite("micro", "JSTests/microbenchmarks through run-jsc-benchmarks", ("linux", "mac", "board"), JSC, "jsc-release", micro, nothing, report,
+          names=True, ready=ready(benched), guarded=False),
     Suite("sp2", "Speedometer 2 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer2")),
     Suite("sp3", "Speedometer 3 in MiniBrowser through run-benchmark", ("mac", "board"), PORT, "mac-release-pgo", *browser("speedometer3", "speedometer3")),
     # MotionMark's explicit 60 fps plan (upstream's motionmark1.3.1-60fps: the 1.3.1 plan with its frame-rate detection

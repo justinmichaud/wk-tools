@@ -1,5 +1,5 @@
 """An A/B of two refs across the fleet's servers, queued at once (PLAN.md, K21a): for each machine two workspaces,
-`<name>-<machine>-a` and `<name>-<machine>-b`, each checked out at its ref, the performance builds of both, and a
+`ab-<name>-<machine>-a` and `ab-<name>-<machine>-b` (every A/B's begins `ab-`, PREFIX), each checked out at its ref, the performance builds of both, and a
 benchmark of A against B for each suite the machine's kind has, as a chain in that machine's own task queue, which
 runs them in order; a benchmark queued behind a build of its preset is queued after it (the products guard: `wk bench`
 gives pueue the build's tasks as its --after, and pueue fails the benchmark if the build fails).
@@ -20,13 +20,13 @@ exactly (`git status` clean, untracked files kept), and the build applies the pa
 already building there, exit 2: that build is the one wanted, and is kept; and a bench of A's that `wk status <a>
 --json` there lists as queued or running is kept, not queued again), and what was
 queued before it stays queued. A suite the machine's kind does not have is left out, and said. The presets are the
-suites' own, the profile-guided ones; where either arm's commit is before upstream's CMake PGO (94556bd2,
+suites' own, the profile-guided ones (micro's is jsc-release); where either arm's commit is before upstream's CMake PGO (94556bd2,
 2026-04-10: 2.46 is), both arms build and measure the plain presets, said (the person, 2026-12-06: "Do not apply pgo to
 2.46, only to 2.52 onward"). With no --machines, every server of the fleet that holds workspaces and is not
 shared; never a bench board, which needs its person: its medium flashed with its image and `wk board boot <board>`.
 
 A bench board named in --machines (K21b-8) is measured from its builder, a Linux server: its two workspaces are made there
-as `<name>-<board>-a` and `-b`, built with the preset every suite measures on the board (wpe-release-pgo on a 64-bit
+as `ab-<name>-<board>-a` and `-b`, built with the preset every suite measures on the board (wpe-release-pgo on a 64-bit
 board, wpe-release on a 32-bit one) by `wk build <ws> <preset> --on <board>` (a PGO build's collection runs in the board's
 group, its other phases in the builder's build group; each build deploys its slot), and benchmarked by `wk bench <a>
 <suite> --against <b> --on <board>` in the board's group, after both builds.
@@ -96,14 +96,14 @@ def machines(inv, named):
 
 def queued_on(inv, name, named):
     """The machines the A/B `name` was queued on, for its report and its removal: those named, or else every machine of the
-    fleet whose A workspace, `<name>-<machine>-a`, the controller lists (moose, 2026-12-15: `wk ab aa --wait` typed
+    fleet whose A workspace, `ab-<name>-<machine>-a`, the controller lists (moose, 2026-12-15: `wk ab aa --wait` typed
     without --machines asked every server for a chain queued on the Pi 5 alone, and reached a Mac the A/B was never on)."""
     if named:
         return machines(inv, named)
     held = client.holders(inv)
-    found = [c for c in inv.fleet.machines() if (c.holds_workspaces or c.kind == "board") and "%s-%s-a" % (name, c.name) in held]
+    found = [c for c in inv.fleet.machines() if (c.holds_workspaces or c.kind == "board") and arms(name, c)[0][1] in held]
     if not found:
-        die("no machine holds a workspace of %s (none named %s-<machine>-a): `wk ab %s <ref-a> <ref-b>` queues it" % (name, name, name))
+        die("no machine holds a workspace of %s (none named ab-%s-<machine>-a): `wk ab %s <ref-a> <ref-b>` queues it" % (name, name, name))
     return found
 
 
@@ -189,8 +189,13 @@ def image(inv, conf, ws):
     return lines[1].strip() if len(lines) > 1 and lines[1].strip() else "none"
 
 
+# Every workspace an A/B makes begins with this, so that `wk ls` tells them apart and `wk rm 'ab-*'` takes them (the
+# person, 2026-12-22: "all workspaces produced by ab tasks should start with the ab- prefix to easily identify them").
+PREFIX = "ab-"
+
+
 def arms(name, conf):
-    return [("a", "%s-%s-a" % (name, conf.name)), ("b", "%s-%s-b" % (name, conf.name))]
+    return [(arm, "%s%s-%s-%s" % (PREFIX, name, conf.name, arm)) for arm in ("a", "b")]
 
 
 def step(inv, conf, argv):
