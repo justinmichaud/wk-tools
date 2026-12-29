@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 from tests import REAL_PATH, ROOT
+from wk.workspace import drivers
 
 FILES = os.path.join(ROOT, "ansible", "roles", "wk", "files", "shell")
 LINKS = {".profile": "profile", ".bash_profile": "profile", ".zprofile": "profile", ".bashrc": "rc", ".zshrc": "rc"}
@@ -239,6 +240,17 @@ class TestTheShellsStartupFiles(unittest.TestCase):
                 self.assertIn("wk: `wk enter x` ended with exit 3, so this is the shell of the server itself, which holds no login", out)
                 self.assertEqual(len(SAID.findall(out)), 1, out)
 
+    def test_a_container_session_of_zeds_marked_with_the_workspace_and_not_entered_is_entered(self):
+        """Zed in a workspace's container (`wk sshd`): its session has WK_WORKSPACE and no login, and its terminal is
+        `wk enter`'s shell as on a server; the shell `wk enter` opens is marked WK_ENTERED (drivers.ENTER), not again."""
+        self.env_sh()
+        src = self.home + "/wk/ws/x/src"
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                status, out, words = self.zed(shell, src, WK_WORKSPACE="x")
+                self.assertEqual((status, words), (0, "enter x\n"), out)
+        self.assertIn("WK_ENTERED=1 && export WK_ENTERED", drivers.ENTER)
+
     def test_only_a_persons_terminal_of_zeds_in_a_checkout_is_entered(self):
         """Not a shell outside a checkout or outside Zed, not one already entered (a loop), not an agent's, and not a
         shell given a command: Zed's tasks (`-i -c`, on a terminal, marked ZED_TERM) and its reading of the environment
@@ -247,7 +259,8 @@ class TestTheShellsStartupFiles(unittest.TestCase):
         src = self.home + "/wk/ws/x/src"
         for shell in SHELLS:
             for cwd, more in ((self.home, {}), (self.home + "/wk/ws", {}), (self.home + "/wk/ws/x", {}), (self.home + "/wk/ws/x/build", {}),
-                              (src, {"ZED_TERM": ""}), (src, {"WK_WORKSPACE": "x"}), (src, {"WK_AGENT": "claude"})):
+                              (src, {"ZED_TERM": ""}), (src, {"WK_ENTERED": "1"}), (src, {"WK_WORKSPACE": "x", "WK_ENTERED": "1"}),
+                              (src, {"WK_AGENT": "claude"})):
                 with self.subTest(shell=shell, cwd=cwd, more=more):
                     status, out, words = self.zed(shell, cwd, typed=SAYS, **more)
                     self.assertEqual((status, words, len(SAID.findall(out))), (7, "", 1), out)

@@ -505,7 +505,25 @@ converges. A half-made workspace is wiped, never repaired.
   `wk ls` lists that server's own workspaces with their state and the
   repository each is a checkout of (its `origin`).
 - `wk zed <ws>` on the workstation asks the controller which server holds
-  `<ws>` and opens `ssh://<server>/<checkout>` in Zed. Every other command of
+  `<ws>` and opens its checkout in Zed: on a Linux server as
+  `ssh://wk-<ws>.<server>/<checkout>`, the workspace's container by its own
+  name, so Zed's remote server, its language servers (the SDK's clangd, on the
+  container's PATH) and its terminal are the container's processes; on a Mac,
+  whose workspace is its checkout, as `ssh://<server>/<checkout>`. The
+  workstation's ssh config reaches `wk-<ws>.<server>` through the connection
+  to the server (`ProxyCommand wk sshd wk-<ws>.<server>`), and `ssh
+  wk-fix.moose` typed there is a shell in the container. `wk sshd <ws>
+  --key <public key>` on the server enters the container (made when it is
+  not) and runs upstream's openssh-server there for that one connection, as
+  the login: on the connection itself (inetd mode), with a host key made for
+  it and gone with it, which the workstation does not check (the connection
+  to the server is, by the tailnet's keys), the one key let in being the
+  workstation's own, given on the line. sshd builds a session's environment
+  new, so every session is given the container's (`SetEnv`, one line: sshd
+  keeps the first) and the workspace's mark, and no login. `wk build` leaves
+  `.clangd` in the checkout naming the preset's compilation database (under
+  the workspace's `build/`, where clangd would not look), the build typed
+  last, before it is queued. Every other command of
   a workspace's typed there (`wk build <ws>`, `wk status <ws>`, `wk enter
   <ws>`, `wk rm <ws>`) is typed on that server through ssh, and `wk new <ws>
   --on <server>` makes one.
@@ -940,8 +958,9 @@ nothing done that changes the machine for them.
   the agent of whoever opened it, which could be the person's, to a later
   command of an agent's), and only from a process that has one; every other
   connection of wk's says `ForwardAgent=no`. The workstation's ssh config
-  forwards it to the servers for Zed's own connections, so Zed's terminal
-  proves the person too. On the server, `wk enter` asks the API for a
+  forwards it into a workspace's container (`wk-<ws>.<server>`, Zed's
+  connection) and to the servers (a person's own `ssh moose`), so Zed's
+  terminal proves the person too. On the server, `wk enter` asks the API for a
   challenge (`GET /challenge`: random, for that server alone, one use, 60 s),
   has the forwarded agent sign it with the git hosts' key (`ssh-keygen -Y
   sign`, namespace `wk-logins`), and sends the signature with `POST
@@ -970,20 +989,25 @@ nothing done that changes the machine for them.
 - **Zed.** Of all Zed runs on a server, the terminal a person types in holds
   the logins and nothing else does. The shell's rc makes it so, with no file
   of Zed's in the checkout and no setting: an interactive shell with no
-  command, on a terminal, marked `ZED_TERM` (Zed marks its terminals so) and
-  started under `ws/<name>/src`, runs `wk enter <name>` and ends with it, so
-  the terminal is the container's shell on Linux and holds what `wk enter`
-  asked for, in memory alone. Zed's tasks (a shell given a command, `-i -c`),
+  command, on a terminal, marked `ZED_TERM` (Zed marks its terminals so),
+  started under `ws/<name>/src` and not entered yet (`WK_ENTERED`, the mark
+  of the shell `wk enter` opens), runs `wk enter <name>` and ends with it, so
+  the terminal holds what `wk enter` asked for, in memory alone. On Linux
+  Zed is in the container already (`wk zed` opens `wk-<ws>.<server>`,
+  Workspaces): its session there has the container's environment and the
+  workspace's mark and no login, and `wk enter` typed in it, by the rc, is
+  the shell that has them. Zed's tasks (a shell given a command, `-i -c`),
   its language servers and its git integration (started from an environment
-  Zed reads with `-l -i -c`, on no terminal, unmarked) are the server's own
-  processes with no login, outside the container: a fetch works there and a
-  push is refused with the helper's words. A terminal opened in a
-  subdirectory starts at the checkout's root. A `wk enter` that ends in
-  failure (the workspace not made, the container not starting, or the
-  shell's own last command) says so and leaves the server's shell, which
-  holds nothing. `wk ai` typed in the terminal starts the agent under `env`
-  with every login variable unset, so the agent holds none and its push is
-  refused by name; what it could read of the person's shell is as above.
+  Zed reads with `-l -i -c`, on no terminal, unmarked) are that session's
+  own processes with no login, the container's on Linux and the Mac's on a
+  Mac: a fetch works there and a push is refused with the helper's words. A
+  terminal opened in a subdirectory starts at the checkout's root. A `wk
+  enter` that ends in failure (the workspace not made, the container not
+  starting, or the shell's own last command) says so and leaves the shell it
+  was typed in, which holds nothing. `wk ai` typed in the terminal starts
+  the agent under `env` with every login variable unset, so the agent holds
+  none and its push is refused by name; what it could read of the person's
+  shell is as above.
 - **The workstation** holds the same logins at rest: its setup writes
   `secrets/env.sh` (0600, in a 0700 directory) with each login the controller
   holds exported under the name `git-webkit` and `gh` read it by, and the
@@ -1169,7 +1193,9 @@ All of it runs on the controller, typed by the person.
   no claude.ai login at rest; none of the agents' instructions or settings),
   an ssh `Host` per machine with its conf's `user`, an ssh `Host`
   per remote machine with its conf's `user`, `host` (`HostName`) and
-  `gateway` (`ProxyJump`), its own key
+  `gateway` (`ProxyJump`), an ssh `Host wk-*.<server>` per Linux server
+  reaching a workspace's container through it (`ProxyCommand wk sshd`,
+  Workspaces), its own key
   and the shared machines' ssh config, their git settings, the packages
   JavaScriptCore builds with from apt, their own checkout `~/src/WebKit`
   from the seed's mirror (Workspaces), their GitHub and Bugzilla logins in

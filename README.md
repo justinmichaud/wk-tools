@@ -10,7 +10,7 @@ section of the design.
 | Machine | Commands |
 | --- | --- |
 | a server (`moose`, `tolken`, `buildbox4`) | `wk new`, `build`, `run`, `samply`, `test`, `bench`, `status`, `enter`, `ai`, `rm`, `sync`, `ls`, `doctor`, `gc` |
-| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk gc`, and `claude`; every server command, typed there through ssh |
+| the workstation (`ante`) | `wk ls`, `wk zed <ws>`, `wk gc`, and `claude`; every server command, typed there through ssh; `wk sshd`, its ssh config's way into a workspace's container (`ssh wk-fix.moose`) |
 | the controller (`alce`) | `wk machine setup|install|check|save|ls`, `wk key ...`, `wk doctor`, `wk gc` |
 
 The workstation holds no workspace, and drives every server's. A command that names a workspace is typed on the
@@ -22,7 +22,8 @@ wk build fix jsc-release     # the controller says moose holds fix: typed there 
 wk status fix --follow
 wk samply fix -- bench.js    # jsc recorded by samply; then a profiler URL on the tailnet, until ctrl-C
 wk enter fix                 # a shell in its container, with your logins
-wk zed fix                   # the checkout, in Zed's remote project
+wk zed fix                   # the checkout, in Zed's remote project: in the container on Linux (ssh://wk-fix.moose/...), so clangd is the SDK's
+ssh wk-fix.moose             # a shell in that container, from the workstation
 wk status                    # the tasks of every server that holds a workspace
 wk status --on buildbox4     # that machine's tasks
 wk rm fix

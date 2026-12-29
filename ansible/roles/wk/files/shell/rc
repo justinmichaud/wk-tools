@@ -63,11 +63,13 @@ if [ -r "${WK_HOME:-${HOME-}/wk}/secrets/env.sh" ]; then
 fi
 
 # Zed's terminal in a workspace's checkout is `wk enter`'s shell (DESIGN.md, Credentials): Zed marks a terminal's shell
-# ZED_TERM and starts it in the project, so the shell a person types in becomes `wk enter <ws>`, in the container on
-# Linux, with the logins the controller answers in its memory alone. Not a shell given a command (Zed's tasks, and its
-# reading of the environment for its language servers and its git), not one already entered, not an agent's. wk enter
-# is not exec'ed: one that could not open its shell says why and leaves this one, the server's own, to read it in.
-if [ -n "${ZED_TERM-}" ] && [ -z "${WK_WORKSPACE-}" ] && [ -z "${WK_AGENT-}" ] \
+# ZED_TERM and starts it in the project, so the shell a person types in becomes `wk enter <ws>`, with the logins the
+# controller answers in its memory alone; on Linux Zed is in the container already (`wk sshd`), whose session has the
+# workspace's mark and no login, and `wk enter` there is the shell that has them. Not a shell given a command (Zed's
+# tasks, and its reading of the environment for its language servers and its git), not one already entered
+# (WK_ENTERED, `wk enter`'s own mark), not an agent's. wk enter is not exec'ed: one that could not open its shell says
+# why and leaves this one, the server's or the container's own, to read it in.
+if [ -n "${ZED_TERM-}" ] && [ -z "${WK_ENTERED-}" ] && [ -z "${WK_AGENT-}" ] \
    && [ -z "${BASH_EXECUTION_STRING-}" ] && [ -z "${ZSH_EXECUTION_STRING-}" ] && [ -t 0 ] && [ -t 1 ]
 then
   case "${PWD-}/" in

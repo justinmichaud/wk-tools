@@ -2,11 +2,33 @@
 # Mac by its OpenSSH on the tailnet port, and known by the host keys the tailnet publishes for them (the wk role's
 # block, `wk tailnet host keys`, which names a Mac's port). A remote
 # machine, somebody else's, is reached as its conf says (kind=remote: user=, host=, gateway=), with the workstation's
-# key; a gateway's own Host is the shared machines' block's.
+# key; a gateway's own Host is the shared machines' block's. A workspace's container on a Linux server is reached by
+# its own name, wk-<ws>.<server>, through the connection to the server: sshd in the container for this connection,
+# which `wk sshd` runs there (lib/wk/cmd/sshd.py), as the ProxyCommand. `wk zed` opens Zed's remote project there, so
+# Zed's remote server, its language servers (the SDK's clangd) and its terminal are the container's; a person's
+# `ssh wk-<ws>.<server>` is a shell there. This machine's own key is the one let in, and the container's host key, made
+# for the connection, is not checked: the connection to the server is, by the tailnet's keys. The person's ssh agent
+# goes in: Zed's terminal there is `wk enter`'s shell, which proves the person with it (DESIGN.md, Credentials).
 {% for name, user in wk_users | dictsort %}
 
 Host {{ name }}
   User {{ user }}
+  ServerAliveInterval 30
+  ServerAliveCountMax 6
+{% endfor %}
+{% for name in groups['linux'] | default([]) | sort %}
+
+Host wk-*.{{ name }}
+{% if name in wk_users %}
+  User {{ wk_users[name] }}
+{% endif %}
+  ProxyCommand {{ wk_home }}/bin/wk sshd %n
+  IdentityFile ~/.ssh/id_ed25519
+  IdentitiesOnly yes
+  ForwardAgent yes
+  UserKnownHostsFile /dev/null
+  StrictHostKeyChecking no
+  LogLevel ERROR
   ServerAliveInterval 30
   ServerAliveCountMax 6
 {% endfor %}

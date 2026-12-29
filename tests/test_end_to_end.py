@@ -162,6 +162,7 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", "https://github.com/WebKit/WebKit.git"])
         built = self.ok(w.wk("build", "x", "jsc-release", "--detach", on=name))
         self.assertIn("%s add --print-task-id --group build --label x:build:jsc-release " % PUEUE, built.effects[-1])
+        self.assertIn("[%s] write %s/.clangd" % (name, SRC), built.effects)     # clangd reads this build's compilation database
         line = added(w, name)[0]
         self.assertEqual(line[:len(TASK[name]) + len(BUILD[name])], TASK[name] + BUILD[name])
         status = self.ok(w.wk("status", "x", on=name), 2)
@@ -250,7 +251,8 @@ class TestYourServers(EndToEnd):
         self.assertEqual(self.agent(w, name).err, "==> starting claude in x\n")
         self.assertEqual(self.ok(w.wk("doctor", "x", on=name)).out, "x (workspace on %s)\n  ok       workspace      ready\n" % name)
         self.assertEqual(self.ok(w.wk("sync", "x")).effects, ["[vault] POST /logins", "[%s] %s -C %s fetch --all --prune --jobs=4" % (name, shlex.join(human.git()), SRC)])
-        self.assertEqual(self.ok(w.wk("zed", "x")).effects, ["[desk] zed ssh://%s%s" % (name, SRC)])
+        host = "wk-x." + name if w.confs[name].driver == "container" else name     # the container by its own name, a Mac itself
+        self.assertEqual(self.ok(w.wk("zed", "x")).effects, ["[desk] zed ssh://%s%s" % (host, SRC)])
         self.assertEqual(self.ok(w.wk("rm", "x", "--yes")).effects, ["[%s] remove %s/.ready" % (name, WS)] + removed
                          + ["[%s] remove %s" % (name, WS), "[%s] write /home/u/.claude.json" % name, "[vault] DELETE /ws/x"])
         self.assertEqual((self.ok(w.wk("ls")).out, self.ok(w.wk("gc", on=name)).out), ("", "nothing to reclaim\n"))

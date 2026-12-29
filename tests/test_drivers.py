@@ -81,7 +81,7 @@ class TestContainer(unittest.TestCase):
 
     def test_what_the_image_lacks_is_installed_by_the_next_command_in_a_container_and_only_checked_after(self):
         """PACKAGED run by a real sh, with dpkg and sudo the container's as scripts that record their calls: a container
-        made before the fix (no gpg-agent) gets it at its next command, which then runs; one with it gets the check."""
+        made before the fix (no gpg-agent, no openssh-server) gets them at its next command, which then runs; one with it gets the check."""
         with tempfile.TemporaryDirectory() as d:
             log, have = os.path.join(d, "log"), os.path.join(d, "have")
             for name, body in (("dpkg", 'echo "dpkg $*" >> %s; [ -e %s ]' % (log, have)),
@@ -94,15 +94,15 @@ class TestContainer(unittest.TestCase):
             read = lambda: open(log).read().splitlines() if os.path.exists(log) else []
             r = run(FAIL="1")
             self.assertEqual((r.returncode, r.stdout), (1, ""))
-            self.assertIn("wk: the container lacks gpg-agent, which apt-get did not install (PLAN.md N25)\n", r.stderr)
+            self.assertIn("wk: the container lacks gpg-agent openssh-server, which apt-get did not install (PLAN.md N25)\n", r.stderr)
             os.remove(log)
             r = run()
             self.assertEqual((r.returncode, r.stdout), (0, "built\n"), r.stderr)
-            self.assertEqual(read(), ["dpkg -s gpg-agent", "sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet "
-                                      "--no-install-recommends -o DPkg::Lock::Timeout=600 gpg-agent"])
+            self.assertEqual(read(), ["dpkg -s gpg-agent openssh-server", "sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet "
+                                      "--no-install-recommends -o DPkg::Lock::Timeout=600 gpg-agent openssh-server"])
             os.remove(log)
             r = run()
-            self.assertEqual((r.returncode, r.stdout, read()), (0, "built\n", ["dpkg -s gpg-agent"]), "installed: the check alone")
+            self.assertEqual((r.returncode, r.stdout, read()), (0, "built\n", ["dpkg -s gpg-agent openssh-server"]), "installed: the check alone")
 
     def waits(self, logs, entered_at):
         """wkdev-enter's wait runs out until its `entered_at`th call; the container's log is each of `logs` in turn."""

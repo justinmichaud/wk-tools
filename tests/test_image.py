@@ -43,7 +43,7 @@ class TestTheTask(unittest.TestCase):
                                             "SSTATE_DIR=%s/cache/yocto/sstate" % HOME, "BB_NUMBER_THREADS=13", "PARALLEL_MAKE=-j 13",
                                             "BB_ENV_PASSTHROUGH_ADDITIONS=DL_DIR SSTATE_DIR BB_NUMBER_THREADS PARALLEL_MAKE",
                                             "sh", "-c", webkit.IMAGE, OUT + "/image-rpi5-64", "image-rpi5-64", "rpi5-64bits-mesa",
-                                            webkit.YOCTO_EXTRAS, webkit.PATCHES, webkit.patches()]])
+                                            webkit.YOCTO_EXTRAS, webkit.PATCHES, webkit.patches(webkit.resolve("image-rpi5-64", "linux"))]])
 
     def test_each_image_names_its_upstream_target(self):
         self.assertEqual({p.name: webkit.target(p) for p in webkit.PRESETS if p.system == webkit.YOCTO},
@@ -57,8 +57,10 @@ class TestTheTask(unittest.TestCase):
         line = added(w, "lin")[0]
         at = line.index(webkit.IMAGE)
         self.assertEqual(line[at:], [webkit.IMAGE, OUT + "/image-rpi5-32", "image-rpi5-32", "rpi5-32bits-mesa", webkit.YOCTO_EXTRAS,
-                                     webkit.PATCHES, webkit.patches()])
-        self.assertIn("0002-yocto-rpi5-32bits-mesa-target.patch:", webkit.patches())
+                                     webkit.PATCHES, webkit.patches(webkit.resolve("image-rpi5-32", "linux"))])
+        # The image's build applies the target's patch and no other (the PGO ones are a profile-guided build's).
+        self.assertEqual([w.split(":")[0] for w in webkit.patches(webkit.resolve("image-rpi5-32", "linux")).split()],
+                         ["0002-yocto-rpi5-32bits-mesa-target.patch"])
 
     def test_on_a_mac_it_is_refused_naming_where_it_builds(self):
         r = held("mac").wk("build", "x", "image-rpi5-64")

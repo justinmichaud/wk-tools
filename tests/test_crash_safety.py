@@ -43,6 +43,7 @@ EXEMPT = {
     "run": "it runs what the workspace built: wk writes nothing",
     "samply": "it removes the workspace's last profile, then samply writes the next: killed, there is none or a cut one, which the next run removes first",
     "serve": "it answers requests until killed; each request's change is one file made or removed",
+    "sshd": "it starts a stopped container and runs sshd there for one connection, under keys made for it in the container's /tmp and removed with it: killed, a key directory named for a pid that is gone may stay there, which nothing reads, and the next connection makes its own",
     "status": "its one effect is `pueue start --group` of each paused group (--start): killed between two, the next reading says which are still paused",
     "zed": "it starts Zed on the workstation: wk writes nothing",
 }

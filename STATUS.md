@@ -6525,3 +6525,66 @@ that you didn't stop. Use subagents". PLAN.md Track D holds the decisions. What 
 - **Decided, not done** (PLAN.md D3): JSC options per arm (TOOLING-ISSUES.md 1, a feature; a commit per variant is
   the way), the port preset built first on a Mac (extra-tooling-issues.md 16, an order preference, and a failed task
   now notifies), legs pooled across runs (21, statistics outside upstream's compare-results).
+
+## Zed in the workspace's container, 2026-12-28
+
+Zed's remote project on a Linux server was `ssh://<server>/<checkout>`: its remote server, and so its clangd, ran on
+the server's host, outside the container (the person, 2026-12-28: "clangd in zed is not working because zed needs to
+ssh to inside the container to use the container clangd"). Read on moose: the host's clangd was one Zed had downloaded
+itself (`~/.local/share/zed/languages/clangd`), and no build's `compile_commands.json` is where clangd looks, a source
+file's parents: wk builds under `ws/<name>/build/<port>/<config>/`, outside the checkout. Now `wk zed` opens
+`ssh://wk-<ws>.<server>/<checkout>`, the container by its own name, which the workstation's ssh config reaches with
+`ProxyCommand wk sshd wk-<ws>.<server>`: sshd in the container for that one connection (lib/wk/cmd/sshd.py), and
+`wk build` leaves `.clangd` in the checkout naming the preset's build directory. Measured on moose (the 2.55-v6 image,
+Ubuntu 26.04 inside), from ante:
+
+- The image ships clangd 21.1.6 at `/jhbuild/install/bin` (on the container's PATH), ssh-keygen, and no openssh-server:
+  `apt-get install openssh-server` in a running container took about 10 s and left sshd 10.2p1, so it joined the
+  packages every command in a container installs first (drivers.PACKAGES).
+- sshd as the login, not root, in inetd mode (`-i`) on the stdin and stdout of a ProxyCommand's ssh: a login from ante
+  worked through it with `UsePAM=no`, one authorized key and a host key made for the connection. StrictModes refused
+  keys under /tmp ("bad ownership or modes for directory /tmp"), so it is off: the container's /tmp is the login's
+  own. sshd builds a session's environment new, so the first session had the image's PATH and no clangd; sshd keeps
+  the first `SetEnv` line it is given and no later one (`sshd -T` with two `-o SetEnv=` showed one; its manual says
+  several directives add up), and one line of quoted `"NAME=VALUE"` words carries them all (a 3000-character value
+  too). With it the session has the container's PATH, LD_LIBRARY_PATH and PKG_CONFIG_PATH, WK_WORKSPACE, and finds
+  `/jhbuild/install/bin/clangd`.
+- Through `wk sshd bytecode --key <ante's key>` typed on moose (from a copy of this tree there, the deployed wk being
+  older): the session as above, the key directory `/tmp/wk-sshd-<pid>` gone after the connection, Zed's remote
+  server binary (1.33.0, in the shared home's `~/.zed_server`) answering `version` inside the container, a bash marked
+  ZED_TERM in the checkout under the new rc running `wk enter bytecode` and opening the entered shell (prompt
+  `bytecode:ws`, with the warnings of a session no ssh agent of the person's reaches), and `wk ai claude bytecode -- -p
+  ...` typed through the connection answering "ok": Claude runs from inside the container, through the injector.
+- Not seen live yet: Zed's own window opening `wk-bytecode.moose` (the ssh config is the next `wk machine setup ante`'s,
+  and the server's `wk sshd` the next `wk machine setup moose`'s), the person's agent forwarded into the container
+  for `wk enter`'s logins in Zed's terminal, and clangd reading `.clangd` after a `wk build`.
+
+## A plain build applies none of wk's patches, 2026-12-28
+
+The person, on the Zed change above: "wk build should not require changing the cwd. Right now, an agent will try to
+build and it will pollute my directory with the patches for a/b testing." Read in the code: every `wk build` applied
+wk's patches in the checkout's working tree before building (webkit.RECORD's APPLY), and only the Yocto one was kept
+out of a Mac's and a Linux build (2026-12-08). So a plain `wk build fix jsc-release` left patch 0001 (CMake's PGO flags,
+Source/cmake/WebKitCommon.cmake and WebKitMacros.cmake) and 0003 (run-benchmark's SIGTERM before SIGKILL,
+Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py) as uncommitted changes in the person's
+checkout, and, worse, first put each file they touch back as HEAD has it: an edit of the person's to one of those files
+was discarded by the build. An agent in the person's own checkout, which Zed's terminal in the container now is, builds
+there, so the person's tree was the one patched.
+
+Now a patch says which builds read it, and a plain build applies none: 0001 and 0003 carry `For: pgo` on a line of
+their message (PLAN.md Patches; webkit.patches reads the message, before the diff's `---`), so a profile-guided
+preset's builds alone apply them, each phase's (pgo.instrumented and pgo.measured carry the preset's `pgo`) and the
+collection between them, which runs run-benchmark; 0002, Tools/yocto alone, stays an image's and a cross build's. A
+plain build (jsc-release, jsc-debug, gtk-release, wpe-release, mac-release, a plain cross build for a 32-bit board)
+records no patch, and changes nothing in the checkout. The products guard reads a build's record against the same
+rule, so a plain build made before this (its record naming 0001 and 0003) reads "built with wk's patches as they were,
+not as they are" once and is rebuilt, incrementally; a PGO build's record is unchanged in kind. Not changed: a
+profile-guided build or an image build in a person's own workspace still patches its tree, as those builds read the
+patches; `wk ab`'s workspaces are wk's own. Also today: `.clangd` is written before the build is queued, not after
+(crash safety: killed after the queue and typed again, the build is already building, exit 2, and the file must
+already be there).
+
+Tests: the patch-selection test has a `For: pgo` patch beside the CMake and Yocto ones, and checks wk's own three
+against every plain preset (none) and the PGO presets (0001 and 0003); the fake records of PGO builds in the PGO,
+bench and board tests name the PGO preset's patches. The full suite before this change: 1371 tests, OK (2 skipped);
+after it, 1371 tests, OK (2 skipped).

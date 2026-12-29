@@ -20,8 +20,9 @@ MADE = "wkdev.home-path"           # the label wkdev-create gives each container
 # exists at the pinned tag (read 2026-12-06): wkdev-create passes no packages to its .wkdev-init (whose --packages it
 # never sets), its .wkdev-firstrun hook is a file in the container's home, which is the login's own and shared with the
 # person's own containers, and it runs `ghcr.io/igalia/wkdev-sdk:<the checkout's tag>` and no other image, so a derived
-# one would have to take upstream's name.
-PACKAGES = ("gpg-agent",)
+# one would have to take upstream's name. openssh-server: `wk sshd` runs it in the container for a connection from the
+# workstation (Zed's; the image ships the client alone).
+PACKAGES = ("gpg-agent", "openssh-server")
 PACKAGED = ('dpkg -s {p} >/dev/null 2>&1 || sudo env DEBIAN_FRONTEND=noninteractive apt-get install --yes --quiet '
             '--no-install-recommends -o DPkg::Lock::Timeout=600 {p} >&2 || {{ echo "wk: the container lacks {p}, which '
             'apt-get did not install (PLAN.md N25)" >&2; exit 1; }}; exec "$@"').format(p=" ".join(PACKAGES))
@@ -58,8 +59,9 @@ if [ ! -t 0 ]; then podman exec "$0" sh -c '%s' "$m" > /dev/null 2>&1; fi
 exit $s""" % KILL
 WKDEV_SLEEP = 20                    # wkdev-enter's own seconds between its tries (--sleep-duration)
 # The person's shell in the checkout, under an ssh agent of its own holding the session's key where it was given one
-# (WK_SSH_KEY, wk.creds.human.KEYED: the variable unset before the shell, the agent gone with it).
-ENTER = ('cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && if [ -n "${WK_SSH_KEY-}" ]; then exec ssh-agent sh -c '
+# (WK_SSH_KEY, wk.creds.human.KEYED: the variable unset before the shell, the agent gone with it). It is marked
+# WK_ENTERED: the rc enters Zed's terminal once, and a container's shell from `wk sshd` has the workspace's mark already.
+ENTER = ('cd "$0" && if [ -r "$1" ]; then . "$1"; fi && shift && WK_ENTERED=1 && export WK_ENTERED && if [ -n "${WK_SSH_KEY-}" ]; then exec ssh-agent sh -c '
          '\'printf "%s\\n" "$WK_SSH_KEY" | ssh-add -q - 2>/dev/null; unset WK_SSH_KEY; exec "$SHELL" -l "$@"\' sh "$@"; fi && exec "$SHELL" -l "$@"')
 
 

@@ -14,7 +14,7 @@ that does not resolve ends `wk ab` naming it.
 
 Every step is the existing command typed on that machine (`wk new`, `wk enter -- git checkout --force --detach`, `wk build
 --detach`, `wk bench --against --detach`), printed as it is typed. The checkout is forced: an A/B's workspace holds its
-ref and nothing else of its own, but `wk build` applies wk's patches to it (webkit.PATCHES), and git refuses to move
+ref and nothing else of its own, but a profile-guided build applies wk's patches to it (webkit.PATCHES), and git refuses to move
 from a commit with a patched file to one where upstream changed that file; forced, the tracked files are the ref's
 exactly (`git status` clean, untracked files kept), and the build applies the patches again; the first that fails ends `wk ab` with its code (but a `wk build` refused because that preset is
 already building there, exit 2: that build is the one wanted, and is kept; and a bench of A's that `wk status <a>

@@ -16,6 +16,8 @@ for every process).
 
 Send SIGTERM to the browser and its children first, give them
 TERMINATE_TIMEOUT seconds to end, and SIGKILL only those still alive.
+
+For: pgo
 ---
 diff --git a/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py b/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py
 --- a/Tools/Scripts/webkitpy/benchmark_runner/browser_driver/linux_browser_driver.py

@@ -36,13 +36,33 @@ class TestBuild(unittest.TestCase):
         r = w.wk("build", "x", "jsc-release")
         self.assertEqual((r.code, r.out), (0, "[1/2] a.o\n[2/2] jsc\n"))
         self.assertEqual(r.err, "==> x:build:jsc-release: 16 jobs at 1536 MB each\n==> x:build:jsc-release finished\n")
-        self.assertEqual(effects(r), ["[lin] pueue group add build --parallel 1",
+        self.assertEqual(effects(r), ["[lin] write /home/u/wk/ws/x/src/.clangd",
+                                      "[lin] pueue group add build --parallel 1",
                                       "[lin] pueue add --print-task-id --group build --label x:build:jsc-release --working-directory /home/u"])
         preset = webkit.resolve("jsc-release", "linux")
         line = webkit.build_argv(preset, HOME, OUT, 16)
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release",
                                                     webkit.configuration(preset, HOME, OUT), webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))] + line])
         self.assertEqual([c for c in r.calls if c.startswith("[lin] fake-exec ")], ["[lin] fake-exec x %s %s" % (SRC, shlex.join(sizing.PROBE))])
+
+    def test_a_build_leaves_clangd_reading_its_compilation_database_once_and_an_xcode_build_leaves_nothing(self):
+        """`.clangd` in the checkout (WebKit's .gitignore has it) names the preset's build directory, where CMake writes
+        compile_commands.json, which clangd would not find from a source file: Zed's clangd, in the container, reads
+        the build typed last, written before it is queued (so a kill after the queue converges: test_it_converges)."""
+        w = held()
+        for _ in range(3):
+            w.pueue["lin"].ending(0, "")
+        w.wk("build", "x", "jsc-release")
+        self.assertEqual(w.machines["lin"].files[SRC + "/.clangd"],
+                         "# Written by `wk build jsc-release`: clangd reads the preset built last, as Zed's does in the container (`wk sshd`).\n"
+                         "CompileFlags:\n  CompilationDatabase: /home/u/wk/ws/x/build/JSCOnly/Release\n")
+        self.assertNotIn("[lin] write " + SRC + "/.clangd", w.wk("build", "x", "jsc-release").effects)
+        self.assertIn("[lin] write " + SRC + "/.clangd", w.wk("build", "x", "jsc-debug").effects)
+        self.assertIn("JSCOnly/Debug\n", w.machines["lin"].files[SRC + "/.clangd"])
+        mac = held("mac")
+        mac.pueue["mac"].ending(0, "")
+        mac.wk("build", "x", "mac-release")
+        self.assertNotIn("/home/u/wk/ws/x/src/.clangd", mac.machines["mac"].files)
 
     def test_detach_returns_once_queued_and_says_how_to_learn_the_outcome(self):
         w = held()
@@ -170,7 +190,7 @@ class TestBuild(unittest.TestCase):
         w = held()
         w.probe["lin"] = "cores 16\navailable_kb \n"
         r = w.wk("build", "x", "jsc-release")
-        self.assertEqual((r.code, r.effects), (1, []))
+        self.assertEqual((r.code, r.effects, w.pueue["lin"].tasks), (1, ["[lin] write " + SRC + "/.clangd"], {}))
         self.assertIn("error: cannot read available_kb on lin (the probe printed ``): jobs are sized from it, and nothing is built from a guess", r.err)
 
     def test_a_workspace_that_is_not_ready_or_not_here_is_refused(self):
@@ -191,7 +211,7 @@ class TestBuild(unittest.TestCase):
 
     def test_a_dry_run_without_detach_follows_nothing(self):
         r = held().wk("build", "x", "jsc-release", "--dry-run")
-        self.assertEqual((r.code, len(r.plan), [c for c in r.calls if " follow " in c]), (0, 2, []))
+        self.assertEqual((r.code, len(r.plan), [c for c in r.calls if " follow " in c]), (0, 3, []))
 
 
 CONFIG = webkit.configuration(webkit.resolve("jsc-release", "linux"), "/unused", "/unused")
@@ -357,7 +377,9 @@ class TestWhichPatchesABuildTakes(unittest.TestCase):
     """A patch is applied where what it touches is read (the person, 2026-12-08): one of Tools/yocto alone by an image's and
     a cross build, never by a Mac's or a Linux build, whose checkout it only dirtied (tolken's jspi-mac)."""
 
-    def test_a_patch_of_tools_yocto_alone_is_an_image_and_cross_builds_alone(self):
+    def test_a_patch_of_tools_yocto_alone_is_an_image_and_cross_builds_alone_and_one_for_pgo_a_profile_guided_builds_so_a_plain_build_applies_none(self):
+        # The person, 2026-12-28: an agent in the person's checkout (Zed's terminal in the container) types `wk build`,
+        # and the patches it applied were the person's uncommitted changes ("wk build should not require changing the cwd").
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         yocto = ("From 1 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] a target\n\n---\n"
@@ -368,22 +390,40 @@ class TestWhichPatchesABuildTakes(unittest.TestCase):
                  "diff --git a/Source/cmake/WebKitCommon.cmake b/Source/cmake/WebKitCommon.cmake\n--- a/Source/cmake/WebKitCommon.cmake\n+++ b/Source/cmake/WebKitCommon.cmake\n"
                  "@@ -1 +1,2 @@\n a\n+b\n"
                  "diff --git a/Tools/yocto/x.conf b/Tools/yocto/x.conf\n--- a/Tools/yocto/x.conf\n+++ b/Tools/yocto/x.conf\n@@ -1 +1,2 @@\n a\n+b\n")
-        for name, text in (("0001-flags.patch", cmake), ("0002-target.patch", yocto)):
+        pgo = ("From 3 Mon Sep 17 00:00:00 2001\nSubject: [PATCH] profile flags\n\nWhy.\n\nFor: pgo\n---\n"
+               "diff --git a/Source/cmake/WebKitMacros.cmake b/Source/cmake/WebKitMacros.cmake\n--- a/Source/cmake/WebKitMacros.cmake\n+++ b/Source/cmake/WebKitMacros.cmake\n"
+               "@@ -1 +1,2 @@\n a\n+For: pgo in the diff is no mark\n")
+        for name, text in (("0001-flags.patch", cmake), ("0002-target.patch", yocto), ("0003-pgo.patch", pgo)):
             with open(os.path.join(tmp.name, name), "w") as f:
                 f.write(text)
         wpe = webkit.resolve("wpe-release", "linux")
         CROSS = dataclasses.replace(wpe, flags=wpe.flags + (webkit.CROSS_TARGET + "rpi5-64bits-mesa",))
+        CROSS_PGO = dataclasses.replace(webkit.resolve("wpe-release-pgo", "linux"), flags=wpe.flags + (webkit.CROSS_TARGET + "rpi5-64bits-mesa",))
         with mock.patch.object(webkit, "PATCHES", tmp.name):
             every = webkit.patches()
-            self.assertEqual([w.split(":")[0] for w in every.split()], ["0001-flags.patch", "0002-target.patch"])
+            flags, target, pgo = every.split()
+            self.assertEqual([w.split(":")[0] for w in every.split()], ["0001-flags.patch", "0002-target.patch", "0003-pgo.patch"])
             for name, kind in (("jsc-release", "linux"), ("mac-release", "mac"), ("gtk-release", "linux"), ("image-rpi3-32-buildroot", "linux")):
-                self.assertEqual(webkit.patches(webkit.resolve(name, kind)), every.split()[0], name)
+                self.assertEqual(webkit.patches(webkit.resolve(name, kind)), flags, name)
             for preset in (webkit.resolve("image-rpi4-64", "linux"), webkit.resolve("image-rpi5-32", "linux"), CROSS):
-                self.assertEqual(webkit.patches(preset), every, preset.name)
+                self.assertEqual(webkit.patches(preset), flags + " " + target, preset.name)
+            # A profile-guided preset's builds, each phase's, read the PGO patch; a board's PGO build every patch.
+            from wk.bench import pgo as chain
+            for preset in (webkit.resolve("jsc-release-pgo", "linux"), webkit.resolve("jsc-release-pgo", "mac"), webkit.resolve("mac-release-pgo", "mac"),
+                           chain.instrumented(webkit.resolve("jsc-release-pgo", "linux"), "linux"),
+                           chain.measured(webkit.resolve("mac-release-pgo", "mac"), "mac", "/pgo", "/pgo/p")):
+                self.assertEqual(webkit.patches(preset), flags + " " + pgo, preset.name)
+            self.assertEqual(webkit.patches(CROSS_PGO), every)
             # The record of a Linux build names the one patch, and is current for it; the record of a cross build both.
-            self.assertTrue(webkit.same_patches(every.split()[0], webkit.resolve("jsc-release", "linux")))
+            self.assertTrue(webkit.same_patches(flags, webkit.resolve("jsc-release", "linux")))
             self.assertFalse(webkit.same_patches(every, webkit.resolve("jsc-release", "linux")))
-            self.assertTrue(webkit.same_patches(every, CROSS))
+            self.assertFalse(webkit.same_patches(flags, webkit.resolve("jsc-release-pgo", "linux")))
+            self.assertTrue(webkit.same_patches(flags + " " + target, CROSS))
+        # wk's own: the two PGO patches are a profile-guided build's, and a plain build of any kind applies none.
+        self.assertEqual([w.split(":")[0] for w in webkit.patches(webkit.resolve("jsc-release-pgo", "linux")).split()],
+                         ["0001-cmake-pgo-flags-to-c-family-languages-only.patch", "0003-run-benchmark-terminates-the-linux-browser-before-killing-it.patch"])
+        for name, kind in (("jsc-release", "linux"), ("jsc-debug", "linux"), ("gtk-release", "linux"), ("wpe-release", "linux"), ("mac-release", "mac"), ("jsc-release", "mac")):
+            self.assertEqual(webkit.patches(webkit.resolve(name, kind)), "", name)
 
 
 class TestWksPatchesApplyUpstream(unittest.TestCase):

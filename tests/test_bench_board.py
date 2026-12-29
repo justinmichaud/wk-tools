@@ -48,7 +48,7 @@ class OnABoard(unittest.TestCase):
         self.pi = Board(self.b, self.target, 1400000 if self.board == "rpi3" else 2400000)
         for ws in ("x", "y"):
             self.w.workspace(ws, on="lin")
-            built = "%s %s %s\n%s 0123\n" % (HEAD, self.preset, webkit.patches(), self.target)
+            built = "%s %s %s\n%s 0123\n" % (HEAD, self.preset, webkit.patches(webkit.cross(webkit.resolve(self.preset, "linux"), self.w.confs[self.board])), self.target)
             self.m.files[products(ws, self.target, self.preset) + "/wk-built"] = built
             self.b.files[slot.path(ws, self.preset) + "/wk-built"] = built
             self.m.on(("git", "-C", "%s/%s/src" % (WS, ws), "rev-parse", "HEAD"), HEAD + "\n")

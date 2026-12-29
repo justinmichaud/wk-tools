@@ -105,7 +105,7 @@ RAW_NAME = "JavaScriptCore_%m_pid%p.profraw"
 # Upstream's CMake hands its PGO compile option to every language of a library target, and swiftc refuses
 # `-fprofile-generate` (moose, 2026-12-05: WTF's Swift module ended the instrumented build; tolken, 2026-12-06, the same
 # on a Mac, where OptionsCocoa.cmake sets SWIFT_REQUIRED whatever the options say). wk's patch
-# patches/0001-cmake-pgo-flags-to-c-family-languages-only.patch, which `wk build` applies (webkit.PATCHES; N24),
+# patches/0001-cmake-pgo-flags-to-c-family-languages-only.patch, which a profile-guided build applies (`For: pgo`; webkit.PATCHES; N24),
 # limits the option to the C-family languages, on both platforms; the two Swift features are no longer turned off.
 # A jsc build's one profile, merged by the toolchain's own llvm-profdata (on PATH in the SDK container, Xcode's through
 # xcrun), as upstream's pgo-profile merge calls it: that script insists on WebCore's and WebKit's profiles too (moose,
@@ -175,11 +175,12 @@ def plain(preset, kind, board=None):
 
 
 def instrumented(preset, kind, board=None):
-    """The plain preset with profile generation, into `<products>-gen`."""
+    """The plain preset with profile generation, into `<products>-gen`; a profile-guided build (its `pgo`), as the measured
+    one is: both apply wk's patches marked `For: pgo` (webkit.patches), which the collection between them reads too."""
     p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
-        return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", flags=p.flags + ("ENABLE_LLVM_PROFILE_GENERATION=YES",))
-    return dataclasses.replace(p, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON" % p.cmake)
+        return dataclasses.replace(p, pgo=preset.pgo, name=preset.name + "-gen", products=p.products + "-gen", flags=p.flags + ("ENABLE_LLVM_PROFILE_GENERATION=YES",))
+    return dataclasses.replace(p, pgo=preset.pgo, name=preset.name + "-gen", products=p.products + "-gen", cmake="%s -DENABLE_LLVM_PROFILE_GENERATION=ON" % p.cmake)
 
 
 def measured(preset, kind, pgo, profile, board=None):
@@ -187,9 +188,9 @@ def measured(preset, kind, pgo, profile, board=None):
     preset's products; on Linux without the test programs (NO_TESTS)."""
     p = plain(preset, kind, board)
     if p.system == webkit.XCODE:
-        return dataclasses.replace(p, name=preset.name, products=preset.products, flags=p.flags + (
+        return dataclasses.replace(p, pgo=preset.pgo, name=preset.name, products=preset.products, flags=p.flags + (
             MAC_LTO, "WK_ENABLE_CLANG_PGO_USE=YES", "WK_COMPRESSED_OPTIMIZATION_PROFILE_FOLDER=%s/profiles/compressed" % pgo, SANDBOX_OFF))
-    return dataclasses.replace(p, name=preset.name, products=preset.products,
+    return dataclasses.replace(p, pgo=preset.pgo, name=preset.name, products=preset.products,
                                cmake=" ".join(filter(None, [p.cmake, "-DUSE_PGO_PROFILE=ON -DPGO_PROFILE_PATH=" + profile,
                                                             LINUX_LTO + " " + LINK + " " + NO_TESTS if p.kinds == webkit.LINUX else "-DLTO_MODE=full"])))
 

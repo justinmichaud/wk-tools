@@ -203,8 +203,8 @@ def build_argv(preset, home, out, jobs):
 
 BUILT = "wk-built"
 # wk's patches to upstream (PLAN.md, Patches): `git format-patch` files in wk's repository, in the order of their names,
-# each applied to the checkout before every build that reads what it touches (patches()) until it lands upstream, when
-# it is deleted here.
+# each applied to the checkout before every build that reads what it touches (patches(): an image's, a cross build's, a
+# profile-guided one's; a plain build applies none) until it lands upstream, when it is deleted here.
 PATCHES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "patches")
 # Each patch of the words after it (`<name>:<sha256>`, in $d) applied fresh to the checkout. First every path a patch
 # touches (`git apply --numstat`) is put back as HEAD has it: checked out from HEAD where HEAD has the file, removed where
@@ -238,10 +238,15 @@ YOCTO_TREE = "Tools/yocto/"
 
 def patches(preset=None):
     """wk's patches for a build of `preset`, as the build records them: `<name>:<sha256>` each, in order, one string. A
-    patch is applied where what it touches is read: one that touches Tools/yocto alone (the Pi 5's 32-bit target) by
-    the builds the cross-toolchain-helper runs, an image's and a cross build's (those with a target), and by no other
-    (the person, 2026-12-08: no Yocto change in a Mac or a Linux build, whose checkout it only dirtied). With no preset,
-    every patch (the live check of each against upstream)."""
+    patch is applied by the builds that read what it touches and by no other, so a plain build (jsc-release, gtk-debug,
+    mac-release, a cross build of a plain preset) applies none and leaves the checkout as it found it (the person,
+    2026-12-08: no Yocto change in a Mac or a Linux build, whose checkout it only dirtied; 2026-12-28, "wk build should
+    not require changing the cwd": an agent in the person's own checkout, Zed's terminal in the container, builds there,
+    and the patches would be the person's uncommitted changes). One that touches Tools/yocto alone (the Pi 5's 32-bit
+    target) is read by the builds the cross-toolchain-helper runs, an image's and a cross build's (those with a target);
+    one whose message says `For: pgo` on a line of its own (PLAN.md Patches: CMake's PGO flags, run-benchmark's end of an
+    instrumented browser) by a profile-guided preset's builds, each phase's, and the collection between them. With no
+    preset, every patch (the live check of each against upstream)."""
     names = sorted(n for n in os.listdir(PATCHES) if n.endswith(".patch")) if os.path.isdir(PATCHES) else []
     def read(name):
         with open(os.path.join(PATCHES, name), "rb") as f:
@@ -249,9 +254,12 @@ def patches(preset=None):
     def yocto_alone(text):
         paths = re.findall(r"^diff --git a/(\S+) b/", text.decode(errors="replace"), re.M)
         return bool(paths) and all(path.startswith(YOCTO_TREE) for path in paths)
+    def for_pgo(text):
+        return re.search(rb"^For: pgo[ \t]*$", text.split(b"\n---\n", 1)[0], re.M) is not None
     kept = [(name, read(name)) for name in names]
-    if preset is not None and not target(preset):
-        kept = [(name, text) for name, text in kept if not yocto_alone(text)]
+    if preset is not None:
+        kept = [(name, text) for name, text in kept
+                if (target(preset) or not yocto_alone(text)) and (preset.pgo or not for_pgo(text))]
     return " ".join("%s:%s" % (name, hashlib.sha256(text).hexdigest()) for name, text in kept)
 
 
@@ -306,7 +314,7 @@ def record(text):
     return (words[0], words[1], " ".join(rest), config)
 
 
-# An image's build (PLAN.md K21b-2), in the checkout. wk's patches are applied first, as for every build (APPLY): one
+# An image's build (PLAN.md K21b-2), in the checkout. wk's patches are applied first, as for every build that reads them (APPLY): one
 # of them is a target (patches/0002, the Pi 5's 32-bit userland). wk's image extras (lib/wk/bench/yocto/) are copied into
 # Tools/yocto/image_extras/, upstream's place for them (untracked files there), each fragment's companions beside them
 # (`wk-<fragment>.*`: a recipe, a script, a wic layout) and each one's sha256 appended to the fragment that names it:
