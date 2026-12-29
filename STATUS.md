@@ -6719,3 +6719,7 @@ handles this, it shouldn't be manual)."
   controller's conf names their endpoint, and alce's names none, so pi has no provider in this fleet, on the host as in
   the container; wk's part is right. From a Zed-style entered terminal, `exit` after pi's failure left the server's
   shell with "`wk enter aicheck` ended with exit 1": an interactive `wk enter` now returns 0 once its shell opened.
+Deployed at 86fb3479 (the person's push, with their GNOME settings saved from ante): the wk stage on moose, buildbox4
+and tolken (changed 1, 1 and 2: the checkout, and tolken's reclaim of tmp/slow), the whole setup on ante (changed 1:
+the reclaim of bugzilla-user), whose checkout stayed on its branch at the commit, fast-forwarded and not detached.
+Every checkout of the fleet is 86fb3479; no workspace exists anywhere; `wk gc` has nothing on any machine.
