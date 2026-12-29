@@ -36,33 +36,13 @@ class TestBuild(unittest.TestCase):
         r = w.wk("build", "x", "jsc-release")
         self.assertEqual((r.code, r.out), (0, "[1/2] a.o\n[2/2] jsc\n"))
         self.assertEqual(r.err, "==> x:build:jsc-release: 16 jobs at 1536 MB each\n==> x:build:jsc-release finished\n")
-        self.assertEqual(effects(r), ["[lin] write /home/u/wk/ws/x/src/.clangd",
-                                      "[lin] pueue group add build --parallel 1",
+        self.assertEqual(effects(r), ["[lin] pueue group add build --parallel 1",
                                       "[lin] pueue add --print-task-id --group build --label x:build:jsc-release --working-directory /home/u"])
         preset = webkit.resolve("jsc-release", "linux")
         line = webkit.build_argv(preset, HOME, OUT, 16)
         self.assertEqual(added(w, "lin"), [["fake-exec", "x", SRC, "sh", "-c", webkit.RECORD, OUT + "/JSCOnly/Release/wk-built", "jsc-release",
                                                     webkit.configuration(preset, HOME, OUT), webkit.PATCHES, webkit.patches(webkit.resolve("jsc-release", "linux"))] + line])
         self.assertEqual([c for c in r.calls if c.startswith("[lin] fake-exec ")], ["[lin] fake-exec x %s %s" % (SRC, shlex.join(sizing.PROBE))])
-
-    def test_a_build_leaves_clangd_reading_its_compilation_database_once_and_an_xcode_build_leaves_nothing(self):
-        """`.clangd` in the checkout (WebKit's .gitignore has it) names the preset's build directory, where CMake writes
-        compile_commands.json, which clangd would not find from a source file: Zed's clangd, in the container, reads
-        the build typed last, written before it is queued (so a kill after the queue converges: test_it_converges)."""
-        w = held()
-        for _ in range(3):
-            w.pueue["lin"].ending(0, "")
-        w.wk("build", "x", "jsc-release")
-        self.assertEqual(w.machines["lin"].files[SRC + "/.clangd"],
-                         "# Written by `wk build jsc-release`: clangd reads the preset built last, as Zed's does in the container (`wk sshd`).\n"
-                         "CompileFlags:\n  CompilationDatabase: /home/u/wk/ws/x/build/JSCOnly/Release\n")
-        self.assertNotIn("[lin] write " + SRC + "/.clangd", w.wk("build", "x", "jsc-release").effects)
-        self.assertIn("[lin] write " + SRC + "/.clangd", w.wk("build", "x", "jsc-debug").effects)
-        self.assertIn("JSCOnly/Debug\n", w.machines["lin"].files[SRC + "/.clangd"])
-        mac = held("mac")
-        mac.pueue["mac"].ending(0, "")
-        mac.wk("build", "x", "mac-release")
-        self.assertNotIn("/home/u/wk/ws/x/src/.clangd", mac.machines["mac"].files)
 
     def test_detach_returns_once_queued_and_says_how_to_learn_the_outcome(self):
         w = held()
@@ -190,7 +170,7 @@ class TestBuild(unittest.TestCase):
         w = held()
         w.probe["lin"] = "cores 16\navailable_kb \n"
         r = w.wk("build", "x", "jsc-release")
-        self.assertEqual((r.code, r.effects, w.pueue["lin"].tasks), (1, ["[lin] write " + SRC + "/.clangd"], {}))
+        self.assertEqual((r.code, r.effects), (1, []))
         self.assertIn("error: cannot read available_kb on lin (the probe printed ``): jobs are sized from it, and nothing is built from a guess", r.err)
 
     def test_a_workspace_that_is_not_ready_or_not_here_is_refused(self):
@@ -211,7 +191,7 @@ class TestBuild(unittest.TestCase):
 
     def test_a_dry_run_without_detach_follows_nothing(self):
         r = held().wk("build", "x", "jsc-release", "--dry-run")
-        self.assertEqual((r.code, len(r.plan), [c for c in r.calls if " follow " in c]), (0, 3, []))
+        self.assertEqual((r.code, len(r.plan), [c for c in r.calls if " follow " in c]), (0, 2, []))
 
 
 CONFIG = webkit.configuration(webkit.resolve("jsc-release", "linux"), "/unused", "/unused")
@@ -243,6 +223,19 @@ class TestTheRecordOfWhatWasBuilt(unittest.TestCase):
             self.assertEqual((r.returncode, r.stderr), (3, "broke\n"))
             with open(record) as f:
                 self.assertEqual(webkit.record(f.read()), (first, "jsc-release", "", CONFIG))
+            # `.clangd` in the checkout names the compilation database beside the record, once a build wrote one, and is
+            # the successful build's alone: a failed one leaves it (the person, 2026-12-29: a file a killed job leaves
+            # wrong would be fragile; WebKit's .gitignore has `.clangd`).
+            self.assertFalse(os.path.exists(src + "/.clangd"))
+            with open(d + "/compile_commands.json", "w") as f:
+                f.write("[]\n")
+            self.assertEqual(self.run_in(src, record, "true").returncode, 0)
+            with open(src + "/.clangd") as f:
+                self.assertEqual(f.read(), "# Written by wk build jsc-release when it had built: clangd, and Zed in the container (wk sshd), "
+                                           "read the preset built last.\nCompileFlags:\n  CompilationDatabase: %s\n" % d)
+            self.assertEqual(self.run_in(src, record, "exit 3").returncode, 3)
+            with open(src + "/.clangd") as f:
+                self.assertIn("CompilationDatabase: %s\n" % d, f.read())
             os.remove(record)
             self.assertEqual((self.run_in(d, record, "true").returncode, os.path.exists(record)), (128, False))    # no checkout
 

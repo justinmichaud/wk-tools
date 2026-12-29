@@ -73,8 +73,11 @@ def usage(words, cmd):
     return " ".join(parts + (["[-- <args>]"] if cmd.tail else []))
 
 
-def parse(cmd, words, tail):
-    """The command's own words (wk's global flags already taken out) and the tail after `--`, None when there is no `--`."""
+def parse(cmd, words, tail, own=None):
+    """The command's own words (wk's global flags already taken out) and the tail after `--`, None when there is no `--`.
+    `own`: the workspace this session is in (WK_WORKSPACE: a container's session, `wk enter`'s shell, an agent's), which
+    a `<ws>` left out is where the words given stop before it: `wk ai claude`, `wk status`, `wk enter`, `wk build` (the
+    person, 2026-12-29). A word in its place is a workspace's name as ever: `wk build jsc-release` names no preset."""
     opts = {o.flag: o for o in cmd.opts}
     args = types.SimpleNamespace(**{o.dest: None if o.value else False for o in cmd.opts})
     given, words = [], list(words)
@@ -94,8 +97,11 @@ def parse(cmd, words, tail):
     if len(given) > len(cmd.takes) and not many:
         raise Usage("unexpected argument: %s" % given[len(cmd.takes)])
     for i, take in enumerate(cmd.takes):
+        if i >= len(given) and take == "ws" and own:
+            setattr(args, "ws", own)
+            continue
         if i >= len(given) and not take.endswith("?"):
-            raise Usage("missing <%s>" % take.rstrip("?."))
+            raise Usage("missing <%s>%s" % (take.rstrip("?."), " (left out inside a workspace, it is that one)" if take == "ws" else ""))
         if take.endswith("..."):
             setattr(args, take[:-3], given[i:])
         else:

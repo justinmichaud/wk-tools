@@ -710,8 +710,8 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       store read-only as the bots' consumers do. Where a hit costs something the person relied on (debug info in
       release), the trade-off is written in STATUS.md and DESIGN.md's departures, with one way kept. Done when: a cold
       workspace's build on buildbox4 prints ccache's hit rate before and after, in STATUS.md.
-- [ ] **B5. The SDK image.** The pin is now `2.55-v6-e170d4c` (2026-11-30), what WebKit's `.wkdev-sdk-version` on
-      main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
+- [ ] **B5. The SDK image.** The pin is now `2.55-v9-37794ad` (2026-12-29, upstream's tip; `2.55-v6-e170d4c` from
+      2026-11-30 before it), what WebKit's `.wkdev-sdk-version` on main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
       workspace's container uses it), then `wk machine check`. Then make the pin upstream's own: the tree states its
       SDK version in `.wkdev-sdk-version` at its root, so read it from the mirror's main at setup instead of keeping
       a copy in `lib/wk/webkit/project.json` (one source, no more warnings when upstream bumps); design it small.

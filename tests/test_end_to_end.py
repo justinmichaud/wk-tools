@@ -162,7 +162,6 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(self.ok(w.wk("ls", on=name)).out.split(), ["x", name, w.confs[name].driver, "ready", "https://github.com/WebKit/WebKit.git"])
         built = self.ok(w.wk("build", "x", "jsc-release", "--detach", on=name))
         self.assertIn("%s add --print-task-id --group build --label x:build:jsc-release " % PUEUE, built.effects[-1])
-        self.assertIn("[%s] write %s/.clangd" % (name, SRC), built.effects)     # clangd reads this build's compilation database
         line = added(w, name)[0]
         self.assertEqual(line[:len(TASK[name]) + len(BUILD[name])], TASK[name] + BUILD[name])
         status = self.ok(w.wk("status", "x", on=name), 2)

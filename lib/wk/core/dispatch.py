@@ -33,7 +33,9 @@ GLOBAL_HELP = """global flags:
   --yes, -y       answer yes to the one question a destructive command asks
   --force         cross a refusal that exists because of a rule
   --quiet         print warnings and errors only
-  -h, --help      this text"""
+  -h, --help      this text
+a command's <ws> left out inside a workspace (a container's session, `wk enter`'s shell, an agent's) is that workspace,
+when nothing else is given in its place: `wk ai claude`, `wk status`, `wk build`"""
 HELP = ("-h", "--help")
 COMPLETE = "__complete"     # the shell's completion (wk.core.complete), which no list of the commands names
 
@@ -200,7 +202,7 @@ def main(argv, inv):
         if any(w in HELP for w in argv[:cut]):
             print(help_text(key, module))
             return 0
-        args = decl.parse(cmd, rest, argv[cut + 1:] if cut < len(argv) else None)
+        args = decl.parse(cmd, rest, argv[cut + 1:] if cut < len(argv) else None, own=inv.env.get("WK_WORKSPACE"))
         flags.readonly, flags.destructive = cmd.readonly, cmd.destructive
         for_board = board(inv, cmd, args, on)
         if cmd.board:

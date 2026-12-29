@@ -8,7 +8,9 @@ one of wk's patches to upstream (patches/, PLAN.md Patches) first applies it to 
 paths it touches put back as HEAD has them first): a patch of Tools/yocto alone is an image's or a cross build's, and
 one marked `For: pgo` a profile-guided preset's, each phase's; one that does not apply ends it, NOT BUILT, before
 anything is built. A build that succeeds writes the commit it built, its preset and the patches in its output
-directory (`wk-built`), which `wk bench` reads. An unknown preset is refused with the list of them. A PGO preset
+directory (`wk-built`), which `wk bench` reads, and, where CMake wrote a compilation database, `.clangd` in the checkout
+naming it, so clangd (Zed's, in the container) reads the preset built last; a build that fails or is killed leaves the
+last one's (webkit.RECORD). An unknown preset is refused with the list of them. A PGO preset
 (jsc-release-pgo, mac-release-pgo; wpe-release-pgo for a 64-bit board) is three tasks, each after the one before and
 each re-entering wk (lib/wk/bench/pgo.py), labelled <ws>:build:<preset>:gen, :collect and :use: the instrumented build,
 the collection of its profile under the benchmark guards (on a board, in the board's group, the legs on the board), and
@@ -117,7 +119,6 @@ def main(args, inv):
         info("%s runs %s: this build is queued behind it" % (ws.name, ", ".join(t.label for t in mine)))
     elif building:
         info("%s runs %s: this build is queued behind it" % (inv.fleet.hostname, ", ".join(t.label for t in building)))
-    clangd(inv, ws, preset)
     if preset.pgo:
         driver = inv.driver(ws.driver, inv.here)
         if not inv.here.run(driver.exec_argv(ws, webkit.PGO_ARGV + ["HEAD"])).ok:
@@ -140,26 +141,6 @@ def main(args, inv):
 
 
 MAC_PGO_GB, FLOOR_GB = 70, 20
-# clangd's configuration in the checkout (WebKit's .gitignore has `.clangd`), naming a build's compilation database:
-# clangd reads compile_commands.json from a source file's parents alone, and a build's is under the workspace's build/.
-CLANGD = """# Written by `wk build %s`: clangd reads the preset built last, as Zed's does in the container (`wk sshd`).
-CompileFlags:
-  CompilationDatabase: %s
-"""
-
-
-def clangd(inv, ws, preset):
-    """`.clangd` in the checkout naming the preset's compilation database, so Zed's clangd (the SDK's, in the container)
-    reads the build typed last; written before the build is queued (killed after the queue, `wk build` typed again is
-    refused as already building, and the file is in place), when it does not say so already, and not by a build refused
-    for room or as already building. A CMake preset's alone: Xcode writes no compilation database, and an image has none."""
-    if preset.system != webkit.CMAKE:
-        return
-    path, text = ws.path + "/src/.clangd", CLANGD % (preset.name, webkit.products(preset, ws.path + "/build"))
-    if inv.here.read(path) != text:
-        inv.here.write(path, text)
-
-
 def room(inv, ws, preset):
     """The free disk under the workspace, against what a build of `preset` needs (the module's docstring): a barrier
     where it is less. A df that fails is not read: the build says."""

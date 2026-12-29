@@ -47,6 +47,17 @@ class TestStart(unittest.TestCase):
         self.assertEqual((w.machines["lin"].read("/home/u/.claude.json"), w.machines["lin"].modes["/home/u/.claude.json"]), (ANSWERED, "600"))
         self.assertEqual(r.err, "==> starting claude in x\n")
 
+    def test_inside_the_workspace_the_name_is_left_out_and_elsewhere_it_is_missing(self):
+        # The person, 2026-12-29, in Zed's terminal in the container: `wk ai claude` is `wk ai claude bytecode` there.
+        r = make().wk("ai", "claude", env={"WK_WORKSPACE": "x"}, tty=True)
+        self.assertEqual((r.code, r.err, r.effects[-1]), (0, "==> starting claude in x\n", line("lin", CLAUDE, INJECTED, tty=True)))
+        r = make().wk("ai", "claude", tty=True)
+        self.assertEqual((r.code, r.err.splitlines()[0]), (1, "error: missing <ws> (left out inside a workspace, it is that one)"))
+        # A word in the name's place is the name, as ever.
+        r = make().wk("ai", "claude", "y", env={"WK_WORKSPACE": "x"}, tty=True)
+        self.assertEqual(r.code, 1)
+        self.assertIn("no workspace named y", r.err)
+
     def test_pi_gets_no_proxy_no_ca_and_no_claude_state(self):
         r = make().wk("ai", "pi", "x", tty=True)
         self.assertEqual(r.effects, [line("lin", PI, {}, tty=True)])

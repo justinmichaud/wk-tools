@@ -6,5 +6,5 @@
   "wpe": "https://github.com/WebPlatformForEmbedded/WPEWebKit.git",
   "forkwpe": "https://github.com/justinmichaud/WPEWebKit.git",
   "bugzilla": "https://bugs.webkit.org",
-  "sdk_image": "ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c"
+  "sdk_image": "ghcr.io/igalia/wkdev-sdk:2.55-v9-37794ad"
 }

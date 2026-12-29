@@ -6588,3 +6588,66 @@ Tests: the patch-selection test has a `For: pgo` patch beside the CMake and Yoct
 against every plain preset (none) and the PGO presets (0001 and 0003); the fake records of PGO builds in the PGO,
 bench and board tests name the PGO preset's patches. The full suite before this change: 1371 tests, OK (2 skipped);
 after it, 1371 tests, OK (2 skipped).
+
+## Zed in the container deployed and seen live, 2026-12-29
+
+Deployed from alce (`wk machine setup moose --stage wk`, `wk machine setup ante --stage workstation`) at 5e67fa49 and
+read live from ante:
+
+- `ssh wk-bytecode.moose` through the deployed config: a session in the container (hostname wk-bytecode.moose,
+  WK_WORKSPACE=bytecode, WEBKIT_CONTAINER_SDK=1, clangd 21.1.6 on PATH at /jhbuild/install/bin); `wk ai claude bytecode
+  -- -p ...` typed through it answered. A login bash marked ZED_TERM started in the checkout (what Zed's terminal is)
+  ran `wk enter bytecode` from the rc (prompt `bytecode:ws ~/wk/ws/bytecode/src main $`, WK_ENTERED=1), and `wk ai
+  claude bytecode` in that shell answered: Claude runs from inside the container from Zed's ssh window (the person's
+  ask). `wk zed bytecode` opened Zed's remote project in the container: its remote server (1.33.0) there with the
+  SDK's PATH, "ubuntu 26.04", the checkout's git opened; a C++ file opened, clangd started as the remote server's child
+  from /jhbuild/install/bin, "found user-installed language server". `clangd --check` of ModuleAnalyzer.cpp in the
+  container: `.clangd` loaded, the compilation database from build/JSCOnly/Debug, 0 errors; go-to-definition on its
+  first include answered the checkout's own path. Zed uploads its server with `cat > file` over an ssh command (read
+  in its binary), so the container's sshd needs no sftp subsystem.
+- The compilation database names every source under /sdk/webkit: upstream's common build directory in the SDK
+  (webkitdirs.pm runs every build in a private mount namespace there; the welcome message: relocatable builds, ccache
+  shared with the bots; the opt-out is WEBKIT_CONTAINER_SDK_INSIDE_MOUNT_NAMESPACE=1), a symlink to the checkout made by
+  the first build. Opened by its real path, a file has no entry of its own, and clangd infers its flags from a sibling
+  ("Compile command inferred from /sdk/webkit/.../Parser.cpp"), which was right here. Left as upstream has it.
+- clangd was slow: two clangds indexed JavaScriptCore at once into the same index directory. One was the person's
+  earlier Zed window's, run by Zed's remote server on moose's host through `podman exec -i ... clangd` with no --user,
+  so as the container's root (host uid 100000), 18 h old; it outlived its window (podman exec leaves what it started,
+  as `wk build --kill` found) and held 21 GB. Ended with `podman unshare kill` (its uid is nobody's on the host); the
+  shards it wrote, the container root's, removed (and, by a wrong `-user 0` in the unshare namespace, where the person's
+  own uid is 0, the person's shards too: a cache, rebuilt). The other, the container's, had 84 threads (clangd's -j is
+  the hardware's 80), ~330 MB each, 27 to 31 GB, 1457% CPU, 1 h 28 min of CPU in its first 6 min (~15 cores average):
+  the first background index. The container has no CPU or memory limit (podman inspect: NanoCpus 0, Memory 0; the
+  `podman update` of create is not in effect on wk-bytecode), and moose was 87% idle. The workstation role's Zed
+  settings now give clangd `-j=16` (`lsp.clangd.binary.arguments`, no path: Zed keeps the binary it found and takes the
+  arguments; it restarted clangd within seconds of the settings change, read on moose: `clangd -j=16`, 20 threads,
+  1537% CPU a minute in, 6.5 GB; moose at 12 GB used of 125).
+- `wk ai claude` inside the workspace (the person, in that shell: "wk ai should infer the workspace name"): a command's
+  `<ws>` left out is WK_WORKSPACE's, when nothing is given in its place (decl.parse's `own`; `wk status`, `wk enter`,
+  `wk build` too). Not yet deployed to moose: it is in this commit.
+
+## The SDK at 2.55-v9, `.clangd` from the build that succeeded, clangd's threads, 2026-12-29
+
+The person: "Bump wkdev; the wk_entered and .clangd file sound like they are fragile, if a job crashes or gets
+killed; Can we do more than 16 threads safely? Also confirm that this will all work on tolken too. Then deploy
+everything."
+
+- The pin is `2.55-v9-37794ad`, upstream's tip, and what WebKit's main pins in `.wkdev-sdk-version` (read in the
+  mirror on moose). Between v6 and v9 upstream bumped Sparkle-CDM, built the Swift toolchain without assertions, moved
+  the image's chown into the steps that create the files, gave wkdev-create `--no-host-home` and a cumulative
+  `--shared-dir`, and init a NVIDIA GBM symlink: every option wk passes exists unchanged. A container made of v6
+  stays v6 until it is made again (`podman rm --force wk-<ws>`, then `wk enter <ws>`); upstream's `wkdev-update`
+  recreates outdated containers from a checkout it first `git pull --rebase`s, which wk's shallow clone at a tag has
+  nothing to pull, so it is not wk's path. On moose wk-moose and wk-bytecode are v6, both up 6 days.
+- `.clangd` is written by the build task's record step (webkit.RECORD), after the build succeeded and `wk-built` was
+  written, where `compile_commands.json` is beside the record (CMake's; Xcode writes none): the file always names a
+  build that finished, and a build that fails or is killed leaves the last one's. `wk build` itself writes nothing,
+  so the crash-safety question of the morning (the write before or after the queue) is gone with the writer. WK_ENTERED
+  is an exported variable of `wk enter`'s shell and nothing on disk: a shell that crashes takes it with it, and a `wk
+  enter` that fails in Zed's terminal says why and leaves the plain shell (the rc does not exec it).
+- Threads: the first background index of JavaScriptCore finished in about ten minutes at `-j=16` (5537 shards,
+  then 0 a minute), at 15.4 cores and 6.5 GB; at 80 threads it had averaged ~15 cores for 27 to 31 GB, so more
+  threads would buy memory, not time. 16 stays, one number for every machine: tolken is an M4 with 10 cores and 32 GB,
+  where 16 threads are already more than its cores and ~5 GB.
+- Containers' limits: `podman inspect wk-bytecode` shows no CPU or memory limit although create() runs `podman update`
+  after wkdev-create; to be read on the next container made (B5's recreation).

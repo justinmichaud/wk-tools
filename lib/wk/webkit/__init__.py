@@ -228,9 +228,16 @@ APPLY = ('pr=; for w in $l; do git apply --numstat "$d/${w%%:*}" | cut -f3 | whi
          'else echo "NOT BUILT: wk\'s patch $n does not apply to $c (git status shows what differs)" >&2; exit 1; fi; '
          'pr="$pr${pr:+ }$w"; done; ')
 # The commit is read as the build starts, and written once it has built, with the patches it was built with: a
-# checkout changed under a running build is not what it built.
+# checkout changed under a running build is not what it built. Then `.clangd` in the checkout (WebKit's .gitignore has
+# it), naming the build's compilation database where CMake wrote one (Xcode writes none): clangd, and Zed's in the
+# container (wk sshd), read the preset built last, from a source file's parents, where no build's database is. Written
+# by the build that succeeded and by no other, so a build killed or failed leaves the last one's, of products still
+# there; one that could not be written is said and the build stands.
+CLANGD = ('; o=${f%/*}; if [ -f "$o/compile_commands.json" ]; then printf "# Written by wk build %s when it had built: '
+          'clangd, and Zed in the container (wk sshd), read the preset built last.\\nCompileFlags:\\n  CompilationDatabase: %s\\n" '
+          '"$p" "$o" >.clangd || echo "wk: .clangd was not written" >&2; fi')
 RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 h=$2 d=$3 l=$4; shift 4; ' + APPLY
-          + '"$@" || exit; printf "%s %s %s%s\\n" "$c" "$p" "$h" "${pr:+ $pr}" >"$f"')
+          + '"$@" || exit; printf "%s %s %s%s\\n" "$c" "$p" "$h" "${pr:+ $pr}" >"$f" || exit' + CLANGD)
 
 
 YOCTO_TREE = "Tools/yocto/"

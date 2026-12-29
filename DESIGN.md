@@ -288,6 +288,11 @@ These are enforced once, in the dispatcher, from a table each command declares.
 - A command is one module in `lib/wk/cmd/`, found by listing the directory:
   `build.py` is `wk build`, `key_set.py` is the verb `wk key set`. No file
   lists the commands.
+- A command's `<ws>` left out inside a workspace (WK_WORKSPACE: a container's
+  session, Zed's terminal there, `wk enter`'s shell, an agent's) is that
+  workspace, when nothing is given in its place: `wk ai claude`, `wk status`,
+  `wk build` (the person, 2026-12-29). A word in its place is a name as ever:
+  `wk build jsc-release` names no preset.
 - A workspace's command typed on a machine that holds none is typed, through
   ssh, on the server that holds the workspace (Shape), whatever else the
   command runs on. Any other command typed on a kind of machine it does not
@@ -522,8 +527,9 @@ converges. A half-made workspace is wiped, never repaired.
   new, so every session is given the container's (`SetEnv`, one line: sshd
   keeps the first) and the workspace's mark, and no login. `wk build` leaves
   `.clangd` in the checkout naming the preset's compilation database (under
-  the workspace's `build/`, where clangd would not look), the build typed
-  last, before it is queued. Every other command of
+  the workspace's `build/`, where clangd would not look), written by the build
+  that succeeded, in its task (webkit.RECORD): a build that fails or is killed
+  leaves the last one's. Every other command of
   a workspace's typed there (`wk build <ws>`, `wk status <ws>`, `wk enter
   <ws>`, `wk rm <ws>`) is typed on that server through ssh, and `wk new <ws>
   --on <server>` makes one.
