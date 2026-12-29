@@ -6764,3 +6764,21 @@ expired" (a new one before the next `wk machine install`); ssh-key bad, refused 
 are known, accepted by GitHub: its public half is to be registered there. claude-login: the probe first asked the
 injector on loopback, where it does not listen ("Connection refused"): it is asked on the controller's tailnet address,
 as the doctor asks it (the fix after 4d48671d, to be read live after the next push).
+The person, after the push: "I'm still seeing a number of unknowns". The five install-time rows now ask what uses each,
+all as root through the passwordless sudo the install leaves its user (`sudo -n`; sudo itself asks no password on
+moose or tolken, so `sudo -S` would have proven nothing), and show no secret: wifi-ssid is the network each Linux
+server with wifi= is on (`iw dev <wifi> link`, no root; moose's wlo1); wifi-psk the passphrase that server's netplan
+joins it with, read as root and compared; sudo-password is put to PAM's own helper, `unix_chkpwd <user> nullok`, run
+as root on each server the install made (bmc= in its conf), the password on its stdin and never on a command line;
+bmc/<server>/user and /password are the pair asked of the BMC's Redfish system record with basic auth, the way the
+install asks it, over the BMC's own self-signed certificate (net.request's `insecure`); mac/<mac>/password is compared
+to /etc/kcpassword read as root and encoded the same way (wk.provision.kcpassword), then the Mac's automatic login
+and who holds the console. The rules reach the fleet and its machines through the Context (fleet, machine). Read
+live on alce after the next push.
+
+`wk new bytecode-moose --on moose` typed by the person on alce took five minutes (2026-12-29 13:03 UTC). Read on moose:
+the mirror's fetch and the clone, 12 s (13:03:23 to 13:03:35); the container made at 13:03:36; `.ready` at 13:11:05.
+In between, upstream's .wkdev-init step 2 of 14, "Updating APT repositories": "Fetched 215 MB in 7min 6s (504 kB/s)",
+the 50.8 MB resolute-security Contents file from security.ubuntu.com alone from 13:03:44 to 13:10:39; the other twelve
+steps took 2 s. The image's sources carry deb-src and the Contents indexes (apt-file), so every new container fetches
+them; at 12:47 the same step took 2 min 10 s. PLAN.md N32.

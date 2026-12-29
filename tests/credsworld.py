@@ -35,7 +35,7 @@ class Http:
     def __init__(self, answers):
         self.answers, self.asked, self.through = answers, [], []
 
-    def __call__(self, method, url, headers=None, body=None, timeout=None, proxy=None, ca=None):
+    def __call__(self, method, url, headers=None, body=None, timeout=None, proxy=None, ca=None, insecure=False):
         self.asked.append((method, url, headers or {}, body))
         self.through.append((proxy, ca))
         if (method, url) not in self.answers:

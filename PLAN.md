@@ -256,6 +256,15 @@ These block the tracks named. Nothing in this file works around them.
       running a command the person's conf names (extra-tooling-issues.md 10; an agent's wake-up, `wk status --wait`,
       is done); (d) the port preset compiled once before a Mac's PGO chain (extra-tooling-issues.md 16). Each is a
       feature; none starts without a yes.
+- [ ] **N32. A new container's seven minutes are upstream's apt update** (the person, 2026-12-29: `wk new bytecode-moose
+      --on moose` took five minutes). Read on moose: the mirror's fetch and the clone took 12 s; then .wkdev-init's
+      step 2 of 14, `apt-get update`, fetched 215 MB of indexes in 7 min 6 s at 504 kB/s (the image's sources carry
+      deb-src and the Contents indexes apt-file reads; security.ubuntu.com served its 50 MB Contents file alone from
+      13:03:44 to 13:10:39), and the twelve other steps took 2 s; the same step took 2 min at 12:47. wk waits for the
+      init, rightly: the first command needs sudo and apt ready. Upstream's to change (no `--no-update`, no smaller
+      index set in wkdev-create; the person reports it), or the LAN's: an apt cache on moose that every container's
+      sources point at would make it seconds, which is a role and a decision. Meanwhile `wk new` could say what it
+      waits on after 30 s ("the container initialises: upstream's apt update, 45 s so far"), which it does not.
 
 ## Track C: code, no machine needed
 

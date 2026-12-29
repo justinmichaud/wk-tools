@@ -5,6 +5,8 @@ import pwd
 import unittest
 
 from tests.credsworld import TOKEN, URL, Http, login
+from tests.world import World
+from wk.provision import kcpassword
 from wk.agent import session
 from wk.core.errors import Refused
 from wk.core.machine import Result
@@ -21,10 +23,12 @@ DOWN = net.NoAnswer("URLError: down")
 
 
 class Rules(unittest.TestCase):
-    def probe(self, name, value, answers, store=None, now=1000.0, litellm=URL, injector=None):
+    def probe(self, name, value, answers, store=None, now=1000.0, litellm=URL, injector=None, world=None):
         self.http = Http(answers)
+        inv = world.inv("vault") if world else None
         with self.http.patch():
-            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm, "vault", injector=injector))
+            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm, "vault", injector=injector,
+                                                               fleet=inv.fleet if inv else None, machine=inv.machine if inv else None))
 
     def verdict(self, *args, **kwargs):
         return self.probe(*args, **kwargs)[0]
@@ -225,33 +229,72 @@ class TestTailnet(Rules):
 
 
 class TestInstall(Rules):
-    def test_what_only_an_install_can_try_is_checked_by_shape_and_never_probed(self):
+    """The install-time credentials, each asked of what uses it (the person, 2026-12-29: "I'm still seeing a number of
+    unknowns"): a server's Wi-Fi link and netplan, PAM's helper for the sudo password, the BMC's Redfish, a Mac's
+    kcpassword; all through the passwordless sudo the install leaves, and never shown."""
+
+    def setUp(self):
+        self.w = World(confs={"vault": "kind=controller", "lin": "kind=linux\nuser=u\nbmc=10.0.0.9\nwifi=wlan0", "mac": "kind=mac\nuser=u"})
+        self.lin, self.mac = self.w.machines["lin"], self.w.machines["mac"]
+        self.lin.on(("iw", "dev", "wlan0", "link"), "Connected to 00:11:22:33:44:55 (on wlan0)\n\tSSID: Net\n\tfreq: 5180.0\n")
+        self.lin.on(("sudo", "-n", "sh", "-c", rules.NETPLAN), 'network:\n  wifis:\n    wlan0:\n      access-points:\n        "Net":\n          password: "pw"\n')
+        self.lin.on(("sudo", "-n", rules.CHKPWD, "u", "nullok"), lambda call: Result(0 if call.input == "pw\0" else 7))
+        self.mac.on(("sudo", "-n", "od", "-An", "-tx1", "-v", "/etc/kcpassword"), " ".join(kcpassword.encode("pw").hex()[i:i + 2] for i in range(0, 24, 2)) + "\n")
+        self.mac.on(("defaults", "read", rules.LOGINWINDOW, "autoLoginUser"), "u\n")
+        self.mac.on(("stat", "-f", "%Su", "/dev/console"), "u\n")
+
+    def test_the_shapes(self):
         self.checks("wifi-ssid", ["Some Network"], ["", "two\nlines"])
         self.checks("wifi-psk", ["8 chars!", "f" * 64], ["short", "f" * 65, "eight or\nmore"])
         self.checks("bmc/lin/user", ["admin"], ["", "a\nb"])
         self.checks("sudo-password", ["1"], ["", "a\nb"])
-        for name in ("wifi-ssid", "wifi-psk", "sudo-password", "bmc/lin/user", "bmc/lin/password"):
-            self.assertEqual(self.probe(name, "any value", {}),
-                             (UNKNOWN, "it is first used by `wk machine install`, whose --dry-run asks the store and the BMC"))
-        self.assertEqual(self.http.asked, [])
 
-    def test_a_bmc_login_is_named_for_its_machine(self):
-        self.assertEqual((rules.find("bmc/lin/password").name, rules.find("bmc/lin/user").what),
-                         ("bmc/lin/password", "one half of the login of a server's BMC, which `wk machine install` installs it through"))
-        for name in ("bmc/lin", "bmc/lin/pin", "bmc/Lin/user", "bmc//user"):
-            with self.assertRaises(Refused):
-                rules.find(name)
+    def test_without_a_fleet_nothing_is_asked(self):
+        for name in ("wifi-ssid", "wifi-psk", "sudo-password", "bmc/lin/user", "bmc/lin/password", "mac/mac/password"):
+            self.assertEqual(self.probe(name, "any value", {}), (UNKNOWN, "no fleet to ask here"))
 
-    def test_a_macs_accounts_password_is_named_for_its_machine_checked_by_shape_and_never_probed(self):
-        self.assertEqual((rules.find("mac/mac/password").name, rules.find("mac/mac/password").what),
-                         ("mac/mac/password", "the password of a Mac server's account, which `wk machine setup` has the Mac log in with by itself"))
-        self.checks("mac/mac/password", ["two words"], ["", "a\nb"])
-        self.assertEqual(self.probe("mac/mac/password", "any value", {}),
-                         (UNKNOWN, "it is first used by `wk machine setup`, and `wk doctor` on the Mac says whether it logs its user in"))
-        self.assertEqual(self.http.asked, [])
-        for name in ("mac/mac", "mac/mac/user", "mac/Mac/password", "mac//password"):
-            with self.assertRaises(Refused):
-                rules.find(name)
+    def test_the_wifi_name_is_the_network_each_servers_interface_is_on(self):
+        self.assertEqual(self.probe("wifi-ssid", "Net", {}, world=self.w), (OK, "lin's wlan0 on it"))
+        self.assertEqual(self.verdict("wifi-ssid", "Other", {}, world=self.w), BAD)
+        self.lin.on(("iw", "dev", "wlan0", "link"), "Not connected.\n")
+        got = self.probe("wifi-ssid", "Net", {}, world=self.w)
+        self.assertEqual((got[0], got[1]), (UNKNOWN, "lin's wlan0 is on no network (Not connected.)"))
+        w = World(confs={"vault": "kind=controller", "lin": "kind=linux"})
+        self.assertEqual(self.probe("wifi-ssid", "Net", {}, world=w), (UNKNOWN, "no server has wifi= in machines/, so nothing here is on it"))
+
+    def test_the_passphrase_is_the_one_in_each_servers_netplan_read_as_root_and_never_shown(self):
+        got = self.probe("wifi-psk", "pw", {}, world=self.w)
+        self.assertEqual(got, (OK, "lin's netplan joins its network with it"))
+        self.assertEqual(self.verdict("wifi-psk", "another1", {}, world=self.w), BAD)
+        self.lin.on(("sudo", "-n", "sh", "-c", rules.NETPLAN), Result(1, "", "sudo: a password is required\n"))
+        self.assertEqual(self.probe("wifi-psk", "pw", {}, world=self.w), (UNKNOWN, "sudo on lin did not read its netplan (sudo: a password is required)"))
+
+    def test_the_sudo_password_is_asked_of_pams_helper_on_each_installed_server_as_its_users(self):
+        self.assertEqual(self.probe("sudo-password", "pw", {}, world=self.w), (OK, "accepted by lin as u"))
+        self.assertEqual(self.probe("sudo-password", "s3cret", {}, world=self.w), (BAD, "lin refuses it as u's password"))
+        self.assertNotIn("s3cret", " ".join(str(c.argv) for c in self.lin.calls))     # on stdin alone, never on a command line
+        self.lin.on(("sudo", "-n", rules.CHKPWD, "u", "nullok"), Result(1, "", "sudo: a password is required\n"))
+        self.assertEqual(self.verdict("sudo-password", "pw", {}, world=self.w), UNKNOWN)
+
+    def test_the_bmc_pair_is_asked_of_its_redfish_as_the_install_asks_it(self):
+        system = ("GET", "https://10.0.0.9/redfish/v1/Systems/system")
+        store = {"bmc/lin/user": "admin", "bmc/lin/password": "pw"}
+        self.assertEqual(self.probe("bmc/lin/password", "pw", {system: (200, {"PowerState": "On"})}, store=store, world=self.w),
+                         (OK, "the BMC at 10.0.0.9 accepts the pair, power On"))
+        self.assertEqual(self.http.asked[0][2], {"Authorization": "Basic YWRtaW46cHc="})
+        self.assertEqual(self.probe("bmc/lin/user", "admin", {system: (401, {})}, store=store, world=self.w), (BAD, "the BMC at 10.0.0.9 refuses the pair (HTTP 401)"))
+        self.assertEqual(self.verdict("bmc/lin/user", "admin", {system: DOWN}, store=store, world=self.w), UNKNOWN)
+        self.assertEqual(self.probe("bmc/lin/user", "admin", {}, world=self.w), (UNKNOWN, "the other half, bmc/lin/password, is not stored: `wk key set bmc/lin/password`"))
+        self.assertEqual(self.verdict("bmc/mac/user", "admin", {}, store=store, world=self.w), UNKNOWN)
+
+    def test_a_macs_password_is_what_its_kcpassword_holds_and_it_logs_its_user_in(self):
+        self.assertEqual(self.probe("mac/mac/password", "pw", {}, world=self.w), (OK, "mac logs u in with it by itself, and u is logged in now"))
+        self.assertEqual(self.probe("mac/mac/password", "other", {}, world=self.w), (BAD, "mac's /etc/kcpassword holds another password: `wk machine setup mac` writes this one"))
+        self.mac.on(("defaults", "read", rules.LOGINWINDOW, "autoLoginUser"), "\n")
+        self.assertEqual(self.probe("mac/mac/password", "pw", {}, world=self.w), (UNKNOWN, "mac's /etc/kcpassword holds it, and nobody is logged in automatically"))
+        self.mac.on(("sudo", "-n", "od", "-An", "-tx1", "-v", "/etc/kcpassword"), Result(1, "", "cat: /etc/kcpassword: No such file or directory\n"))
+        self.assertEqual(self.verdict("mac/mac/password", "pw", {}, world=self.w), UNKNOWN)
+        self.assertEqual(self.verdict("mac/lin/password", "pw", {}, world=self.w), UNKNOWN)
 
 
 KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----"
