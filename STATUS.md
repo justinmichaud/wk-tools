@@ -6864,3 +6864,11 @@ exclusions for the build's objects (PLAN.md E14); or upstream's CMake could name
 for its own targets, the person's to raise.
 The person, on the copy: "It opened". Zed opens a file outside its worktree over ssh; E14 ticked: a definition in a
 build's copy of a WTF header opens, and an edit made there is lost at the next build.
+Deployed (the wk stage on moose, tolken and buildbox4 at c543ce21) and read in wk-bytecode-moose after `wk build
+bytecode-moose jsc-release` (34 s, incremental): upstream's `.clangd` in the checkout, the de-unified database at
+build/JSCOnly/Release/DeveloperTools/compile_commands.json (1,857 entries, MarkedBlock.cpp its own), and the symlink
+step saying "None of the candidates ... exist": the conf's candidates were relative to the checkout, and the build
+reads it where the checkout is /sdk/webkit. With whole paths (the fix after c543ce21) and the symlink placed as the
+next build places it: MarkedBlock.h's compile command inferred from MarkedBlock.cpp, 0 diagnostics in the header (25
+errors before), 4 hints and no error in MarkedBlock.cpp, PtrHash's definition in the build's copy of HashFunctions.h,
+which Zed opens.
