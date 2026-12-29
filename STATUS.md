@@ -6821,3 +6821,7 @@ across workspaces, that's fine": the cache stays on, shared, where Xcode keeps i
 (xcodebuild takes COMPILATION_CACHE_CAS_PATH and COMPILATION_CACHE_LIMIT_SIZE from build-webkit's line, read with
 -showBuildSettings, should a bound ever be wanted). DerivedData's rest on tolken: ModuleCache.noindex 330 MB, SDK caches
 60 MB, 26 ImageDiff-* folders of 4 KB.
+
+Then "But gc should be able to clean this cache optionally": `wk gc --caches` adds the Mac's Xcode compilation cache to
+what gc lists and removes (its size, "the next Xcode build compiles cold"), not while a build task runs; plain `wk gc`,
+which every setup's reclaim step runs, leaves it. A row of the `caches` hook, beside `gc`'s (wk.provision.hooks).

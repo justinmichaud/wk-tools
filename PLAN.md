@@ -605,7 +605,8 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       grew from 165 to 170 GB in a day and nothing bounds it; `wk rm` takes a workspace's DerivedData since c26efdd4).
       Decided 2026-12-29 (310 GB read on tolken, COMPILATION_CACHE_LIMIT_SIZE 0): the compilation cache is a compile
       cache of ccache's kind and stays shared across workspaces where Xcode keeps it ("Caches should be shared across
-      workspaces, that's fine"); it is not a build product. xcodebuild takes COMPILATION_CACHE_LIMIT_SIZE and
+      workspaces, that's fine"); it is not a build product, and `wk gc --caches` alone reclaims it ("gc should be able to
+      clean this cache optionally"). xcodebuild takes COMPILATION_CACHE_LIMIT_SIZE and
       COMPILATION_CACHE_CAS_PATH from build-webkit's line (read with -showBuildSettings) should a bound or a place of
       wk's own ever be wanted. Left: R0 proper, and DerivedData's small rest (ModuleCache.noindex 330 MB, the ImageDiff-*
       of run-benchmark's builds, 4 KB each), which `wk rm` leaves. The same principle for a Linux server's ccache, now

@@ -1,7 +1,8 @@
 """The provisioning lane's own rows: wk itself on a server, what the controller needs, and the downloads in a cache no
 lane pins."""
 
-from wk.core import hooks
+from wk.core import hooks, seams
+from wk.core.errors import Refused
 from wk.core.act import die
 from wk.core.vars import VARS
 from wk.provision import rows
@@ -74,3 +75,26 @@ def gc(inv, conf):
     home = inv.wk_home_on(m)
     return (unpinned(m, home + "/cache", "", set(hooks.collect("pins", inv, conf)))
             + [stray(m, home + "/" + name, name) for name in sorted(m.listdir(home) or []) if name not in LAYOUT])
+
+
+# Xcode's compilation cache, in the login's DerivedData: a compile cache of ccache's kind that WebKit's xcconfig turns
+# on, shared across workspaces by the person's decision (310 GB on tolken, 2026-12-29, bounded by nothing), which
+# `wk gc --caches` alone reclaims, and not while a build task runs, whose xcodebuild may be writing it.
+XCODE_CACHE = "/Library/Developer/Xcode/DerivedData/CompilationCache.noindex"
+
+
+def caches(inv, conf):
+    m = inv.machine(conf.name)
+    path = m.home + XCODE_CACHE
+    if conf.kind != "mac" or not m.exists(path):
+        return []
+    try:
+        if any(t.state == seams.RUNNING and t.label.split(":")[1:2] == ["build"] for t in inv.tasks(m).status()):
+            return []
+    except Refused:
+        pass
+    r = m.run(["du", "-sk", path])
+    if not r.ok:
+        die("cannot size %s on %s: %s" % (path, m.name, r.err.strip()))
+    return [hooks.GcRow("Xcode's compilation cache", "%d MB in ~%s: the next Xcode build compiles cold" % (int(r.out.split()[0]) // 1024, XCODE_CACHE),
+                        lambda: m.remove(path))]

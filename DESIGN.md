@@ -364,7 +364,7 @@ Layout under a machine's wk home, `~/wk` (or `$WK_HOME`):
 | `ws/<name>/build` | server | build output, a directory per preset, and the workspace's ccache |
 | `ws/<name>/.ready` | server | written last by `wk new`; absent means half-made |
 | `ws/<name>/.making` | server | the file `wk new` holds locked (`flock`) while it runs: locked means one is making it |
-| `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins |
+| `cache/` | all | pinned downloads; `wk gc` reclaims an entry nothing pins, and anything in the wk home outside the layout; `wk gc --caches` adds a Mac's Xcode compilation cache, shared across workspaces and otherwise kept |
 | `pueue/` | server | pueue's config, socket, state and task logs |
 | `secrets/` | server | `env.sh` alone, which holds no secret |
 | `secrets/` | workstation | `env.sh`, mode 0600: the person's GitHub and Bugzilla logins and the same git configuration |

@@ -4,9 +4,11 @@ from wk.core.vars import VARS
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.provision import HOME, lanes, server
+from tests.pueue import world as pueue_world
 from tests.world import ROOT, World
 from wk import webkit
 from wk.core import hooks
+from wk.provision import hooks as hooks_mod
 from wk.core.machine import Result
 
 SMALL = {"desk": "kind=workstation", "lin": "kind=linux", "mac": "kind=mac", "vault": "kind=controller"}
@@ -207,6 +209,53 @@ class TestEachKindPinsWhatItsRolesInstall(unittest.TestCase):
         """`box` is a shared machine off the tailnet, which is given no samply and no JetStream 3."""
         w = World(confs=dict(SMALL, lin="kind=linux\narch=arm64\nos=24.04", box="kind=linux\ngateway=gw.example:22"))
         self.assertEqual({name: hooks.collect("pins", w.inv(name), w.confs[name]) for name in INSTALLED}, INSTALLED)
+
+
+class TestAMacsXcodeCache(unittest.TestCase):
+    """Xcode's compilation cache in the login's DerivedData (310 GB on tolken, 2026-12-29): a cache shared across
+    workspaces, reclaimed by `wk gc --caches` alone (the person: "gc should be able to clean this cache optionally"),
+    and not while a build task runs."""
+
+    def setUp(self):
+        lanes(self, "tests.provision.own")
+        self.w = pueue_world(here="mac", confs=SMALL)
+        self.mac = self.w.machines["mac"]
+        server(self.mac)
+        self.path = self.mac.home + hooks_mod.XCODE_CACHE
+        self.mac.files[self.path + "/builtin/v1/objects"] = "x"
+        self.mac.on(("du", "-sk", self.path), "325058560\t%s\n" % self.path)
+
+    def test_plain_gc_leaves_it_and_caches_lists_it_with_its_size_and_removes_it(self):
+        self.assertEqual(self.w.wk("gc").out, "nothing to reclaim\n")
+        r = self.w.wk("--dry-run", "gc", "--caches")
+        self.assertEqual((r.code, r.out, r.plan, r.effects),
+                         (0, "%-28s 317440 MB in ~%s: the next Xcode build compiles cold\n" % ("Xcode's compilation cache", hooks_mod.XCODE_CACHE),
+                          ["[mac] remove %s" % self.path], []))
+        r = self.w.wk("gc", "--caches", "--yes")
+        self.assertEqual((r.code, r.effects), (0, ["[mac] remove %s" % self.path]))
+        self.assertEqual(self.w.wk("gc", "--caches").out, "nothing to reclaim\n")
+
+    def test_not_while_a_build_runs_whose_xcodebuild_may_write_it(self):
+        self.w.workspace("x", on="mac")
+        self.assertEqual(self.w.wk("build", "x", "mac-release", "--detach").code, 0)
+        self.assertEqual(self.w.wk("gc", "--caches").out, "nothing to reclaim\n")
+
+    def test_a_linux_server_has_none(self):
+        w = World(confs=SMALL)
+        lin = w.machines["lin"]
+        server(lin)
+        lin.files[lin.home + hooks_mod.XCODE_CACHE + "/builtin/x"] = "x"
+        self.assertEqual(w.wk("gc", "--caches", on="lin").out, "nothing to reclaim\n")
+
+    def test_the_dry_run_is_the_plan_and_a_killed_run_converges(self):
+        def make():
+            w = pueue_world(here="mac", confs=SMALL)
+            server(w.machines["mac"])
+            w.machines["mac"].files[self.path + "/builtin/v1/objects"] = "x"
+            w.machines["mac"].on(("du", "-sk", self.path), "1024\t%s\n" % self.path)
+            return w
+        dry_run_is_the_plan(self, make, "gc", "--caches", "--yes")
+        converges(self, make, "gc", "--caches", "--yes")
 
 
 class TestAWorkstation(unittest.TestCase):
