@@ -6723,3 +6723,35 @@ Deployed at 86fb3479 (the person's push, with their GNOME settings saved from an
 and tolken (changed 1, 1 and 2: the checkout, and tolken's reclaim of tmp/slow), the whole setup on ante (changed 1:
 the reclaim of bugzilla-user), whose checkout stayed on its branch at the commit, fast-forwarded and not detached.
 Every checkout of the fleet is 86fb3479; no workspace exists anywhere; `wk gc` has nothing on any machine.
+
+Recorded late, from SP3-TIERUP-RESULTS.md (the file's finding of 2026-12-16): every wpe-release and wpe-release-pgo
+board result before 733ea06f (2026-12-16) measured an -O2 build without DEBUG_FISSION, ENABLE_WPE_PLATFORM, profile
+generation or PGO with LTO, since cross-toolchain-helper's bare double quotes cut wk's --cmakeargs at the first inner
+one; the Pi numbers of 2026-12-08 and 12-09 above are of that build. The four untracked files of the A/B sessions
+(TOOLING-ISSUES.md, extra-tooling-issues.md, SP3-TIERUP-RESULTS.md, a saved planning transcript of 2026-12-14) and
+HANDOFF.md were read item by item against the code and this log; what was still open of them is in PLAN.md (N30, N31,
+K23 to K26, B9, P11, E11, E12), and the files are the person's to remove. PLAN.md's handovers of 2026-11-30 and 12-01
+and its "Where things stand" of that week are gone, and sixteen items done since are ticked with their evidence.
+
+## `wk key check`'s unknowns, and pi's endpoint, 2026-12-29
+
+The person: "wk key check has some unknowns, figure that out. pi should use https://ai.igalia.com for litellm. the
+litellm key is set, confirm it works." Read on alce: nine rows unknown. Each, and what became of it:
+
+- litellm-key: "no endpoint to ask". `litellm_url=https://ai.igalia.com` is in machines/alce.conf now; the probe asks
+  `<url>/models` with the key, and the credentials role delivers pi's models.json from the same answer.
+- claude-login: "the stored copy's access token has expired; the injector holds the refreshed one". The stored copy
+  ages as the injector refreshes the login it holds in memory, so the probe now asks the injector itself, on the
+  controller's loopback, as `wk doctor` does: ok when it holds the login (with when its refresh token ends), bad when
+  it names `wk key login`, unknown when it does not answer.
+- tailnet-auth-key: "no probe that does not enroll a node". An auth key is `tskey-auth-<id>-<secret>`, and
+  Tailscale's API lists a key by its id to an API access token: the probe asks it with the stored tailnet-api-key
+  (expiry, revocation, reusable, tags), enrolling nothing.
+- ssh-key: "Igalia GitLab: Host key verification failed". The probe's KnownHostsCommand (lib/wk/core/known_hosts.py)
+  answered GitHub's published keys and the tailnet's, and Igalia's GitLab publishes none over HTTPS: its keys (ssh on
+  port 4429) are pinned there now, read by ssh-keyscan from ante, the ed25519's fingerprint
+  SHA256:xjYtE2PePN8CHuIhFXqYCYCi9DSmfd5HFFZrAs38sLk for a person to compare with the instance's own page.
+- wifi-ssid, wifi-psk, sudo-password, bmc/moose/user, bmc/moose/password: first used by `wk machine install`, whose
+  --dry-run reads them and asks the BMC; a probe of the BMC's ssh with the stored login is possible (the install's
+  own way) and not written: the fleet's conf would have to reach the rules. mac/tolken/password: `wk doctor` on the
+  Mac says whether it logs its user in. These stay unknown here, by design, and say where they are read.

@@ -11,6 +11,7 @@
 
 import dataclasses
 import json
+import time
 import re
 import urllib.parse
 from typing import Callable, Optional
@@ -42,6 +43,7 @@ class Context:
     litellm: Optional[str]
     controller: str = "the controller"
     run: Optional[Callable] = None      # runs a command on the controller (ssh, ssh-keygen): the ssh key's probe and making
+    injector: Optional[str] = None      # the controller's injector, which holds the refreshed Claude login: its URL on loopback
 
 
 @dataclasses.dataclass(frozen=True)
@@ -216,7 +218,18 @@ def claude_login_probe(value, ctx):
         return BAD, ("its refresh token expired %d day(s) ago, so nothing can refresh it: %s"
                      % ((ctx.now - gone / 1000) // 86400, injector.relogin(ctx.controller)))
     if oauth["expiresAt"] <= ctx.now * 1000:
-        return UNKNOWN, "the stored copy's access token has expired; the injector holds the refreshed one, and `wk doctor` asks it"
+        # The stored copy ages as the injector refreshes the login it holds in memory: the injector is asked for its
+        # state (the person, 2026-12-29: `wk key check` had unknowns), as `wk doctor` asks it.
+        if not ctx.injector:
+            return UNKNOWN, "the stored copy's access token has expired; the injector holds the refreshed one, and `wk doctor` asks it"
+        from wk.creds import hooks
+        try:
+            good, detail = hooks.holds(*net.request("GET", ctx.injector))
+        except net.NoAnswer as e:
+            return UNKNOWN, "the stored copy's access token has expired, and the injector at %s did not answer (%s)" % (ctx.injector, e)
+        if good:
+            return OK, "the stored copy's access token has expired, and %s" % detail
+        return (BAD if "`wk key login`" in detail else UNKNOWN), "the stored copy's access token has expired, and the injector says: %s" % detail
     # An accepted bearer answers 200 and a refused one 401; no model is run.
     status, doc = ask("GET", ANTHROPIC_API + "/v1/models?limit=1", oauth["accessToken"], headers=OAUTH_HEADERS)
     if status == 200:
@@ -232,7 +245,29 @@ def tailnet_key_check(value):
 
 
 def tailnet_key_probe(value, ctx):
-    return UNKNOWN, "Tailscale has no probe that does not enroll a node: its tag, reuse and expiry are at https://login.tailscale.com/admin/settings/keys"
+    """An auth key is `tskey-auth-<id>-<secret>`, and the tailnet's API lists a key by its id (expiry, revocation, what a
+    node it enrolls gets) to an API access token: asked with the stored tailnet-api-key, so nothing is enrolled."""
+    token = ctx.get("tailnet-api-key")
+    if not token:
+        return UNKNOWN, "Tailscale lists a key to an API access token alone, and none is stored: `wk key set tailnet-api-key`"
+    id = value.split("-")[2] if value.count("-") >= 3 else ""
+    status, doc = ask("GET", TAILNET_API + "/tailnet/-/keys/" + id, token)
+    if status == 200:
+        expires, revoked = doc.get("expires") or "", doc.get("revoked")
+        create = ((doc.get("capabilities") or {}).get("devices") or {}).get("create") or {}
+        what = ", ".join(w for w in [("reusable" if create.get("reusable") else "single use") if create else "",
+                                     "tagged " + " ".join(create.get("tags") or []) if create.get("tags") else "",
+                                     "preauthorized" if create.get("preauthorized") else ""] if w)
+        if revoked:
+            return BAD, "Tailscale lists it as revoked (%s): make a new one at https://login.tailscale.com/admin/settings/keys" % revoked
+        if expires and expires[:10] < time.strftime("%Y-%m-%d", time.gmtime(ctx.now)):
+            return BAD, "Tailscale lists it as expired on %s: make a new one at https://login.tailscale.com/admin/settings/keys" % expires[:10]
+        return OK, "Tailscale lists it%s%s" % (", expiring %s" % expires[:10] if expires else "", ", " + what if what else "")
+    if status == 404:
+        return BAD, "Tailscale lists no key %s: it was deleted or expired, make a new one at https://login.tailscale.com/admin/settings/keys" % id
+    if status in (401, 403):
+        return UNKNOWN, "Tailscale does not let the stored tailnet-api-key read keys (HTTP %d)" % status
+    return unanswered("GET /tailnet/-/keys/" + id, status, doc)
 
 
 def tailnet_api_key_check(value):
@@ -367,7 +402,9 @@ SETUP_ASKS = "it is first used by `wk machine setup`, and `wk doctor` on the Mac
 
 def context(inv):
     store = inv.secrets()
-    return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name, inv.here.run)
+    from wk.creds import agent
+    return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name, inv.here.run,
+                   "http://127.0.0.1:%d/" % agent.port(inv))
 
 
 def keep(inv, rule, value, made=False):

@@ -31,6 +31,17 @@ STATUS = {
     }}
 
 
+class TestPinned(unittest.TestCase):
+    def test_a_git_host_that_publishes_no_keys_is_answered_the_pinned_ones_on_its_port_or_bare(self):
+        # Igalia's GitLab, whose keys `wk key check`'s ssh probe could not verify (2026-12-29).
+        for host in ("[gitlab.igalia.com]:4429", "gitlab.igalia.com", "GitLab.Igalia.com"):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(known_hosts.main(["kh", host]), 0)
+            self.assertEqual(out.getvalue().splitlines(), ["%s %s" % (host, key) for key in known_hosts.PINNED["gitlab.igalia.com"]])
+        self.assertEqual([k.split()[0] for k in known_hosts.PINNED["gitlab.igalia.com"]], ["ssh-ed25519", "ecdsa-sha2-nistp256"])
+
+
 class TestLines(unittest.TestCase):
     def test_a_node_is_named_by_its_short_name_its_full_name_or_an_address_and_each_published_key_is_a_line_for_its_name(self):
         for host in ("moose", "moose.tail1.ts.net", "moose.tail1.ts.net.", "MOOSE", "100.113.9.14", "fd7a:115c:a1e0::542c:90f"):

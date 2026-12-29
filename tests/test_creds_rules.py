@@ -21,10 +21,10 @@ DOWN = net.NoAnswer("URLError: down")
 
 
 class Rules(unittest.TestCase):
-    def probe(self, name, value, answers, store=None, now=1000.0, litellm=URL):
+    def probe(self, name, value, answers, store=None, now=1000.0, litellm=URL, injector=None):
         self.http = Http(answers)
         with self.http.patch():
-            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm, "vault"))
+            return rules.find(name).probe(value, rules.Context((store or {}).get, now, litellm, "vault", injector=injector))
 
     def verdict(self, *args, **kwargs):
         return self.probe(*args, **kwargs)[0]
@@ -155,10 +155,23 @@ class TestClaudeLogin(Rules):
         self.assertEqual(self.http.asked[0][2], {"anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20",
                                                  "Authorization": "Bearer access-one"})
 
-    def test_an_expired_stored_copy_is_unknown_and_asks_nobody(self):
+    def test_an_expired_stored_copy_is_unknown_and_asks_nobody_where_no_injector_is_named(self):
         got = self.probe("claude-login", login(expires_ms=999000), {}, now=1000.0)
         self.assertEqual((got[0], self.http.asked), (UNKNOWN, []))
         self.assertIn("the injector holds the refreshed one", got[1])
+
+    def test_an_expired_stored_copy_asks_the_injector_which_holds_the_refreshed_login_or_says_why_not(self):
+        # The person, 2026-12-29: `wk key check` had unknowns; the stored copy ages as the injector refreshes the login.
+        inj = ("GET", "http://127.0.0.1:3128/")
+        held = (200, b"wk injector\nlogin held; its refresh token ends 2027-01-10")
+        got = self.probe("claude-login", login(expires_ms=999000), {inj: held}, now=1000.0, injector="http://127.0.0.1:3128/")
+        self.assertEqual(got, (OK, "the stored copy's access token has expired, and it holds the claude.ai login; its refresh token ends 2027-01-10"))
+        self.assertEqual(self.http.asked, [("GET", "http://127.0.0.1:3128/", {}, None)])
+        self.assertEqual(self.verdict("claude-login", login(expires_ms=999000), {inj: (200, b"wk injector\nno login: log in with `wk key login`")},
+                                      now=1000.0, injector="http://127.0.0.1:3128/"), BAD)
+        self.assertEqual(self.verdict("claude-login", login(expires_ms=999000), {inj: (200, b"wk injector\nrefresh failed for now")},
+                                      now=1000.0, injector="http://127.0.0.1:3128/"), UNKNOWN)
+        self.assertEqual(self.verdict("claude-login", login(expires_ms=999000), {inj: DOWN}, now=1000.0, injector="http://127.0.0.1:3128/"), UNKNOWN)
 
     def test_a_copy_whose_refresh_token_has_expired_is_bad_and_asks_nobody(self):
         dead = json.loads(login(expires_ms=999000))
@@ -183,9 +196,22 @@ class TestTheOAuthHeaders(unittest.TestCase):
 
 
 class TestTailnet(Rules):
-    def test_an_auth_key_is_checked_by_shape_and_cannot_be_probed(self):
+    def test_an_auth_key_is_checked_by_shape_and_listed_by_its_id_with_the_stored_api_token(self):
+        # The person, 2026-12-29: `wk key check` had unknowns; Tailscale lists a key by its id without enrolling anything.
         self.checks("tailnet-auth-key", ["tskey-auth-abc"], ["tskey-api-abc", "tskey-auth-a b", ""])
-        self.assertEqual(self.verdict("tailnet-auth-key", "tskey-auth-abc", {}), UNKNOWN)
+        got = self.probe("tailnet-auth-key", "tskey-auth-kABC-secret", {})
+        self.assertEqual((got[0], self.http.asked), (UNKNOWN, []))
+        self.assertIn("none is stored", got[1])
+        keys = ("GET", "https://api.tailscale.com/api/v2/tailnet/-/keys/kABC")
+        store = {"tailnet-api-key": "tskey-api-abc"}
+        listed = {"id": "kABC", "expires": "2027-03-01T00:00:00Z", "capabilities": {"devices": {"create": {"reusable": True, "tags": ["tag:server"]}}}}
+        self.assertEqual(self.probe("tailnet-auth-key", "tskey-auth-kABC-secret", {keys: (200, listed)}, store=store),
+                         (OK, "Tailscale lists it, expiring 2027-03-01, reusable, tagged tag:server"))
+        self.assertEqual(self.http.asked[0][2], {"Authorization": "Bearer tskey-api-abc"})
+        self.assertEqual(self.verdict("tailnet-auth-key", "tskey-auth-kABC-secret", {keys: (200, dict(listed, revoked="2026-12-01T00:00:00Z"))}, store=store), BAD)
+        self.assertEqual(self.verdict("tailnet-auth-key", "tskey-auth-kABC-secret", {keys: (200, dict(listed, expires="1969-01-01T00:00:00Z"))}, store=store), BAD)
+        self.assertEqual([self.verdict("tailnet-auth-key", "tskey-auth-kABC-secret", {keys: a}, store=store) for a in ((404, {}), (403, {}), (500, {}), DOWN)],
+                         [BAD, UNKNOWN, UNKNOWN, UNKNOWN])
 
 
     def test_an_api_token_is_checked_by_shape_and_by_listing_the_devices(self):

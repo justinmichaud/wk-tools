@@ -13,9 +13,10 @@ keys as it joins, so nobody edits a known_hosts after a reinstall.
 A name is a node's only by the tailnet's own record of it: its MagicDNS name, whole or as the label before this
 tailnet's suffix, or one of its Tailscale addresses; never its self-reported hostname, which any node chooses. A git
 host that publishes its own ssh host keys over HTTPS (PUBLISHED: GitHub's /meta, which its documentation names as the
-source of its fingerprints) is answered those, fetched at each connection and kept nowhere, so a clone of an ssh
-address works on a machine whose known_hosts never saw the host and nobody answers a first-use prompt. A name that
-is neither prints nothing, and ssh goes on with its files. Standalone: it imports nothing of wk, and ssh runs it
+source of its fingerprints) is answered those, fetched at each connection and kept nowhere, and one that publishes
+none is answered the keys pinned here (PINNED: Igalia's GitLab), so a clone of an ssh address works on a machine whose
+known_hosts never saw the host and nobody answers a first-use prompt. A name that is none of these prints nothing,
+and ssh goes on with its files. Standalone: it imports nothing of wk, and ssh runs it
 twice per connection."""
 
 import ipaddress
@@ -32,6 +33,12 @@ TAILSCALE = ("tailscale", "/usr/bin/tailscale", "/usr/local/bin/tailscale", "/op
 TIMEOUT = 5
 # A git host's published ssh host keys: the URL of a JSON document whose `ssh_keys` lists them, one "<type> <key>" each.
 PUBLISHED = {"github.com": "https://api.github.com/meta"}
+# A git host that publishes no keys over HTTPS, pinned here instead: Igalia's GitLab (ssh on port 4429), its keys read by
+# `ssh-keyscan -p 4429 gitlab.igalia.com` from ante on 2026-12-29 (the ed25519's fingerprint
+# SHA256:xjYtE2PePN8CHuIhFXqYCYCi9DSmfd5HFFZrAs38sLk, which https://gitlab.igalia.com/help/instance_configuration
+# shows a person). A host whose keys change is pinned again here, by a person who read the new fingerprint there.
+PINNED = {"gitlab.igalia.com": ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF80sOfW3/ffMlDnF2ov3ihYhcnQn6Lgd8vvUR7/c2Hr",
+                                "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBKvmUPf/aU/EFckZRZEwEKde75FdARSyHfSJ88CjPcm")}
 
 
 def bare(host):
@@ -92,6 +99,10 @@ def main(argv):
     if len(argv) != 2:
         sys.stderr.write("usage: %s <host>  (ssh_config: KnownHostsCommand %s %%H)\n" % (argv[0], argv[0]))
         return 2
+    if bare(argv[1]).lower() in PINNED:
+        for key in PINNED[bare(argv[1]).lower()]:
+            print("%s %s" % (argv[1], key))
+        return 0
     if bare(argv[1]).lower() in PUBLISHED:
         found, why = published(argv[1])
         if found is None:

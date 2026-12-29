@@ -4,154 +4,6 @@ What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
 round). Read "Rules for whoever works on this" before touching anything.
 
-## Human todo notes, read the next item too
-- wk commands when run inside the workspace should not ask for the workspace on the cli; the bash shell should say the workspace name as areminder
-- Ensure that wk bench is working. It should let you test js2, js3, sp2, sp3 and motionmark, both in the cli (in the case of the js ones) and outside. It shuld also support testing js microbenchmarks in the cli, and should give a small instruction to agents on how to do a good a/b test for microbenchmarks.
-
-## Handover, 2026-12-01 afternoon: tolken is freshly installed (read first)
-
-The person erased tolken and asked for "a good, repeatable plan to initialize it for benchmarking and webkit
-development", taking the lessons of the previous tree's quiescing and benchmarking, optimised for build speed and
-repeatable quiet benchmarks, with the setup "something stable like ansible, not a bunch of delicate install
-scripts (that's a general principle, fix anything you find)". The Mac holds no personal data and is for development
-and benchmarking alone. Three agents read the previous tree (origin/main), audited this one, and read what Mozilla,
-Chromium and WebKit publish; STATUS.md, "The Mac's initialisation, 2026-12-01", has what each found, with sources.
-tolken did not answer ssh from ante when this was written (it is not yet on the tailnet).
-
-The plan is Track M below, rewritten, with two new tracks: **Track A** (every delicate installer the audit found,
-on any machine) and **Track Q** (the Mac's declared state). The decisions in them were made by the
-agent from the person's words above, and each is the person's to overrule: they are marked **Decided here**.
-
-What the lessons were, in one paragraph. The previous tree's quieting was mostly machinery with no measured
-benefit: SIGSTOP of daemons deadlocked `mdutil`, `pgrep` and `tmutil` (one hang of 37 minutes) and SIP exempts the
-worst (XProtect); `launchctl disable` of 21 user agents left 17 running within the second; the software-update
-preferences were rewritten by `softwareupdated`; Do Not Disturb and Reduce Motion cannot be written at all; the
-separate bench volume cost a second tailnet identity, a second macOS to keep level, and a planted agent that was
-already owed a replacement. What was seen to matter: nothing on the screen but the browser, the browser in front
-(an unfocused MiniBrowser draws at 1 Hz), no panel asking for anything, a discarded warmup leg, A and B interleaved
-with the order flipped each round, a rest after login, and enough rounds (run-to-run sd was already about 1%; 8
-rounds resolved 0.57% on Speedometer). tolken is a fanless laptop: throttling is detected (`pmset -g therm`), not
-prevented. So the machine's part is small and declared once in Ansible (Track Q); benchmarks are wk's to run with
-upstream's tools (Track K), and every further quieting measure is adopted only when a `wk bench` run says it lowers
-the spread (K18).
-
-## Handover, 2026-12-01 morning (superseded by the one above for tolken)
-
-One night's session, 30 Nov 19:00 to 1 Dec 09:00 local, typed on ante. Every record is a dated section at the end
-of STATUS.md. Where things are now:
-
-- **wk on ante drives the servers.** A workspace's command typed on ante or alce runs on the server the controller
-  says holds it; `--on <machine>` names one; a bare `wk status` asks every server that holds a workspace. A status
-  line is name, state, age.
-- **`wk new`** fetches the mirror, then clones: origin, wpe, fork and forkwpe wired and fetched, 12 s on moose and
-  17 s on buildbox4. It holds a lock while it runs (no more `pgrep`).
-- **ante is the way through**: its own `~/src/WebKit` (the setup's, seeded from moose's mirror, `seed=moose` in
-  alce's conf), JavaScriptCore built by hand outside the container (602 s), the GitHub and Bugzilla logins at rest
-  in `~/wk/secrets/env.sh`. `wk logins`, its podman and SDK image are gone from the design.
-- **Builds on Linux** (B8): `jsc` alone, ccache's depend mode, no needless reconfigure, and the included file frees
-  JavaScriptCore's generated sources: cold `jsc-debug` 191 s to 164 s, `jsc-release` 393 s to 332 s on moose.
-- **A Claude session's shell commands** no longer go through the injector (`claude-env.sh`): proven on ante, moose
-  and buildbox4 (70 MB/s in an agent's shell there).
-- **Every playbook** now runs its commands as written: the command module had been expanding variables, so no
-  setup ever read a login shell's real PATH.
-- alce, ante, moose and buildbox4 are all set up from the final tree; `wk machine check --from ante` passes for
-  moose and buildbox4 with every step the night added. tolken is untouched (old commit; N5).
-- Left on the machines: workspaces `on-moose` and `on-buildbox4` (the person's Zed windows of 30 Nov; made before
-  the four remotes, so `wk doctor` calls their remotes MISSING: `wk rm` them); ante's podman and two SDK images
-  (B7 has the lines); moose's `~/b8-logs` (the deep dive's raw outputs, a Ruby build among them: remove when read).
-- Two agents stopped at the model's usage limit at about 01:50 and nothing ran until 05:55; their work was
-  finished by the main session afterwards.
-
-**For the person, new this night** (none is worked around):
-
-- **ante's Ethernet link is at 100 Mb/s** since about 18:10 on 30 Nov, when it renegotiated five times in a minute:
-  reseat or replace the cable; everything on ante is under 12 MB/s until then.
-- **Decide (B8):** adaptive unified sources on Linux's jsc presets (one edit 20 s to 9 to 13 s debug, 41 s to 13 to
-  26 s release; not upstream's default for the port); `-g` or `-gline-tables-only` in release (60 s of a cold
-  build against arguments, variables and types in lldb); the included file's new part on a Mac.
-- **Look at:** the included CMake file's new part uses `variable_watch` to act inside JavaScriptCore's directory;
-  it is the one thing adopted tonight that reads like a trick. 19 s of a cold release build rest on it.
-- **Decide:** ante's `claude` still needs alce (the injector). A copy of the claude.ai login cannot be shared;
-  independence is a sign-in of your own on ante and a setup that stops removing it.
-- **Decide (B5):** the SDK pin read from the tree's `.wkdev-sdk-version`. `wk new` now fetches the mirror each
-  time, so a pin read from the mirror's main can name an image no setup has pulled yet: it needs a pull on demand
-  or a pin per workspace, and was left alone.
-- **Zed's keymap on ante**: a setup put the saved one back over one Zed had rewritten; after Zed rewrites it
-  again, `wk machine save ante` on alce.
-- **Not done on purpose, with nobody awake to mend it:** a reboot of moose (L5) or alce (E8), the reinstall (L4),
-  the governor on moose (root). alce's upload is 2.1 MB/s, which now matters only to what Claude Code itself sends.
-
-Next, in order: Track A's items in code, the person's M-P, then Track M and Track Q on the Mac, and Track K; the decisions
-above; Track R; then what is unticked in Tracks L, F and E.
-
-## Handover, 2026-11-30 (superseded by the one above)
-
-One long session did the audit, the deletion round, tracks C, G, W, H and most of B, and set up alce, moose, ante
-and buildbox4 from this tree (STATUS.md has every record, newest last). When it ended, four agents were still
-working; their results may not all be written here. For each, look for a dated section at the end of STATUS.md;
-if there is none, the work below was not recorded and is to be redone or read from the logs named.
-
-- **The Mac deep dive on tolken** is merged (092d47f3, b3ac0482) and recorded in STATUS.md ("A Mac's build speed").
-  Its largest finding needs the Mac's setup to take effect: pueued's launchd agent had no `ProcessType`, so every
-  wk build on a Mac ran at scheduler priority 20, half speed; the plist now says `Interactive`. After `wk machine
-  setup tolken`, check a build's clang with `ps -o pri`: 31, not 20. For the person to decide: `-g` in a Mac's
-  `jsc-release` costs 90 s cold (235 s against 144 s; `-gline-tables-only` 178 s but no variables in lldb), and
-  building `jsc` alone instead of `jsc-all` would save 20 s cold but needs wk to call `cmake --build` itself or an
-  upstream flag on build-jsc.
-- **The Igalia ccache store on buildbox4** (B4): done and recorded (STATUS.md); B4a is the person's decision.
-  buildbox4 has the v6 image; its workspace `cache-test` is removed.
-- **Builds by hand on ante** (B7): DONE for release by upstream's line (STATUS.md, "JSC built by hand on ante":
-  712 s cold, 518 s on a warm ccache because upstream's plain line caches only half the calls, 9.2 GB peak, no
-  swap). Left there: the Igalia store read-only (B4), wk's ccache environment by hand to see the warm time it
-  gives, `jsc -e`, removing the v5 image, and `rm -rf ~/perf-scratch` when done. The person's Claude settings on
-  tolken are a dangling link since 2026-11-30 17:44 (`~/.claude/settings.json` to the previous tree's
-  `claude/settings-host.json`, which is gone), so none of their deny rules, hooks or allow list applies: say so
-  to them before relying on it. Earlier that day: the permission system refused the
-  agent's build command three times, also after the person said "I allow the builds on ante" in the chat (a
-  subagent's permissions do not follow from that: the person allows the command in the permission settings, or
-  types it). ante has the v6 image (pulled by hand) and still the v5 one (`podman rmi
-  ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493`); 130 GB free. The first line to type on ante: `cd ~/perf-scratch &&
-  ./run.sh A-rel-cold-upstream ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c -e
-  CCACHE_DIR=$HOME/perf-scratch/ccache-A -- Tools/Scripts/build-webkit --jsc-only --release`. For the store,
-  read-only: the SDK's script writes `remote_storage = http://wk-ccache-bazel.igalia.com:25689|layout=bazel|
-  connect-timeout=500` and `reshare = true` and knocks first; drop `reshare` and add `|read-only=true`.
-  Also: scripts and a WebKit clone in `ante:~/perf-scratch`,
-  logs in its `logs/` and in `alce:~/wk-op-logs/perf-ante/`. Do not run `wk machine setup ante` until the person
-  has typed `wk machine save ante` (W5): each setup writes the saved GNOME settings over what they changed.
-- **Track R's Linux measurements on moose** were stopped before any experiment, at the person's word: "save the
-  redesign tasks for later". Two readings were taken and are in R1 below; nothing else. Track R starts at R0 and R1.
-- **moose was NOT given the v6 SDK image** (B5): `wk machine setup moose` never ran after the pin moved. It still
-  has v5, and its tools checkout is older than alce's: run the setup before any build there.
-
-Machines as they were left: alce, moose, ante and buildbox4 are set up from this tree (moose and buildbox4 were
-buildbox4 was being given the v6 SDK image, B5: check `podman images`; moose was not); tolken is NOT (old commit; its reinstall is next:
-Track M, whose note says what the setup must deliver). On moose a tmux session `rc-test` runs Claude with Remote
-Control in a workspace `rc-test` for the person to see in claude.ai: `tmux kill-session -t rc-test`, then `wk rm
-rc-test --yes`, once they have. The shell's startup files are links on alce, moose, ante and buildbox4, not yet on
-tolken (H3). Next, in order: finish what the four agents left (above), the Mac's reinstall and Track M, Track R,
-then what is unticked in Tracks L, S, F and E.
-
-Later on 2026-11-30: the Mac's jsc presets build `jsc` alone by CMake's own preset (68584d44, STATUS.md's last
-sections); the person typed `wk machine save ante` and its GNOME settings are committed (a25a227b), so a setup of
-ante no longer undoes their desktop; the `rc-test` session on moose was seen to work and is removed; moose's setup
-for the v6 image was started from alce (`~/wk-op-logs/pass14.out` there says how it ended: check it, and run it
-again if it did not finish with `changed=0`). README.md says where each command works and how to build by hand.
-
-Later still on 2026-11-30, at the person's word (STATUS.md, the last section): wk's commands typed on ante run on
-the server that holds the workspace, and `--on <machine>` names one; ante is the way through, independent of wk
-(JavaScriptCore built by hand outside the container, the GitHub and Bugzilla logins at rest there, `wk logins`
-gone). Left open for the person: ante's `claude` still goes through the injector, so it needs alce; a copy of the
-claude.ai login cannot be shared (a refresh by one holder ends the other's), so independence there is a sign-in of
-their own on ante and a setup that no longer removes it. And `wk machine check moose --from ante` has not run with
-its changed step.
-
-Night of 2026-11-30 to 12-01 (STATUS.md's last sections): `wk new` fetches the mirror and makes a checkout with
-origin, wpe, fork and forkwpe wired and fetched (12 s on moose, 17 s on buildbox4); a bare `wk status` works on
-ante and alce, name first; ante's `~/src/WebKit` is its setup's, copied from moose's mirror (`seed=moose` in
-alce's conf); C6, C13 and C14 are done. Found and for the person: ante's Ethernet link fell to 100 Mb/s at about
-18:10 on 30 Nov (reseat or replace the cable), and alce's upload is 2.1 MB/s, which every agent session's
-downloads cross (the injector is the session's proxy for every host): an item to design, not started.
-
 ## Rules for whoever works on this
 
 The goal of this repository, in the owner's words: simple, matching upstream as much as possible, very stable; the
@@ -209,16 +61,16 @@ target, builds.)
 Where things are: `lib/wk/` (Python, standard library only), `ansible/` (provisioning), `tests/` (unittest),
 `machines/*.conf` (the fleet). `./wk selftest` runs the tests; `./wk selftest <pattern>` runs some.
 
-## Where things stand
+## Where things stand (2026-12-29)
 
-- The code is unit-tested (823 tests after C6 removed the 26 that only pinned text) and about 99% of `lib/wk` executes under the suite.
-- **alce (the controller) has been down since 2026-11-29 23:26 UTC**, so nothing written since then has run on a
-  real machine: `wk key login`, the tailnet's host keys, the unbounded controller, and the deletion round.
-- `rewrite` is ahead of `origin/rewrite` and unpushed. A server fetches wk's commit from GitHub, so **no setup can
-  run until it is pushed** (N1).
-- moose (Linux) was installed from nothing and checked on 2026-11-28/29. tolken (Mac) is set up but not
-  reinstalled: it still runs the GUI Tailscale app, so it has no Tailscale SSH and publishes no host keys.
-- buildbox4 (shared) was set up and checked on 2026-11-29; its tunnel is down while alce is.
+- The fleet (alce, moose, buildbox4, tolken, ante) runs 86fb3479, every setup with failed=0; 1375 tests, OK. The SDK
+  image is 2.55-v9-37794ad on every Linux server, what WebKit's main pins.
+- No workspace exists on any machine (the person's `wk rm` of 2026-12-29) and `wk gc` has nothing to reclaim.
+- Zed opens a Linux workspace inside its container (`wk zed`, `ssh wk-<ws>.<server>`, `wk sshd`), with the SDK's
+  clangd reading `.clangd` from the last successful build; a plain build applies none of wk's patches; a command's
+  `<ws>` may be left out inside a workspace; `wk enter` there holds the person's logins.
+- The boards: the Pi 5 measured two A/As over the LAN (2026-12-18); the Pi 4 and the Pi 3 wait on K25. pi has no
+  provider (N8).
 
 ## Needs the person
 
@@ -279,7 +131,7 @@ These block the tracks named. Nothing in this file works around them.
       (`Tools/Scripts/webkitpy/benchmark_runner/browser_driver/osx_minibrowser_driver.py`), as `osx_safari_driver.py`
       has it, so `collect-pgo-profiles --browser minibrowser` works for everyone. wk's collection reads the profile
       directory itself (K20), so nothing of wk's waits on it.
-- [ ] **N17. At tolken's screen: open the lid and type `wk machine setup tolken` once, answering its two panels**
+- [x] **N17. At tolken's screen: open the lid and type `wk machine setup tolken` once, answering its two panels** (done: the panels' list ran through pueued's grant, Speedometer 3 ran on tolken 2026-12-07, and a closed lid with a display attached is fine since 2026-12-22)
       (the person, 2026-12-05 evening: "Setup should get these dialogs out of the way, benchmarking should be
       completely automated"). The setup is where macOS's two consents for pueued are asked (Screen & System Audio
       Recording for run-benchmark's screenshots, Accessibility for dismissing notifications: the bench role's
@@ -351,7 +203,7 @@ These block the tracks named. Nothing in this file works around them.
       symbol multiply defined!" (WKIdentityDocumentPresentmentError.mm is in two targets' Sources of WebKit.xcodeproj);
       thin, upstream's default, links. wk's Mac measured build is thin until it links (lib/wk/bench/pgo.py, MAC_LTO),
       against Q10's full. Yours to report or fix; then MAC_LTO goes back to full.
-- [ ] **N16. The boards** (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
+- [x] **N16. The boards** (done but the Pi 5's link, N30: the boards are on the LAN by password ssh (K21b-25), the Pi 5 on its USB SSD measured two A/As, the Pi 4 and 3 held on their bench images) (K21b): the Pi 5, 4 and 3 on the tailnet (Wi-Fi) with bench media of their own (an SSD, not
       a stick; the Pi 5's NVMe install never written), the official supplies and cooling, a display or dummy plug on
       each that runs the browser suites. No smart plug: boot selection never needed one. Blocks K21b's live steps. Q22 (AB-STATUS.md, 2026-12-06) lists
       what the plan assumes: the Pi 5 Active Cooler and 27 W supply, heatsinks on the 3B+ and 4, a 1080p60 plug each,
@@ -391,6 +243,19 @@ These block the tracks named. Nothing in this file works around them.
       container checks for it first and installs it when missing (lib/wk/workspace/drivers.py, PACKAGED): wkdev-create
       takes no package list. Yours to
       report (a bug, or a PR adding gpg-agent to the image's packages); delete PACKAGES' entry when a pin has it.
+- [ ] **N30. The Pi 5's link** (TOOLING-ISSUES.md and HANDOFF.md, 2026-12-09 and 12-18): its Wi-Fi drops about once
+      an hour (a void leg each, handled since a94ea640) and the AP refuses its 5 GHz association on a DFS channel:
+      Ethernet to the Pi 5, or the AP's 5 GHz radio on a channel from 36 to 48, or the SSD off the antenna; STATUS.md
+      says which, since it is part of every board benchmark's conditions. Blocks nothing; K24 is slower and noisier
+      until it is done.
+- [ ] **N31. Decide the four features the A/B sessions' files left open** (D3 lists them under a ticked item): (a) JSC
+      options per arm, or a commit per variant as now (TOOLING-ISSUES.md 1); (b) a pooled statistic across runs of the
+      same two builds, per-subtest intervals with a Holm correction, as `abstat.py` did outside wk
+      (extra-tooling-issues.md 21; its only known copy was in jspi-mac on tolken, removed 2026-12-29); (c) a
+      notification to a person when their task fails, is refused by a guard or stalls, by pueue's own callback setting
+      running a command the person's conf names (extra-tooling-issues.md 10; an agent's wake-up, `wk status --wait`,
+      is done); (d) the port preset compiled once before a Mac's PGO chain (extra-tooling-issues.md 16). Each is a
+      feature; none starts without a yes.
 
 ## Track C: code, no machine needed
 
@@ -639,7 +504,7 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [x] **B1. A Mac's jsc presets build with CMake and Ninja, with the injected file,** as measured (65-81 s to
       48-52 s cold, 14-16 s warm ccache): `wk build`, `wk run` and `wk test` of `jsc-debug` and `jsc-release` on a
       Mac, proven on tolken with a stress test.
-- [ ] **B1a. (Superseded 2026-12-01 by A2: the setup installs them, pinned.) A Mac server has cmake, ninja and ccache.** B1's build needs them and no role installs or asserts them
+- [x] **B1a. (Superseded 2026-12-01 by A2: the setup installs them, pinned.) A Mac server has cmake, ninja and ccache.** (superseded) B1's build needs them and no role installs or asserts them
       (on tolken they are CMake.app's link in `/usr/local/bin` and Homebrew's). In the `xcode` role or a task file
       beside it: assert each is on the login's `PATH` and name `brew install cmake ninja ccache` when one is not, as
       the wk role asserts python3 and git; add them to the Mac's join line (`lib/wk/provision/join.py`), which
@@ -711,8 +576,8 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       release), the trade-off is written in STATUS.md and DESIGN.md's departures, with one way kept. Done when: a cold
       workspace's build on buildbox4 prints ccache's hit rate before and after, in STATUS.md.
 - [ ] **B5. The SDK image.** The pin is now `2.55-v9-37794ad` (2026-12-29, upstream's tip; `2.55-v6-e170d4c` from
-      2026-11-30 before it), what WebKit's `.wkdev-sdk-version` on main says. Live: `wk machine setup` of moose and buildbox4 pulls it (15 GB each; the v5 image goes once no
-      workspace's container uses it), then `wk machine check`. Then make the pin upstream's own: the tree states its
+      2026-11-30 before it), what WebKit's `.wkdev-sdk-version` on main says. Live 2026-12-29: v9 pulled on moose and buildbox4, the SDK checkout at its tag on each, the v6 image
+      removed (STATUS.md). Left, to make the pin upstream's own: the tree states its
       SDK version in `.wkdev-sdk-version` at its root, so read it from the mirror's main at setup instead of keeping
       a copy in `lib/wk/webkit/project.json` (one source, no more warnings when upstream bumps); design it small.
 - [ ] **B6. For the person, upstream:** two things only a WebKit patch fixes, measured on moose. (1)
@@ -726,6 +591,12 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
       README.md has the lines; STATUS.md, the last section, has what was measured. For the person, once, by hand:
       `podman rmi ghcr.io/igalia/wkdev-sdk:2.55-v6-e170d4c ghcr.io/igalia/wkdev-sdk:2.55-v5-94a7493` (34 GB and
       podman's copies), then `sudo apt remove podman uidmap` if nothing else of theirs uses them.
+- [ ] **B9. Xcode's products outside the workspace** (the person, TOOLING-ISSUES.md 2026-12-16: "All build products
+      should be inside the workspace"; extra-tooling-issues.md 6: `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`
+      grew from 165 to 170 GB in a day and nothing bounds it; `wk rm` takes a workspace's DerivedData since c26efdd4).
+      R0, the Mac full port by CMake, removes Xcode's directories with the Xcode branch and is the fix; until R0, a
+      `wk gc` lane on a Mac for the compilation cache when no xcodebuild runs, and the doctor's disk row naming it
+      when the floor is near. Measure the cache's size on tolken first: nothing of it is in STATUS.md.
 
 ## Track R: redesign, builds by hand are as safe as builds by wk
 
@@ -840,14 +711,14 @@ scripts (that's a general principle, fix anything you find)". The audit of that 
 every kind of machine. Each fix keeps the rules of DESIGN.md's Provisioning (idempotent, pinned in `all.json`, no
 handler) and has a live test that runs the task file twice against shims and reads `changed=0` the second time.
 
-- [ ] **A1. (In code 2026-12-01; proven by M2.) A Mac's root steps are plain tasks.** **Decided here:** the join
+- [x] **A1. (In code 2026-12-01; proven by M2.) A Mac's root steps are plain tasks.** (proven: M2 done) **Decided here:** the join
       line gives the conf's user sudo with no password (`/etc/sudoers.d/wk`), as a Linux server's install does: the
       Mac holds no personal data, and without it nothing of the system's can be declared. The line shrinks to that,
       Homebrew, `brew install tailscale` and the tailnet (no build tools). The `xcode` role's root steps become
       `become: true` tasks each with its own condition; the store's `sudo-password` is no longer read for a Mac; the
       rescue, `wk_person_steps` and `site.yml`'s last task are deleted. `xip --expand` is not run where its product
       already is. Spotlight is asked and switched per volume that exists.
-- [ ] **A2. (In code 2026-12-01; proven by M3a.) A Mac's cmake, ninja and ccache are pinned downloads,** not
+- [x] **A2. (In code 2026-12-01; proven by M3a.) A Mac's cmake, ninja and ccache are pinned downloads,** (proven: M3a done) not
       Homebrew's version of the day. **Decided here**, because DESIGN.md already says a setup installs nothing with a
       package manager and pins what it fetches, and because a benchmark machine's compiler launcher and build tool
       should not change under it: Kitware's `cmake-<v>-macos-universal.tar.gz`, Ninja's `ninja-mac.zip`, ccache's
@@ -856,9 +727,9 @@ handler) and has a live test that runs the task file twice against shims and rea
       linked into `~/wk/bin` for a person's shell. As built: cmake 4.1.6 (Kitware's own checksum file), ninja 1.13.2
       and ccache 4.12.3 (GitHub's asset digests; neither project publishes a checksum file). The
       assertion that named `brew install` and its doctor rows' remedy become the setup's.
-- [ ] **A3. (In code 2026-12-01; proven by the next setup of any server: STATUS.md says what it must show.) pi is installed at a pinned version** (`wk_pi_version` in `all.json`): today
+- [x] **A3. (In code 2026-12-01; proven by the next setup of any server: STATUS.md says what it must show.) pi is installed at a pinned version** (proven by every setup since, the last 2026-12-29 with failed=0) (`wk_pi_version` in `all.json`): today
       `npm install <package>` takes whatever is current on the day a server is first set up, and `creates` keeps it.
-- [ ] **A4. (In code 2026-12-01; proven by M2 and M5.) pueued's launchd agent on a Mac:** its `PATH` is declared
+- [x] **A4. (In code 2026-12-01; proven by M2 and M5.) pueued's launchd agent on a Mac:** (proven: M2 and M5 done) its `PATH` is declared
       from what the setup itself installs, not read from the login shell before the wk role has linked the profile (a
       fresh Mac's first setup wrote a `PATH` the second rewrote); the agent's reload waits for launchd to have let go
       of the old one before it bootstraps the new.
@@ -869,7 +740,7 @@ handler) and has a live test that runs the task file twice against shims and rea
       with a `manifest.json` of checksums per version; wk uses that one file of the staged tree and nothing else, and
       ante's installed 2.1.308 has the manifest's linux-x64 digest. So: one `get_url` with `checksum:` per platform,
       and a live test of the task file, which no test runs today.
-- [ ] **A6. (In code 2026-12-01, ca220433; proven by the next setup of each kind of machine: STATUS.md says what each must show.) Every setup's `PATH` is declared.** `site.yml` asks a login shell for its `PATH` and runs every role
+- [x] **A6. (In code 2026-12-01, ca220433; proven by the next setup of each kind of machine: STATUS.md says what each must show.) Every setup's `PATH` is declared.** (proven by every setup since, the last 2026-12-29 with failed=0) `site.yml` asks a login shell for its `PATH` and runs every role
       under it; that probe is how the command module's expansion went unseen on every machine until 2026-12-01.
       Declare the `PATH` per kind in `group_vars` from what the setup itself installs, and delete the probe. Needs
       A2 and A4 proven first; do it alone, and run every machine's setup after it.
@@ -1063,7 +934,7 @@ results directory and the log. What follows is the design after that decision.
       reworked the same day at the person's "always favour upstream": `lib/wk/bench/run.py`, `suites.py`, STATUS.md.)
 - [x] **K4. A/B (`--against`), upstream's:** both jsc to run-jsc-benchmarks, compare-results for JetStream.
       (2026-12-03, reworked as K3; STATUS.md.)
-- [ ] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (`--browser minibrowser
+- [x] **K5. The browser suites (sp2, sp3, motionmark) on a Mac through `run-benchmark`** (live: sp3 in MiniBrowser on tolken 2026-12-07, a 57.54, b 57.83, p 0.343; STATUS.md) (`--browser minibrowser
       --diagnose-directory <leg>/diagnose` at the plan's own count, a JSON per leg, compare-results for an A/B: K12), MiniBrowser in the logged-in
       session. (2026-12-03, in code: `lib/wk/bench/suites.py`. **Live, not passed:**
       MiniBrowser ran Speedometer 3's first iteration on tolken, and run-benchmark then crashed taking its
@@ -1156,7 +1027,7 @@ results directory and the log. What follows is the design after that decision.
       needs; pyperf's rule), no padding or shuffling of wk's own up front; the build-level A/A of K20 (two separately
       built and profiled products of one commit) declares the floor, and only if it shows what the same-build A/A
       does not is lld's `--randomize-section-padding` added per round on Linux and the boards. Q4 answered (N14): ASLR on, nothing more until the A/A asks. (2026-12-07: the design fixed, AB-STATUS.md item 9: `--randomize-section-padding`, one seed per round shared by A and B, the LTO object kept for the relink, seeds counted from σ_L; on a 32-bit kernel the environment's length, Q28.)
-- [ ] **K20. Every performance build is a PGO build** (2026-12-05 night, in code: `lib/wk/bench/pgo.py` and the
+- [x] **K20. Every performance build is a PGO build** (live: the chains ran on moose 2026-12-05, tolken 2026-12-07 and the Pi 5 2026-12-17/18) (2026-12-05 night, in code: `lib/wk/bench/pgo.py` and the
       presets `jsc-release-pgo` (Linux, the Mac) and `mac-release-pgo`, rows of PRESETS whose `pgo` names the plain
       preset; `wk build` of one queues a task that re-enters wk and runs the three phases: the instrumented build into
       `<products>-gen`, the collection (the guards read first as a benchmark's task reads them, the fixes run; for a
@@ -1195,7 +1066,7 @@ results directory and the log. What follows is the design after that decision.
       arm, `pgo-profile summarize` and the profile's sha in the products; a plain `build-webkit --release` carries no
       profile at all (the open-source tree checks in none), so without K20 mac-release measures code Apple never
       ships. N15 optional (wk reads the profile directory itself). Q2, Q3 and Q10 answered (N14): full LTO, otherwise upstream's defaults.
-- [ ] **K21. A/B runs scheduled across several machines** (the person, 2026-12-04: "Make sure that the A/B track also
+- [x] **K21. A/B runs scheduled across several machines** (the design; realised by K21a and K21b) (the person, 2026-12-04: "Make sure that the A/B track also
       includes scheduling AB runs across multiple machines"). One A/B request (two refs or workspaces, the suites)
       becomes builds and `wk bench` runs on each machine named, each queued in that machine's own pueue, with one
       summary that gathers every machine's upstream result and guard readings, and logs a failure on any one without
@@ -1225,8 +1096,8 @@ results directory and the log. What follows is the design after that decision.
       run-benchmark on the board, three tasks a PGO build everywhere, builds serialised with buildbox4 as a second
       builder, 2.46 from `webkitglib/2.46`; Buildroot for the Pi 3 and 4 (no Igalia Buildroot repository is alive:
       Q24). Q23 (the Pi 4's boot path) and Q24 (which Buildroot) open.
-- [ ] **K21a (in code 2026-12-05 night): `wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3]
-      [--rounds N]`** (`lib/wk/cmd/ab.py`): on each server two workspaces `<name>-<machine>-a/-b` made and checked out at
+- [x] **K21a (in code 2026-12-05 night): `wk ab <name> <ref-a> <ref-b> [--machines tolken,moose] [--suites js3,sp3]
+      [--rounds N]`** (live: tolken 2026-12-07, the Pi 5 2026-12-18; left, the build-level A/A's summary beside each result, K19's) (`lib/wk/cmd/ab.py`): on each server two workspaces `<name>-<machine>-a/-b` made and checked out at
       their refs (`wk new`, `wk enter -- git checkout --detach`), the suites' PGO presets built for both arms (`wk build
       --detach`), and a bench of A against B per suite the kind has (`wk bench --against --detach`), each typed on that
       machine, queued at once in its one-slot queue: the products guard waits on a build of the preset queued ahead
@@ -1267,7 +1138,7 @@ results directory and the log. What follows is the design after that decision.
       incremental build); `wk ab` then types it and prints "kept". A phase that failed leaves no complete record, so
       the chain re-runs from its first phase; resuming at the failed phase (gen's products and collect's profile
       recorded and matching) is the second half of this item. Tests against the fake world and the record.
-- [ ] **K22. A benchmark task owns the machine** (the person, 2026-12-04 evening: all tasks may set the governor or
+- [ ] **K22. A benchmark task owns the machine** (left: the Linux server's quiescing, governor, irqbalance, AllowedCPUs, swap and THP, which GUARDS has for the boards alone; the lockout and the Mac's and the boards' are live) (the person, 2026-12-04 evening: all tasks may set the governor or
       do whatever they need for exclusive use of the hardware; the planner locks out other tasks; aggressive
       quiescing, confirmed repeatedly between runs so nothing falsifies the results). (2026-12-04 night, in code: the
       lockout, `Command.runs` and `dispatch.owned`: enter, run, samply, ai, new, sync and doctor refused while a
@@ -1561,7 +1432,7 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       Done: against the fake world, whose board reboots into the slot named and answers `wk-ab version` per slot: a
       two-image A/B's legs (boot, warm-up, leg, alternating), a one-image A/B's (no boot), a collection's boot, the
       chain's order. Live: AB-STATUS.md's step 7, the A/A of one image as both arms first.
-- [ ] **K21b-25. The boards on the LAN, no tailnet** (the person, 2026-12-07 evening: "ssh with password auth and don't save
+- [x] **K21b-25. The boards on the LAN, no tailnet** (deployed and read live 2026-12-07; every board run since 2026-12-17 reached the boards by the LAN's password ssh) (the person, 2026-12-07 evening: "ssh with password auth and don't save
       their keys", "there is no reason for them to hold credentials", "the board doesn't need a separate tailnet, and it
       should use the same wifi credentials as moose and tolken"; rpi5's password 1, the rescues' Yocto defaults). Needs
       nothing. Where: `lib/wk/core/machine.py` (the LAN ssh: `<name>.local` as root by password through OpenSSH's askpass,
@@ -1585,14 +1456,39 @@ and K21b-15 stand as code and are reworked by these, not rewritten from nothing.
       partitions (PARTITION_WALK), never another medium; the old rescues carry no rpi-eeprom. Live: the Pi 4's and 5's
       first install; `MAX_RESTARTS` left at the firmware's default (-1).) Where: `lib/wk/bench/yocto/wk-ab.bb`, `ab.conf`,
       `lib/wk/cmd/board_flash.py` (EEPROM, `first`), `lib/wk/bench/guards.py` (the `eeprom` row).
-
+- [ ] **K23. Per-arm PGO training as a noise source, measured first** (extra-tooling-issues.md 20, tolken 2026-12-12:
+      about 7,500 JavaScriptCore functions changed size between two arms' PGO builds of near-identical code,
+      `JSPromise::visitChildren` inlined in one arm alone, functions 4-byte aligned so every size change shifts what
+      follows). Where: K19's build-level A/A, one commit built and profiled twice (`wk ab aa <sha> <sha>`, js3 and sp3
+      on tolken and the Pi 5), its spread in STATUS.md beside the same-build A/A's. Only if it is wider: arm A's profile
+      used for both `use` phases, or `-falign-functions` in the PGO link, adopted only where the A/A's spread falls
+      (K18's rule).
+- [ ] **K24. The SP3 tier-up A/B on the Pi 5** (SP3-TIERUP-RESULTS.md, the person's experiment, approved 2026-12-15; its
+      A/A is done, p 0.83, STATUS.md 2026-12-18): three variants against ToT 96cc5027cd3e, each one changed default in
+      `Source/JavaScriptCore/runtime/OptionsList.h`: v-jit1 98977d556989 (DFG and FTL compiler threads 1), v-gc1
+      e860cacd2932 (numberOfGCMarkers 1), v-tier2x 556a90805662 (DFG and FTL warm-up thresholds doubled). The
+      workspace `optab` that held them went with every workspace on 2026-12-29: the person's fork may hold the four
+      shas, else each commit is remade in minutes; then `wk ab tierup 96cc5027 <sha> --machines rpi5 --suites sp3`
+      three times, typed in a workspace that holds both commits (ab.py's rule); the threshold of interest 0.5 %; the
+      results in STATUS.md, in no file of their own.
+- [ ] **K25. A three-board `wk ab`** (the handoff's last step: "then slot a, then a three-board wk ab"): one A/A
+      `--machines rpi5,rpi4,rpi3 --suites sp3` typed on moose, the first A/B that reaches the Pi 4 (Yocto, held on its
+      bench image since 2026-12-08) and the Pi 3 (Buildroot: K21b-14b's slots first), its report per board in STATUS.md
+      with each chain's wall time (the serial builds' cost is what K21b-20 is for).
+- [ ] **K26. The agents' line on microbenchmark A/Bs** (the person's note of 2026-12-14: "give a small instruction to
+      agents on how to do a good a/b test for microbenchmarks"; `wk bench` runs js2, js3, sp2, sp3, motionmark and
+      micro from the command line since ca0ec96a, 2026-12-22): `ansible/roles/agents/files/CLAUDE.md` gains one
+      paragraph, measured not invented: `wk bench <ws> micro --against <base> -- <names>` on a server, the rounds from
+      STATUS.md's micro spread (2026-12-03: 10 rounds for 0.3 % on the geometric mean), never beside another task, read
+      the summary's p and interval, an A/A first when a result surprises; and a test that the file says it. Nothing of
+      this is a wk feature.
 
 ## Track Q: the Mac's declared state
 
 The settings a Mac's setup declares once in Ansible and `wk doctor` reads back. What a benchmark needs of the
 machine beyond them is Track K's.
 
-- [ ] **Q1. (In code 2026-12-01; proven by M2 and M3.) The Mac's state, declared.** A task file of the Mac's
+- [x] **Q1. (In code 2026-12-01; proven by M2 and M3.) The Mac's state, declared.** (proven: M2 and M3 are done) A task file of the Mac's
       role, root's steps by `become`, each read first: `pmset -a` `sleep 0`, `displaysleep 0`, `disksleep 0`,
       `powernap 0`, `lowpowermode 0` and `disablesleep 1`, one key a call and only where `pmset -g custom` lists the
       key (pmset applies nothing when one key is unknown to the model; tolken has no `highpowermode`); the system's
@@ -1609,8 +1505,8 @@ machine beyond them is Track K's.
       row. Done when `wk machine setup tolken` sets all three and a second run changes nothing, the doctor row is ok,
       and, once the person has unlocked the screen (or after a restart with automatic login), it is still unlocked
       after 30 idle minutes; then step 3's Lock Screen line goes from `wk machine install`'s steps.
-- [ ] **Q1b. (Asked 2026-12-03, after the person said the lid had been closed through the first benchmark runs.) The
-      lid, read.** `wk doctor`'s `lid` row on a Mac whose IOPMrootDomain holds `AppleClamshellState`: open is ok,
+- [x] **Q1b. (Asked 2026-12-03, after the person said the lid had been closed through the first benchmark runs.) The
+      lid, read.** (the lid row, read on tolken 2026-12-22; its rule since: a closed lid with a display attached is fine) `wk doctor`'s `lid` row on a Mac whose IOPMrootDomain holds `AppleClamshellState`: open is ok,
       closed is missing (opening it is a person's), no such key is no row. Done when tolken's `wk doctor` reports the
       lid as it is.
 
@@ -1708,11 +1604,19 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
       do them with the person and tick them there.
 - [ ] **E8. A reboot of alce:** afterwards `wk doctor` on alce is all `ok` (the injector, the API and each tunnel
       came back by themselves) and `wk ai claude e2e -- -p hi` on moose answers.
-- [ ] **E9. Clean up:** `wk rm e2e --yes` on each server; `wk ls` on ante lists nothing; `wk gc --yes` on each
+- [x] **E9. Clean up:** (2026-12-29: no workspace exists anywhere and `wk gc` has nothing on any machine, after the person's `wk rm`) `wk rm e2e --yes` on each server; `wk ls` on ante lists nothing; `wk gc --yes` on each
       machine reclaims nothing.
 - [ ] **E10. Empty STATUS.md's "Not yet verified live"**: every TODO there is either done by an item above
       (tick it and move its record to a dated section) or no longer applies (delete it, saying why in the
       commit message).
+- [ ] **E11. `git-webkit pr` against a release branch, and its speed** (the person, TOOLING-ISSUES.md 2026-12-16:
+      "git-webkit pr is super slow, check why; confirm it can make PRs against webkitglib/2.52 too"): with E4/E6's one
+      real PR, a second from a branch off `origin/webkitglib/2.52` (the mirror carries it since a1f9b0cc; git-webkit's
+      production branches take it as the branch point), and the command's wall time with `--verbose`, in STATUS.md; a
+      cause found upstream is the person's to report.
+- [ ] **E12. Zed's terminal edits in Zed, seen live** (b74d0cb0 in code; TOOLING-ISSUES.md: "vi doesn't work in zed
+      terminal ... confirm works on ante and through remote zed"): in Zed's terminal on ante and in the container's
+      terminal of `ssh wk-<ws>.moose`, `git commit` with no `-m` opens Zed and waits; STATUS.md says what each did.
 
 ## Track O: a workspace of another repository, live
 
@@ -1806,6 +1710,11 @@ In code since 2026-12-02 (STATUS.md, wk samply); run live the same day but P7 an
       functions have the most self time"` on moose and on tolken: it records in its own session (in the
       container on Linux), the output ends with the two paths, nothing listens after, and its answer names
       JavaScriptCore functions. `wk samply <ws> -- <script> | cat` from ante does the same through ssh.
+- [ ] **P11. `wk samply` and `wk run` with a path typed relative to another directory** (extra-tooling-issues.md 5: a
+      relative script path recorded a near-empty profile and said nothing; the program runs at the checkout's root,
+      drivers.py's `direct`, and samply.py dies only when no profile was written): a path argument that exists
+      relative to the caller's directory, typed inside the checkout, is resolved against it, or jsc's non-zero exit
+      is said; one rule for both commands, and a test that types the path from a subdirectory.
 
 ## Track U: upstream's container, `wkdev-create` and `wkdev-enter`
 
@@ -1879,10 +1788,11 @@ exit codes are right. wk's own code keeps one path: a Mac's difference is a `Por
 ## Track D: the defects of the two A/B sessions (2026-12-17; STATUS.md, the entry of that date)
 
 Each item of TOOLING-ISSUES.md and extra-tooling-issues.md read against the code, then fixed in a commit of its own that
-names it; the two files stay untracked until the person removes them. Done in code: every item STATUS.md lists under
-"in code". Live so far: the push on ante. Left:
+names it. The two files, and SP3-TIERUP-RESULTS.md and a saved planning transcript, were read item by item on
+2026-12-29 and are the person's to remove: what was still open of them is N30, N31, K23 to K26, B9, P11, E11 and E12.
+Left here:
 
-- [ ] **D1. The Pi 5's A/A again**, after the deploy to moose: patch 0003 (the driver terminates the browser before
+- [x] **D1. The Pi 5's A/A again** (done 2026-12-18, task 172 on moose: a 8.30530, b 8.30903, p 0.83, 22 legs, no void leg; STATUS.md), after the deploy to moose: patch 0003 (the driver terminates the browser before
       killing it) is what the collection waits on; the chain runs from gen once more (its records name no
       configuration). Typed on moose 2026-12-17 16:2x: `wk ab aa 96cc5027 96cc5027 --machines rpi5 --suites sp3`
       (tasks 130 to 140). Its result goes in STATUS.md.

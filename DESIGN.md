@@ -1305,7 +1305,7 @@ All of it runs on the controller, typed by the person.
   second after an agent published an Artifact page, covered MiniBrowser's, macOS
   reported it occluded, WebKit stopped requestAnimationFrame and a PGO
   collection of Speedometer 3 hung twice until the harness's timeout,
-  extra-tooling-issues.md 18; its `fix` hides each such application through
+  tolken, 2026-12-11; its `fix` hides each such application through
   NSRunningApplication, which the person undoes, and quits nothing; a leg read
   bad after it is void as under a panel), the charger, Low
   Power Mode, the thermal pressure (powermetrics), the display at the
