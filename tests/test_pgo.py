@@ -104,8 +104,9 @@ class TestAJscBuild(Pgo):
     def test_it_is_queued_as_a_task_that_re_enters_wk_and_bench_measures_it_by_default(self):
         self.m.on(("fake-exec",), PROBE)
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
-        self.assertEqual((r.code, r.plan), (0, ["[mac] task add x:build:jsc-release-pgo:%s: /home/u/wk/bin/wk build x jsc-release-pgo" % phase
-                                                for phase in pgo.PHASES]), r.err)
+        self.assertEqual((r.code, r.plan), (0, ["[mac] write /home/u/wk/ws/x/src/update-compile-commands-symlink.conf"]     # upstream's clangd setup's conf, before the queue
+                                            + ["[mac] task add x:build:jsc-release-pgo:%s: /home/u/wk/bin/wk build x jsc-release-pgo" % phase
+                                               for phase in pgo.PHASES]), r.err)
         self.assertIn("  jsc-release-pgo", self.w.wk("build", "--help").out)
         self.m.files[OUT + "/cmake-mac/Release-pgo/jsc"] = ""
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
@@ -118,19 +119,19 @@ class TestAJscBuild(Pgo):
         done = pgo.Build(self.w.inv("mac", {}, None, None), self.w.workspace("x", on="mac"), webkit.resolve("jsc-release-pgo", "mac")).done()
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s %s\nprofile default.profdata:abc\n" % (HEAD, webkit.configuration(done, "/home/u/wk", OUT), webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
-        self.assertEqual((r.code, r.plan), (0, []))
+        self.assertEqual((r.code, r.plan), (0, ["[mac] write /home/u/wk/ws/x/src/update-compile-commands-symlink.conf"]))     # the conf alone; nothing queued
         # A record from before configurations were written, or of other flags (TOOLING-ISSUES.md 22): the chain.
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s %s\nprofile default.profdata:abc\n" % (HEAD, "0" * 12, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
         self.assertIn("==> x: jsc-release-pgo is built already, of %s with its profile (%s/cmake-mac/Release-pgo): nothing queued\n" % (HEAD[:12], OUT), r.err)
         # No profile line: the use phase did not end, so the chain runs again from gen.
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\n" % (HEAD, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
         # Another commit: the chain.
         self.m.files[OUT + "/cmake-mac/Release-pgo/wk-built"] = "%s jsc-release-pgo %s\nprofile default.profdata:abc\n" % ("0" * 40, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
 
     def test_typed_again_the_chain_resumes_where_the_record_stands_at_the_collection_or_the_measured_build(self):
         self.m.on(("fake-exec",), PROBE)
@@ -140,7 +141,7 @@ class TestAJscBuild(Pgo):
         # (moose, 2026-12-16, TOOLING-ISSUES.md 22: the cross build's flags fixed, the uninstrumented gen products still "current").
         for stale in ("%s jsc-release-pgo-gen %s\n", "%s jsc-release-pgo-gen 000000000000 %s\n"):
             self.m.files[gen + "/wk-built"] = stale % (HEAD, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-            self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+            self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
         record = "%s jsc-release-pgo-gen %s %s\n" % (HEAD, config, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
         self.m.files[gen + "/wk-built"] = record
         r = self.w.wk("--dry-run", "build", "x", "jsc-release-pgo")
@@ -153,10 +154,10 @@ class TestAJscBuild(Pgo):
         self.assertEqual([line.split(": ")[0].split()[-1] for line in r.plan if " task add " in line], ["x:build:jsc-release-pgo:use"])
         # The profile of other instrumented products (another commit's): the collection again.
         self.m.files[base + "/collected"] = "other\n"
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 2)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
         # Instrumented products of another commit: the whole chain.
         self.m.files[gen + "/wk-built"] = "%s jsc-release-pgo-gen %s\n" % ("0" * 40, webkit.patches(webkit.resolve("jsc-release-pgo", "linux")))
-        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 3)
+        self.assertEqual(len(self.w.wk("--dry-run", "build", "x", "jsc-release-pgo").plan), 4)
 
     def test_the_three_phases_are_the_instrumented_build_one_jetstream_leg_merged_and_read_back_and_the_measured_build(self):
         r = self.build("jsc-release-pgo")

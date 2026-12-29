@@ -1643,6 +1643,14 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
       EDITOR to it in a ZED_TERM shell where the forwarded socket exists, over the forwarded EDITOR. An agent in the
       container could open a file of that checkout in the person's Zed through the socket and nothing else. ~100
       lines and tests; the person's yes first.
+- [ ] **E14. A definition in the build's copy of a WTF header, in Zed over ssh** (2026-12-29: PtrHash from MarkedBlock.h
+      answers in build/JSCOnly/Release/WTF/Headers/wtf/HashFunctions.h, the build's identical copy, outside Zed's
+      worktree; STATUS.md has what was tried). First the person's ctrl-click after upstream's clangd setup is live: if
+      Zed opens the copy, nothing to do but know an edit there is lost at the next build. If it does not: `wk zed`
+      opens the workspace directory, src/ and build/ together (the rc's ZED_TERM case takes that root too, and the
+      role's Zed settings exclude the build's objects and ccache from the scan), or upstream's CMake names each
+      library's header map before its copied Headers for in-tree targets, which the person raises. No clangd-side
+      removal of the copies' directories: it breaks the parse (STATUS.md).
 
 ## Track O: a workspace of another repository, live
 

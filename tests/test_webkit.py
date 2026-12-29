@@ -13,7 +13,10 @@ HOME, OUT = "/h/wk", "/w/x/build"
 RELEASE = ('-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" '
            '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -g -DNDEBUG" -DDEBUG_FISSION=ON')
 FAST = "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + webkit.FAST_BUILD
-COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1"
+COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCLANGD_AUTO_SETUP=ON"
+JSC_TARGETS = "--makeargs=jsc UpdateClangdConf UpdateCompileCommandsSymlink"     # upstream's clangd setup's targets beside jsc
+MAC_SCRIPT = ('test -e "$0/build.ninja" && grep -qx "CLANGD_AUTO_SETUP:BOOL=ON" "$0/CMakeCache.txt" || cmake -B "$0" "$@" || exit; '
+              'exec cmake --build "$0" --target jsc --target UpdateClangdConf --target UpdateCompileCommandsSymlink -j%d')
 CCACHE = ["CC=clang", "CXX=clang++", "WEBKIT_OUTPUTDIR=/w/x/build/JSCOnly/Release", "CCACHE_DIR=/w/x/build/ccache",
           "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_mtime,include_file_ctime", "CCACHE_NOHASHDIR=true", "CCACHE_DEPEND=true"]
 
@@ -51,10 +54,10 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(self.build("jsc-release", "linux"),
                          ["env"] + CCACHE + ["NUMBER_OF_PROCESSORS=8", "WEBKIT_NINJA_LINK_MAX=1",
                                              "Tools/Scripts/build-webkit", "--no-fatal-warnings", "--use-ccache", "--jsc-only", "--release",
-                                             "--cmakeargs=%s %s %s" % (COMMON, RELEASE, FAST), "--makeargs=jsc"])
+                                             "--cmakeargs=%s %s %s" % (COMMON, RELEASE, FAST), JSC_TARGETS])
 
     def test_a_debug_build_pins_no_optimisation(self):
-        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s %s" % (COMMON, FAST), "--makeargs=jsc"])
+        self.assertEqual(self.build("jsc-debug", "linux")[-4:], ["--jsc-only", "--debug", "--cmakeargs=%s %s" % (COMMON, FAST), JSC_TARGETS])
         self.assertEqual(self.build("gtk-debug", "linux")[-3:], ["--gtk", "--debug", "--cmakeargs=" + COMMON])
 
     def test_the_job_count_is_in_the_environment_alone_so_that_another_count_is_the_same_arguments_to_the_script(self):
@@ -84,20 +87,20 @@ class TestBuild(unittest.TestCase):
         for name, upstream, built in (("jsc-debug", "mac-dev-debug", "Debug"), ("jsc-release", "mac-dev-release", "Release")):
             self.assertEqual(self.build(name, "mac", 6),
                              ["env", webkit.mac_path(HOME), "CCACHE_DIR=/w/x/build/ccache", "sh", "-c",
-                              'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j6',
-                              "/w/x/build/cmake-mac/" + built, "--preset", upstream, "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included])
+                              MAC_SCRIPT % 6,
+                              "/w/x/build/cmake-mac/" + built, "--preset", upstream, "-DCLANGD_AUTO_SETUP=ON", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + included])
         self.assertTrue(os.path.isfile(included))
 
     def test_a_macs_jsc_is_configured_once_then_built_and_a_configure_that_fails_is_the_builds_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             out, calls = tmp + "/build", tmp + "/calls"
-            with open(tmp + "/cmake", "w") as f:     # configures by writing build.ninja, unless told to fail
+            with open(tmp + "/cmake", "w") as f:     # configures by writing build.ninja and the cache, unless told to fail
                 f.write('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n[ "$1" = --build ] && exit 0\n[ -n "$FAIL" ] && exit 7\n'
-                        'mkdir -p "$2" && touch "$2/build.ninja"\n')
+                        'mkdir -p "$2" && touch "$2/build.ninja" && echo "CLANGD_AUTO_SETUP:BOOL=ON" > "$2/CMakeCache.txt"\n')
             os.chmod(tmp + "/cmake", 0o755)
             argv = webkit.build_argv(webkit.resolve("jsc-debug", "mac"), HOME, out, 6)[3:]     # after env and its two settings
-            configure = "-B %s/cmake-mac/Debug --preset mac-dev-debug -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=%s" % (out, webkit.FAST_BUILD)
-            build = "--build %s/cmake-mac/Debug --target jsc -j6" % out
+            configure = "-B %s/cmake-mac/Debug --preset mac-dev-debug -DCLANGD_AUTO_SETUP=ON -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=%s" % (out, webkit.FAST_BUILD)
+            build = "--build %s/cmake-mac/Debug --target jsc --target UpdateClangdConf --target UpdateCompileCommandsSymlink -j6" % out
             env = {"PATH": tmp + ":" + os.environ["PATH"], "CALLS": calls}
             self.assertEqual(subprocess.run(argv, env=dict(env, FAIL="1")).returncode, 7)
             self.assertEqual(subprocess.run(argv, env=env).returncode, 0)

@@ -525,11 +525,11 @@ converges. A half-made workspace is wiped, never repaired.
   to the server is, by the tailnet's keys), the one key let in being the
   workstation's own, given on the line. sshd builds a session's environment
   new, so every session is given the container's (`SetEnv`, one line: sshd
-  keeps the first) and the workspace's mark, and no login. `wk build` leaves
-  `.clangd` in the checkout naming the preset's compilation database (under
-  the workspace's `build/`, where clangd would not look), written by the build
-  that succeeded, in its task (webkit.RECORD): a build that fails or is killed
-  leaves the last one's. Every other command of
+  keeps the first) and the workspace's mark, and no login. A CMake build runs
+  upstream's clangd setup (CLANGD_AUTO_SETUP, Tools/clangd: its `.clangd` in
+  the checkout, a compile database of every real source file, the checkout's
+  `compile_commands.json` pointed at the preset built last through the conf
+  `wk build` writes, webkit.clangd_conf), which clangd reads. Every other command of
   a workspace's typed there (`wk build <ws>`, `wk status <ws>`, `wk enter
   <ws>`, `wk rm <ws>`) is typed on that server through ssh, and `wk new <ws>
   --on <server>` makes one.

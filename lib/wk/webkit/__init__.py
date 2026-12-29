@@ -18,7 +18,17 @@ IMAGES = (YOCTO, BUILDROOT)       # a board's image, which `wk build` alone make
 LINUX, MAC = ("linux",), ("mac",)
 
 # Without CMAKE_Swift_NUM_THREADS=1 one ninja job runs a swift-frontend per core (measured: nine at 1.7 GB in gtk-debug).
-COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1"
+# CLANGD_AUTO_SETUP is upstream's clangd setup (Tools/clangd, WebKitCommon.cmake, 2024-08): the build writes `.clangd`
+# from Tools/clangd/clangd-config.yaml.tpl into the checkout (headers parsed with config.h included, unified sources
+# left out of the index), a compile database with every real source file in place of the unified ones under the
+# build's DeveloperTools/, and a `compile_commands.json` symlink in the checkout to the first of the candidates
+# `update-compile-commands-symlink.conf` names (CLANGD_CONF, which `wk build` writes: the preset built last first).
+# Its default is on only in a WebKitBuild/ inside the checkout, which a workspace's build is not; it needs the
+# compile database exported, which upstream's `dev` preset has and a Linux build is told. The three are targets a
+# jsc-only build names beside jsc (CLANGD_TARGETS); a port's `all` has them.
+COMMON = "-DDEVELOPER_MODE=ON -DUSE_VULKAN=OFF -DENABLE_THUNDER=OFF -DCMAKE_Swift_NUM_THREADS=1 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCLANGD_AUTO_SETUP=ON"
+CLANGD_TARGETS = "UpdateClangdConf UpdateCompileCommandsSymlink"
+CLANGD_CONF = "update-compile-commands-symlink.conf"
 # wk's one deliberate difference from upstream --release: a release build keeps its symbols for profiling and
 # debugging, so it is not byte-identical to EWS's Release. CMake's RelWithDebInfo is -O2 where Release is -O3, so the
 # flags are pinned; WebKitCommon.cmake computes DEBUG_FISSION's default before DEVELOPER_MODE is set, so it is stated.
@@ -168,8 +178,9 @@ def build_argv(preset, home, out, jobs):
         # target (13 s of a cold debug build, measured). Configured once, as build-jsc does: ninja reruns CMake when
         # its files change.
         return (["env", mac_path(home), "CCACHE_DIR=%s/ccache" % out, "sh", "-c",
-                 'test -e "$0/build.ninja" || cmake -B "$0" "$@" || exit; exec cmake --build "$0" --target jsc -j%d' % jobs,
-                 output(preset, out)] + preset.cmake.split() + ["-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD])
+                 'test -e "$0/build.ninja" && grep -qx "CLANGD_AUTO_SETUP:BOOL=ON" "$0/CMakeCache.txt" || cmake -B "$0" "$@" || exit; '
+                 'exec cmake --build "$0" --target jsc --target UpdateClangdConf --target UpdateCompileCommandsSymlink -j%d' % jobs,
+                 output(preset, out)] + preset.cmake.split() + ["-DCLANGD_AUTO_SETUP=ON", "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + FAST_BUILD])
     # The injected file on a jsc preset: JavaScriptCore is a shared library there, and without it no JavaScriptCore
     # compile starts until the serial LLInt chain has run, nor until every WTF object is compiled (DESIGN.md, Where wk
     # departs from upstream, has what each measured on moose).
@@ -196,7 +207,7 @@ def build_argv(preset, home, out, jobs):
         cmake = cmake.replace('"', "'")
     # build-webkit's --use-ccache sets the WK_USE_CCACHE=YES WebKitCCache.cmake reads; without it every JSC build goes
     # cold silently. A jsc preset builds jsc alone, as a Mac's does: --makeargs is handed to ninja, which takes a target.
-    jsc = ["--makeargs=jsc"] if preset.jsc_only else []
+    jsc = ["--makeargs=jsc " + CLANGD_TARGETS] if preset.jsc_only else []
     return (["env"] + env + [script, "--no-fatal-warnings"] + (["--use-ccache"] if preset.jsc_only else [])
             + list(preset.flags) + ["--cmakeargs=" + cmake] + jsc)
 
@@ -228,16 +239,9 @@ APPLY = ('pr=; for w in $l; do git apply --numstat "$d/${w%%:*}" | cut -f3 | whi
          'else echo "NOT BUILT: wk\'s patch $n does not apply to $c (git status shows what differs)" >&2; exit 1; fi; '
          'pr="$pr${pr:+ }$w"; done; ')
 # The commit is read as the build starts, and written once it has built, with the patches it was built with: a
-# checkout changed under a running build is not what it built. Then `.clangd` in the checkout (WebKit's .gitignore has
-# it), naming the build's compilation database where CMake wrote one (Xcode writes none): clangd, and Zed's in the
-# container (wk sshd), read the preset built last, from a source file's parents, where no build's database is. Written
-# by the build that succeeded and by no other, so a build killed or failed leaves the last one's, of products still
-# there; one that could not be written is said and the build stands.
-CLANGD = ('; o=${f%/*}; if [ -f "$o/compile_commands.json" ]; then printf "# Written by wk build %s when it had built: '
-          'clangd, and Zed in the container (wk sshd), read the preset built last.\\nCompileFlags:\\n  CompilationDatabase: %s\\n" '
-          '"$p" "$o" >.clangd || echo "wk: .clangd was not written" >&2; fi')
+# checkout changed under a running build is not what it built.
 RECORD = ('c=$(git rev-parse HEAD) || exit; f=$0 p=$1 h=$2 d=$3 l=$4; shift 4; ' + APPLY
-          + '"$@" || exit; printf "%s %s %s%s\\n" "$c" "$p" "$h" "${pr:+ $pr}" >"$f" || exit' + CLANGD)
+          + '"$@" || exit; printf "%s %s %s%s\\n" "$c" "$p" "$h" "${pr:+ $pr}" >"$f"')
 
 
 YOCTO_TREE = "Tools/yocto/"
@@ -298,6 +302,22 @@ def configuration(preset, home, out):
     TOOLING-ISSUES.md 22: a chain typed again after the cross build's flags were fixed would have collected on the
     uninstrumented build its record called current)."""
     return hashlib.sha256(" ".join(build_argv(preset, home, out, 0)).encode()).hexdigest()[:12]
+
+
+def clangd_conf(preset, kind):
+    """What `update-compile-commands-symlink.conf` in the checkout says for a build of `preset`: upstream's conf, read
+    by its build (Tools/clangd/update-compile-commands-symlink) for the first candidate that exists, which becomes the
+    checkout's `compile_commands.json`; the paths are relative to the checkout, the workspace's build/ beside it. The
+    preset being built first, then every CMake preset of this kind: clangd reads the preset built last."""
+    first = [preset] + [p for p in PRESETS if kind in p.kinds and p.system == CMAKE and p.name != preset.name]
+    seen, lines = set(), []
+    for p in first:
+        if p.products not in seen:
+            seen.add(p.products)
+            lines.append("    ../build/%s/DeveloperTools/compile_commands.json" % p.products)
+    return ("# Written by `wk build %s`: the build points the checkout's compile_commands.json at the first of these that exists\n"
+            "# (Tools/clangd/update-compile-commands-symlink), so clangd reads the preset built last.\n"
+            "[update-compile-commands-symlink]\ncandidates =\n" % preset.name + "\n".join(lines) + "\n")
 
 
 def recorded(preset, home, out, argv):

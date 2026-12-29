@@ -6825,3 +6825,40 @@ across workspaces, that's fine": the cache stays on, shared, where Xcode keeps i
 Then "But gc should be able to clean this cache optionally": `wk gc --caches` adds the Mac's Xcode compilation cache to
 what gc lists and removes (its size, "the next Xcode build compiles cold"), not while a build task runs; plain `wk gc`,
 which every setup's reclaim step runs, leaves it. A row of the `caches` hook, beside `gc`'s (wk.provision.hooks).
+
+## clangd in the container reads upstream's own setup, 2026-12-29 evening
+
+The person: "Inside moose, clangd isn't working. In Source/JavaScriptCore/heap/MarkedBlock.h, I ctrl click on PtrHash
+and nothing comes up." Read in wk-bytecode-moose with clangd's protocol and `clangd --check`: the header's compile
+command was inferred from build/.../DerivedSources/JSCBuiltins.cpp, 25 errors, since every JavaScriptCore unit in the
+database is a UnifiedSource and wk's `.clangd` named that database; PtrHash's definition was answered all the same, in
+build/JSCOnly/Release/WTF/Headers/wtf/HashFunctions.h, the copy the build makes of WTF's headers (524 of 623, identical),
+outside Zed's worktree; JavaScriptCore's own symbols answer in the checkout. Upstream has had its own clangd setup since
+2024-08 (4b85cbe26eff, Tools/clangd; `CLANGD_AUTO_SETUP`, WebKitCommon.cmake): a compile database of every real source
+file in place of the unified ones (Tools/Scripts/rewrite-compile-commands, build/DeveloperTools/), a `.clangd` from
+its template (headers parsed with config.h included, unified sources out of the index, GCC-only flags removed) and the
+checkout's `compile_commands.json` symlink, pointed at the first candidate of `update-compile-commands-symlink.conf`
+in the checkout that exists, a conf upstream's writer leaves alone when it is not its own. Its default is on only in a
+WebKitBuild/ inside the checkout (`ENABLE_DEVELOPER_MODE` in that test, which wk's DEVELOPER_MODE is not), so wk's
+builds had it off, and wk's own `.clangd` writer stood in its place. Now: CLANGD_AUTO_SETUP and the exported compile
+database are in every CMake preset's line (COMMON; the Mac's cmake line too, reconfiguring a build directory whose
+cache lacks it), a jsc-only build names its two targets beside jsc (UpdateClangdConf UpdateCompileCommandsSymlink;
+build-webkit hands --makeargs to the shell), `wk build` writes the conf before queuing with the built preset's
+../build/<products>/DeveloperTools/compile_commands.json first (webkit.clangd_conf), and removes a `.clangd` wk wrote
+before, so upstream's build writes its own. Not changed: WTF's definitions still answer in the build's copies of its
+headers, as upstream's include paths have it (`-I<build>/WTF/Headers` before WTF's hmap); whether Zed opens a file
+outside its worktree over ssh is to be read live. To read live after the deploy: `wk build bytecode-moose jsc-release`,
+then the checkout's `.clangd` and `compile_commands.json`, and `clangd --check` of MarkedBlock.h inferring from
+MarkedBlock.cpp with 0 errors.
+The person: "Can this be fixed?" (WTF's definitions in the build's copies). Tried and dropped. Read in the container:
+with `-I<build>/WTF/Headers` left out of a JavaScriptCore unit's flags, `<wtf/HashFunctions.h>` resolves through WTF's
+header map to Source/WTF (under /sdk/webkit, which clangd canonicalises to the checkout), so a clangd configuration
+removing the copies' directories (clangd's `Remove` takes a flag whole or with a trailing `*`, not a path pattern:
+the directories by their exact paths, which only a file per workspace could carry, `<ws>/.clangd` above the checkout)
+moves dataLog's definition to Source/WTF/wtf/DataLog.h; but MarkedBlock.cpp then parses with 11 diagnostics instead of
+4, `operator""_s` unresolved and FreeList.h's concept checks failing, WTF's headers reached by two paths at once. Not
+done. What stands: clangd answers the right symbol in the build's identical copy, as upstream's include order has it
+for every WebKit developer; whether Zed opens a file outside its worktree over ssh is the person's ctrl-click after
+the switch. If it does not: `wk zed` could open the workspace directory, src/ and build/ together, with Zed's
+exclusions for the build's objects (PLAN.md E14); or upstream's CMake could name the header maps before the copies
+for its own targets, the person's to raise.
