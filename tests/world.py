@@ -82,6 +82,7 @@ class World:
             machine.on(("ps", "-A", "-o", "pid=,args="), "")      # no agent session runs
             machine.on(("df", "-Pk"), DF % (100 * 2 ** 20))        # 100 GB free wherever a build or the doctor asks
             machine.on(("tailscale", "ip", "-4"), lambda call: call.argv[-1] + "\n")     # a node's address is its name
+            machine.on(("getent", "hosts"), lambda call: "%s %s.ts.net\n" % (call.argv[-1], call.argv[-1]))     # the resolver's answer, in a container
             machine.on(("tailscale", "whois", "--json"), lambda call: json.dumps({"Node": {"Name": call.argv[-1] + ".tail.ts.net."}}))
             # An ssh agent signs with the git hosts' key alone; the controller verifies what it signed.
             machine.on(("sh", "-c", human.SIGN), lambda call: Result(0, "signed %s by %s\n" % (call.argv[5], call.argv[6]))

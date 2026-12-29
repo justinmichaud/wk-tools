@@ -6651,3 +6651,25 @@ everything."
   where 16 threads are already more than its cores and ~5 GB.
 - Containers' limits: `podman inspect wk-bytecode` shows no CPU or memory limit although create() runs `podman update`
   after wkdev-create; to be read on the next container made (B5's recreation).
+
+## Zed's terminal in the container held no login: no tailscale in the container, 2026-12-29
+
+The person, in Zed's terminal in wk-bytecode: `git push -u fork` refused, "this shell holds no GitHub login". Read on
+moose: the entered shell (WK_ENTERED=1) had the forwarded agent's socket (sshd 10.2 puts it under `~/.ssh/agent/`,
+in the shared home) and no login variable. Reproduced with a throwaway agent forwarded from ante (`ssh -A
+wk-bytecode.moose -- wk enter bytecode -- true`): "the controller, alce, did not answer (`tailscale ip -4 alce` said
+wk: no tailscale CLI on this machine)". client.controller_address asked the tailscale CLI for the controller's
+address everywhere, and a container has no tailscale; the host's resolver, which the container uses through the host
+network (podman's copy of resolv.conf, systemd-resolved's stub), answers the tailnet's names (`getent hosts alce` in
+the container: its tailnet address). Now, in a container, the name is asked of the resolver. With the fix in a scratch
+copy of the checkout on moose, the same run reached the signing step: "the ssh agent this session reaches does not
+hold the git hosts' key", the throwaway key's refusal, which the person's agent passes. The forwarded agent itself
+works in the container (a second session leaves another's socket alone; `ssh-add -l` through it lists the key), and an
+agent's session is still started without SSH_AUTH_SOCK and every login name (wk.agent.session.unset), so an agent
+can push or post nothing, in the container as on the host.
+
+Why the tests did not catch it (the person's question): the fake world answers `tailscale ip -4` on every machine,
+container or not, and no test typed `wk enter` inside a container with the person's agent; the live check before the
+deploy was typed with no agent of the person's, so it read the "no agent" branch alone, and the login with a forwarded
+agent was listed as not seen live and deployed anyway. tests/test_enter.py now types `wk enter` inside the container
+with the person's agent and expects the logins with the resolver asked and tailscale never run.

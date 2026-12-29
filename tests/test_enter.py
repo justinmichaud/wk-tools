@@ -113,6 +113,19 @@ class TestLogins(unittest.TestCase):
         self.assertNotIn("ghp_t", " ".join(r.calls))
         self.assertIn("==> this session holds the logins (%s) in its memory alone" % ", ".join(sorted(LOGINS)), r.err)
 
+    def test_in_the_container_the_controller_is_found_by_the_resolver_since_there_is_no_tailscale_there(self):
+        # The person, 2026-12-29, in Zed's terminal in the container: `git push` refused, the shell given no login,
+        # `wk enter` there said "the controller, alce, did not answer (`tailscale ip -4 alce` said wk: no tailscale
+        # CLI on this machine)". The forwarded agent reaches the session; the host's resolver answers the name.
+        from tests.world import PERSON_AGENT
+        from wk.workspace.drivers import INSIDE
+        self.w.machines["lin"].files[INSIDE] = ""
+        r = self.w.wk("enter", "x", "--", "true", env={"SSH_AUTH_SOCK": PERSON_AGENT, "WK_WORKSPACE": "x", "WEBKIT_CONTAINER_SDK": "1"})
+        self.assertEqual(r.code, 0)
+        self.assertIn("==> this session holds the logins (%s) in its memory alone" % ", ".join(sorted(LOGINS)), r.err)
+        self.assertIn("[lin] getent hosts vault", r.calls)
+        self.assertFalse([c for c in r.calls if "tailscale" in c], r.calls)
+
     def test_every_shell_asks_again(self):
         self.w.wk("enter", "x", "--", "true")
         self.assertEqual(self.w.wk("enter", "x", "--", "true").effects[0], ASK)
