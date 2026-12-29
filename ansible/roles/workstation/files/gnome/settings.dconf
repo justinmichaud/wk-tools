@@ -19,6 +19,13 @@ image-dir-uri='file:///home/jmichaud/Downloads'
 copy-clipboard='<Shift><Control>c'
 paste-clipboard='<Shift><Control>v'
 
+[org/gnome/TextEditor]
+last-save-directory='file:///home/jmichaud/Nextcloud/Tax/Tax%202026/Canada'
+
+[org/gnome/Totem]
+active-plugins=['autoload-subtitles', 'recent', 'save-file', 'rotation', 'mpris', 'screensaver', 'open-directory', 'movie-properties', 'screenshot', 'skipto', 'variable-rate']
+subtitle-encoding='UTF-8'
+
 [org/gnome/calendar]
 active-view='month'
 window-maximized=true
@@ -84,7 +91,7 @@ gtk-theme='Yaru-dark'
 icon-theme='Yaru'
 
 [org/gnome/desktop/notifications]
-application-children=['org-gnome-ptyxis', 'org-mozilla-firefox', 'gnome-power-panel', 'org-gnome-software', 'org-freedesktop-problems-applet', 'dev-zed-zed', 'org-gnome-nautilus', 'com-nextcloud-desktopclient-nextcloud', 'org-gnome-baobab', 'libreoffice-calc', 'org-gnome-evolution-alarm-notify', 'org-gnome-texteditor', 'net-thunderbird-thunderbird', 'tilda', 'firefox-firefox', 'code', 'org-gnome-dejadup']
+application-children=['org-gnome-ptyxis', 'org-mozilla-firefox', 'gnome-power-panel', 'org-gnome-software', 'org-freedesktop-problems-applet', 'dev-zed-zed', 'org-gnome-nautilus', 'com-nextcloud-desktopclient-nextcloud', 'org-gnome-baobab', 'libreoffice-calc', 'org-gnome-evolution-alarm-notify', 'org-gnome-texteditor', 'net-thunderbird-thunderbird', 'tilda', 'firefox-firefox', 'code', 'org-gnome-dejadup', 'org-gnome-characters', 'firefox-esr', 'org-gnome-evince']
 show-banners=false
 show-in-lock-screen=false
 
@@ -109,8 +116,14 @@ application-id='gnome-power-panel.desktop'
 [org/gnome/desktop/notifications/application/io-snapcraft-sessionagent]
 application-id='io.snapcraft.SessionAgent.desktop'
 
+[org/gnome/desktop/notifications/application/org-gnome-characters]
+application-id='org.gnome.Characters.desktop'
+
 [org/gnome/desktop/notifications/application/org-gnome-dejadup]
 application-id='org.gnome.DejaDup.desktop'
+
+[org/gnome/desktop/notifications/application/org-gnome-evince]
+application-id='org.gnome.Evince.desktop'
 
 [org/gnome/desktop/notifications/application/org-gnome-evolution-alarm-notify]
 application-id='org.gnome.Evolution-alarm-notify.desktop'
@@ -170,7 +183,7 @@ window-size=(1024, 768)
 [org/gnome/evince/default]
 continuous=true
 dual-page=false
-dual-page-odd-left=false
+dual-page-odd-left=true
 enable-spellchecking=true
 fullscreen=false
 inverted-colors=false
@@ -251,6 +264,9 @@ enable-smartcard-authentication=false
 toggle-tiled-left=@as []
 toggle-tiled-right=@as []
 
+[org/gnome/nautilus/compression]
+default-compression-format='encrypted_zip'
+
 [org/gnome/nautilus/preferences]
 default-folder-viewer='list-view'
 fts-enabled=false
@@ -265,6 +281,8 @@ maximized=true
 [org/gnome/portal/filechooser/firefox-esr]
 
 [org/gnome/portal/filechooser/org.chromium.Chromium]
+
+[org/gnome/portal/filechooser/org.gnome.TextEditor]
 
 [org/gnome/settings-daemon/plugins/color]
 night-light-schedule-automatic=false
@@ -286,7 +304,7 @@ sleep-inactive-ac-type='nothing'
 app-picker-layout=[{'org.gnome.Contacts.desktop': <{'position': <0>}>, 'org.gnome.Calculator.desktop': <{'position': <1>}>, 'org.gnome.Weather.desktop': <{'position': <2>}>, 'org.gnome.clocks.desktop': <{'position': <3>}>, 'org.gnome.Maps.desktop': <{'position': <4>}>, 'org.gnome.Music.desktop': <{'position': <5>}>, 'simple-scan.desktop': <{'position': <6>}>, 'org.gnome.Settings.desktop': <{'position': <7>}>, 'org.gnome.Calendar.desktop': <{'position': <8>}>, 'org.gnome.Totem.desktop': <{'position': <9>}>, 'org.gnome.Snapshot.desktop': <{'position': <10>}>, 'org.gnome.Characters.desktop': <{'position': <11>}>, 'Utilities': <{'position': <12>}>, 'chromium.desktop': <{'position': <13>}>, 'org.gnome.Evolution.desktop': <{'position': <14>}>, 'org.gnome.Tour.desktop': <{'position': <15>}>, 'yelp.desktop': <{'position': <16>}>, 'libreoffice-startcenter.desktop': <{'position': <17>}>, 'libreoffice-calc.desktop': <{'position': <18>}>, 'libreoffice-draw.desktop': <{'position': <19>}>, 'libreoffice-impress.desktop': <{'position': <20>}>, 'libreoffice-writer.desktop': <{'position': <21>}>, 'system-config-printer.desktop': <{'position': <22>}>}, {'org.gnome.Shotwell.desktop': <{'position': <0>}>, 'org.gnome.Software.desktop': <{'position': <1>}>, 'org.gnome.SoundRecorder.desktop': <{'position': <2>}>, 'org.gnome.TextEditor.desktop': <{'position': <3>}>, 'com.igalia.wig.desktop': <{'position': <4>}>, 'dev.zed.Zed.desktop': <{'position': <5>}>, 'com.nextcloud.desktopclient.nextcloud.desktop': <{'position': <6>}>, 'firefox-esr.desktop': <{'position': <7>}>, 'org.gnome.font-viewer.desktop': <{'position': <8>}>, 'im-config.desktop': <{'position': <9>}>, 'org.freedesktop.MalcontentControl.desktop': <{'position': <10>}>, 'org.gnome.SystemMonitor.desktop': <{'position': <11>}>}]
 disabled-extensions=['tiling-assistant@ubuntu.com']
 enabled-extensions=['background-logo@fedorahosted.org', 'drop-down-terminal@gs-extensions.zzrough.org', 'ding@rastersoft.com', 'ubuntu-dock@ubuntu.com']
-favorite-apps=['firefox-esr.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'dev.zed.Zed.desktop']
+favorite-apps=['firefox-esr.desktop', 'org.gnome.Terminal.desktop', 'org.gnome.Nautilus.desktop', 'chrome-eipomcognjghmdfhpkaaipcgodjieedl-Default.desktop', 'thunderbird.desktop', 'dev.zed.Zed.desktop']
 remember-mount-password=false
 
 [org/gnome/shell/app-switcher]
@@ -313,13 +331,13 @@ toggle-overview=['<Alt>space']
 locations=@av []
 
 [org/gnome/software]
-check-timestamp=int64 1796056097
+check-timestamp=int64 1798447822
 first-run=false
 flatpak-purge-timestamp=int64 1752714277
-install-timestamp=int64 1751058460
-packagekit-historical-updates-timestamp=uint64 1751058460
+install-timestamp=int64 1797762590
+packagekit-historical-updates-timestamp=uint64 1797762590
 security-timestamp=int64 1750707094690286
-update-notification-timestamp=int64 1752771909
+update-notification-timestamp=int64 1798467421
 upgrade-notification-timestamp=int64 1750707092
 
 [org/gtk/gtk4/settings/file-chooser]
