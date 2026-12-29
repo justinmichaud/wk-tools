@@ -6782,3 +6782,12 @@ In between, upstream's .wkdev-init step 2 of 14, "Updating APT repositories": "F
 the 50.8 MB resolute-security Contents file from security.ubuntu.com alone from 13:03:44 to 13:10:39; the other twelve
 steps took 2 s. The image's sources carry deb-src and the Contents indexes (apt-file), so every new container fetches
 them; at 12:47 the same step took 2 min 10 s. PLAN.md N32.
+Read live on alce at cb287a4e: every row ok but two. tailnet-auth-key bad, the key Tailscale no longer lists. sudo-password
+"bad, moose refuses it as jmichaud's password": the probe's premise, not moose; the rule names it "the password sudo
+asks for on a server whose system `wk machine install` replaces; one it installed asks for none", and moose's account
+has no usable password at all (`passwd -S`: L, locked; the installed system logs in by key and sudo asks none), so the
+stored value was put to PAM as a password it never was. The probe now reads `passwd -S` first and asks PAM only where
+the account has a password; where it has none, the row says nothing uses the value there, and that it is for a system
+with one that the install replaces. wifi-ssid and wifi-psk ok on moose's wlo1 and netplan; bmc/moose/user and
+/password ok, the BMC at 10.99.0.2 accepting the pair with the system powered on; mac/tolken/password ok, tolken logging
+jmichaud in by itself with it and holding the console; claude-login ok through the injector.

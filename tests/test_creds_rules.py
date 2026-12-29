@@ -238,6 +238,7 @@ class TestInstall(Rules):
         self.lin, self.mac = self.w.machines["lin"], self.w.machines["mac"]
         self.lin.on(("iw", "dev", "wlan0", "link"), "Connected to 00:11:22:33:44:55 (on wlan0)\n\tSSID: Net\n\tfreq: 5180.0\n")
         self.lin.on(("sudo", "-n", "sh", "-c", rules.NETPLAN), 'network:\n  wifis:\n    wlan0:\n      access-points:\n        "Net":\n          password: "pw"\n')
+        self.lin.on(("sudo", "-n", "passwd", "-S", "u"), "u P 2026-11-28 0 99999 7 -1\n")
         self.lin.on(("sudo", "-n", rules.CHKPWD, "u", "nullok"), lambda call: Result(0 if call.input == "pw\0" else 7))
         self.mac.on(("sudo", "-n", "od", "-An", "-tx1", "-v", "/etc/kcpassword"), " ".join(kcpassword.encode("pw").hex()[i:i + 2] for i in range(0, 24, 2)) + "\n")
         self.mac.on(("defaults", "read", rules.LOGINWINDOW, "autoLoginUser"), "u\n")
@@ -275,6 +276,12 @@ class TestInstall(Rules):
         self.assertNotIn("s3cret", " ".join(str(c.argv) for c in self.lin.calls))     # on stdin alone, never on a command line
         self.lin.on(("sudo", "-n", rules.CHKPWD, "u", "nullok"), Result(1, "", "sudo: a password is required\n"))
         self.assertEqual(self.verdict("sudo-password", "pw", {}, world=self.w), UNKNOWN)
+        # The account wk installed has no password (moose, 2026-12-29: locked, sudo asking none): nothing uses this there.
+        self.lin.on(("sudo", "-n", "passwd", "-S", "u"), "u L 2026-11-28 0 99999 7 -1\n")
+        self.assertEqual(self.probe("sudo-password", "pw", {}, world=self.w),
+                         (UNKNOWN, "lin's u has no password (locked), so sudo asks none there and nothing uses this: it is for a system with one "
+                                   "that `wk machine install` replaces, and none stands"))
+        self.assertEqual([c.argv[2] for c in self.lin.calls if c.argv[:2] == ("sudo", "-n")][-1], "passwd")     # PAM not asked
 
     def test_the_bmc_pair_is_asked_of_its_redfish_as_the_install_asks_it(self):
         system = ("GET", "https://10.0.0.9/redfish/v1/Systems/system")

@@ -361,18 +361,28 @@ def wifi_psk_probe(value, ctx):
 
 
 def sudo_password_probe(value, ctx):
-    """Asked of each server the install made (bmc= in its conf), as its user's password: PAM's own helper, run as root
-    by the passwordless sudo the install leaves (sudo itself asks no password there, so proves none)."""
+    """The password of the user's account on each server with a BMC, the system `wk machine install` would replace:
+    where the account has one (`passwd -S`, read as root through the passwordless sudo the install leaves), PAM's own
+    helper is put the value on its stdin; where it has none, the one wk installed, nothing asks for this (moose,
+    2026-12-29: the account locked, sudo asking none, and the stored value refused as a password it never was)."""
     why = fleetless(ctx)
     if why:
         return why
     confs = [c for c in ctx.fleet.machines() if c.kind == "linux" and c.get("bmc")]
     if not confs:
-        return UNKNOWN, "no server has bmc= in machines/, so none was installed with it"
-    good, bad, unasked = [], [], []
+        return UNKNOWN, "no server has bmc= in machines/, so no system here is one the install would replace"
+    good, bad, unasked, unused = [], [], [], []
     for c in confs:
-        user = c.get("user") or ""
-        r = ctx.machine(c.name).run(["sudo", "-n", CHKPWD, user, "nullok"], input=value + "\0")
+        user, m = c.get("user") or "", ctx.machine(c.name)
+        state = m.run(["sudo", "-n", "passwd", "-S", user])
+        words = state.out.split()
+        if not state.ok or len(words) < 2:
+            unasked.append("%s did not say whether %s has a password (%s)" % (c.name, user, said_by(state)))
+            continue
+        if words[1] != "P":
+            unused.append("%s's %s has no password (%s), so sudo asks none there and nothing uses this" % (c.name, user, "locked" if words[1] == "L" else words[1]))
+            continue
+        r = m.run(["sudo", "-n", CHKPWD, user, "nullok"], input=value + "\0")
         if r.ok:
             good.append("%s as %s" % (c.name, user))
         elif r.rc in (7, 20):        # PAM_AUTH_ERR, PAM_AUTHTOK_ERR: the helper ran and the password is not the user's
@@ -380,10 +390,12 @@ def sudo_password_probe(value, ctx):
         else:
             unasked.append("%s's %s was not asked (%s)" % (c.name, CHKPWD, said_by(r)))
     if bad:
-        return BAD, "; ".join(bad + unasked)
+        return BAD, "; ".join(bad + unasked + unused)
     if unasked:
-        return UNKNOWN, "; ".join(unasked) + ("; accepted by %s" % ", ".join(good) if good else "")
-    return OK, "accepted by %s" % ", ".join(good)
+        return UNKNOWN, "; ".join(unasked + unused) + ("; accepted by %s" % ", ".join(good) if good else "")
+    if good:
+        return OK, "accepted by %s%s" % (", ".join(good), "; " + "; ".join(unused) if unused else "")
+    return UNKNOWN, "; ".join(unused) + ": it is for a system with one that `wk machine install` replaces, and none stands"
 
 
 def bmc_probe(name, half, value, ctx):
