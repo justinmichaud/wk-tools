@@ -8,7 +8,8 @@ with the key), `git-webkit` and `gh` work in it. An agent session running on thi
 A shell in an agent's session (WK_AGENT) is given none. The first person's shell in a checkout of WebKit runs
 `git-webkit setup --defaults --merge` there, once (merging, not rebasing); a workspace of another repository has no such setup, and its shell is
 the same one, with the same logins, in which that repository's own scripts run. `wk enter <ws> -- <command>` has that
-shell run the command and returns its exit code; it gets a terminal when wk has one. A container that is not running
+shell run the command and returns its exit code; it gets a terminal when wk has one. The interactive shell's own exit
+is 0 once it opened, whatever its last command's. A container that is not running
 is started first."""
 
 from wk import webkit
@@ -56,4 +57,8 @@ def main(args, inv):
     if ws.state != READY:
         driver.create(ws)
     set_up(inv, ws, driver, logins)
-    return inv.here.act(driver.enter_argv(ws, args.tail, tty, inherit=logins), stream=True, tty=tty, env=logins or None).rc
+    r = inv.here.act(driver.enter_argv(ws, args.tail, tty, inherit=logins), stream=True, tty=tty, env=logins or None)
+    # A command's exit code is returned as it is. A person's shell returns 0 once it opened: its last command's status
+    # is its own business, and the rc, which runs `wk enter` for Zed's terminal, reads a non-zero as a shell that could
+    # not open and keeps the person in the server's own shell (2026-12-29: `exit` after a command that failed).
+    return r.rc if args.tail else 0

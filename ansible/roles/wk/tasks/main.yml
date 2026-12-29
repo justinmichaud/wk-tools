@@ -41,12 +41,44 @@
   loop_control:
     label: "{{ item.name }}"
 
+# A server's checkout is wk's own: exactly the controller's commit, detached, whatever was there. A workstation's is
+# the person's working copy, on their branch, where they write wk: it is cloned when absent and otherwise only brought
+# to the commit by a fast-forward of what is checked out, never detached or reset (the person, 2026-12-29: "Tools on
+# ante are detached again, this is a problem"; git's force would also have discarded their uncommitted changes). One
+# that cannot fast-forward (a diverged branch, or changes in files the commit touches) is left as it is, and said.
+- name: Ask whether the checkout is there
+  ansible.builtin.stat:
+    path: "{{ wk_home }}/tools/.git"
+  register: wk_tools_git
+
 - name: Check out the controller's commit
   ansible.builtin.git:
     repo: "{{ wk_repo }}"
     dest: "{{ wk_home }}/tools"
     version: "{{ wk_commit }}"
     force: true
+  when: "'workstation' not in group_names or not wk_tools_git.stat.exists"
+
+- name: Read the person's checkout's commit
+  ansible.builtin.command:
+    argv: [git, -C, "{{ wk_home }}/tools", rev-parse, HEAD]
+  register: wk_tools_head
+  changed_when: false
+  check_mode: false
+  when: "'workstation' in group_names and wk_tools_git.stat.exists"
+
+- name: Fast-forward the person's checkout to the controller's commit
+  ansible.builtin.shell:
+    cmd: git -C "{{ wk_home }}/tools" fetch --quiet origin && git -C "{{ wk_home }}/tools" merge --ff-only --quiet "{{ wk_commit }}" && git -C "{{ wk_home }}/tools" rev-parse HEAD
+  register: wk_tools_ff
+  changed_when: wk_tools_ff.rc == 0 and wk_tools_ff.stdout | trim != wk_tools_head.stdout | trim
+  failed_when: false
+  when: "'workstation' in group_names and wk_tools_git.stat.exists"
+
+- name: Say when the person's checkout is left as it is
+  ansible.builtin.debug:
+    msg: "{{ wk_home }}/tools is left as it is, not fast-forwarded to {{ wk_commit[:12] }}: {{ (wk_tools_ff.stderr ~ wk_tools_ff.stdout) | trim }}"
+  when: "'workstation' in group_names and wk_tools_git.stat.exists and wk_tools_ff is not skipped and wk_tools_ff.rc != 0"
 
 - name: Link wk into bin
   ansible.builtin.file:

@@ -6673,3 +6673,49 @@ container or not, and no test typed `wk enter` inside a container with the perso
 deploy was typed with no agent of the person's, so it read the "no agent" branch alone, and the login with a forwarded
 agent was listed as not seen live and deployed anyway. tests/test_enter.py now types `wk enter` inside the container
 with the person's agent and expects the logins with the resolver asked and tailscale never run.
+
+## Deployed at 3cf8e910, and four workspaces gone before it, 2026-12-29
+
+`wk machine setup` of moose (changed 7: the checkout, the v9 image and its SDK checkout, the v6 image removed, the
+agents' files, env.sh, gc), tolken (changed 1: the checkout) and ante (the workstation role) from alce, 09:58 UTC
+on. buildbox4's was stopped during its image pull and is to be typed again. Before the deploys, at 09:40 and 09:44
+UTC, `~/wk/ws` on moose and on tolken was emptied: not wk's doing, read in the controller's log (`DELETE /ws/bytecode`
+and `/ws/moose` from moose at 09:40:29 and 09:40:48, `/ws/tolken` and `/ws/tolken-base` from tolken at 09:44:33 and
+09:44:55, the release `wk rm` makes last, from the server itself) and moose's journal (podman removed wk-bytecode at
+09:40:07 and wk-moose at 09:40:19; `sudo apt upgrade` on a terminal there at 09:45): `wk rm` typed on each machine,
+while this session waited for the person's push. The suite's last run had ended at 09:38, and nothing of this session
+ran on either machine in those minutes.
+On tolken (the plain driver, zsh), read with a throwaway workspace `zedcheck` made and removed for it: a login zsh
+marked ZED_TERM started in the checkout entered the workspace from the rc (prompt `zedcheck:ws ~/wk/ws/zedcheck/src`,
+WK_ENTERED=1), `wk status` there needed no name, and `wk zed zedcheck` would open `ssh://jmichaud@tolken/...`, the
+Mac itself, as before. clangd's `-j=16` is the workstation's Zed's, for every project.
+
+## After every workspace was removed: ante's checkout, strays, `wk ai` inside, 2026-12-29
+
+The person: "Tools on ante are detached again, this is a problem; confirm wk ai pi works too; confirm that there is
+no garbage data left on any machine, considering that we have cleaned up all of the workspaces (make sure wk gc
+handles this, it shouldn't be manual)."
+
+- ante's `~/wk/tools` was detached by the full `wk machine setup ante` typed today: the wk role's git task checks
+  the commit out with force on every machine but the controller, and a workstation's checkout is the person's working
+  copy (this one), on their branch; force would also have discarded their uncommitted changes. Reattached by hand
+  (`git checkout rewrite`, the same commit). The role now clones a workstation's checkout when absent and otherwise
+  fast-forwards what is checked out to the commit, never detaching or resetting; one that cannot fast-forward is left
+  as it is and said. A server's stays wk's own, exactly the commit.
+- Audited after the removals: moose (v9 image alone, no container, no volume, ws empty, `wk gc` nothing; the cache
+  holds Yocto's 43 GB of downloads and shared state for the boards' images, and the agents, node and the suites),
+  tolken (ws empty, gc nothing; `~/wk/tmp/slow`, 1.1 MB of a by-hand profiling of 2026-12-09, dyldprobe and two
+  profiles), buildbox4 (deployed, changed 3; v9 image alone, ws empty, gc nothing), ante (`~/wk/bugzilla-user`, a file
+  no role writes). Outside wk's home and not wk's: Zed's `~/.zed_server` (98 MB) and `~/.local/share/zed` (568 MB,
+  its remote server's logs) on moose, clangd's `~/.cache/clangd` (7 MB) there.
+- `wk gc` now has a lane for strays: what sits directly in a wk home and is not wk's layout (bin, cache, git, ws,
+  secrets, tools, pueue, limits, run, logs, codesign, injector, injector-ca.pem, claude-env.sh, claude-login,
+  claude-settings.json, api-commit) is listed with its size and removed after gc's one question; a test checks every
+  name the roles write against the list. On ante the lane names bugzilla-user; on tolken it will name tmp once the
+  checkout there is this commit's.
+- `wk ai` inside a container, with a throwaway workspace `aicheck` made and removed on moose (v9; `wk rm` left
+  nothing: gc nothing, no container, ws empty): `wk ai claude` with the name inferred answered; `wk ai pi` started pi,
+  which answered "Use /login to log into a provider": the credentials role delivers pi's models.json only when the
+  controller's conf names their endpoint, and alce's names none, so pi has no provider in this fleet, on the host as in
+  the container; wk's part is right. From a Zed-style entered terminal, `exit` after pi's failure left the server's
+  shell with "`wk enter aicheck` ended with exit 1": an interactive `wk enter` now returns 0 once its shell opened.

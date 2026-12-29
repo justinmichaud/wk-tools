@@ -38,6 +38,13 @@ class TestEnter(unittest.TestCase):
         self.assertEqual((typed_far.calls[2], typed_far.effects), ("[lin] wk enter x -- git remote", [ASK, "[lin] fake-enter x git remote"]))
         self.assertEqual(self.w.wk("enter", "x", tty=True, piped=True).code, 4)
 
+    def test_the_interactive_shell_exits_0_once_it_opened_whatever_its_last_command_did(self):
+        # The rc runs `wk enter` for Zed's terminal and reads a non-zero as a shell that could not open (2026-12-29:
+        # `exit` after a command that failed left the person in the server's own shell).
+        self.w.machines["lin"].on(("fake-enter",), Result(3))
+        r = self.w.wk("enter", "x", tty=True)
+        self.assertEqual((r.code, r.effects), (0, [ASK, "[lin] fake-enter -t x"]))
+
     def test_without_a_terminal_a_command_is_run_by_the_same_shell_and_its_exit_code_comes_back(self):
         self.w.machines["lin"].on(("fake-enter",), Result(3))
         r = self.w.wk("enter", "x", "--", "make", "-j", "4")

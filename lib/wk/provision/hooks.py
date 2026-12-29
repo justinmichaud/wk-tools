@@ -52,6 +52,25 @@ def unpinned(m, path, under, pinned):
     return rows
 
 
+# What wk's roles and code put directly under a wk home, by name: the wk role's layout (bin, cache, git, ws, secrets),
+# the checkout, the pueue role's, the credentials', a Mac's codesign, the controller's (injector, logs, api-commit, the
+# registry under ws/) and the tunnel's socket under run/. Anything else there is somebody's leftover (tolken's tmp/slow
+# of a by-hand profiling, 2026-12-09; ante's bugzilla-user), which `wk gc` names with its size and removes after its one
+# question (the person, 2026-12-29: "no garbage data left on any machine ... wk gc handles this, it shouldn't be
+# manual"). tests/test_provision_gc.py checks every name the roles write against this.
+LAYOUT = frozenset(("bin", "cache", "git", "ws", "secrets", "tools", "pueue", "limits", "run", "logs", "codesign", "injector",
+                    "injector-ca.pem", "claude-env.sh", "claude-login", "claude-settings.json", "api-commit"))
+
+
+def stray(m, path, name):
+    r = m.run(["du", "-sk", path])
+    if not r.ok:
+        die("cannot size %s on %s: %s" % (path, m.name, r.err.strip()))
+    return hooks.GcRow(name, "%d MB, not wk's layout in %s" % (int(r.out.split()[0]) // 1024, path.rsplit("/", 1)[0]), lambda: m.remove(path))
+
+
 def gc(inv, conf):
     m = inv.machine(conf.name)
-    return unpinned(m, inv.wk_home_on(m) + "/cache", "", set(hooks.collect("pins", inv, conf)))
+    home = inv.wk_home_on(m)
+    return (unpinned(m, home + "/cache", "", set(hooks.collect("pins", inv, conf)))
+            + [stray(m, home + "/" + name, name) for name in sorted(m.listdir(home) or []) if name not in LAYOUT])

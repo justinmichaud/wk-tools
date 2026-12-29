@@ -4,7 +4,7 @@ from wk.core.vars import VARS
 
 from tests.killpoints import converges, dry_run_is_the_plan
 from tests.provision import HOME, lanes, server
-from tests.world import World
+from tests.world import ROOT, World
 from wk import webkit
 from wk.core import hooks
 from wk.core.machine import Result
@@ -89,6 +89,38 @@ class TestStaleDownloads(unittest.TestCase):
         vault.files.update({HOME + "/cache/websocat-1.14.0": "x", HOME + "/cache/websocat-1.13.0": "xx"})
         r = self.w.wk("gc", "--yes", on="vault")
         self.assertEqual((r.code, r.effects), (0, ["[vault] remove %s/cache/websocat-1.13.0" % HOME]))
+
+
+class TestStrays(unittest.TestCase):
+    """What is in a wk home and not wk's layout is somebody's leftover: listed with its size, and removed (the person,
+    2026-12-29, after every workspace was removed: "no garbage data left on any machine ... wk gc handles this")."""
+
+    def setUp(self):
+        lanes(self, "tests.provision.own")
+        self.w = World(confs=SMALL)
+        self.lin = self.w.machines["lin"]
+        server(self.lin)
+        self.lin.on(("du", "-sk"), lambda c: "2048\t%s\n" % c.argv[2])
+        self.lin.files.update({HOME + "/tmp/slow/fast.json.gz": "x", HOME + "/bugzilla-user": "me", HOME + "/limits": "memory_mb 1\ncores 1\n",
+                               HOME + "/ws/x/src/README": "x", HOME + "/secrets/env.sh": "x", HOME + "/claude-env.sh": "x", HOME + "/run/api.sock": ""})
+
+    def test_a_stray_is_listed_with_its_size_and_removed_and_the_layout_is_kept(self):
+        r = self.w.wk("gc", "--yes", on="lin")
+        self.assertEqual((r.code, r.out), (0, "bugzilla-user                2 MB, not wk's layout in %s\ntmp                          2 MB, not wk's layout in %s\n" % (HOME, HOME)))
+        self.assertEqual(r.effects, ["[lin] remove %s/bugzilla-user" % HOME, "[lin] remove %s/tmp" % HOME])
+        self.assertEqual(sorted(self.lin.listdir(HOME)), ["claude-env.sh", "limits", "run", "secrets", "ws"])
+        self.assertEqual(self.w.wk("gc", on="lin").out, "nothing to reclaim\n")
+
+    def test_every_name_the_roles_write_under_the_wk_home_is_the_layouts(self):
+        import glob
+        import re
+        from wk.provision.hooks import LAYOUT
+        names = set()
+        for path in glob.glob(ROOT + "/ansible/**/*.yml", recursive=True) + glob.glob(ROOT + "/ansible/**/*.j2", recursive=True):
+            with open(path) as f:
+                names |= set(re.findall(r"wk_home }}/([A-Za-z0-9_.-]+)", f.read()))
+        names |= {"bin", "cache", "git", "ws", "secrets"}       # the wk role's layout, by a loop
+        self.assertEqual(names - LAYOUT, set(), "names the roles write that LAYOUT lacks")
 
 
 class TestPinnedPaths(unittest.TestCase):
