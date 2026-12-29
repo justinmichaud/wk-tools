@@ -6755,3 +6755,12 @@ litellm key is set, confirm it works." Read on alce: nine rows unknown. Each, an
   --dry-run reads them and asks the BMC; a probe of the BMC's ssh with the stored login is possible (the install's
   own way) and not written: the fleet's conf would have to reach the rules. mac/tolken/password: `wk doctor` on the
   Mac says whether it logs its user in. These stay unknown here, by design, and say where they are read.
+Read live after the person's push of 4d48671d, on alce: litellm-key ok, "https://ai.igalia.com accepts it and serves it
+22 model(s)"; `wk machine setup moose --stage credentials` wrote pi's models.json there (baseUrl https://ai.igalia.com,
+22 models); in a throwaway container workspace `picheck` on moose (v9; made and removed), `wk ai pi -- -p "Reply with
+the single word ok"` with the name inferred answered "ok": pi works, through the endpoint, from inside the container.
+Two rows are the person's: tailnet-auth-key bad, "Tailscale lists no key kgGgCAvHz311CNTRL: it was deleted or
+expired" (a new one before the next `wk machine install`); ssh-key bad, refused by Igalia GitLab now that its host keys
+are known, accepted by GitHub: its public half is to be registered there. claude-login: the probe first asked the
+injector on loopback, where it does not listen ("Connection refused"): it is asked on the controller's tailnet address,
+as the doctor asks it (the fix after 4d48671d, to be read live after the next push).

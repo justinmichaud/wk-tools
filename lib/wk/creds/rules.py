@@ -402,9 +402,13 @@ SETUP_ASKS = "it is first used by `wk machine setup`, and `wk doctor` on the Mac
 
 def context(inv):
     store = inv.secrets()
+    # The injector answers on the controller's tailnet address, where every server reaches it (wk.creds.hooks), and
+    # not on loopback: asked for it as the doctor is.
+    from wk.api import client
     from wk.creds import agent
+    address, _ = client.controller_address(inv)
     return Context(store.get, inv.clock.now(), inv.fleet.here.get("litellm_url"), inv.fleet.controller.name, inv.here.run,
-                   "http://127.0.0.1:%d/" % agent.port(inv))
+                   "http://%s:%d/" % (address, agent.port(inv)) if address else None)
 
 
 def keep(inv, rule, value, made=False):
