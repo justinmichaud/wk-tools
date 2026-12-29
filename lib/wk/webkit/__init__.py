@@ -304,17 +304,19 @@ def configuration(preset, home, out):
     return hashlib.sha256(" ".join(build_argv(preset, home, out, 0)).encode()).hexdigest()[:12]
 
 
-def clangd_conf(preset, kind):
+def clangd_conf(preset, kind, out):
     """What `update-compile-commands-symlink.conf` in the checkout says for a build of `preset`: upstream's conf, read
     by its build (Tools/clangd/update-compile-commands-symlink) for the first candidate that exists, which becomes the
-    checkout's `compile_commands.json`; the paths are relative to the checkout, the workspace's build/ beside it. The
+    checkout's `compile_commands.json`. The paths are the workspace's build directory's (`out`), whole: the build reads
+    the conf in the SDK's mount namespace, where the checkout is /sdk/webkit and a path relative to it leads nowhere
+    (moose, 2026-12-29: "None of the candidates ... exist"), and the build directory is at its own path there too. The
     preset being built first, then every CMake preset of this kind: clangd reads the preset built last."""
     first = [preset] + [p for p in PRESETS if kind in p.kinds and p.system == CMAKE and p.name != preset.name]
     seen, lines = set(), []
     for p in first:
         if p.products not in seen:
             seen.add(p.products)
-            lines.append("    ../build/%s/DeveloperTools/compile_commands.json" % p.products)
+            lines.append("    %s/%s/DeveloperTools/compile_commands.json" % (out, p.products))
     return ("# Written by `wk build %s`: the build points the checkout's compile_commands.json at the first of these that exists\n"
             "# (Tools/clangd/update-compile-commands-symlink), so clangd reads the preset built last.\n"
             "[update-compile-commands-symlink]\ncandidates =\n" % preset.name + "\n".join(lines) + "\n")

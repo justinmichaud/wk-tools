@@ -154,7 +154,7 @@ def clangd(inv, ws, preset):
     if preset.system != webkit.CMAKE:
         return
     m, src = inv.here, ws.path + "/src"
-    text = webkit.clangd_conf(preset, inv.fleet.here.kind)
+    text = webkit.clangd_conf(preset, inv.fleet.here.kind, ws.path + "/build")
     if m.read(src + "/" + webkit.CLANGD_CONF) != text:
         m.write(src + "/" + webkit.CLANGD_CONF, text)
     if (m.read(src + "/.clangd") or "").startswith(OLD_CLANGD):
