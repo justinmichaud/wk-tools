@@ -603,9 +603,14 @@ Each change is a line in DESIGN.md's table of departures, with its measurement a
 - [ ] **B9. Xcode's products outside the workspace** (the person, TOOLING-ISSUES.md 2026-12-16: "All build products
       should be inside the workspace"; extra-tooling-issues.md 6: `~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex`
       grew from 165 to 170 GB in a day and nothing bounds it; `wk rm` takes a workspace's DerivedData since c26efdd4).
-      R0, the Mac full port by CMake, removes Xcode's directories with the Xcode branch and is the fix; until R0, a
-      `wk gc` lane on a Mac for the compilation cache when no xcodebuild runs, and the doctor's disk row naming it
-      when the floor is near. Measure the cache's size on tolken first: nothing of it is in STATUS.md.
+      Decided 2026-12-29 (310 GB read on tolken, COMPILATION_CACHE_LIMIT_SIZE 0): the compilation cache is a compile
+      cache of ccache's kind and stays shared across workspaces where Xcode keeps it ("Caches should be shared across
+      workspaces, that's fine"); it is not a build product. xcodebuild takes COMPILATION_CACHE_LIMIT_SIZE and
+      COMPILATION_CACHE_CAS_PATH from build-webkit's line (read with -showBuildSettings) should a bound or a place of
+      wk's own ever be wanted. Left: R0 proper, and DerivedData's small rest (ModuleCache.noindex 330 MB, the ImageDiff-*
+      of run-benchmark's builds, 4 KB each), which `wk rm` leaves. The same principle for a Linux server's ccache, now
+      one per workspace (`CCACHE_DIR=<ws>/build/ccache`): a shared one under the wk home's cache would serve `wk ab`'s two
+      arms each other's compiles; the person's call.
 
 ## Track R: redesign, builds by hand are as safe as builds by wk
 

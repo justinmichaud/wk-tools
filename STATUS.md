@@ -6807,3 +6807,17 @@ Zed's remote terminal and git's editor: the terminal's environment is the workst
 EDITOR=vim, VISUAL=vim, ZED_TERM=true, the credential helpers' GIT_CONFIG_*), so git there opens vim; Zed's remote
 server ships no `zed` command. Opening Zed itself from the remote is possible through a socket the ssh connection
 forwards back and a listener on the workstation: PLAN.md E13, the person's yes first.
+
+The person: "Confirm that mac build products always go in WebKitBuild, and not in a third location." Read on tolken:
+a CMake preset's (jsc-release) go to the workspace alone, build/cmake-mac 2.3 GB and build/ccache 424 MB, no
+WebKitBuild in the checkout; an Xcode preset's products go to WEBKIT_OUTPUTDIR in the workspace too, and Xcode's
+compilation cache, which WebKit's CommonBase.xcconfig turns on (WK_DEFAULT_COMPILATION_CACHE_ENABLE_CACHING = YES),
+lives in ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex/builtin: 310 GB (170 GB on 2026-12-12), the
+chains of 2026-12-10 to 15, with COMPILATION_CACHE_LIMIT_SIZE = 0, no bound. It is a compile cache, ccache's kind:
+every compile's output keyed by its inputs, served again to an identical compile across configurations and checkouts.
+First written here as "a wk build gains nothing from it" with the cache turned off on build-webkit's line and a `wk gc`
+lane removing it: the person's "Are you sure? How does it hold 310gb if it does nothing?", then "Caches should be shared
+across workspaces, that's fine": the cache stays on, shared, where Xcode keeps it, and nothing of wk's touches it
+(xcodebuild takes COMPILATION_CACHE_CAS_PATH and COMPILATION_CACHE_LIMIT_SIZE from build-webkit's line, read with
+-showBuildSettings, should a bound ever be wanted). DerivedData's rest on tolken: ModuleCache.noindex 330 MB, SDK caches
+60 MB, 26 ImageDiff-* folders of 4 KB.
