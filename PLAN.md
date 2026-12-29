@@ -1626,6 +1626,17 @@ every item is ticked, pass 1 of DESIGN.md's Plan is done.
 - [ ] **E12. Zed's terminal edits in Zed, seen live** (b74d0cb0 in code; TOOLING-ISSUES.md: "vi doesn't work in zed
       terminal ... confirm works on ante and through remote zed"): in Zed's terminal on ante and in the container's
       terminal of `ssh wk-<ws>.moose`, `git commit` with no `-m` opens Zed and waits; STATUS.md says what each did.
+- [ ] **E13. Git in Zed's remote terminal commits in Zed** (the person, 2026-12-29: "Git should open up zed as the commit
+      message editor when operating over ssh, is this possible?"). Possible, and nothing of Zed's does it: its remote
+      server ships no `zed` command, and the terminal's environment is the workstation's, EDITOR=vim and VISUAL=vim
+      among it (read on ante from Zed's ssh line), which the rc keeps. The mechanism, all stock: the workstation's ssh
+      config forwards a Unix socket into each `wk-*.<server>` and `<mac>` connection (`RemoteForward`), a small listener on
+      the workstation (a user unit of the workstation role) reads one line from it, `<path>`, runs `zed --wait
+      ssh://<user>@<host><path>` for the host that connection is to, and answers when Zed closes the file; the wk role
+      delivers an editor script (`wk-edit`, in bin/) that writes the path and waits for the answer, and the rc sets
+      EDITOR to it in a ZED_TERM shell where the forwarded socket exists, over the forwarded EDITOR. An agent in the
+      container could open a file of that checkout in the person's Zed through the socket and nothing else. ~100
+      lines and tests; the person's yes first.
 
 ## Track O: a workspace of another repository, live
 

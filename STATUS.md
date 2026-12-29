@@ -6791,3 +6791,19 @@ the account has a password; where it has none, the row says nothing uses the val
 with one that the install replaces. wifi-ssid and wifi-psk ok on moose's wlo1 and netplan; bmc/moose/user and
 /password ok, the BMC at 10.99.0.2 accepting the pair with the system powered on; mac/tolken/password ok, tolken logging
 jmichaud in by itself with it and holding the console; claude-login ok through the injector.
+
+clangd on tolken, 2026-12-29 15:30 CET (the person: "clangd on tolken is still super slow"; then "we want to include
+webcore and everything"; then "make sure that clangd has enough cores and cache space to give me a good index for all
+of webkit"). Read there: Xcode's clangd at `-j=16`, 29 threads, 8 to 10 GB, indexing the whole port, since the Mac's
+jsc-release is CMake's mac-dev-release preset and its compilation database lists 4,141 unified units (WebCore,
+WebKit, JavaScriptCore; the newest shards DOMQuad.h, CommandEvent.cpp), 24,432 source files bundled under them, into
+build/cmake-mac/Release/.cache/clangd/index (209 MB at 23,000 shards; the data volume has 509 GB free). With the
+build that ran beside it finished: 130 shards a minute, clangd on 2.7 of 10 cores, 31% idle: clangd's default
+`--background-index-priority=low`, which macOS schedules on the efficiency cores alone. At
+`--background-index-priority=normal` (the workstation role's Zed settings, applied on ante; Zed restarted clangd at
+once): 1,188 shards a minute, clangd on 6 cores. The index is whole, as the person wants, and one-time: a later build
+of the same preset keeps the shards.
+Zed's remote terminal and git's editor: the terminal's environment is the workstation's (Zed's ssh line on ante:
+EDITOR=vim, VISUAL=vim, ZED_TERM=true, the credential helpers' GIT_CONFIG_*), so git there opens vim; Zed's remote
+server ships no `zed` command. Opening Zed itself from the remote is possible through a socket the ssh connection
+forwards back and a listener on the workstation: PLAN.md E13, the person's yes first.

@@ -74,10 +74,13 @@
   "lsp": {
       // clangd's background index of WebKit: one thread per core would be 80 on moose, each parsing a JavaScriptCore
       // translation unit, ~330 MB each (27 GB measured, 2026-12-29); 16 threads were most of its throughput (it averaged
-      // ~15 cores) for a fifth of the memory. The SDK's clangd, found on the container's PATH, with these arguments.
+      // ~15 cores) for a fifth of the memory. The index at normal priority: at clangd's default, "low", macOS schedules
+      // the index threads on the efficiency cores alone (tolken, 2026-12-29: 2.7 of 10 cores busy, 31% idle, the whole
+      // port's 4,141 units at 130 shards a minute), where the person wants all of WebKit indexed soon. The SDK's clangd
+      // on Linux, Xcode's on a Mac, each found on the PATH, with these arguments.
       "clangd": {
         "binary": {
-          "arguments": ["-j=16"]
+          "arguments": ["-j=16", "--background-index-priority=normal"]
         }
       },
       "solargraph": {
