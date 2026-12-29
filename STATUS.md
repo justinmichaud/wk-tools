@@ -6862,3 +6862,5 @@ for every WebKit developer; whether Zed opens a file outside its worktree over s
 the switch. If it does not: `wk zed` could open the workspace directory, src/ and build/ together, with Zed's
 exclusions for the build's objects (PLAN.md E14); or upstream's CMake could name the header maps before the copies
 for its own targets, the person's to raise.
+The person, on the copy: "It opened". Zed opens a file outside its worktree over ssh; E14 ticked: a definition in a
+build's copy of a WTF header opens, and an edit made there is lost at the next build.
