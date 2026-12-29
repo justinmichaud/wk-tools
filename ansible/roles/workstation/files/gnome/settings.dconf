@@ -32,7 +32,7 @@ window-maximized=true
 window-size=(768, 600)
 
 [org/gnome/control-center]
-last-panel='power'
+last-panel='keyboard'
 window-state=(980, 640, false)
 
 [org/gnome/deja-dup]
@@ -79,7 +79,7 @@ automatic-timezone=true
 
 [org/gnome/desktop/input-sources]
 sources=[('xkb', 'us')]
-xkb-options=@as []
+xkb-options=['lv3:ralt_alt', 'compose:prsc']
 
 [org/gnome/desktop/interface]
 clock-format='12h'
@@ -191,7 +191,7 @@ show-sidebar=true
 sidebar-page='thumbnails'
 sidebar-size=182
 sizing-mode='automatic'
-window-ratio=(0.87254901960784315, 0.38762626262626265)
+window-ratio=(0.89363703554390927, 0.38721018624097303)
 
 [org/gnome/evolution-data-server]
 migrated=true
@@ -265,7 +265,7 @@ toggle-tiled-left=@as []
 toggle-tiled-right=@as []
 
 [org/gnome/nautilus/compression]
-default-compression-format='encrypted_zip'
+default-compression-format='zip'
 
 [org/gnome/nautilus/preferences]
 default-folder-viewer='list-view'
@@ -331,7 +331,7 @@ toggle-overview=['<Alt>space']
 locations=@av []
 
 [org/gnome/software]
-check-timestamp=int64 1798447822
+check-timestamp=int64 1798539480
 first-run=false
 flatpak-purge-timestamp=int64 1752714277
 install-timestamp=int64 1797762590
