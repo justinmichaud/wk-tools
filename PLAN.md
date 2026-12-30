@@ -1,4 +1,7 @@
 # wk: plan
+HUMAN NOTES: vi doesn't work properly in my terminal, so replace it with hx on all machines (as part of setup) and make it the default.
+
+AAgents keep committing and staging files which makes it hard to diff agent changes; make sure they stop doing that; Disable memory, I don't like it, instruct agents to keep notes in this repo where they can be reviewed instead.
 
 What is left to do, in order. `DESIGN.md` says what wk is; `STATUS.md` says what was measured and when; this file
 says what to do next. It was written on 2026-11-30 after an audit and a deletion round (STATUS.md, The deletion
